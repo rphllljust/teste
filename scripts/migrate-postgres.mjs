@@ -49,6 +49,7 @@ const migrations = [
   { id: '0037_service_plan_revision_and_acceptance', file: '../drizzle-pg/0037_service_plan_revision_and_acceptance.sql' },
   { id: '0038_service_measurement_finance_bridge', file: '../drizzle-pg/0038_service_measurement_finance_bridge.sql' },
   { id: '0039_service_material_catalog_binding', file: '../drizzle-pg/0039_service_material_catalog_binding.sql' },
+  { id: '0040_service_enterprise_execution_and_supply', file: '../drizzle-pg/0040_service_enterprise_execution_and_supply.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
