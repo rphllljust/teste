@@ -9,6 +9,12 @@ import ServiceNeedsWorkReviewPanel,{type WorkReport} from './ServiceNeedsWorkRev
 import ServiceNeedsMeasurementPanel from './ServiceNeedsMeasurementPanel';
 import ServiceNeedsFinanceIntegrityPanel from './ServiceNeedsFinanceIntegrityPanel';
 import ServiceNeedsLogisticsPanel from './ServiceNeedsLogisticsPanel';
+import ServiceEnterpriseJourney from './ServiceEnterpriseJourney';
+import ServiceCostToServe from './ServiceCostToServe';
+import ServiceFieldTimePanel from './ServiceFieldTimePanel';
+import ServiceNeedsSupplyDemand from './ServiceNeedsSupplyDemand';
+import ServiceNeedsCommercialOrigins from './ServiceNeedsCommercialOrigins';
+import ServiceQualityHolds from './ServiceQualityHolds';
 import ServiceNeedsMaterialPlanPanel from './ServiceNeedsMaterialPlanPanel';
 import ServiceNeedsFulfillmentGate from './ServiceNeedsFulfillmentGate';
 import ServiceNeedsControlTower from './ServiceNeedsControlTower';
@@ -227,6 +233,12 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      needId={selected} revision={revision}/>}
     {detail.need.orderId&&<ServiceNeedsMaterialPlanPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceQualityHolds tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceNeedsCommercialOrigins tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceNeedsSupplyDemand tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceFieldTimePanel tenantId={tenantId} needId={selected} revision={revision}/>}
+    {detail.need.orderId&&<ServiceCostToServe tenantId={tenantId} needId={selected} revision={revision}/>}
+    {detail.need.orderId&&<ServiceEnterpriseJourney tenantId={tenantId} needId={selected} revision={revision}/>} 
     {detail.need.orderId&&<ServiceNeedsLogisticsPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.status==='completed'&&detail.commercial&&<ServiceNeedsMeasurementPanel
