@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 type Material={id:string;itemId:string;sku:string;name:string;unit:string;plannedMilli:string;linkedPurchaseMilli:string;
- coveredByPurchaseOrders:boolean};
+ coveredByPurchaseOrders:boolean;physicallyProvenUpperBoundMilli:string;warning:string};
 type PO={purchaseLineId:string;reference:string;sku:string;itemId:string;status:string;orderedMilli:string;committedMilli:string;acceptedMilli:string;receivedStockMilli:string};
 type D={planRevision:number;materials:Material[];openPurchaseLines:PO[];ownerCanLink:boolean;links:unknown[];
  summary:{covered:number;materials:number};caution:string};
@@ -37,7 +37,7 @@ export default function ServiceNeedsSupplyDemand({tenantId,needId,revision,onRef
   <h3>Demanda operacional → pedido de compra → recebimento</h3>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {data&&<><p>Itens cobertos documentalmente: {data.summary.covered}/{data.summary.materials}. Compras ainda não recebidas não são estoque.</p>
-   {data.materials.map(x=><p key={x.id}>{x.sku} · planejado {fmt(x.plannedMilli)} {x.unit} · comprado {fmt(x.linkedPurchaseMilli)} · {x.coveredByPurchaseOrders?'coberto por PO':'compra pendente'}</p>)}
+   {data.materials.map(x=><p key={x.id}>{x.sku} · planejado {fmt(x.plannedMilli)} {x.unit} · comprado {fmt(x.linkedPurchaseMilli)} · {x.coveredByPurchaseOrders?'coberto por PO':'compra pendente'} · recebimento conciliado limitado {fmt(x.physicallyProvenUpperBoundMilli)} {x.unit} (não reservado)</p>)}
    {data.ownerCanLink&&<div className="form-row">
     <label>Material da revisão<select value={binding} onChange={e=>{setBinding(e.target.value);setPurchaseLine('');}}>
      <option value="">Selecione SKU do plano</option>{data.materials.map(x=><option key={x.id} value={x.id}>{x.sku} · {x.name}</option>)}</select></label>
