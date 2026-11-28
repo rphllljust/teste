@@ -36,6 +36,12 @@ type Dossier = {
     settlementPostings: {total:number;verified:number};
     scope:'limited_to_displayed_documents';truncated:boolean;
   };
+  integrity:{
+   source:string;readOnly:true;goDecision:'PENDING_HUMAN_ACCEPTANCE';
+   summary:{verified:number;pending:number;blocked:number;notApplicable:number};
+   dimensions:Array<{code:string;domain:string;label:string;state:'VERIFIED'|'PENDING'|'BLOCKED'|'NOT_APPLICABLE';detail:string;sourceCount:number;exceptions:number}>;
+   caution:string;
+  };
   stages: Stage[];
   alerts: Array<{ code: string; severity: 'info'|'warning'; message: string }>;
   history: Array<{ id: string; command: string; createdAt: string }>;
@@ -320,6 +326,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
             label="Navegação pelas seções da cadeia empresarial"
             sections={[
               {id:'dossier-financials',label:'Valores'},
+              {id:'dossier-integrity',label:'Integridade transversal'},
               ...detail.stages.map(stage=>({id:'dossier-'+stage.key,label:stage.title})),
               {id:'dossier-history',label:'Auditoria'},
             ]}/>
@@ -336,6 +343,16 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
               {detail.assurance.truncated&&' A lista foi truncada; esta proporção não representa a jornada completa.'}
             </p>
           </div>
+          <section id="dossier-integrity" className="enterprise-dossier-stages" aria-label="Integridade transacional entre módulos">
+            <div className="enterprise-dossier-section-head"><h3>Integridade empresarial transversal</h3>
+              <span>{detail.integrity.summary.verified} comprovadas · {detail.integrity.summary.blocked} bloqueadas · {detail.integrity.summary.pending} pendentes</span></div>
+            <p className="enterprise-dossier-legend">{detail.integrity.caution}</p>
+            {detail.integrity.dimensions.map(fact=><div key={fact.code} className="enterprise-dossier-stage">
+              <div className="enterprise-dossier-stage-heading"><div><strong>{fact.domain} · {fact.label}</strong>
+                <small>{fact.state==='VERIFIED'?'Evidência verificada':fact.state==='BLOCKED'?'Bloqueio crítico':fact.state==='PENDING'?'Pendência operacional':'Não aplicável aos fatos atuais'}</small></div>
+                <span>{fact.sourceCount} evidências · {fact.exceptions} exceções</span></div>
+              <p>{fact.detail}</p></div>)}
+          </section>
           {detail.alerts.length>0&&<section className="enterprise-dossier-alerts" aria-label="Pontos de atenção da rastreabilidade">
             <h3>Pontos de atenção</h3>
             {detail.alerts.map(alert=><p key={alert.code} className={'enterprise-dossier-alert severity-'+alert.severity}>

@@ -1,5 +1,6 @@
 import { databasePool } from '../../db/raw';
 import { ApiError } from '../api/http';
+import {reconstructOrderIntegrity} from './order-integrity';
 import type { PoolClient } from 'pg';
 
 export type DossierStageKey =
@@ -311,6 +312,7 @@ export async function getEnterpriseDossier(actorId: string, orderId: string) {
       [orderId,actorId]))[0];
     const billedScaled = scaled(totals?.billed_scaled);
     const settledScaled = scaled(totals?.settled_scaled);
+    const integrity=await reconstructOrderIntegrity(read,actorId,orderId,asText(order.status));
     return {
       order: {
         id:asText(order.id),title:asText(order.title),status:asText(order.status),
@@ -322,7 +324,7 @@ export async function getEnterpriseDossier(actorId: string, orderId: string) {
         billedScaled,settledScaled,outstandingScaled:(BigInt(billedScaled)-BigInt(settledScaled)).toString(),
         note:'Valores em unidades de 1/10.000 de real; o saldo é apenas da cadeia faturada identificada.',
       },
-      stages, alerts,
+      stages, alerts,integrity,
       assurance: {
         invoicePostings: {total:invoices.length,verified:invoices.filter(v=>v.journal_verified===true).length},
         settlementPostings: {total:settlements.length,verified:settlements.filter(v=>v.journal_verified===true).length},
