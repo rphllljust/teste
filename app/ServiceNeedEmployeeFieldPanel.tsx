@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState,type FormEvent} from 'react';
 import ServiceEvidenceAttachmentsPanel from './ServiceEvidenceAttachmentsPanel';
+import ServiceFieldTimePanel from './ServiceFieldTimePanel';
 
 type Plan={kind:string;resourceRef:string;quantityMilli:string;unit:string};
 const items=[['team','Equipe'],['vehicle','Veículo'],['equipment','Equipamento'],['material','Material'],['hours','Horas'],['quantity','Quantidade']] as const;
@@ -81,6 +82,7 @@ export default function ServiceNeedEmployeeFieldPanel({tenantId,needId,assignmen
   void send('submit_work_report',{id:crypto.randomUUID(),assignmentId,summary:reportSummary.trim(),evidenceRef:reportEvidence||null});
  };
  return <section className="enterprise-governance-panel" aria-label="Apontamentos de execução">
+  <ServiceFieldTimePanel tenantId={tenantId} needId={needId} assignmentId={assignmentId} revision={revision}/>
   <h4>Execução de campo · registros verificáveis</h4>
   <p>O apontamento não modifica o plano original. Custos, margens e preços comerciais não são disponibilizados ao empregado.</p>
   {fieldState?<div role={fieldState.paused?'alert':'status'} className="planning-ledger-note">
