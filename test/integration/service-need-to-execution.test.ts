@@ -265,6 +265,10 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const bindingId=(await pool.query('SELECT id FROM svc_material_plan_bindings WHERE need_id=$1',[needId])).rows[0].id as string;
  const allocateSupply=(who:string,input:Record<string,unknown>)=>supplyDemandPost(post(who,input),np(tenantA,needId));
  const supplyAllocation={commandKey:randomUUID(),materialBindingId:bindingId,purchaseOrderLineId:purchaseLineId,quantityMilli:5500};
+ const beforePurchaseJourney=await journeyGet(get(rafael),np(tenantA,needId));
+ assert.equal(beforePurchaseJourney.status,200,'journey must be readable before purchase allocation');
+ assert.equal(((await beforePurchaseJourney.json() as any).steps.find((x:any)=>x.code==='PO_ALLOCATIONS'))?.state,
+  'PENDING','canonical OS cannot claim supply coverage before an approved quantity allocation');
  assert.equal((await allocateSupply(employee,supplyAllocation)).status,403);
  assert.equal((await allocateSupply(otherOwner,supplyAllocation)).status,404);
  assert.equal((await allocateSupply(rafael,supplyAllocation)).status,403);
