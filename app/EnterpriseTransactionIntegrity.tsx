@@ -10,7 +10,7 @@ export default function EnterpriseTransactionIntegrity(){
  const [data,setData]=useState<Result|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
  useEffect(()=>{
   if(!open)return;
-  const abort=new AbortController();setLoading(true);
+  const abort=new AbortController();
   void fetch('/api/enterprise/transaction-integrity',{credentials:'same-origin',cache:'no-store',signal:abort.signal})
    .then(async r=>{const v=await r.json() as Result;if(!r.ok||!v.summary)throw Error(v.error??'Auditoria indisponível.');return v;})
    .then(v=>{if(!abort.signal.aborted){setData(v);setError('');}})
@@ -25,10 +25,10 @@ export default function EnterpriseTransactionIntegrity(){
     <p>Conferência de 16 invariantes de negócio sobre registros reais do PostgreSQL, sem alterações ou reconciliações fictícias.</p>
    </div>
    <div>
-    <button type="button" className="secondary" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>
+    <button type="button" className="secondary" onClick={()=>{if(!open)setLoading(true);setOpen(v=>!v);}} aria-expanded={open}>
      {open?'Recolher auditoria':'Inspecionar integridade'}
     </button>
-    {open&&<button type="button" className="secondary" onClick={()=>setRevision(v=>v+1)} disabled={loading} aria-label="Atualizar auditoria transacional"><RefreshCw size={15}/></button>}
+    {open&&<button type="button" className="secondary" onClick={()=>{setLoading(true);setRevision(v=>v+1);}} disabled={loading} aria-label="Atualizar auditoria transacional"><RefreshCw size={15}/></button>}
    </div>
   </header>
   {open&&<div className="enterprise-exception-body">
