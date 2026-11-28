@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowRight,AlertTriangle,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
+import EnterpriseTransactionIntegrity from './EnterpriseTransactionIntegrity';
 type Category='all'|'procurement'|'inventory'|'capacity'|'operations'|'measurements'|'billing'|'accounting'|'receivables'|'payables'|'treasury';
 type Finding={id:string;category:Category;code:string;severity:'warning'|'critical';
  title:string;orderId:string|null;module:string;date:string;amountScaled:string};
@@ -56,7 +57,7 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
   },0);
   return()=>{clearTimeout(timer);controller.abort();};
  },[category,page,asOf,revision]);
- return <section className="enterprise-exception-center" aria-label="Fila transversal de exceções empresariais">
+ return <div><EnterpriseTransactionIntegrity/><section className="enterprise-exception-center" aria-label="Fila transversal de exceções empresariais">
   <header className="enterprise-exception-heading">
    <div><span className="eyebrow">CONTROLE TRANSVERSAL</span><h2>
     <AlertTriangle size={16}/> Pendências entre módulos
@@ -105,5 +106,5 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
      </details>
     </>}
   </div>}
- </section>;
+ </section></div>;
 }
