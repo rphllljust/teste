@@ -78,7 +78,7 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
    body:JSON.stringify({key:randomUUID(),version:1,command:'release'}),
   }),actor),{params:Promise.resolve({id:payload.id})});
  assert.equal(release.status,201,'resource can be explicitly released even after OS completion');
- const saved=await pool.query("SELECT a.status,e.command,e.version FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.id=$1",[payload.id]);
+ const saved=await pool.query("SELECT a.status,e.command,e.version FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.id=$1 AND e.command='release'",[payload.id]);
  assert.equal(saved.rows[0].status,'released');
  assert.equal(saved.rows[0].command,'release');
  assert.equal(Number(saved.rows[0].version),2);
