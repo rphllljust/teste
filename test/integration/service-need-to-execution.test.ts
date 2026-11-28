@@ -297,9 +297,9 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
   sourceDocumentId:orderId,quantity:'5.5',reference:'Material for synthetic service order'};
  assert.equal((await inv(abrahim,reserve)).status,201);
  const allocationId=randomUUID();
- const allocation={id:allocationId,orderId,resourceType:'professional',resourceId:professional,
+ const resourceAllocation={id:allocationId,orderId,resourceType:'professional',resourceId:professional,
   startsAt:'2026-12-10T08:00:00.000Z',endsAt:'2026-12-10T17:00:00.000Z'};
- assert.equal((await allocateResource(post(abrahim,allocation))).status,201,'booked staff capacity must persist in canonical resource calendar');
+ assert.equal((await allocateResource(post(abrahim,resourceAllocation))).status,201,'booked staff capacity must persist in canonical resource calendar');
  const linkedLogistics=await (await logisticsGet(get(rafael),np(tenantA,needId))).json() as any;
  assert.equal(linkedLogistics.status,'EVIDENCE_RECORDED','stock reservation and staff booking have persisted evidence');
  assert.equal(linkedLogistics.summary.reservationCount,1);
