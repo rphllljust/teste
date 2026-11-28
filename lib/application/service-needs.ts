@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- dynamic SQL rows and JSON test payloads */
 import {z} from 'zod';
 import {ApiError,fingerprint} from '../api/http';
+import {unresolvedQuality} from './service-quality-holds';
 
 export type Query=(sql:string,params?:unknown[])=>Promise<{rows:Array<Record<string,any>>}>;
 type Ctx={tenantId:string;actorId:string;correlationId:string};
@@ -413,6 +414,8 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
    state(need,['executing'],cmd.command);
    const lastPause=await q("SELECT event_type FROM svc_field_events WHERE tenant_id=$1 AND need_id=$2 AND event_type IN ('pause','resume') ORDER BY created_at DESC,id DESC LIMIT 1",[c.tenantId,needId]);
    if(lastPause.rows[0]?.event_type==='pause')throw new ApiError(409,'INVALID_STATE','Não é permitido registrar produção durante paralisação.');
+   if(await unresolvedQuality(q,c.tenantId,needId,true))
+    throw new ApiError(409,'CRITICAL_QUALITY_HOLD','Um risco crítico aberto bloqueia novo apontamento de produção.');
    await q(`INSERT INTO svc_actual_lines(id,tenant_id,need_id,kind,resource_ref,quantity_milli,unit,recorded_by_actor_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
     [cmd.id,c.tenantId,needId,cmd.line.kind,cmd.line.resourceRef,cmd.line.quantityMilli,cmd.line.unit,c.actorId]);
    await log('actual_recorded',null,{lineId:cmd.id});
@@ -539,6 +542,8 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
    if(paused.rows[0]?.event_type==='pause')throw new ApiError(409,'INVALID_STATE','Retome a execução antes de solicitar conferência.');
    const pending=await q("SELECT count(*)::int AS n FROM svc_additional_requests r WHERE r.tenant_id=$1 AND r.need_id=$2 AND NOT EXISTS(SELECT 1 FROM svc_additional_decisions d WHERE d.request_id=r.id)",[c.tenantId,needId]);
    if(pending.rows[0].n)throw new ApiError(409,'PENDING_ADDITIONAL','Decida os adicionais pendentes antes da conferência final.');
+   if(await unresolvedQuality(q,c.tenantId,needId))
+    throw new ApiError(409,'PENDING_QUALITY_HOLD','Resolva as não conformidades antes de enviar relatório final.');
    const actual=await q(`SELECT COALESCE(jsonb_agg(jsonb_build_object('kind',a.kind,'resourceRef',a.resource_ref,'quantityMilli',a.quantity_milli,'unit',a.unit,'recordedBy',a.recorded_by_actor_id) ORDER BY a.created_at,a.id),'[]'::jsonb) AS lines
      FROM svc_actual_lines a WHERE a.tenant_id=$1 AND a.need_id=$2`,[c.tenantId,needId]);
    const actualLines=actual.rows[0]?.lines??[];
@@ -563,6 +568,8 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
    if(cmd.decision==='accepted'){
     const pending=await q("SELECT count(*)::int AS n FROM svc_additional_requests r WHERE r.tenant_id=$1 AND r.need_id=$2 AND NOT EXISTS(SELECT 1 FROM svc_additional_decisions d WHERE d.request_id=r.id)",[c.tenantId,needId]);
     if(pending.rows[0].n)throw new ApiError(409,'PENDING_ADDITIONAL','Há adicionais aguardando decisão administrativa.');
+    if(await unresolvedQuality(q,c.tenantId,needId))
+     throw new ApiError(409,'PENDING_QUALITY_HOLD','Não é possível aceitar execução com não conformidades abertas.');
     const os=await q('SELECT status,version FROM service_orders WHERE id=$1 FOR UPDATE',[need.order_id]);
     if(os.rows[0]?.status!=='executing')throw new ApiError(409,'INVALID_STATE','OS canônica não está em execução.');
     const nextVersion=Number(os.rows[0].version)+1;
