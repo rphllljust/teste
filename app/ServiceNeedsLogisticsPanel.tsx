@@ -3,7 +3,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import ServiceNeedsStockPreflight from './ServiceNeedsStockPreflight';
 type Reservation={id:string;itemId:string;sku:string;name:string;unit:string;
  quantityMilli:string;consumedMilli:string;status:string;reference:string};
-type Allocation={id:string;resourceType:string;resourceId:string;resourceName:string;
+type Allocation={id:string;rowVersion:number;resourceType:string;resourceId:string;resourceName:string;
  startsAt:string;endsAt:string;status:string};
 type Consumption={id:string;sku:string;name:string;quantityMilli:string;unit:string;
  sourceVerified:boolean;reference:string};
@@ -124,7 +124,13 @@ export default function ServiceNeedsLogisticsPanel({tenantId,needId,revision=0,o
      {' · '}{x.sourceVerified?'Reserva e saída conferidas':'Vínculo de estoque inconsistente'} · {x.reference}</p>)}
    </details>
    <details><summary>Agenda de recursos · {d.resources.length}</summary>
-    {d.resources.map(x=><p key={x.id}>{x.resourceName} ({x.resourceType}) · {x.startsAt} — {x.endsAt} · {x.status}</p>)}
+    {d.resources.map(x=><p key={x.id}>{x.resourceName} ({x.resourceType}) · {x.startsAt} — {x.endsAt} · {x.status}
+     {d.canMutate&&x.status==='active'&&<button type="button" className="secondary" disabled={busy}
+      onClick={()=>void command('/api/resources/allocations/'+encodeURIComponent(x.id)+'/commands',
+       {key:crypto.randomUUID(),version:x.rowVersion,command:'release'},
+       'Recurso liberado da agenda; evento registrado no histórico imutável da alocação.')}>
+      Liberar alocação da OS
+     </button>}</p>)}
    </details>
    {d.canReserve&&<form className="enterprise-governance-panel" onSubmit={reserve}>
     <h4>Reservar material para a OS</h4>
