@@ -11,6 +11,11 @@ import ServiceNeedsFinanceIntegrityPanel from './ServiceNeedsFinanceIntegrityPan
 import ServiceNeedsLogisticsPanel from './ServiceNeedsLogisticsPanel';
 import ServiceQualityHolds from './ServiceQualityHolds';
 import ServiceNeedsMaterialPlanPanel from './ServiceNeedsMaterialPlanPanel';
+import ServiceNeedsCommercialOrigins from './ServiceNeedsCommercialOrigins';
+import ServiceNeedsSupplyDemand from './ServiceNeedsSupplyDemand';
+import ServiceFieldTimePanel from './ServiceFieldTimePanel';
+import ServiceCostToServe from './ServiceCostToServe';
+import ServiceEnterpriseJourney from './ServiceEnterpriseJourney';
 import ServiceNeedsFulfillmentGate from './ServiceNeedsFulfillmentGate';
 import ServiceNeedsControlTower from './ServiceNeedsControlTower';
 
@@ -224,11 +229,16 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
       <ServiceNeedsPlanBuilder key={detail.need.id+'-plan-'+(detail.planHistory[0]?.revision??0)} tenantId={tenantId} needId={selected} current={detail.planned} history={detail.planHistory} onRefresh={refresh}/>}
     {detail.workReports&&['executing','review_pending','completed'].includes(detail.need.status)&&
       <ServiceNeedsWorkReviewPanel key={detail.need.id} tenantId={tenantId} needId={selected} status={detail.need.status} reports={detail.workReports} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceEnterpriseJourney tenantId={tenantId} needId={selected} revision={revision}/>}
+    {detail.need.orderId&&<ServiceNeedsCommercialOrigins tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.orderId&&<ServiceNeedsFulfillmentGate tenantId={tenantId}
      needId={selected} revision={revision}/>}
     {detail.need.orderId&&<ServiceNeedsMaterialPlanPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceNeedsSupplyDemand tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.orderId&&<ServiceQualityHolds tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceFieldTimePanel tenantId={tenantId} needId={selected} revision={revision}/>}
+    {detail.need.orderId&&<ServiceCostToServe tenantId={tenantId} needId={selected} revision={revision}/>}
     {detail.need.orderId&&<ServiceNeedsLogisticsPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.status==='completed'&&detail.commercial&&<ServiceNeedsMeasurementPanel
