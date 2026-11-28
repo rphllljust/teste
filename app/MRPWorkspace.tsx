@@ -11,6 +11,7 @@ type Recommendation = {
 };
 type Run = { id: string; status: string; startedAt: string; evaluatedMaterials: number; shortages: number; recommendations: number };
 type Supplier = { id: string; legalName: string };
+type CurrentProjection={materialId:string;physicalMilli:number;reservedMilli:number;openOsDemandMilli:number;approvedPoForecastMilli:number;netReplenishmentMilli:number;safetyStockMilli:number};
 async function api<T>(url: string, options?: RequestInit) {
  const response = await fetch(url, options);
  const body = await response.json() as T & { error?: string };
@@ -25,6 +26,7 @@ export default function MRPWorkspace({
 }: { onMaterial: (id: string) => void; onPurchaseOrder?: (id: string) => void }) {
  const [items, setItems] = useState<Recommendation[]>([]);
  const [runs, setRuns] = useState<Run[]>([]);
+ const [projection,setProjection]=useState<CurrentProjection[]>([]);
  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
  const [converting, setConverting] = useState<Recommendation | null>(null);
  const [query, setQuery] = useState('');
@@ -38,9 +40,10 @@ export default function MRPWorkspace({
  async function load() {
   setLoading(true);
   try {
-   const data = await api<{ recommendations: Recommendation[]; runs: Run[] }>('/api/mrp');
+   const data = await api<{ recommendations: Recommendation[]; runs: Run[];currentProjection:CurrentProjection[] }>('/api/mrp');
    setItems(data.recommendations ?? []);
    setRuns(data.runs ?? []);
+   setProjection(data.currentProjection??[]);
    setError('');
   } catch (cause) {
    setError(cause instanceof Error ? cause.message : 'Planejamento indisponível.');
@@ -56,7 +59,7 @@ export default function MRPWorkspace({
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ horizonDays: 30 }),
    });
-   setNotice(`Planejamento registrado: ${data.shortages} materiais abaixo do mínimo, ${data.recommendations} novas recomendações.`);
+   setNotice(`MRP integrado registrado: ${data.shortages} materiais com demanda/segurança não cobertas, ${data.recommendations} novas recomendações.`);
    await load();
   } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível planejar.'); }
   finally { setBusy(false); }
@@ -118,11 +121,11 @@ export default function MRPWorkspace({
  const converted = items.filter(item => item.approvalStatus === 'converted').length;
  const attention = items.filter(item => item.coverageStatus === 'attention').length;
  return <section className="mrp-workspace" aria-label="Planejamento de materiais">
-  <EnterprisePageHeader breadcrumb="Suprimentos / Planejamento de materiais" eyebrow="WORKLIST · SUPRIMENTOS" title="Planejamento de materiais" description="Reposição por estoque mínimo, com aprovação explícita e compras vinculadas ao ERP." />
+  <EnterprisePageHeader breadcrumb="Suprimentos / Planejamento de materiais" eyebrow="WORKLIST · SUPRIMENTOS" title="Planejamento de materiais" description="Planejamento integrado: OS, reservas de estoque, recebimentos e compras aprovadas. Previsão não libera estoque físico." />
   <header className="mrp-header">
    <div><span className="eyebrow">GESTÃO INTEGRADA · SUPRIMENTOS</span>
     <h2>Planejamento de materiais</h2>
-    <p>Reposição por estoque mínimo, com aprovação explícita e compras vinculadas ao ERP.</p></div>
+    <p>Demanda real das OS, reservas, estoque mínimo e entregas previstas de compras aprovadas. A previsão não equivale a recebimento.</p></div>
    <div className="mrp-actions">
     <button className="secondary" onClick={() => void load()} disabled={busy || loading}><RefreshCw size={15}/> Atualizar</button>
     <button className="primary" onClick={() => void runPlanning()} disabled={busy || loading}><ClipboardCheck size={15}/> Executar planejamento</button>
@@ -131,6 +134,7 @@ export default function MRPWorkspace({
   <div className="mrp-summary"><strong>{pending}</strong> recomendações aguardando decisão <span className="mrp-summary-metric">{attention} materiais em atenção · {approved} aprovadas · {converted} convertidas</span>
    {runs[0] && <span>Última rodada: {new Date(runs[0].startedAt).toLocaleString('pt-BR')} · {runs[0].evaluatedMaterials} materiais avaliados</span>}
   </div>
+  {projection.length>0&&<section className="mrp-summary" aria-label="Projeção transacional de materiais"><strong>Previsão transacional</strong><span>{projection.length} SKUs · {projection.filter(x=>x.netReplenishmentMilli>0).length} exigem reposição considerando as OS</span><div>{projection.filter(x=>x.netReplenishmentMilli>0).slice(0,8).map(x=><p key={x.materialId}><button className="text-button" onClick={()=>onMaterial(x.materialId)}>{items.find(r=>r.materialId===x.materialId)?.sku??x.materialId.slice(0,8)}</button> · Demanda OS {quantity(x.openOsDemandMilli)} · Reservado {quantity(x.reservedMilli)} · PO prevista {quantity(x.approvedPoForecastMilli)} · Repor {quantity(x.netReplenishmentMilli)}</p>)}</div><small>Valores em unidades físicas; compras apenas previstas não liberam ATP.</small></section>}
   {notice && <div className="notice"><Check size={15}/><span>{notice}</span><button aria-label="Fechar aviso" onClick={() => setNotice('')}><X size={14}/></button></div>}
   {error && <div className="form-error" role="alert"><TriangleAlert size={16}/> {error}</div>}
   {!loading && items.length > 0 && <div className="mrp-filter-bar"><label><Search size={15}/><span className="sr-only">Buscar material</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar material por código ou descrição" /></label><select aria-label="Filtrar situação da recomendação" value={approvalFilter} onChange={event => setApprovalFilter(event.target.value as typeof approvalFilter)}><option value="all">Todas as decisões</option><option value="draft">Aguardando aprovação</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="converted">Pedido criado</option></select><span>{visibleItems.length} de {items.length} recomendações</span></div>}
