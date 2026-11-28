@@ -99,3 +99,12 @@ test('Tier1 controller staging gate verifies debt aging and source confidentiali
   'denied anonymous financial ledger'])
  assert.ok(src.includes(marker),marker);
 });
+
+test('Tier1 HML UAT never accepts one shared actor as three business identities',()=>{
+ assert.match(browser,/shared staging identity cannot certify distinct controller\/employee UAT/);
+ assert.match(browser,/CISNE_HML_LOGIN_NAME/);
+ assert.match(browser,/mode==='individual'\?\{login:loginName,passphrase:secret\}:\{passphrase:secret\}/);
+ const ui=read('app/EnterpriseDossierWorkspace.tsx');
+ assert.match(ui,/hmlMode==='individual'/);
+ assert.match(ui,/name="login"/);
+});

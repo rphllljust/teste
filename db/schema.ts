@@ -190,6 +190,7 @@ export const mrpEvents=pgTable('mrp_events',{
  fromStatus:text('from_status').notNull(),
  toStatus:text('to_status').notNull(),
  purchaseOrderId:text('purchase_order_id'),
+ reason:text('reason'),
  correlationId:text('correlation_id').notNull(),
  createdAt:text('created_at').notNull(),
 },t=>[

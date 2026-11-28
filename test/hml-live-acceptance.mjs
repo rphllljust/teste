@@ -17,6 +17,7 @@ if (base.origin !== 'https://cisne-web-staging-staging.up.railway.app' ||
   throw new Error('HML_TARGET_INVALID: only the fixed CISNE Staging HTTPS origin is allowed');
 
 const secret = process.env.CISNE_HML_LOGIN_PASSPHRASE || '';
+const loginName = process.env.CISNE_HML_LOGIN_NAME || '';
 const requireAuth = process.env.CISNE_HML_REQUIRE_AUTH === '1';
 const artifactDir = process.env.CISNE_HML_ARTIFACT_DIR || 'test-results/hml-public';
 const profiles = [
@@ -212,16 +213,25 @@ try {
       }
       // Return to the dossier before optional signed-session acceptance.
       await page.goto(pageHref,{waitUntil:'domcontentloaded',...time});
+      const modeResponse=await context.request.get(base.origin+'/api/auth/staging-login',time);
+      assert.equal(modeResponse.status(),200,'Staging auth mode endpoint');
+      const mode=(await modeResponse.json()).authMode;
+      assert.ok(mode==='shared'||mode==='individual');
+      if(requireAuth&&mode!=='individual')
+        throw new Error('NO_GO: shared staging identity cannot certify distinct controller/employee UAT');
 
       if (!secret) {
         results.push({profile:profile.name,public:'PASS',authenticated:'NOT_RUN',records:'NOT_RUN',
           navigation:'PASS',horizontalOverflowPx:Math.max(0,overflow)});
         continue;
       }
-      assert.ok(secret.length>=24 && secret.length<=160,'HML secret has invalid length');
+      assert.ok(secret.length>=(mode==='individual'?32:24) && secret.length<=160,
+       'HML secret has invalid length');
+      if(mode==='individual')
+       assert.ok(loginName.length>=3&&loginName.length<=80,'individual HML username required');
       const login = await context.request.post(base.origin + '/api/auth/staging-login',{
         ...time,headers:{ origin:base.origin,'content-type':'application/json' },
-        data:{passphrase:secret},
+        data:mode==='individual'?{login:loginName,passphrase:secret}:{passphrase:secret},
       });
       // Do not print request/response bodies or session cookie under any circumstances.
       assert.equal(login.status(),200,profile.name+' authenticated HML session');
