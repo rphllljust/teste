@@ -1,0 +1,32 @@
+name: CISNE Tier1 — personal multi-role HML UAT (required for functional GO)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cisne-tier1-personal-uat
+  cancel-in-progress: false
+
+jobs:
+  personal-role-evidence:
+    name: Verified owner A + owner B + employee against live Railway staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Verify three distinct signed sessions and authoritative RBAC
+        env:
+          CISNE_HML_BASE_URL: https://cisne-web-staging-staging.up.railway.app
+          CISNE_HML_TENANT_ID: ${{ secrets.CISNE_HML_TENANT_ID }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+          CISNE_HML_EMPLOYEE_LOGIN: ${{ secrets.CISNE_HML_EMPLOYEE_LOGIN }}
+          CISNE_HML_EMPLOYEE_PASSPHRASE: ${{ secrets.CISNE_HML_EMPLOYEE_PASSPHRASE }}
+        run: node test/hml-personal-multi-role.mjs
