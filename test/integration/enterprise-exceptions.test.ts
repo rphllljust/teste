@@ -94,11 +94,20 @@ test('all-domain queue contains only confirmed owner documents with source modul
  assert.equal(empty.items.length,0);
 });
 test('filtering and validation are consistent without creating financial facts',async()=>{
+ const treasuryCash=await json(await read(owner,'treasury'));
+ assert.ok(treasuryCash.items.some(x=>x.id===ids.cash&&x.code==='RECEIPT_WITHOUT_BANK_MATCH'),
+  'cash settlement without bank match must not be mistaken for bank-reconciled money');
+ assert.ok(treasuryCash.items.some(x=>x.id===ids.payment&&x.code==='PAYMENT_WITHOUT_BANK_MATCH'),
+  'supplier payment is not confirmed until bank statement match');
+ const inventory=await json(await read(owner,'inventory'));
+ assert.equal(inventory.summary.total,0,'baseline contains no materials with stock deficit');
+ const capacity=await json(await read(owner,'capacity'));
+ assert.equal(capacity.summary.total,0,'baseline has no maintenance bookings');
  const payable=await json(await read(owner,'payables'));
  assert.equal(payable.summary.total,1);
  assert.equal(payable.items[0].id,ids.payable);
  const treasury=await json(await read(owner,'treasury'));
- assert.equal(treasury.summary.total,1);
+ assert.equal(treasury.summary.total,3);
  assert.equal(treasury.items[0].id,ids.line);
  assert.equal((await read(owner,'invalid-domain')).status,400);
  const before=await pool.query("SELECT COUNT(*)::int AS n FROM finance_audit_events WHERE actor_id=$1",[owner]);

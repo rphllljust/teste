@@ -2,16 +2,22 @@
 import {useEffect,useState} from 'react';
 import {ArrowRight,AlertTriangle,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
-type Category='all'|'procurement'|'operations'|'measurements'|'billing'|'accounting'|'receivables'|'payables'|'treasury';
+type Category='all'|'procurement'|'inventory'|'capacity'|'operations'|'measurements'|'billing'|'accounting'|'receivables'|'payables'|'treasury';
 type Finding={id:string;category:Category;code:string;severity:'warning'|'critical';
  title:string;orderId:string|null;module:string;date:string;amountScaled:string};
 type ResponseData={asOf:string;items:Finding[];
  summary:{total:number;allOpen:number;byCategory:{category:Category;total:number}[]};
  pageInfo:{page:number;hasMore:boolean};warnings:string[];error?:string};
-const labels:Record<Category,string>={all:'Todos os domínios',procurement:'Compras',operations:'Operações',measurements:'Medições',
+const labels:Record<Category,string>={all:'Todos os domínios',procurement:'Compras',inventory:'Estoque',capacity:'Recursos',operations:'Operações',measurements:'Medições',
  billing:'Faturamento',accounting:'Contabilidade',receivables:'Recebíveis',payables:'Contas a pagar',treasury:'Bancos'};
 const descriptions:Record<string,string>={
  PURCHASE_ORDER_LATE:'Pedido aprovado com prazo previsto ultrapassado e recebimento não concluído',
+ FREE_STOCK_BELOW_MINIMUM:'Saldo físico disponível após reservas caiu abaixo do mínimo cadastrado',
+ RECEIPT_STOCK_MISMATCH:'Quantidade recebida aceita difere do movimento efetivo de entrada no estoque',
+ ASSET_IN_MAINTENANCE_ALLOCATED:'Equipamento fora de serviço mantém agenda operacional ativa',
+ BOOKING_ON_FINISHED_OS:'Alocação permanece ativa em OS concluída ou cancelada',
+ RECEIPT_WITHOUT_BANK_MATCH:'Recebimento ativo sem correspondência a extrato bancário importado',
+ PAYMENT_WITHOUT_BANK_MATCH:'Pagamento ao fornecedor ainda não conciliado com o extrato',
  COMPLETED_WITHOUT_MEASUREMENT:'Ordem concluída sem medição ativa (medições canceladas não encerram a pendência)',
  MEASUREMENT_PENDING_APPROVAL:'Medição em rascunho ou submetida, aguardando aprovação formal',
  EXECUTION_NOT_MEASURED:'Apontamento de execução ativo sem medição válida vinculada',
@@ -55,7 +61,7 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
    <div><span className="eyebrow">CONTROLE TRANSVERSAL</span><h2>
     <AlertTriangle size={16}/> Pendências entre módulos
     {data&&<small>{data.summary.allOpen} ocorrência(s) documentada(s)</small>}</h2>
-    <p>Compras → execução → medição → faturamento → financeiro → bancos → contabilidade. Fontes sem escrituração aparecem como exceções, não como fatos concluídos.</p>
+    <p>Compras → estoque → recursos → execução → medição → faturamento → financeiro → bancos → contabilidade. Fontes sem escrituração aparecem como exceções, não como fatos concluídos.</p>
    </div>
    <div><button className="secondary" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>
     {open?'Recolher fila':'Inspecionar fila'} <ArrowRight size={14}/></button>
