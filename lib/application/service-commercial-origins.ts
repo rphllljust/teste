@@ -62,7 +62,7 @@ export async function linkCommercialOrigin(q:Query,c:Ctx,input:{
 }){
  const base=await scope(q,c,true);
  if(base.ownerId!==c.actorId)throw new ApiError(403,'FORBIDDEN','A origem precisa ser vinculada pelo titular da OS.');
- const hash=await fingerprint({scope:'service.canonical-origin',ctx:c,body:input});
+ const hash=await fingerprint({scope:'service.canonical-origin',tenantId:c.tenantId,needId:c.needId,actorId:c.actorId,body:input});
  const replay=await q(`SELECT need_id,source_type,source_id,request_hash,linked_by_actor_id
   FROM svc_commercial_source_links WHERE tenant_id=$1 AND command_key=$2`,
  [c.tenantId,input.commandKey]);

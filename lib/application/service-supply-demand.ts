@@ -72,7 +72,7 @@ export async function allocatePurchaseDemand(q:Query,c:C,input:{
 }){
  const s=await scoped(q,c,true),owner=String(s.ownerId??''),rev=Number(s.revision??0);
  if(owner!==c.actorId)throw new ApiError(403,'FORBIDDEN','Alocação de compra exige o titular da OS.');
- const hash=await fingerprint({scope:'service.supply-demand',context:c,body:input});
+ const hash=await fingerprint({scope:'service.supply-demand',tenantId:c.tenantId,needId:c.needId,actorId:c.actorId,body:input});
  const old=await q(`SELECT need_id,actor_id,request_hash FROM svc_supply_plan_allocations
   WHERE tenant_id=$1 AND command_key=$2`,[c.tenantId,input.commandKey]);
  if(old.rows.length){

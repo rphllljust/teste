@@ -50,7 +50,7 @@ export async function recordFieldTime(q:Query,c:Ctx,input:{
  commandKey:string;assignmentId:string;action:'start'|'stop';startEventId?:string;
 }){
  await scope(q,c);
- const hash=await fingerprint({scope:'field-time',ctx:c,body:input});
+ const hash=await fingerprint({scope:'field-time',tenantId:c.tenantId,needId:c.needId,actorId:c.actorId,body:input});
  await q('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)',[c.actorId]);
  const prior=await q(`SELECT actor_id,need_id,request_hash FROM svc_field_time_events
    WHERE tenant_id=$1 AND command_key=$2`,[c.tenantId,input.commandKey]);

@@ -36,7 +36,7 @@ export async function openQualityHold(q:Query,c:C,input:{
  assignmentId?:string;
 }){
  const current=await access(q,c);
- const hash=await fingerprint({scope:'service.quality.open',ctx:c,body:input});
+ const hash=await fingerprint({scope:'service.quality.open',tenantId:c.tenantId,needId:c.needId,actorId:c.actorId,body:input});
  const existing=await q(`SELECT need_id,request_hash,opened_by_actor_id
   FROM svc_quality_holds WHERE tenant_id=$1 AND command_key=$2`,[c.tenantId,input.commandKey]);
  if(existing.rows.length){
