@@ -20,7 +20,8 @@ function req(user:string,scope:string,body?:object){
  const options:RequestInit=body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{};
  return setTestIdentity(new Request(endpoint+scope,options),user);
 }
-async function json(res:Response){return await res.clone().json() as Record<string,any>;}
+type CrmTestResponse = Record<string,unknown> & {activities: unknown[];offers: unknown[]};
+async function json(res:Response){return await res.clone().json() as CrmTestResponse;}
 async function action(scope:string,user:string,body:Record<string,unknown>){
  const runner=scope==='engagement'?engagement:scope==='revenue'?revenue:governance;
  return runner(req(user,scope,{key:randomUUID(),...body}));
