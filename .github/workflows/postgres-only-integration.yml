@@ -182,7 +182,11 @@ jobs:
             '0038_service_measurement_finance_bridge',
             '0039_service_material_catalog_binding',
             '0040_service_enterprise_execution_and_supply',
-          '0041_mrp_approval_revocation',
+            '0041_mrp_approval_revocation',
+            '0042_crm_engagement_tier1',
+            '0043_crm_revenue_tier1',
+            '0044_crm_commercial_tier1',
+            '0045_crm_integration_evidence',
           ];
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;
