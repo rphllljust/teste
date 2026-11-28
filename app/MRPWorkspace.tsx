@@ -29,6 +29,8 @@ export default function MRPWorkspace({
  const [projection,setProjection]=useState<CurrentProjection[]>([]);
  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
  const [converting, setConverting] = useState<Recommendation | null>(null);
+ const [revoking, setRevoking] = useState<Recommendation | null>(null);
+ const [revokeReason,setRevokeReason] = useState('');
  const [query, setQuery] = useState('');
  const [approvalFilter, setApprovalFilter] = useState<'all' | Recommendation['approvalStatus']>('all');
  const [loading, setLoading] = useState(true);
@@ -76,6 +78,20 @@ export default function MRPWorkspace({
    await load();
   } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível decidir.'); }
   finally { setBusy(false); }
+ }
+ async function revokeApproval(event: FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(!revoking||busy||revokeReason.trim().length<8)return;
+  setBusy(true);setError('');setNotice('');
+  try{
+   await api('/api/mrp/commands',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({command:'reject',recommendationId:revoking.recommendationId,
+     expectedVersion:revoking.rowVersion,reason:revokeReason.trim()})});
+   setNotice('Aprovação revogada com justificativa. Execute novo MRP para recalcular a demanda.');
+   setRevoking(null);setRevokeReason('');
+   await load();
+  }catch(cause){setError(cause instanceof Error?cause.message:'Revogação indisponível.');}
+  finally{setBusy(false);}
  }
  async function openConversion(rec: Recommendation) {
   setError(''); retry.current = null;
@@ -154,12 +170,27 @@ export default function MRPWorkspace({
         <button className="secondary" disabled={busy} onClick={() => void decide(rec, 'approve')}>Aprovar</button>
         <button className="text-button" disabled={busy} onClick={() => void decide(rec, 'reject')}>Rejeitar</button>
        </>}
-       {rec.approvalStatus === 'approved' && <button className="primary" disabled={busy} onClick={() => void openConversion(rec)}><ShoppingCart size={14}/> Criar pedido</button>}
+       {rec.approvalStatus === 'approved' && <>
+        <button className="primary" disabled={busy} onClick={() => void openConversion(rec)}><ShoppingCart size={14}/> Criar pedido</button>
+        <button className="secondary" disabled={busy} onClick={()=>{setRevoking(rec);setRevokeReason('');}}>Revogar aprovação</button>
+       </>}
        {rec.approvalStatus === 'converted' && rec.purchaseOrderId && <button className="text-button" onClick={() => onPurchaseOrder?.(rec.purchaseOrderId!)}>Abrir compra <ArrowRight size={14}/></button>}
       </div>
      </div>)}
      </div>}
   {!loading && items.length > 0 && !visibleItems.length && <div className="mrp-empty"><Package size={22}/><span>Nenhuma recomendação corresponde ao filtro atual.</span></div>}
+  {revoking&&<form className="mrp-conversion" onSubmit={event=>void revokeApproval(event)}>
+   <h3>Revogar aprovação do material {revoking.sku}</h3>
+   <p>Esta decisão é registrada no histórico. A recomendação não poderá gerar compra e uma nova rodada MRP poderá recalcular o saldo.</p>
+   <label>Justificativa obrigatória
+    <textarea required minLength={8} maxLength={1000} value={revokeReason}
+     onChange={event=>setRevokeReason(event.target.value)} placeholder="Ex.: demanda da OS atualizada após nova entrada física"/>
+   </label>
+   <div className="mrp-actions">
+    <button type="button" className="secondary" disabled={busy} onClick={()=>setRevoking(null)}>Cancelar</button>
+    <button type="submit" className="primary" disabled={busy||revokeReason.trim().length<8}>Revogar aprovação e permitir replanejamento</button>
+   </div>
+  </form>}
   {converting && <form className="mrp-conversion" onSubmit={e => void convert(e)}>
    <div><span className="eyebrow">CONVERSÃO AUTORIZADA · COMPRAS</span>
     <h3>Novo pedido: {converting.sku}</h3>
