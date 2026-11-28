@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-type Material={id:string;sku:string;name:string;unit:string;plannedMilli:string;linkedPurchaseMilli:string;
+type Material={id:string;itemId:string;sku:string;name:string;unit:string;plannedMilli:string;linkedPurchaseMilli:string;
  coveredByPurchaseOrders:boolean};
 type PO={purchaseLineId:string;reference:string;sku:string;itemId:string;status:string;orderedMilli:string;committedMilli:string;acceptedMilli:string;receivedStockMilli:string};
 type D={planRevision:number;materials:Material[];openPurchaseLines:PO[];ownerCanLink:boolean;links:unknown[];

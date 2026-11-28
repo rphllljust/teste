@@ -2,7 +2,6 @@ import {ApiError,fingerprint} from '../api/http';
 import {memberRole,isVerifiedOwner,type Query} from './service-needs';
 type C={tenantId:string;needId:string;actorId:string;correlationId:string};
 const n=(v:unknown)=>BigInt(String(v??0));
-const nonneg=(v:bigint)=>v>0n?v:0n;
 async function scoped(q:Query,c:C,locked=false){
  await memberRole(q,c.tenantId,c.actorId);
  if(!await isVerifiedOwner(q,c.tenantId,c.actorId))throw new ApiError(403,'FORBIDDEN','Somente controladores verificados acessam a demanda.');
