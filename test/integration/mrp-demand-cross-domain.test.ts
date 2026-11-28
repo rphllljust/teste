@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- SQL fixtures and JSON-projected route payloads */
 /* Actual business route handlers against disposable PostgreSQL, not a mocked MRP. */
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -107,7 +108,7 @@ test('MRP consolidates OS demand, physical reservations, approved PO and receipt
  const stale=await payload(await mrpCommand(r(actor,'/api/mrp/commands',{
   command:'convert',recommendationId:rec.recommendationId,expectedVersion:2,
   purchaseOrderId:randomUUID(),lineId:randomUUID(),supplierId,
-  reference:'STALE-MRP-REF',expectedOn:tomorrow,unitPrice:50000,
+  reference:'STALE-MRP-REF',expectedOn:tomorrow,unitPrice:'5',
  })),409);
  assert.equal(stale.code,'MRP_REPLAN_REQUIRED','obsolete PO approval fails closed');
 
