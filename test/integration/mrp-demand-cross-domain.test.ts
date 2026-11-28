@@ -114,11 +114,11 @@ test('MRP consolidates OS demand, physical reservations, approved PO and receipt
  assert.equal((await mrpCommand(r(actor,'/api/mrp/commands',{
   command:'reject',recommendationId:rec.recommendationId,expectedVersion:2,
   reason:'short',
- })).status,400,'approved revocation requires meaningful reason');
+ }))).status,400,'approved revocation requires meaningful reason');
  assert.equal((await mrpCommand(r(outsider,'/api/mrp/commands',{
   command:'reject',recommendationId:rec.recommendationId,expectedVersion:2,
   reason:'Foreign actor must not revoke approvals',
- })).status,404);
+ }))).status,404);
  const revoked=await payload(await mrpCommand(r(actor,'/api/mrp/commands',{
   command:'reject',recommendationId:rec.recommendationId,expectedVersion:2,
   reason:'Original requirement superseded by newly approved supplier purchase',
