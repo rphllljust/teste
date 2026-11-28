@@ -25,6 +25,12 @@ import {POST as recordReceipt} from '../../app/api/finance/receivables/settlemen
 import {GET as cashAssurance} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/finance-assurance/route';
 import {POST as reconcileBatch} from '../../app/api/bank/reconciliation-batches/route';
 import {GET as logisticsGet} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/logistics/route';
+import {GET as commercialOriginsGet,POST as commercialOriginsPost} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/commercial-origins/route';
+import {GET as supplyDemandGet,POST as supplyDemandPost} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/supply-demand/route';
+import {GET as employeeTimeGet,POST as employeeTimePost} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/field-time/route';
+import {GET as qualityGet,POST as qualityPost} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/quality-holds/route';
+import {GET as costGet} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/cost-to-serve/route';
+import {GET as journeyGet} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/enterprise-journey/route';
 import {GET as materialDossier,POST as bindMaterial} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/material-plan/route';
 import {GET as fulfillment} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/fulfillment-readiness/route';
 import {POST as inventoryPost} from '../../app/api/inventory/route';
@@ -175,6 +181,31 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal((await cmd(admin,tenantA,needId,{command:'convert',orderId})).status,403,'admin cannot become owner of OS');
  const conv=await cmd(abrahim,tenantA,needId,{command:'convert',orderId});assert.equal(conv.status,200);assert.equal(conv.body.orderStatus,'draft');
  assert.equal((await pool.query('SELECT status FROM service_orders WHERE id=$1',[orderId])).rows[0].status,'draft');
+ // W12: commercial source links must resolve approved NATIVE client/proposal/contract/PO.
+ // Free-text references captured at intake do not count as a signed native origin.
+ const legalClient=randomUUID(),acceptedProposal=randomUUID(),customerPO=randomUUID(),activeContract=randomUUID();
+ await pool.query("INSERT INTO clients(id,owner_id,legal_name,status,created_at,updated_at) VALUES($1,$2,'Cliente Ficticio Ltda','active',$3,$3)",[legalClient,abrahim,now]);
+ await pool.query("INSERT INTO proposals(id,owner_id,client_id,title,scope,valid_until,status,total,evidence_reference,created_at,updated_at) VALUES($1,$2,$3,'Proposta aceite sintetico','Escopo operacional sintetico','2027-12-31','accepted',550000,'ACEITE-CI-01',$4,$4)",[acceptedProposal,abrahim,legalClient,now]);
+ await pool.query("INSERT INTO purchase_orders(id,owner_id,client_id,proposal_id,reference,received_date,status,created_at,updated_at) VALUES($1,$2,$3,$4,'CLIENT-PO-CI-001','2026-11-28','registered',$5,$5)",[customerPO,abrahim,legalClient,acceptedProposal,now]);
+ await pool.query("INSERT INTO contracts(id,owner_id,client_id,proposal_id,purchase_order_id,reference,scope,starts_on,status,signed_reference,created_at,updated_at) VALUES($1,$2,$3,$4,$5,'CT-CI-001','Synthetic active service','2026-11-28','active','SIGN-CI-001',$6,$6)",[activeContract,abrahim,legalClient,acceptedProposal,customerPO,now]);
+ const origin=(who:string,body:Record<string,unknown>)=>commercialOriginsPost(post(who,body),np(tenantA,needId));
+ const originLink={commandKey:randomUUID(),sourceType:'proposal',sourceId:acceptedProposal};
+ assert.equal((await origin(employee,originLink)).status,403,'employee cannot bind native proposal');
+ assert.equal((await origin(otherOwner,originLink)).status,404,'other tenant cannot bind a source');
+ assert.equal((await origin(rafael,originLink)).status,403,'co-owner cannot post in the ledger principal of the OS');
+ assert.equal((await origin(abrahim,{...originLink,sourceId:randomUUID()})).status,409,'forged proposal identity rejected');
+ assert.equal((await origin(abrahim,originLink)).status,201,'native accepted proposal linked');
+ assert.equal((await origin(abrahim,originLink)).status,200,'identical commercial source command idempotent');
+ assert.equal((await origin(abrahim,{commandKey:randomUUID(),sourceType:'contract',sourceId:activeContract})).status,201,'active contract linked to accepted proposal');
+ assert.equal((await origin(abrahim,{commandKey:randomUUID(),sourceType:'customer_po',sourceId:customerPO})).status,201,'customer PO linked to same native client/proposal');
+ const origins=await commercialOriginsGet(get(rafael),np(tenantA,needId));
+ assert.equal(origins.status,200);
+ const commerce=await origins.json() as any;
+ assert.equal(commerce.status,'CANONICAL_SOURCES_LINKED');
+ assert.equal(commerce.sources.length,3);
+ assert.ok(commerce.sources.every((x:any)=>x.verified),'canonical chain remains verifiable');
+ assert.equal((await commercialOriginsGet(get(employee),np(tenantA,needId))).status,403,'employee cannot inspect native business contracts');
+
  // (4) planning separate from actuals; (5) explicit release before assignment
  assert.equal((await cmd(abrahim,tenantA,needId,{command:'assign',employeeActorId:employee})).status,409,'no assignment before release');
  assert.equal((await cmd(abrahim,tenantA,needId,{command:'release'})).status,409,'release needs a plan');
@@ -225,6 +256,28 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const secondOwnerView=await materialDossier(get(rafael),np(tenantA,needId));
  assert.equal(secondOwnerView.status,200);
  assert.equal((await secondOwnerView.json() as any).ownerCanBind,false);
+ // W12: a real supplier PO line can fund material demand exactly once across services.
+ const purchaseSupplier=randomUUID(),purchaseId=randomUUID(),purchaseLineId=randomUUID();
+ await pool.query("INSERT INTO suppliers(id,owner_id,legal_name,document,created_at,updated_at,request_hash) VALUES($1,$2,'Fornecedor ficticio de material',$3,$4,$4,'ci-supply')",[purchaseSupplier,abrahim,'CI-'+purchaseSupplier,now]);
+ await pool.query("INSERT INTO supplier_purchase_orders(id,owner_id,supplier_id,item_id,reference,quantity,unit_price,total,expected_on,status,created_at,updated_at,request_hash) VALUES($1,$2,$3,$4,$5,5500,10000,55000,'2027-01-01','approved',$6,$6,'ci-supply-po')",[purchaseId,abrahim,purchaseSupplier,materialId,'PO-CI-'+purchaseId.slice(0,8),now]);
+ await pool.query("INSERT INTO supplier_purchase_order_lines(id,order_id,owner_id,item_id,position,quantity,unit_price,subtotal,created_at) VALUES($1,$2,$3,$4,1,5500,10000,55000,$5)",[purchaseLineId,purchaseId,abrahim,materialId,now]);
+ const bindingId=(await pool.query('SELECT id FROM svc_material_plan_bindings WHERE need_id=$1',[needId])).rows[0].id as string;
+ const allocateSupply=(who:string,input:Record<string,unknown>)=>supplyDemandPost(post(who,input),np(tenantA,needId));
+ const allocation={commandKey:randomUUID(),materialBindingId:bindingId,purchaseOrderLineId:purchaseLineId,quantityMilli:5500};
+ assert.equal((await allocateSupply(employee,allocation)).status,403);
+ assert.equal((await allocateSupply(otherOwner,allocation)).status,404);
+ assert.equal((await allocateSupply(rafael,allocation)).status,403);
+ assert.equal((await allocateSupply(abrahim,allocation)).status,201,'approved PO allocated to the planned SKU');
+ assert.equal((await allocateSupply(abrahim,allocation)).status,200,'purchase allocation idempotent');
+ assert.equal((await allocateSupply(abrahim,{...allocation,commandKey:randomUUID(),quantityMilli:1})).status,409,'PO cannot be overallocated across needs');
+ const supplierDemand=await supplyDemandGet(get(rafael),np(tenantA,needId));
+ assert.equal(supplierDemand.status,200);
+ const demand=await supplierDemand.json() as any;
+ assert.equal(demand.summary.covered,1);
+ assert.equal(demand.materials[0].linkedPurchaseMilli,'5500');
+ assert.equal(demand.materials[0].itemId,materialId);
+ assert.equal((await supplyDemandGet(get(employee),np(tenantA,needId))).status,403);
+
  const foreignSku=randomUUID();
  assert.equal((await inv(abrahim,{type:'create',id:foreignSku,sku:'CI-'+foreignSku.slice(0,8),
   name:'Material estranho ao plano',unit:'kg',minimum:'0'})).status,201);
@@ -297,6 +350,44 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const started=await cmd(employee,tenantA,needId,{command:'start_execution',assignmentId});
  assert.equal(started.status,200);
  assert.equal(started.body.orderStatus,'executing');
+ // W12: authenticated clock events and distinct owner review are real persisted time evidence.
+ const timeCommand=(who:string,data:Record<string,unknown>)=>employeeTimePost(post(who,data),np(tenantA,needId));
+ const startTime={action:'start',commandKey:randomUUID(),assignmentId};
+ assert.equal((await timeCommand(employee2,startTime)).status,404,'other employee may not start someone else session');
+ assert.equal((await timeCommand(employee,startTime)).status,201);
+ assert.equal((await timeCommand(employee,startTime)).status,200,'clock-in idempotency');
+ assert.equal((await timeCommand(employee,{...startTime,commandKey:randomUUID()})).status,409,'one employee cannot clock into two active shifts');
+ const timeStarted=await employeeTimeGet(get(employee),np(tenantA,needId));
+ assert.equal(timeStarted.status,200);
+ const running=(await timeStarted.json() as any).events.find((x:any)=>x.kind==='start');
+ assert.ok(running?.id,'server-generated time start is persisted');
+ assert.equal((await timeCommand(employee,{action:'stop',commandKey:randomUUID(),assignmentId,startEventId:randomUUID()})).status,409,'cannot stop a foreign session');
+ assert.equal((await timeCommand(employee,{action:'stop',commandKey:randomUUID(),assignmentId,startEventId:running.id})).status,201,'real session stopped');
+ const timeEvents=(await (await employeeTimeGet(get(rafael),np(tenantA,needId))).json() as any).events;
+ const stopped=timeEvents.find((x:any)=>x.kind==='stop');
+ assert.ok(stopped,'stop event has persisted provenance');
+ assert.equal((await timeCommand(employee,{action:'review',commandKey:randomUUID(),stopEventId:stopped.id,decision:'accepted',reason:'Conferido na OS'})).status,403,'worker cannot review own time');
+ assert.equal((await timeCommand(rafael,{action:'review',commandKey:randomUUID(),stopEventId:stopped.id,decision:'accepted',reason:'Jornada confirmada por controlador'})).status,201,'controller accepts independent employee time');
+ const reviewed=(await (await employeeTimeGet(get(rafael),np(tenantA,needId))).json() as any);
+ assert.equal(reviewed.summary.pendingReviews,0);
+ assert.equal((await employeeTimeGet(get(otherOwner),np(tenantA,needId))).status,404);
+ // W12 quality: critical issue blocks real work and has immutable independent resolution.
+ const holdCommand=(who:string,data:Record<string,unknown>)=>qualityPost(post(who,data),np(tenantA,needId));
+ const opened=await holdCommand(employee,{action:'open',commandKey:randomUUID(),assignmentId,
+  kind:'safety',severity:'critical',description:'Ponto perigoso identificado durante a OS ficticia'});
+ assert.equal(opened.status,201,'worker records real safety blocker');
+ const issue=(await opened.json() as any).items[0];
+ assert.ok(issue?.id);
+ const blocked=await cmd(employee,tenantA,needId,{command:'record_actual',id:randomUUID(),assignmentId,
+  line:{kind:'hours',resourceRef:'Horas campo',quantityMilli:1000,unit:'h'}});
+ assert.equal(blocked.status,409,'critical quality event prevents production posting');
+ assert.equal((await holdCommand(employee,{action:'decide',commandKey:randomUUID(),holdId:issue.id,
+  decision:'resolved',reason:'Tentativa do próprio empregado de resolver o desvio'})).status,403);
+ assert.equal((await holdCommand(rafael,{action:'decide',commandKey:randomUUID(),holdId:issue.id,
+  decision:'resolved',reason:'Inspeção independente comprova segurança na execução'})).status,201);
+ assert.equal((await qualityGet(get(rafael),np(tenantA,needId))).status,200);
+ assert.equal((await qualityGet(get(otherOwner),np(tenantA,needId))).status,404);
+
  assert.equal((await bindMaterial(post(abrahim,{...mapLine,commandKey:randomUUID()}),np(tenantA,needId))).status,409,
   'SKU master-data cannot be changed after execution started');
  // Actual warehouse debit uses the exact reservation/source document, not an
@@ -306,6 +397,16 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
   reservationId:materialReservationId,quantity:'2',reference:'Synthetic field material issued'
  }));
  assert.equal(invConsume.status,201,JSON.stringify(await invConsume.clone().json()));
+ // W12: owner-only cost-to-serve does not invent a purchase receipt or material valuation.
+ assert.equal((await costGet(get(employee),np(tenantA,needId))).status,403);
+ assert.equal((await costGet(get(otherOwner),np(tenantA,needId))).status,404);
+ const costView=await costGet(get(rafael),np(tenantA,needId));
+ assert.equal(costView.status,200);
+ const costEvidence=await costView.json() as any;
+ assert.equal(costEvidence.actual.unvaluedEventCount,1,'manual stock inflow cannot be valued from a PO not received');
+ assert.equal(costEvidence.actual.materialsEstimatedScaled,'0');
+ assert.ok(costEvidence.warnings.some((w:string)=>w.includes('NÃO SOMAR')));
+
  // Regression across #391 + #392: a managed service may not forge a direct
  // warehouse exit after reserving materials, even when unreserved stock remains.
  const unmanagedOut=await inventoryPost(post(abrahim,{
@@ -412,6 +513,21 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const finish=await cmd(rafael,tenantA,needId,{command:'review_work_report',reportId:report2,decision:'accepted',reason:'Conferido e aceito mediante evidência operacional'});
  assert.equal(finish.status,200);assert.equal(finish.body.status,'completed');assert.equal(finish.body.readyForMeasurement,true);
  assert.deepEqual((await pool.query('SELECT status,version FROM service_orders WHERE id=$1',[orderId])).rows[0],{status:'completed',version:4});
+ // W12: cross-domain journey observes actual facts and MUST NEVER declare human GO.
+ assert.equal((await journeyGet(get(employee),np(tenantA,needId))).status,403);
+ assert.equal((await journeyGet(get(otherOwner),np(tenantA,needId))).status,404);
+ const journey=await journeyGet(get(rafael),np(tenantA,needId));
+ assert.equal(journey.status,200,JSON.stringify(await journey.clone().json()));
+ const journeyProof=await journey.json() as any;
+ assert.equal(journeyProof.steps.length,26);
+ assert.equal(journeyProof.goDecision,'PENDING_HUMAN_ACCEPTANCE');
+ assert.equal(journeyProof.steps.find((x:any)=>x.code==='NATIVE_SOURCE')?.state,'VERIFIED');
+ assert.equal(journeyProof.steps.find((x:any)=>x.code==='PO_ALLOCATIONS')?.state,'VERIFIED');
+ assert.equal(journeyProof.steps.find((x:any)=>x.code==='QUALITY_CLEARED')?.state,'VERIFIED');
+ assert.equal(journeyProof.steps.find((x:any)=>x.code==='TIMESHEETS_REVIEWED')?.state,'VERIFIED');
+ assert.equal(journeyProof.steps.find((x:any)=>x.code==='REAL_UAT_SIGNOFF')?.state,'PENDING');
+ assert.ok(journeyProof.summary.pending>=1,'technical CI must not sign-off the human UAT stage');
+
 
  // Tier 1 vertical slice: accepted report -> linked measurement -> independent approval -> billing -> A/R.
  assert.equal((await orderCommand(post(abrahim,{id:orderId,version:4,key:randomUUID(),command:'measure',description:'Medição genérica sem relatório',amount:'4500,00'}))).status,409,'generic endpoint cannot bypass accepted field report');
