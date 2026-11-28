@@ -35,7 +35,7 @@ export async function getServiceEnterpriseJourney(q:Query,c:Context){
   (SELECT count(*)::int FROM svc_material_plan_bindings b
    WHERE b.tenant_id=$1 AND b.need_id=$2 AND b.plan_revision=
     (SELECT max(revision) FROM svc_plan_revisions WHERE tenant_id=$1 AND need_id=$2)) AS sku_links,
-  (SELECT count(*)::int FROM svc_supply_plan_allocations a
+  (SELECT count(DISTINCT a.material_binding_id)::int FROM svc_supply_plan_allocations a
    WHERE a.tenant_id=$1 AND a.need_id=$2 AND a.plan_revision=
     (SELECT max(revision) FROM svc_plan_revisions WHERE tenant_id=$1 AND need_id=$2)) AS supply_links,
   (SELECT count(*)::int FROM svc_executions s WHERE s.tenant_id=$1 AND s.need_id=$2) AS executions,
@@ -82,10 +82,10 @@ export async function getServiceEnterpriseJourney(q:Query,c:Context){
  check('Planejamento','PLAN_REVISED','Planejamento versionado',
   num(f.revisions)>0,'Revisões imutáveis de recursos, quantidades e unidades');
  check('Suprimentos','SKUS_MAPPED','Materiais vinculados a SKU',
-  !!op.get('PLAN_MATERIAL_COVERAGE')||num(f.sku_links)>0,
+  operational.materialLines.length>0&&operational.materialLines.every(x=>x.skuLinked),
   'Correspondência exata ao cadastro físico e à revisão de planejamento',num(f.materials)>0);
  check('Suprimentos','PO_ALLOCATIONS','PO alocada à demanda',
-  num(f.supply_links)>0,'Linhas aprovadas de compras distribuídas sem dupla alocação',num(f.materials)>0);
+  num(f.supply_links)>=num(f.materials),'Linhas aprovadas de compras distribuídas sem dupla alocação',num(f.materials)>0);
  check('Estoque','STOCK_RESERVED','Materiais efetivamente reservados',
   !!op.get('PLAN_MATERIAL_COVERAGE'),'Reserva de estoque da mesma OS; PO não conta como entrega',num(f.materials)>0);
  check('Recursos','CAPACITY_ALLOCATED','Capacidade de equipe e frota',
