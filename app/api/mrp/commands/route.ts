@@ -15,7 +15,7 @@ const money = z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,4})?$/)
  }).refine(value => Number.isSafeInteger(value) && value > 0);
 const command = z.discriminatedUnion('command', [
  z.object({ ...base, command: z.literal('approve') }).strict(),
- z.object({ ...base, command: z.literal('reject') }).strict(),
+ z.object({ ...base, command: z.literal('reject'), reason:z.string().trim().min(8).max(1000).optional() }).strict(),
  z.object({
   ...base, command: z.literal('convert'), purchaseOrderId: uuid, lineId: uuid,
   supplierId: uuid, reference: z.string().trim().min(3).max(80),
@@ -74,21 +74,27 @@ export async function POST(request: Request) {
    return respond({ ...result, recommendationId: rec.id, purchaseOrderId: data.purchaseOrderId }, context, 201);
   }
 
-  if (rec.status !== 'draft' || rec.row_version !== data.expectedVersion)
-   throw new ApiError(409, 'VERSION_CONFLICT', 'Atualize a recomendação antes de decidir.');
+  const revokeApproved=data.command==='reject'&&rec.status==='approved';
+  if (rec.row_version !== data.expectedVersion ||
+      (rec.status!=='draft'&&!revokeApproved))
+   throw new ApiError(409, 'VERSION_CONFLICT', 'A recomendação foi alterada. Recarregue antes de decidir.');
+  if(revokeApproved&&!data.reason)
+   throw new ApiError(400,'MRP_REVOCATION_REASON_REQUIRED',
+    'Revogar uma aprovação exige justificativa auditável.');
   const target = data.command === 'approve' ? 'approved' : 'rejected';
   const now = new Date().toISOString();
   const results = await db.batch([
    db.prepare(`UPDATE mrp_recommendations SET status=?,updated_at=?,row_version=row_version+1
-     WHERE id=? AND owner_id=? AND status='draft' AND row_version=?
+     WHERE id=? AND owner_id=? AND status=? AND row_version=?
        AND EXISTS(SELECT 1 FROM mrp_runs WHERE id=mrp_recommendations.run_id AND owner_id=? AND status='completed')`)
-    .bind(target, now, rec.id, context.actorId, data.expectedVersion, context.actorId),
+    .bind(target, now, rec.id, context.actorId, rec.status, data.expectedVersion, context.actorId),
    db.prepare(`INSERT INTO mrp_events
-     (id,recommendation_id,owner_id,actor_id,command,from_status,to_status,purchase_order_id,correlation_id,created_at)
-     SELECT ?,?,?,?,?,?,?,?,?,? FROM mrp_recommendations
+     (id,recommendation_id,owner_id,actor_id,command,from_status,to_status,purchase_order_id,correlation_id,created_at,reason)
+     SELECT ?,?,?,?,?,?,?,?,?,?,? FROM mrp_recommendations
      WHERE id=? AND owner_id=? AND status=? AND row_version=? AND changes()=1`)
     .bind(crypto.randomUUID(), rec.id, context.actorId, context.actorId, data.command,
-     'draft', target, null, context.correlationId, now,
+     rec.status, target, null, context.correlationId, now,
+     data.command==='reject'?(data.reason??null):null,
      rec.id, context.actorId, target, data.expectedVersion + 1),
   ]);
   if (results[0].meta.changes !== 1 || results[1].meta.changes !== 1)

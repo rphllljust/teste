@@ -111,7 +111,29 @@ test('MRP consolidates OS demand, physical reservations, approved PO and receipt
   reference:'STALE-MRP-REF',expectedOn:tomorrow,unitPrice:'5',
  })),409);
  assert.equal(stale.code,'MRP_REPLAN_REQUIRED','obsolete PO approval fails closed');
-
+ assert.equal((await mrpCommand(r(actor,'/api/mrp/commands',{
+  command:'reject',recommendationId:rec.recommendationId,expectedVersion:2,
+  reason:'short',
+ })).status,400,'approved revocation requires meaningful reason');
+ assert.equal((await mrpCommand(r(outsider,'/api/mrp/commands',{
+  command:'reject',recommendationId:rec.recommendationId,expectedVersion:2,
+  reason:'Foreign actor must not revoke approvals',
+ })).status,404);
+ const revoked=await payload(await mrpCommand(r(actor,'/api/mrp/commands',{
+  command:'reject',recommendationId:rec.recommendationId,expectedVersion:2,
+  reason:'Original requirement superseded by newly approved supplier purchase',
+ })),200);
+ assert.equal(revoked.approvalStatus,'rejected');
+ const audit=await pool.query('SELECT from_status,to_status,reason FROM mrp_events WHERE recommendation_id=$1 AND command=\'reject\'',
+  [rec.recommendationId]);
+ assert.equal(audit.rows[0].from_status,'approved');
+ assert.match(audit.rows[0].reason,/superseded/);
+ const recalculated=await payload(await mrpPost(r(actor,'/api/mrp',{horizonDays:30})),201);
+ assert.equal(recalculated.recommendations,1,'approved but stale planning can be safely superseded');
+ const renewed=await payload(await mrpGet(r(actor,'/api/mrp')),200);
+ assert.ok(renewed.recommendations.some((x:any)=>x.materialId===itemId&&
+  x.approvalStatus==='draft'&&x.netRequirement===5000));
+ 
  await payload(await receive(r(actor,'/api/procurement/'+poId+'/receipts',{
   key:randomUUID(),version:2,reference:'CI-MRP-RECEIPT',
   lines:[{lineId:poLineId,accepted:'4',rejected:'0'}],
