@@ -25,6 +25,7 @@ import {POST as recordReceipt} from '../../app/api/finance/receivables/settlemen
 import {GET as cashAssurance} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/finance-assurance/route';
 import {POST as reconcileBatch} from '../../app/api/bank/reconciliation-batches/route';
 import {GET as logisticsGet} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/logistics/route';
+import {GET as materialDossier,POST as bindMaterial} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/material-plan/route';
 import {POST as inventoryPost} from '../../app/api/inventory/route';
 import {POST as allocateResource} from '../../app/api/resources/allocations/route';
 
@@ -203,6 +204,26 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal(ownerView.canMutate,false,'co-owner can inspect but cannot post into other financial/stock principal');
  const inv=(who:string,data:Record<string,unknown>)=>inventoryPost(post(who,data));
  assert.equal((await inv(abrahim,{type:'create',id:materialId,sku:'CI-'+materialId.slice(0,8),name:'Material Ficticio',unit:'kg',minimum:'0'})).status,201);
+ const mapLine={commandKey:randomUUID(),resourceRef:'Material M1',unit:'kg',itemId:materialId};
+ assert.equal((await bindMaterial(post(employee,mapLine),np(tenantA,needId))).status,403);
+ assert.equal((await bindMaterial(post(otherOwner,mapLine),np(tenantA,needId))).status,404);
+ assert.equal((await bindMaterial(post(rafael,mapLine),np(tenantA,needId))).status,403,
+  'second controller cannot bind a SKU in the financial/stock principal of the OS creator');
+ assert.equal((await bindMaterial(post(abrahim,{...mapLine,unit:'m³'}),np(tenantA,needId))).status,409,
+  'source line must match the approved plan exactly, no implicit unit conversion');
+ const mapped=await bindMaterial(post(abrahim,mapLine),np(tenantA,needId));
+ assert.equal(mapped.status,201,JSON.stringify(await mapped.clone().json()));
+ const firstLink=await mapped.json() as any;
+ assert.equal(firstLink.state,'CATALOG_LINKED');
+ assert.equal(firstLink.summary.linked,1);
+ assert.equal(firstLink.materials[0].itemId,materialId);
+ assert.equal((await bindMaterial(post(abrahim,mapLine),np(tenantA,needId))).status,200,
+  'a second submission of the same commandKey is idempotent');
+ assert.equal((await bindMaterial(post(abrahim,{...mapLine,commandKey:randomUUID()}),np(tenantA,needId))).status,409,
+  'the same planned material cannot silently change its immutable SKU');
+ const secondOwnerView=await materialDossier(get(rafael),np(tenantA,needId));
+ assert.equal(secondOwnerView.status,200);
+ assert.equal((await secondOwnerView.json() as any).ownerCanBind,false);
  assert.equal((await inv(abrahim,{type:'move',id:randomUUID(),itemId:materialId,direction:'in',quantity:'10',reference:'Synthetic receipt into inventory',orderId:null})).status,201);
  const reserve={type:'reserve',id:materialReservationId,itemId:materialId,sourceDocumentType:'service-order',
   sourceDocumentId:orderId,quantity:'5.5',reference:'Material for synthetic service order'};
@@ -251,6 +272,8 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const started=await cmd(employee,tenantA,needId,{command:'start_execution',assignmentId});
  assert.equal(started.status,200);
  assert.equal(started.body.orderStatus,'executing');
+ assert.equal((await bindMaterial(post(abrahim,{...mapLine,commandKey:randomUUID()}),np(tenantA,needId))).status,409,
+  'SKU master-data cannot be changed after execution started');
  // Actual warehouse debit uses the exact reservation/source document, not an
  // unreserved direct movement; it remains observable from the OS dossier.
  const invConsume=await inventoryPost(post(abrahim,{
