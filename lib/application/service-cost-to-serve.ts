@@ -4,7 +4,6 @@ type C={tenantId:string;needId:string;actorId:string};
 const v=(value:unknown)=>BigInt(String(value??0));
 const scale=(cents:unknown)=>(v(cents)*100n).toString();
 const s=(x:unknown)=>String(x??'');
-const abs=(v:bigint)=>v<0n?-v:v;
 function rounded(n:bigint,denominator:bigint){if(denominator<=0n)throw Error('INVALID_COST_DENOMINATOR');
  return (n+(denominator/2n))/denominator;
 }

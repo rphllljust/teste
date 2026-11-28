@@ -10,7 +10,7 @@ export async function GET(req:Request,route:{params:Promise<{id:string;needId:st
   if(!z.string().uuid().safeParse(id).success||!z.string().uuid().safeParse(needId).success)
    throw new ApiError(400,'VALIDATION_FAILED','Identificador empresarial inválido.');
   const result=await database().transaction(async q=>{
-   await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
    return costToServe(q,{tenantId:id,needId,actorId:ctx!.actorId});
   });
   return respond(result,ctx);
