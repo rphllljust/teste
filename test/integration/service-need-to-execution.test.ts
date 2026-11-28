@@ -34,6 +34,7 @@ import {GET as journeyGet} from '../../app/api/enterprise/tenants/[id]/service-n
 import {GET as materialDossier,POST as bindMaterial} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/material-plan/route';
 import {GET as fulfillment} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/fulfillment-readiness/route';
 import {POST as inventoryPost} from '../../app/api/inventory/route';
+import {POST as procurementCommandWave12} from '../../app/api/procurement/[id]/commands/route';
 import {POST as allocateResource} from '../../app/api/resources/allocations/route';
 
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)throw new Error('Service need integration requires disposable PostgreSQL');
@@ -276,6 +277,12 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal(demand.summary.covered,1);
  assert.equal(demand.materials[0].linkedPurchaseMilli,'5500');
  assert.equal(demand.materials[0].itemId,materialId);
+ const purchaseCancel=await procurementCommandWave12(post(abrahim,{
+  key:randomUUID(),version:1,command:'cancel'
+ }),{params:Promise.resolve({id:purchaseId})});
+ assert.equal(purchaseCancel.status,409,'PO cannot abandon quantity committed to service order before receiving goods');
+ assert.equal((await purchaseCancel.json() as {code:string}).code,'SUPPLY_DEMAND_COMMITTED');
+ assert.equal((await pool.query('SELECT status FROM supplier_purchase_orders WHERE id=$1',[purchaseId])).rows[0].status,'approved');
  assert.equal((await supplyDemandGet(get(employee),np(tenantA,needId))).status,403);
 
  const foreignSku=randomUUID();

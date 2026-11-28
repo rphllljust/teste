@@ -90,7 +90,7 @@ export async function allocatePurchaseDemand(q:Query,c:C,input:{
  const source=await q(`SELECT l.id,l.item_id,l.quantity,po.status,po.id AS po_id
   FROM supplier_purchase_order_lines l JOIN supplier_purchase_orders po
    ON po.id=l.order_id AND po.owner_id=l.owner_id
-  WHERE l.id=$1 AND l.owner_id=$2 FOR UPDATE OF l`,[input.purchaseOrderLineId,owner]);
+  WHERE l.id=$1 AND l.owner_id=$2 FOR UPDATE OF po,l`,[input.purchaseOrderLineId,owner]);
  if(!source.rows.length||!['approved','received'].includes(String(source.rows[0].status)))
   throw new ApiError(409,'PO_NOT_APPROVED','Linha de compra não aprovada ou pertence a outro titular.');
  if(source.rows[0].item_id!==plan.rows[0].item_id)

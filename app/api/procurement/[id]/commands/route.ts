@@ -68,10 +68,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         EXISTS(SELECT 1 FROM procurement_receipts r
          WHERE r.order_id=$1 AND r.owner_id=$2) AS has_receipts,
         EXISTS(SELECT 1 FROM procurement_supplier_invoices i
-         WHERE i.order_id=$1 AND i.owner_id=$2) AS has_invoice`,[id,context!.actorId]);
+         WHERE i.order_id=$1 AND i.owner_id=$2) AS has_invoice,
+        EXISTS(SELECT 1 FROM svc_supply_plan_allocations a
+         JOIN supplier_purchase_order_lines l ON l.id=a.purchase_order_line_id
+         WHERE a.owner_id=$2 AND l.order_id=$1 AND l.owner_id=$2) AS has_service_demand`,[id,context!.actorId]);
        if(proof.rows[0].has_receipts||proof.rows[0].has_invoice)
         throw new ApiError(409,'CANCELLATION_BLOCKED_BY_RECEIPTS',
          'Pedido já possui recebimento físico ou documento do fornecedor; regularize pela trilha própria, sem apagar fatos.');
+       if(proof.rows[0].has_service_demand)
+        throw new ApiError(409,'SUPPLY_DEMAND_COMMITTED',
+         'Pedido possui quantidade vinculada a uma OS. Não cancele compra comprometida sem processo formal de regularização.');
       }
       const updated = await query(`UPDATE supplier_purchase_orders SET status=$1,row_version=row_version+1,updated_at=$2
         WHERE id=$3 AND owner_id=$4 AND row_version=$5 AND status = ANY($6::text[])`, [nextStatus, now, id, context!.actorId, input.version, input.command === 'approve' ? ['draft'] : ['draft', 'approved']]);
