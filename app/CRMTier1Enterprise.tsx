@@ -191,7 +191,7 @@ export default function CRMTier1Enterprise({opportunities,leads}:{opportunities:
      periodStart:value(f,'period')+'-01',targetCents:cents(value(f,'target'))
     }))}>
      {select('scope','Escopo',[['seller','Vendedor autenticado'],['team','Equipe'],['territory','Território']])}
-     {select('dimensionId','Equipe/território',[['','— Selecione para equipe ou território —'],...array(current?.dimensions).map(x=>[field(x,'id'),field(x,'label')])],false)}
+     {select('dimensionId','Equipe/território',[['','— Selecione para equipe ou território —'],...array(current?.dimensions).map(x=>[field(x,'id'),field(x,'label')] as [string,string])],false)}
      {input('period','Mês da meta',{type:'month'})}{input('target','Meta (R$)')}{button('Definir meta')}
     </form>
     <form style={gridStyle} onSubmit={submit('revenue','setCommissionPolicy',f=>({
