@@ -239,8 +239,8 @@ export default function CRMTier1Enterprise({opportunities,leads}:{opportunities:
      {quoteLines.filter(l=>!selection||l.opportunityId===selection).map(l=><tr key={field(l,'id')}><td>{field(l,'label')}</td><td>{money(l.priceCents)}</td><td>{money(l.costCents)}</td></tr>)}
     </tbody></table></div>
     <h3 style={h3Style}>Revisão imutável da proposta</h3>
-    <form style={gridStyle} onSubmit={submit('governance','snapshotProposalRevision',()=>({
-     id:crypto.randomUUID(),opportunityId:selection,proposalId:selected?.['proposalId']
+    <form style={gridStyle} onSubmit={submit('governance','snapshotProposalRevision',f=>({
+     id:crypto.randomUUID(),opportunityId:selection,proposalId:value(f,'proposalId')
     }))}>
      {input('proposalId','ID da proposta canônica')}
      <button className="secondary" type="submit" disabled={busy||!selection||!quoteLines.length}>Versionar orçamento CRM</button>
