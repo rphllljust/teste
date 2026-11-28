@@ -35,9 +35,13 @@ export async function getServiceEnterpriseJourney(q:Query,c:Context){
   (SELECT count(*)::int FROM svc_material_plan_bindings b
    WHERE b.tenant_id=$1 AND b.need_id=$2 AND b.plan_revision=
     (SELECT max(revision) FROM svc_plan_revisions WHERE tenant_id=$1 AND need_id=$2)) AS sku_links,
-  (SELECT count(DISTINCT a.material_binding_id)::int FROM svc_supply_plan_allocations a
-   WHERE a.tenant_id=$1 AND a.need_id=$2 AND a.plan_revision=
-    (SELECT max(revision) FROM svc_plan_revisions WHERE tenant_id=$1 AND need_id=$2)) AS supply_links,
+  (SELECT count(*)::int FROM svc_material_plan_bindings b
+   WHERE b.tenant_id=$1 AND b.need_id=$2 AND b.plan_revision=
+    (SELECT max(revision) FROM svc_plan_revisions WHERE tenant_id=$1 AND need_id=$2)
+   AND b.planned_quantity_milli<=COALESCE((SELECT sum(a.quantity_milli)
+    FROM svc_supply_plan_allocations a WHERE a.tenant_id=b.tenant_id
+     AND a.need_id=b.need_id AND a.plan_revision=b.plan_revision
+     AND a.material_binding_id=b.id),0)) AS supply_links,
   (SELECT count(*)::int FROM svc_executions s WHERE s.tenant_id=$1 AND s.need_id=$2) AS executions,
   (SELECT count(*)::int FROM svc_quality_holds h WHERE h.tenant_id=$1 AND h.need_id=$2 AND
    NOT EXISTS(SELECT 1 FROM svc_quality_hold_decisions d WHERE d.hold_id=h.id)) AS open_quality,
