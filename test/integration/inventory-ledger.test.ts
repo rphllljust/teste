@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 import { closeDatabase } from '../../db/raw';
 import { GET as getInventory, POST as inventoryCommand } from '../../app/api/inventory/route';
+import {POST as previewStock} from '../../app/api/inventory/commitment-preflight/route';
 
 if (process.env.NODE_ENV !== 'test') throw new Error('Integration harness must run with NODE_ENV=test');
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for inventory integration tests');
@@ -36,6 +37,12 @@ test('Inventory consumption atomically debits a reserved OS quantity and is owne
     VALUES ($1,$2,'OS consumption','Synthetic client','Field','Inventory consumption test',now(),'executing',1)`, [orderId, owner]);
   assert.equal((await inventoryCommand(req('/api/inventory', 'POST', { type: 'create', id: itemId, sku: `CON-${itemId.slice(0, 8)}`, name: 'Consumable material', unit: 'un', minimum: '0' }, owner))).status, 201);
   assert.equal((await inventoryCommand(req('/api/inventory', 'POST', { type: 'move', id: randomUUID(), itemId, direction: 'in', quantity: '5', reference: 'Receipt for consumption', orderId: null }, owner))).status, 201);
+  const preview=(who:string,requested:string,order?:string)=>previewStock(req('/api/inventory/commitment-preflight','POST',{itemId,requested,...(order?{orderId:order}:{})},who));
+  assert.equal((await preview(otherOwner,'1')).status,404,'tenant cannot read another owners physical inventory');
+  assert.equal((await preview(owner,'1',randomUUID())).status,404,'foreign order cannot be used to query availability');
+  const physical=await preview(owner,'4',orderId);
+  assert.equal(physical.status,200);
+  assert.equal((await physical.json() as {canReserve:boolean;availableMilli:string}).availableMilli,'5000');
   const reservation = { type: 'reserve', id: reservationId, itemId, sourceDocumentType: 'service-order', sourceDocumentId: orderId, quantity: '4', reference: 'Reserve for OS' };
   assert.equal((await inventoryCommand(req('/api/inventory', 'POST', {...reservation,id:randomUUID(),sourceDocumentId:randomUUID()}, owner))).status,409,
    'fake source OS cannot create reservation');
@@ -45,6 +52,13 @@ test('Inventory consumption atomically debits a reserved OS quantity and is owne
   // availability. The non-service reservation is independently tested below.
   await pool.query('DELETE FROM inventory_reservations WHERE owner_id=$1 AND source_document_type=$2',[owner,'purchase-order']);
   assert.equal((await inventoryCommand(req('/api/inventory', 'POST', reservation, owner))).status, 201);
+  const committed=await preview(owner,'2');
+  assert.equal(committed.status,200);
+  const proof=await committed.json() as {canReserve:boolean;shortageMilli:string;committedMilli:string;forecastIncomingMilli:string};
+  assert.equal(proof.canReserve,false,'committed stock is not promised twice');
+  assert.equal(proof.committedMilli,'4000');
+  assert.equal(proof.shortageMilli,'1000');
+  assert.equal(proof.forecastIncomingMilli,'0','physical stock movement does not manufacture purchase orders');
   const otherTypeReservationId=randomUUID();
   assert.equal((await inventoryCommand(req('/api/inventory','POST',{
    type:'reserve',id:otherTypeReservationId,itemId,sourceDocumentType:'work-order',
