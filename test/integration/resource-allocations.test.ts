@@ -71,12 +71,17 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
    body:JSON.stringify({key:randomUUID(),version:1,command:'release'}),
   }),other),{params:Promise.resolve({id:payload.id})});
  assert.equal(outsideBook.status,404);
+ await pool.query("UPDATE service_orders SET status='completed' WHERE id=$1 AND owner_id=$2",[order,actor]);
  const release=await releaseAllocation(
   setTestIdentity(new Request('http://localhost/api/resources/allocations/'+payload.id+'/commands',{
    method:'POST',headers:{'content-type':'application/json'},
    body:JSON.stringify({key:randomUUID(),version:1,command:'release'}),
   }),actor),{params:Promise.resolve({id:payload.id})});
- assert.equal(release.status,201);
+ assert.equal(release.status,201,'resource can be explicitly released even after OS completion');
+ const saved=await pool.query("SELECT a.status,e.command,e.version FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.id=$1",[payload.id]);
+ assert.equal(saved.rows[0].status,'released');
+ assert.equal(saved.rows[0].command,'release');
+ assert.equal(Number(saved.rows[0].version),2);
  const released=await listAllocations(calendar(actor,week));
  assert.equal((await released.json() as {items:unknown[]}).items.length,2);
  assert.equal((await listAllocations(calendar(actor,'from=2026-11-20&to=2027-02-01'))).status,400);

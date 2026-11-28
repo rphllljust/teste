@@ -38,7 +38,7 @@ export async function getServiceLogistics(q:Query,c:Context){
   WHERE r.owner_id=$1 AND r.source_document_type='service-order'
    AND r.source_document_id=$2
   ORDER BY r.created_at DESC,r.id DESC LIMIT 101`,[ownerId,orderId]);
- const allocations=await q(`SELECT a.id,a.resource_type AS "resourceType",a.resource_id AS "resourceId",
+ const allocations=await q(`SELECT a.id,a.row_version AS "rowVersion",a.resource_type AS "resourceType",a.resource_id AS "resourceId",
   a.starts_at AS "startsAt",a.ends_at AS "endsAt",a.status,
   CASE WHEN a.resource_type='asset' THEN asset.name ELSE p.name END AS "resourceName"
   FROM resource_allocations a
@@ -64,15 +64,18 @@ export async function getServiceLogistics(q:Query,c:Context){
  const materials=number(planCounts.material),resources=number(planCounts.team)+number(planCounts.vehicle)+number(planCounts.equipment);
  const activeReservations=reservations.rows.filter(r=>['reserved','consumed'].includes(text(r.status)));
  const activeAllocations=allocations.rows.filter(a=>text(a.status)==='active');
+ const closed=['completed','cancelled'].includes(text(n.orderStatus));
  const broken=consumption.rows.filter(x=>x.sourceVerified!==true);
  const findings:Finding[]=[
   {code:'CANONICAL_ORDER',ok:!!orderId,detail:'Existe OS canônica vinculada à necessidade empresarial.'},
   {code:'MATERIAL_RESERVATIONS',ok:materials===0||activeReservations.length>0,
    detail:materials===0?'Planejamento sem linha de material.':
     'Existem materiais planejados: verifique reserva por item e unidade antes do consumo.'},
-  {code:'RESOURCE_ALLOCATIONS',ok:resources===0||activeAllocations.length>0,
+  {code:'RESOURCE_ALLOCATIONS',ok:closed||resources===0||activeAllocations.length>0,
    detail:resources===0?'Planejamento sem equipe, veículo ou equipamento.':
     'Existem recursos previstos: confirme capacidade, janela de utilização e alocação por recurso.'},
+  {code:'RESOURCE_RELEASE_PENDING',ok:!closed||activeAllocations.length===0,
+   detail:'Ao concluir ou cancelar a OS, libere explicitamente as alocações para devolver capacidade à agenda, mantendo eventos auditáveis.'},
   {code:'STOCK_MOVEMENT_PROVENANCE',ok:broken.length===0&&consumption.rows.length<=100,
    detail:'Todo consumo listado deve referenciar reserva da mesma OS e saída de estoque equivalente.'},
  ];
