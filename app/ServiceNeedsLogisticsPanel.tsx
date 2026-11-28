@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState,type FormEvent} from 'react';
+import ServiceNeedsStockPreflight from './ServiceNeedsStockPreflight';
 type Reservation={id:string;itemId:string;sku:string;name:string;unit:string;
  quantityMilli:string;consumedMilli:string;status:string;reference:string};
 type Allocation={id:string;resourceType:string;resourceId:string;resourceName:string;
@@ -132,6 +133,7 @@ export default function ServiceNeedsLogisticsPanel({tenantId,needId,revision=0,o
     </select></label>
     <label>Quantidade na unidade do material<input required value={quantity} onChange={e=>setQuantity(e.target.value)} inputMode="decimal" placeholder="1,000"/></label>
     <label>Referência da requisição<input required minLength={3} maxLength={160} value={reference} onChange={e=>setReference(e.target.value)}/></label>
+    {itemId&&<ServiceNeedsStockPreflight itemId={itemId} orderId={d.orderId}/>}
     <button type="submit" disabled={busy||!itemId||parseQty(quantity)===null||reference.trim().length<3}>Reservar disponibilidade</button>
    </form>}
    {d.canConsume&&<form className="enterprise-governance-panel" onSubmit={consume}>

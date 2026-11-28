@@ -10,6 +10,7 @@ import ServiceNeedsMeasurementPanel from './ServiceNeedsMeasurementPanel';
 import ServiceNeedsFinanceIntegrityPanel from './ServiceNeedsFinanceIntegrityPanel';
 import ServiceNeedsLogisticsPanel from './ServiceNeedsLogisticsPanel';
 import ServiceNeedsMaterialPlanPanel from './ServiceNeedsMaterialPlanPanel';
+import ServiceNeedsFulfillmentGate from './ServiceNeedsFulfillmentGate';
 import ServiceNeedsControlTower from './ServiceNeedsControlTower';
 
 type Tenant={id:string;name:string;role:string};
@@ -222,6 +223,8 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
       <ServiceNeedsPlanBuilder key={detail.need.id+'-plan-'+(detail.planHistory[0]?.revision??0)} tenantId={tenantId} needId={selected} current={detail.planned} history={detail.planHistory} onRefresh={refresh}/>}
     {detail.workReports&&['executing','review_pending','completed'].includes(detail.need.status)&&
       <ServiceNeedsWorkReviewPanel key={detail.need.id} tenantId={tenantId} needId={selected} status={detail.need.status} reports={detail.workReports} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceNeedsFulfillmentGate tenantId={tenantId}
+     needId={selected} revision={revision}/>}
     {detail.need.orderId&&<ServiceNeedsMaterialPlanPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.orderId&&<ServiceNeedsLogisticsPanel
