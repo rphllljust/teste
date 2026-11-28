@@ -3,6 +3,11 @@ import { database } from '../../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
 
 export const dynamic='force-dynamic';
+function requireIndividualForSensitiveCommercialData(){
+ if(process.env.RAILWAY_ENVIRONMENT_NAME==='staging'&&process.env.CISNE_STAGING_AUTH_MODE!=='individual')
+  throw new ApiError(403,'INDIVIDUAL_AUTH_REQUIRED','Custos, margens, versões e aprovações empresariais exigem sessão individual.');
+}
+
 const uuid=z.string().uuid(), date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const createOffer=z.object({action:z.literal('createOffer'),key:uuid,id:uuid,kind:z.enum(['service','inventory']),inventoryItemId:uuid.nullable(),sku:z.string().trim().min(2).max(80),label:z.string().trim().min(3).max(180),unit:z.string().trim().min(1).max(24),priceCents:z.number().int().positive().max(1000000000000),costCents:z.number().int().nonnegative().max(1000000000000),validFrom:date,validUntil:date.nullable()}).strict();
 const addLine=z.object({action:z.literal('addQuoteLine'),key:uuid,id:uuid,opportunityId:uuid,offerId:uuid,quantityMilli:z.number().int().positive().max(1000000000)}).strict();
@@ -21,6 +26,7 @@ export async function GET(request:Request){
  let ctx:RequestContext|undefined;
  try{
   ctx=requestContext(request);
+  requireIndividualForSensitiveCommercialData();
   const db=database();
   const [offers,lines,revisions,policies,inbox,delegations]=await Promise.all([
    db.prepare('SELECT id,kind,inventory_item_id AS "inventoryItemId",sku,label,unit,price_cents::text AS "priceCents",cost_cents::text AS "costCents",valid_from AS "validFrom",valid_until AS "validUntil",active,version FROM crm_catalog_offers WHERE owner_id=? ORDER BY label LIMIT 100').bind(ctx.actorId).all(),
@@ -38,6 +44,7 @@ export async function POST(request:Request){
  let ctx:RequestContext|undefined;
  try{
   ctx=requestContext(request,true);
+  requireIndividualForSensitiveCommercialData();
   const parsed=commands.safeParse(await jsonBody(request));
   if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Dados de governança comercial inválidos.');
   const c=parsed.data;
