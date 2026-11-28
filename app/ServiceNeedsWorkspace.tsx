@@ -10,6 +10,7 @@ import ServiceNeedsMeasurementPanel from './ServiceNeedsMeasurementPanel';
 import ServiceNeedsFinanceIntegrityPanel from './ServiceNeedsFinanceIntegrityPanel';
 import ServiceNeedsLogisticsPanel from './ServiceNeedsLogisticsPanel';
 import ServiceNeedsMaterialPlanPanel from './ServiceNeedsMaterialPlanPanel';
+import ServiceNeedsCommercialOrigins from './ServiceNeedsCommercialOrigins';
 import ServiceNeedsFulfillmentGate from './ServiceNeedsFulfillmentGate';
 import ServiceNeedsControlTower from './ServiceNeedsControlTower';
 
@@ -225,6 +226,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
       <ServiceNeedsWorkReviewPanel key={detail.need.id} tenantId={tenantId} needId={selected} status={detail.need.status} reports={detail.workReports} onRefresh={refresh}/>}
     {detail.need.orderId&&<ServiceNeedsFulfillmentGate tenantId={tenantId}
      needId={selected} revision={revision}/>}
+    {detail.need.orderId&&<ServiceNeedsCommercialOrigins tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.orderId&&<ServiceNeedsMaterialPlanPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.orderId&&<ServiceNeedsLogisticsPanel
