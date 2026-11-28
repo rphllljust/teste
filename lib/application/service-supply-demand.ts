@@ -1,5 +1,6 @@
 import {ApiError,fingerprint} from '../api/http';
 import {memberRole,isVerifiedOwner,type Query} from './service-needs';
+import {creditPhysicalReceiptMilli} from '../domain/supply-receipt-credit';
 type C={tenantId:string;needId:string;actorId:string;correlationId:string};
 const n=(v:unknown)=>BigInt(String(v??0));
 async function scoped(q:Query,c:C,locked=false){
@@ -39,7 +40,11 @@ async function projection(q:Query,c:C,scope:Record<string,unknown>){
   WHERE po.owner_id=$1 AND po.status IN ('approved','received')
   ORDER BY po.created_at DESC,l.position LIMIT 201`,[owner])).rows:[];
  const committed=rev?(await q(`SELECT a.id,a.material_binding_id AS "bindingId",a.purchase_order_line_id AS "purchaseLineId",
-  a.quantity_milli::text AS "quantityMilli",a.created_at AS "linkedAt",a.actor_id AS "actorId"
+  a.quantity_milli::text AS "quantityMilli",a.created_at AS "linkedAt",a.actor_id AS "actorId",
+  COALESCE((SELECT sum(prior.quantity_milli) FROM svc_supply_plan_allocations prior
+   WHERE prior.owner_id=a.owner_id AND prior.purchase_order_line_id=a.purchase_order_line_id
+    AND (prior.created_at<a.created_at OR
+        (prior.created_at=a.created_at AND prior.id<a.id))),0)::text AS "earlierAllocatedMilli"
   FROM svc_supply_plan_allocations a WHERE a.tenant_id=$1 AND a.need_id=$2 AND a.plan_revision=$3
   ORDER BY a.created_at,a.id`,[c.tenantId,c.needId,rev])).rows:[];
  const sources=lines.slice(0,200),links=committed;
@@ -49,25 +54,27 @@ async function projection(q:Query,c:C,scope:Record<string,unknown>){
   const physical=entries.reduce((acc,a)=>{
    const line=sources.find(l=>l.purchaseLineId===a.purchaseLineId);
    if(!line)return acc;
-   const accepted=n(line.acceptedMilli),stock=n(line.receivedStockMilli);
-   // Zero received is never physical coverage, even when both ledgers agree at zero.
-   // Reconcile purchase receipt and stock posting before considering an upper bound.
-   if(accepted<=0n||stock<=0n||accepted!==stock)return acc;
-   // A supplier may have delivered only part of the committed PO quantity.
-   // This is still only an upper bound; no lots are assigned to a service order here.
-   const allocated=n(a.quantityMilli);
-   return acc+(allocated<stock?allocated:stock);
+   // Deterministic FIFO credit across ALL service plans sharing this PO line.
+   // A partially received PO cannot credit its same physical units to two OS.
+   // Historical immutable allocations remain conservative claims until reviewed.
+   return acc+n(creditPhysicalReceiptMilli({
+    allocatedMilli:a.quantityMilli,earlierAllocatedMilli:a.earlierAllocatedMilli,
+    acceptedMilli:line.acceptedMilli,postedStockMilli:line.receivedStockMilli,
+   }));
   },0n);
   return {...x,linkedPurchaseMilli:allocated.toString(),physicallyProvenUpperBoundMilli:physical.toString(),
    coveredByPurchaseOrders:allocated>=n(x.plannedMilli),
-   warning:'O recebimento é prova de entrada na SKU, não segregação de lote na OS; reserva física é etapa independente.'};
+   physicallyCoveredByReconciledReceipts:physical>=n(x.plannedMilli),
+   materialUnreceivedMilli:(n(x.plannedMilli)>physical?n(x.plannedMilli)-physical:0n).toString(),
+   warning:'Crédito de recebimento é limitado globalmente por linha de PO (FIFO). Não representa reserva, separação por lote ou consumo da OS.'};
  });
  return {orderId:scope.orderId??null,planRevision:rev,ownerCanLink:owner===c.actorId,
   materials:material,openPurchaseLines:sources,links,
   summary:{materials:material.length,covered:material.filter(x=>x.coveredByPurchaseOrders).length,
+   physicallyCovered:material.filter(x=>x.physicallyCoveredByReconciledReceipts).length,
    links:links.length,sourceLinesTruncated:lines.length>200},
   status:material.length>0&&material.every(x=>x.coveredByPurchaseOrders)?'PURCHASE_DEMAND_LINKED':'SUPPLY_GAPS',
-  source:'postgres_owner_scoped_po_line_receipt_stock_and_plan_revision',
+  source:'postgres_owner_scoped_po_line_receipt_fifo_credit_and_plan_revision',
   caution:'A PO vinculada NÃO é reserva nem entrega à OS. O aceite depende de recebimento físico reconciliado e de reserva/consumo no mesmo SKU.'};
 }
 export async function supplyNeedDossier(q:Query,c:C){
