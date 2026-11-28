@@ -7,7 +7,7 @@ import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {POST as inventory} from '../../app/api/inventory/route';
 import {POST as procure} from '../../app/api/procurement/route';
 import {GET as purchaseDetail} from '../../app/api/procurement/[id]/route';
-import {POST as approve} from '../../app/api/procurement/[id]/commands/route';
+import {POST as approve,GET as preflightPurchase} from '../../app/api/procurement/[id]/commands/route';
 import {POST as receive} from '../../app/api/procurement/[id]/receipts/route';
 import {GET as supplierInvoiceDetails,POST as matchInvoice} from '../../app/api/procurement/[id]/supplier-invoice/route';
 import {POST as account} from '../../app/api/accounting/accounts/route';
@@ -91,6 +91,21 @@ test('synthetic three-way: approved PO, two partial deliveries, exact invoice an
  assert.equal(premature.status,409);
  assert.equal((await expect(premature,409,'before received')).code,'THREE_WAY_ORDER_NOT_READY');
  await receiveOrder(orderId,2,[{lineId:lineA,accepted:'1',rejected:'0'},{lineId:lineB,accepted:'1',rejected:'0'}]);
+ const beforeCancel=await preflightPurchase(req(actor,'/api/procurement/'+orderId+'/commands'),
+  {params:Promise.resolve({id:orderId})});
+ assert.equal(beforeCancel.status,200);
+ const cancelProof=await beforeCancel.json() as {canCancel:boolean;receiptEvents:number;blockers:string[]};
+ assert.equal(cancelProof.canCancel,false,'partial delivery already creates protected warehouse evidence');
+ assert.ok(cancelProof.blockers.includes('RECEIPT_ALREADY_RECORDED'));
+ const forbiddenCancel=await approve(req(actor,'/api/procurement/'+orderId+'/commands',{
+  key:randomUUID(),version:3,command:'cancel',
+ }),{params:Promise.resolve({id:orderId})});
+ assert.equal((await expect(forbiddenCancel,409,'cannot cancel a partially received approved PO')).code,
+  'CANCELLATION_BLOCKED_BY_RECEIPTS');
+ const stillApproved=await pool.query('SELECT status,row_version FROM supplier_purchase_orders WHERE id=$1',[orderId]);
+ assert.equal(stillApproved.rows[0].status,'approved');
+ assert.equal(Number(stillApproved.rows[0].row_version),3,'rejected cancellation must not advance PO state');
+
  const partial=await supplierMatch(actor,orderId,input);
  assert.equal((await expect(partial,409,'partial delivery')).code,'THREE_WAY_ORDER_NOT_READY');
  await receiveOrder(orderId,3,[{lineId:lineA,accepted:'2',rejected:'0'},{lineId:lineB,accepted:'1',rejected:'0'}]);
