@@ -1,5 +1,6 @@
 import {ApiError,fingerprint} from '../api/http';
 import {memberRole,isVerifiedOwner,type Query} from './service-needs';
+import {reconciledReceiptCapMilli} from '../domain/service-supply-physical.mjs';
 type C={tenantId:string;needId:string;actorId:string;correlationId:string};
 const n=(v:unknown)=>BigInt(String(v??0));
 async function scoped(q:Query,c:C,locked=false){
@@ -39,7 +40,10 @@ async function projection(q:Query,c:C,scope:Record<string,unknown>){
   WHERE po.owner_id=$1 AND po.status IN ('approved','received')
   ORDER BY po.created_at DESC,l.position LIMIT 201`,[owner])).rows:[];
  const committed=rev?(await q(`SELECT a.id,a.material_binding_id AS "bindingId",a.purchase_order_line_id AS "purchaseLineId",
-  a.quantity_milli::text AS "quantityMilli",a.created_at AS "linkedAt",a.actor_id AS "actorId"
+  a.quantity_milli::text AS "quantityMilli",a.created_at AS "linkedAt",a.actor_id AS "actorId",
+  COALESCE((SELECT sum(prior.quantity_milli) FROM svc_supply_plan_allocations prior
+    WHERE prior.owner_id=a.owner_id AND prior.purchase_order_line_id=a.purchase_order_line_id
+      AND (prior.created_at,prior.id)<(a.created_at,a.id)),0)::text AS "priorCommittedMilli"
   FROM svc_supply_plan_allocations a WHERE a.tenant_id=$1 AND a.need_id=$2 AND a.plan_revision=$3
   ORDER BY a.created_at,a.id`,[c.tenantId,c.needId,rev])).rows:[];
  const sources=lines.slice(0,200),links=committed;
@@ -48,13 +52,14 @@ async function projection(q:Query,c:C,scope:Record<string,unknown>){
   const allocated=entries.reduce((acc,l)=>acc+n(l.quantityMilli),0n);
   const physical=entries.reduce((acc,a)=>{
    const line=sources.find(l=>l.purchaseLineId===a.purchaseLineId);
-   if(!line||n(line.acceptedMilli)!==n(line.receivedStockMilli))return acc;
-   // This is an upper bound, not proof of specific physical units assigned.
-   return acc+n(a.quantityMilli);
+   if(!line)return acc;
+   // FIFO documentary ceiling across all services, never a stock reservation.
+   return acc+reconciledReceiptCapMilli(a.quantityMilli,line.acceptedMilli,
+     line.receivedStockMilli,a.priorCommittedMilli);
   },0n);
   return {...x,linkedPurchaseMilli:allocated.toString(),physicallyProvenUpperBoundMilli:physical.toString(),
    coveredByPurchaseOrders:allocated>=n(x.plannedMilli),
-   warning:'O recebimento é prova de entrada na SKU, não segregação de lote na OS; reserva física é etapa independente.'};
+   warning:'Limite documental conservador por recebimento conciliado e compromissos anteriores; não comprova segregação de lote, reserva ou entrega à OS.'};
  });
  return {orderId:scope.orderId??null,planRevision:rev,ownerCanLink:owner===c.actorId,
   materials:material,openPurchaseLines:sources,links,
