@@ -19,7 +19,7 @@ SELECT i.id,i.unit,i.minimum::text AS minimum,
   WHERE l.item_id=i.id AND l.owner_id=i.owner_id AND po.status='approved'
    AND po.expected_on::date <= CURRENT_DATE + ?::integer),0)::text AS "eligibleIncoming",
  COALESCE((SELECT SUM(GREATEST(0, demand.planned-demand.reserved-demand.consumed))
-  FROM (SELECT n.order_id, SUM(b.planned_quantity_milli)::bigint AS planned,
+  FROM LATERAL (SELECT n.order_id, SUM(b.planned_quantity_milli)::bigint AS planned,
    COALESCE((SELECT SUM(r.quantity-r.consumed_quantity)
     FROM inventory_reservations r WHERE r.owner_id=i.owner_id
      AND r.item_id=i.id AND r.source_document_type='service-order'
