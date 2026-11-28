@@ -273,3 +273,4 @@ export default function CRMTier1Enterprise({opportunities,leads}:{opportunities:
    <small>Limitação de habilitação: serviços externos, permissões individuais e documentos não encontrados são indicados como pendentes, sem simulação de sucesso.</small>
   </div>}
  </section>;
+}
