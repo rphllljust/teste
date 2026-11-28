@@ -180,6 +180,7 @@ jobs:
             '0036_cisne_individual_auth_and_evidence',
             '0037_service_plan_revision_and_acceptance',
             '0038_service_measurement_finance_bridge',
+            '0039_service_material_catalog_binding',
           ];
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;
