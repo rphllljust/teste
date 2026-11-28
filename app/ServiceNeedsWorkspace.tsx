@@ -8,6 +8,7 @@ import ServiceNeedsPlanBuilder,{type PlanRevision} from './ServiceNeedsPlanBuild
 import ServiceNeedsWorkReviewPanel,{type WorkReport} from './ServiceNeedsWorkReviewPanel';
 import ServiceNeedsMeasurementPanel from './ServiceNeedsMeasurementPanel';
 import ServiceNeedsFinanceIntegrityPanel from './ServiceNeedsFinanceIntegrityPanel';
+import ServiceCostToServe from './ServiceCostToServe';
 import ServiceNeedsLogisticsPanel from './ServiceNeedsLogisticsPanel';
 import ServiceNeedsMaterialPlanPanel from './ServiceNeedsMaterialPlanPanel';
 import ServiceNeedsFulfillmentGate from './ServiceNeedsFulfillmentGate';
@@ -227,6 +228,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      needId={selected} revision={revision}/>}
     {detail.need.orderId&&<ServiceNeedsMaterialPlanPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
+    {detail.need.orderId&&<ServiceCostToServe tenantId={tenantId} needId={selected} revision={revision}/>}
     {detail.need.orderId&&<ServiceNeedsLogisticsPanel
      tenantId={tenantId} needId={selected} revision={revision} onRefresh={refresh}/>}
     {detail.need.status==='completed'&&detail.commercial&&<ServiceNeedsMeasurementPanel
