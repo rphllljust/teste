@@ -31,19 +31,30 @@ export async function getServiceFulfillmentReadiness(q:Query,c:Ctx){
  const cts=counts.rows[0]??{},mat=num(cts.material),resources=num(cts.resources);
  const material=orderId&&ownerId?await q(`SELECT p.resource_ref,p.unit,
    sum(p.quantity_milli)::text AS planned_milli,
+   EXISTS(SELECT 1 FROM svc_material_plan_bindings link
+    WHERE link.tenant_id=$1 AND link.need_id=$2 AND link.owner_id=$3
+     AND link.plan_revision=(SELECT max(revision) FROM svc_plan_revisions
+      WHERE tenant_id=$1 AND need_id=$2)
+     AND link.resource_ref=p.resource_ref AND link.unit=p.unit
+
+   ) AS sku_linked,
    COALESCE((
-    SELECT sum(r.quantity)::text FROM inventory_reservations r
-    JOIN inventory_items i ON i.id=r.item_id AND i.owner_id=r.owner_id
-    WHERE r.owner_id=$3 AND r.source_document_type='service-order'
+    SELECT sum(r.quantity)::text FROM svc_material_plan_bindings b
+    JOIN inventory_reservations r ON r.item_id=b.item_id AND r.owner_id=b.owner_id
+    WHERE b.tenant_id=$1 AND b.need_id=$2 AND b.owner_id=$3
+     AND b.plan_revision=(SELECT max(revision) FROM svc_plan_revisions
+      WHERE tenant_id=$1 AND need_id=$2)
+     AND b.resource_ref=p.resource_ref AND b.unit=p.unit
+     AND r.source_document_type='service-order'
      AND r.source_document_id=$4 AND r.status IN ('reserved','consumed')
-     AND i.unit=p.unit AND (i.sku=p.resource_ref OR i.name=p.resource_ref)
    ),'0') AS reserved_milli
   FROM svc_plan_lines p WHERE p.tenant_id=$1 AND p.need_id=$2 AND p.kind='material'
-  GROUP BY p.resource_ref,p.unit`,[c.tenantId,c.needId,ownerId,orderId]):{rows:[]};
+  GROUP BY p.resource_ref,p.unit,p.tenant_id,p.need_id`,[c.tenantId,c.needId,ownerId,orderId]):{rows:[]};
  const materialLines=material.rows.map(x=>({
   resourceRef:String(x.resource_ref),unit:String(x.unit),
   plannedMilli:String(x.planned_milli),reservedMilli:String(x.reserved_milli),
-  ok:BigInt(String(x.reserved_milli))>=BigInt(String(x.planned_milli)),
+  skuLinked:x.sku_linked===true,
+  ok:x.sku_linked===true&&BigInt(String(x.reserved_milli))>=BigInt(String(x.planned_milli)),
  }));
  const allMaterials=materialLines.length===mat&&materialLines.every(x=>x.ok);
  const capacity=orderId&&ownerId?await q(`SELECT p.kind,p.resource_ref,
@@ -75,7 +86,7 @@ export async function getServiceFulfillmentReadiness(q:Query,c:Ctx){
    recorded:num(cts.plan),required:1,detail:'Plano operacional de recursos e materiais com revisão auditável.'},
   {code:'PLAN_MATERIAL_COVERAGE',phase:'supply',ok:mat===0||allMaterials,
    recorded:materialLines.filter(x=>x.ok).length,required:mat,
-   detail:'Cada referência e unidade de material precisa corresponder a SKU/nome cadastral com reserva suficiente. Reservas genéricas não certificam cobertura.'},
+   detail:'Cada referência e unidade do plano exige vínculo imutável à revisão/SKU e reserva equivalente. Texto livre e reservas genéricas não certificam cobertura.'},
   {code:'PLAN_RESOURCE_COVERAGE',phase:'capacity',ok:resources===0||matchedResources===resources,
    recorded:matchedResources,required:resources,
    detail:'Cada linha de equipe/equipamento/veículo exige alocação ativa de recurso identificado por nome/código cadastral.'},

@@ -225,6 +225,20 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const secondOwnerView=await materialDossier(get(rafael),np(tenantA,needId));
  assert.equal(secondOwnerView.status,200);
  assert.equal((await secondOwnerView.json() as any).ownerCanBind,false);
+ const foreignSku=randomUUID();
+ assert.equal((await inv(abrahim,{type:'create',id:foreignSku,sku:'CI-'+foreignSku.slice(0,8),
+  name:'Material estranho ao plano',unit:'kg',minimum:'0'})).status,201);
+ assert.equal((await inv(abrahim,{type:'move',id:randomUUID(),itemId:foreignSku,
+  direction:'in',quantity:'4',reference:'Synthetic other inventory item',orderId:null})).status,201);
+ const diverted=await inv(abrahim,{type:'reserve',id:randomUUID(),itemId:foreignSku,
+  sourceDocumentType:'service-order',sourceDocumentId:orderId,
+  quantity:'1',reference:'Attempt substitute other SKU with physical available stock'});
+ assert.equal(diverted.status,409,'stock availability cannot bypass approved plan SKU');
+ assert.equal((await diverted.clone().json() as {code:string}).code,'MATERIAL_SKU_NOT_PLANNED');
+ const excessive=await inv(abrahim,{type:'reserve',id:randomUUID(),itemId:materialId,
+  sourceDocumentType:'service-order',sourceDocumentId:orderId,
+  quantity:'6',reference:'Attempt allocate more than approved planned material'});
+ assert.equal(excessive.status,409,'binding limits stock reservations to approved quantity');
  assert.equal((await inv(abrahim,{type:'move',id:randomUUID(),itemId:materialId,direction:'in',quantity:'10',reference:'Synthetic receipt into inventory',orderId:null})).status,201);
  const reserve={type:'reserve',id:materialReservationId,itemId:materialId,sourceDocumentType:'service-order',
   sourceDocumentId:orderId,quantity:'5.5',reference:'Material for synthetic service order'};
@@ -242,8 +256,8 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const gate=await canProceed.json() as any;
  assert.equal(gate.status,'GAPS_OPEN','unmatched free text vehicle is not verified just because one staff member was booked');
  assert.equal(gate.findings.find((x:any)=>x.code==='PLAN_RESOURCE_COVERAGE').ok,false);
- assert.equal(gate.findings.find((x:any)=>x.code==='PLAN_MATERIAL_COVERAGE').ok,false,
-  'SKU must correspond to original planned free-text reference before certification');
+ assert.equal(gate.findings.find((x:any)=>x.code==='PLAN_MATERIAL_COVERAGE').ok,true,
+  'explicit immutable SKU binding plus 5.5kg reserved must satisfy material coverage');
  assert.equal((await fulfillment(get(employee),np(tenantA,needId))).status,403);
  assert.equal((await fulfillment(get(otherOwner),np(tenantA,needId))).status,404);
  assert.equal((await fulfillment(get(rafael),np(tenantA,needId))).status,200);
