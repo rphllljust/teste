@@ -25,6 +25,7 @@ import {POST as recordReceipt} from '../../app/api/finance/receivables/settlemen
 import {GET as cashAssurance} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/finance-assurance/route';
 import {POST as reconcileBatch} from '../../app/api/bank/reconciliation-batches/route';
 import {GET as logisticsGet} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/logistics/route';
+import {GET as fulfillment} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/fulfillment-readiness/route';
 import {POST as inventoryPost} from '../../app/api/inventory/route';
 import {POST as allocateResource} from '../../app/api/resources/allocations/route';
 
@@ -215,6 +216,16 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal(linkedLogistics.status,'EVIDENCE_RECORDED','stock reservation and staff booking have persisted evidence');
  assert.equal(linkedLogistics.summary.reservationCount,1);
  assert.equal(linkedLogistics.summary.activeAllocationCount,1);
+ const canProceed=await fulfillment(get(abrahim),np(tenantA,needId));
+ assert.equal(canProceed.status,200);
+ const gate=await canProceed.json() as any;
+ assert.equal(gate.status,'GAPS_OPEN','unmatched free text vehicle is not verified just because one staff member was booked');
+ assert.equal(gate.findings.find((x:any)=>x.code==='PLAN_RESOURCE_COVERAGE').ok,false);
+ assert.equal(gate.findings.find((x:any)=>x.code==='PLAN_MATERIAL_COVERAGE').ok,false,
+  'SKU must correspond to original planned free-text reference before certification');
+ assert.equal((await fulfillment(get(employee),np(tenantA,needId))).status,403);
+ assert.equal((await fulfillment(get(otherOwner),np(tenantA,needId))).status,404);
+ assert.equal((await fulfillment(get(rafael),np(tenantA,needId))).status,200);
  const bypass=await orderCommand(post(abrahim,{id:orderId,version:2,key:randomUUID(),command:'start'}));
  assert.equal(bypass.status,409,'canonical start cannot bypass employee receipt');
  assert.equal((await cmd(abrahim,tenantA,needId,{command:'set_plan',lines:[{kind:'team',resourceRef:'x',quantityMilli:1,unit:'p'}]})).status,409,'plan frozen');
