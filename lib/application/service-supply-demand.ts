@@ -48,9 +48,15 @@ async function projection(q:Query,c:C,scope:Record<string,unknown>){
   const allocated=entries.reduce((acc,l)=>acc+n(l.quantityMilli),0n);
   const physical=entries.reduce((acc,a)=>{
    const line=sources.find(l=>l.purchaseLineId===a.purchaseLineId);
-   if(!line||n(line.acceptedMilli)!==n(line.receivedStockMilli))return acc;
-   // This is an upper bound, not proof of specific physical units assigned.
-   return acc+n(a.quantityMilli);
+   if(!line)return acc;
+   const accepted=n(line.acceptedMilli),stock=n(line.receivedStockMilli);
+   // Zero received is never physical coverage, even when both ledgers agree at zero.
+   // Reconcile purchase receipt and stock posting before considering an upper bound.
+   if(accepted<=0n||stock<=0n||accepted!==stock)return acc;
+   // A supplier may have delivered only part of the committed PO quantity.
+   // This is still only an upper bound; no lots are assigned to a service order here.
+   const allocated=n(a.quantityMilli);
+   return acc+(allocated<stock?allocated:stock);
   },0n);
   return {...x,linkedPurchaseMilli:allocated.toString(),physicallyProvenUpperBoundMilli:physical.toString(),
    coveredByPurchaseOrders:allocated>=n(x.plannedMilli),

@@ -277,6 +277,8 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal(demand.summary.covered,1);
  assert.equal(demand.materials[0].linkedPurchaseMilli,'5500');
  assert.equal(demand.materials[0].itemId,materialId);
+ assert.equal(demand.materials[0].physicallyProvenUpperBoundMilli,'0',
+  'approved purchase commitments must not masquerade as physically received material');
  const purchaseCancel=await procurementCommandWave12(post(abrahim,{
   key:randomUUID(),version:1,command:'cancel'
  }),{params:Promise.resolve({id:purchaseId})});
