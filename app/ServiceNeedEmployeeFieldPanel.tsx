@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState,type FormEvent} from 'react';
 import ServiceEvidenceAttachmentsPanel from './ServiceEvidenceAttachmentsPanel';
+import ServiceFieldTimePanel from './ServiceFieldTimePanel';
 import ServiceQualityHolds from './ServiceQualityHolds';
 
 type Plan={kind:string;resourceRef:string;quantityMilli:string;unit:string};
@@ -82,6 +83,7 @@ export default function ServiceNeedEmployeeFieldPanel({tenantId,needId,assignmen
   void send('submit_work_report',{id:crypto.randomUUID(),assignmentId,summary:reportSummary.trim(),evidenceRef:reportEvidence||null});
  };
  return <section className="enterprise-governance-panel" aria-label="Apontamentos de execução">
+  <ServiceFieldTimePanel tenantId={tenantId} needId={needId} assignmentId={assignmentId} revision={revision}/>
   <ServiceQualityHolds tenantId={tenantId} needId={needId} assignmentId={assignmentId} revision={revision} onRefresh={onRefresh}/>
   <h4>Execução de campo · registros verificáveis</h4>
   <p>O apontamento não modifica o plano original. Custos, margens e preços comerciais não são disponibilizados ao empregado.</p>
