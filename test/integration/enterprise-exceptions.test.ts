@@ -108,7 +108,8 @@ test('filtering and validation are consistent without creating financial facts',
  assert.equal(payable.items[0].id,ids.payable);
  const treasury=await json(await read(owner,'treasury'));
  assert.equal(treasury.summary.total,3);
- assert.equal(treasury.items[0].id,ids.line);
+ assert.ok(treasury.items.some(x=>x.id===ids.line&&x.code==='BANK_LINE_UNMATCHED'),
+  'bank statement exception remains available without relying on sort order');
  assert.equal((await read(owner,'invalid-domain')).status,400);
  const before=await pool.query("SELECT COUNT(*)::int AS n FROM finance_audit_events WHERE actor_id=$1",[owner]);
  const glQueue=await json(await read(owner,'accounting'));
