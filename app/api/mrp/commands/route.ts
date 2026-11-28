@@ -3,6 +3,8 @@ import { database } from '../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, validDate, type RequestContext } from '../../../../lib/api/http';
 import { procurementReplay } from '../../../../lib/api/procurement-commands';
 import { createPurchaseOrder } from '../../../../lib/application/procurement';
+import {mrpDemandFactsSql,mrpInput,type MrpDemandRow} from '../../../../lib/application/mrp-demand';
+import {calculateMaterialRequirement} from '../../../../lib/application/mrp';
 
 const uuid = z.string().uuid();
 const base = { recommendationId: uuid, expectedVersion: z.number().int().positive() };
@@ -23,7 +25,7 @@ const command = z.discriminatedUnion('command', [
 
 type StoredRecommendation = {
  id: string; status: string; row_version: number; material_id: string;
- net_requirement: number; purchase_order_id: string | null;
+ net_requirement: number; purchase_order_id: string | null;run_id:string;
 };
 export async function POST(request: Request) {
  let context: RequestContext | undefined;
@@ -34,7 +36,7 @@ export async function POST(request: Request) {
   const data = parsed.data;
   const db = database();
   const rec = await db.prepare(
-   'SELECT id,status,row_version,material_id,net_requirement,purchase_order_id FROM mrp_recommendations WHERE id=? AND owner_id=?'
+   'SELECT id,status,row_version,material_id,net_requirement,purchase_order_id,run_id FROM mrp_recommendations WHERE id=? AND owner_id=?'
   ).bind(data.recommendationId, context.actorId).first<StoredRecommendation>();
   if (!rec) throw new ApiError(404, 'NOT_FOUND', 'Recomendação não encontrada.');
 
@@ -46,6 +48,16 @@ export async function POST(request: Request) {
     throw new ApiError(409, 'VERSION_CONFLICT', 'Atualize a recomendação antes de criar o pedido.');
    if (!Number.isSafeInteger(rec.net_requirement) || rec.net_requirement <= 0)
     throw new ApiError(409, 'INVALID_STATE', 'A recomendação não possui quantidade válida.');
+   // A recommendation can become obsolete after new stock movements, PO receipts,
+   // a revised service plan or a reservation. Revalidate the current facts.
+   const run=await db.prepare('SELECT horizon_days FROM mrp_runs WHERE id=? AND owner_id=?')
+    .bind(rec.run_id,context.actorId).first<{horizon_days:number}>();
+   if(!run)throw new ApiError(409,'MRP_RUN_MISSING','Rodada de origem não encontrada.');
+   const facts=await db.prepare(mrpDemandFactsSql)
+    .bind(run.horizon_days,context.actorId).all<MrpDemandRow>();
+   const latest=facts.results.find(row=>row.id===rec.material_id);
+   if(!latest||calculateMaterialRequirement(mrpInput(latest)).netReplenishmentRequirement!==rec.net_requirement)
+    throw new ApiError(409,'MRP_REPLAN_REQUIRED','Demanda, reserva, estoque ou compra mudou. Execute novo planejamento antes de converter.');
    if (data.purchaseOrderId === data.lineId)
     throw new ApiError(400, 'VALIDATION_FAILED', 'Identificadores de pedido e item devem ser diferentes.');
    const supplier = await db.prepare(
