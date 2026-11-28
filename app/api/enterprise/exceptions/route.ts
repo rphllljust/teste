@@ -35,7 +35,7 @@ const source=[
  // Critical cross-module exceptions are sourced exclusively from current
  // OS plan revision and immutable supply/field/quality events.
  "SELECT 'procurement','OS_SKU_PURCHASE_GAP','warning',b.id::text,n.order_id,",
- "('OS '+LEFT(n.order_id,8)||' · Material '||i.sku),'Compras',n.requested_date,'0'::text",
+ "('OS '||LEFT(n.order_id,8)||' · Material '||i.sku),'Compras',n.requested_date,'0'::text",
  'FROM svc_material_plan_bindings b',
  'JOIN svc_needs n ON n.tenant_id=b.tenant_id AND n.id=b.need_id',
  'JOIN service_orders o ON o.id=n.order_id AND o.owner_id=b.owner_id',
