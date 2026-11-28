@@ -13,7 +13,7 @@ export default function ServiceNeedsMaterialPlanPanel({tenantId,needId,revision=
  const [selection,setSelection]=useState<Record<string,string>>({});
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
  useEffect(()=>{
-  const ac=new AbortController();setData(null);
+  const ac=new AbortController();
   void fetch(endpoint(tenantId,needId),{credentials:'same-origin',cache:'no-store',signal:ac.signal})
    .then(async r=>{const x=await r.json() as State&{error?:string};
     if(!r.ok)throw Error(x.error??'Planejamento de materiais indisponível.');
