@@ -106,6 +106,32 @@ export async function POST(request: Request) {
       const source = await query("SELECT id FROM service_orders WHERE id=$1 AND owner_id=$2 AND status IN ('planned','authorized','executing') FOR SHARE",
        [data.sourceDocumentId, context!.actorId]);
       if (!source.rowCount) throw new ApiError(409, 'ORDER_CONFLICT', 'Reserva exige OS existente, própria e operacionalmente elegível.');
+      // The need row lock serializes catalog bindings against reservations.
+      // Legacy unbound plans remain permitted but UNVERIFIED by readiness.
+      // Once any SKU is bound in the latest version, the warehouse cannot
+      // reserve an unrelated SKU or exceed the bound quantity for this OS.
+      const needs=await query("SELECT id,tenant_id FROM svc_needs WHERE order_id=$1 LIMIT 2 FOR SHARE",
+       [data.sourceDocumentId]);
+      if(needs.rows.length>1)throw new ApiError(409,'ORDER_LINK_AMBIGUOUS',
+       'OS está associada a mais de uma necessidade. Regularize antes de reservar.');
+      if(needs.rows.length===1){
+       const need=needs.rows[0];
+       const binding=await query(`SELECT b.item_id AS item_id,
+         SUM(b.planned_quantity_milli)::text AS quantity
+         FROM svc_material_plan_bindings b
+         WHERE b.tenant_id=$1 AND b.need_id=$2 AND b.owner_id=$3
+          AND b.plan_revision=(SELECT max(revision) FROM svc_plan_revisions
+           WHERE tenant_id=$1 AND need_id=$2)
+         GROUP BY b.item_id`,[need.tenant_id,need.id,context!.actorId]);
+       if(binding.rows.length){
+        const allowed=binding.rows.find(x=>String(x.item_id)===data.itemId);
+        if(!allowed)throw new ApiError(409,'MATERIAL_SKU_NOT_PLANNED',
+         'O SKU não pertence ao plano de materiais vinculado à revisão atual.');
+        if(BigInt(data.quantity)>BigInt(String(allowed.quantity)))
+         throw new ApiError(409,'MATERIAL_PLAN_QUANTITY',
+          'A reserva supera a quantidade aprovada no vínculo plano-SKU.');
+       }
+      }
      }
      const stock = await query('SELECT COALESCE(SUM(delta),0)::bigint AS balance FROM inventory_movements WHERE item_id=$1 AND owner_id=$2', [data.itemId, context!.actorId]);
      const reserved = await query("SELECT COALESCE(SUM(quantity-consumed_quantity),0)::bigint AS reserved FROM inventory_reservations WHERE item_id=$1 AND owner_id=$2 AND status='reserved'", [data.itemId, context!.actorId]);
