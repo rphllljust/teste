@@ -46,7 +46,6 @@ export async function POST(request:Request){
   }
   const hash=await fingerprint({actorId:ctx.actorId,command:c});
   const out=await database().transaction(async q=>{
-   const isDecision=c.action==='decideApproval';
    // A reviewer may be a different individual from the proposal owner. The
    // approval itself is the only cross-owner resource this endpoint can access.
    const reservation=await q('INSERT INTO crm_tier1_command_receipts(id,owner_id,request_hash,action) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING RETURNING id',[c.key,ctx!.actorId,hash,c.action]);
