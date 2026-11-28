@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
 type Opportunity = {id:string;title:string;stage:string;rowVersion:number;amountCents:string;clientId:string|null};
@@ -49,13 +49,6 @@ export default function CRMTier1Enterprise({opportunities,leads}:{opportunities:
  const [open,setOpen]=useState(false);
  const selected=opportunities.find(o=>o.id===selection);
  const current=data[view];
- const load=useCallback(async (name:View,id:string,live:boolean)=>{
-  const url=endpoints[name]+(name==='dossier'?(id?'?opportunityId='+encodeURIComponent(id)+(live?'&verifyNextcrm=true':''):'?opportunityId=missing'):'');
-  const response=await fetch(url,{cache:'no-store',credentials:'same-origin'});
-  const body=await response.json() as ApiResult;
-  if(!response.ok)throw Error(body.error??'Consulta indisponível.');
-  setData(old=>({...old,[name]:body}));
- },[]);
  useEffect(()=>{
   if(!open || (view==='dossier'&&!selection))return;
   let ignore=false;
@@ -95,7 +88,7 @@ export default function CRMTier1Enterprise({opportunities,leads}:{opportunities:
   return <label style={fieldStyle}>{label}<select name={name} required={required}>{choices.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>;
  }
  const all=array(current?.activities),followups=array(current?.followups),journal=array(current?.communications);
- const revenueOpportunities=array(current?.opportunities),offers=array(current?.offers),quoteLines=array(current?.lines),revisions=array(current?.revisions);
+ const offers=array(current?.offers),quoteLines=array(current?.lines),revisions=array(current?.revisions);
  return <section aria-label="CRM Tier 1 — operações empresariais" style={{border:'1px solid var(--border, #64748b55)',borderRadius:12,padding:16,marginBlock:16}}>
   <div style={{...gridStyle,justifyContent:'space-between'}}>
    <div><strong>Operações comerciais empresariais</strong><p style={{margin:'4px 0'}}>Atividades, previsões, preços, governança e rastreabilidade — dados reais do PostgreSQL.</p></div>
