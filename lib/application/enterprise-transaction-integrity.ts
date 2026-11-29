@@ -113,6 +113,48 @@ export const integrityRules:readonly Rule[]=[
    AND NOT EXISTS(SELECT 1 FROM accounting_payable_links a
     WHERE a.payable_id=p.id AND a.actor_id=p.actor_id)`},
 
+
+ // Additional cross-domain invariants. These detect partial links that can
+ // coexist with a healthy-looking worklist row; always scope by ledger owner.
+ {code:'INVOICE_MULTIPLE_RECEIVABLES',scope:'finance',severity:'critical',
+  label:'Uma fatura vinculada a mais de um título a receber',
+  query:"SELECT count(*)::int n FROM (SELECT i.id FROM invoices i "+
+  "JOIN service_orders o ON o.id=i.order_id JOIN receivables r ON r.invoice_id=i.id "+
+  "WHERE o.owner_id=$1 GROUP BY i.id HAVING count(*)>1) duplicates"},
+ {code:'PO_RECEIPT_LINE_ORIGIN_MISMATCH',scope:'procurement',severity:'critical',
+  label:'Linha recebida pertence a outro pedido, SKU ou titular',
+  query:"SELECT count(*)::int n FROM procurement_receipt_lines rl "+
+  "JOIN procurement_receipts r ON r.id=rl.receipt_id "+
+  "LEFT JOIN supplier_purchase_order_lines l ON l.id=rl.order_line_id "+
+  "WHERE r.owner_id=$1 AND (l.id IS NULL OR l.owner_id<>r.owner_id "+
+  "OR l.order_id<>r.order_id OR l.item_id<>rl.item_id)"},
+ {code:'STOCK_RECEIPT_MOVEMENT_ORIGIN_MISMATCH',scope:'inventory',severity:'critical',
+  label:'Movimentação física afirma origem de recebimento de outro pedido, SKU ou titular',
+  query:"SELECT count(*)::int n FROM inventory_movements m "+
+  "LEFT JOIN procurement_receipt_lines rl ON rl.id=m.procurement_receipt_line_id "+
+  "LEFT JOIN procurement_receipts r ON r.id=rl.receipt_id "+
+  "WHERE m.owner_id=$1 AND m.procurement_receipt_line_id IS NOT NULL "+
+  "AND (rl.id IS NULL OR r.id IS NULL OR r.owner_id<>m.owner_id "+
+  "OR rl.item_id IS DISTINCT FROM m.item_id OR r.order_id IS DISTINCT FROM m.procurement_order_id)"},
+ {code:'SUPPLIER_DOCUMENT_ORDER_OWNER_MISMATCH',scope:'procurement',severity:'critical',
+  label:'Documento de fornecedor vinculado a pedido de outro titular ou fornecedor',
+  query:"SELECT count(*)::int n FROM procurement_supplier_invoices si "+
+  "LEFT JOIN supplier_purchase_orders po ON po.id=si.order_id "+
+  "WHERE si.owner_id=$1 AND (po.id IS NULL OR po.owner_id<>si.owner_id "+
+  "OR po.supplier_id<>si.supplier_id)"},
+
+ {code:'CRM_WON_WITHOUT_EXECUTABLE_COMMITMENT',scope:'commercial',severity:'critical',
+  label:'Oportunidade declarada ganha sem contrato ou execução efetivamente comprovados',
+  query:"SELECT count(*)::int n FROM crm_opportunities o WHERE o.owner_id=$1 "+
+  "AND o.stage='won' AND crm_verified_document_stage(o.owner_id,o.id) IS DISTINCT FROM 'won'"},
+ {code:'PROJECT_COST_CROSS_OWNER_LINK',scope:'finance',severity:'critical',
+  label:'Custo de projeto atribuído a OS ou obrigação de outro titular',
+  query:"SELECT count(*)::int n FROM enterprise_project_cost_allocations a "+
+  "LEFT JOIN service_orders o ON o.id=a.service_order_id "+
+  "LEFT JOIN payables p ON p.id=a.payable_id "+
+  "WHERE a.actor_id=$1 AND (o.id IS NULL OR o.owner_id<>a.actor_id "+
+  "OR p.id IS NULL OR p.actor_id<>a.actor_id)"},
+
  {code:'CRM_DOCUMENT_STAGE_DIVERGENCE',scope:'commercial',severity:'critical',
   label:'Estágio comercial incompatível com contrato, PO ou proposta confirmada',
   query:"SELECT count(*)::int n FROM crm_opportunities o WHERE o.owner_id=$1 AND "+
@@ -135,7 +177,7 @@ export const integrityRules:readonly Rule[]=[
  {code:'BILLED_MEASUREMENT_WITHOUT_INVOICE',scope:'finance',severity:'critical',
   label:'Medição marcada faturada sem documento de faturamento',
   query:"SELECT count(*)::int n FROM measurements m JOIN service_orders o ON o.id=m.order_id "+
-  "WHERE o.owner_id=$1 AND m.status='billed' AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.measurement_id=m.id)"},
+  "WHERE o.owner_id=$1 AND m.status='billed' AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.measurement_id=m.id AND i.order_id=m.order_id)"},
  {code:'SERVICE_MEASUREMENT_APPROVAL_MISSING',scope:'operations',severity:'critical',
   label:'Medição de serviço empresarial aprovada sem aceite segregado',
   query:"SELECT count(*)::int n FROM svc_measurement_links link "+
@@ -188,7 +230,11 @@ export const integrityRules:readonly Rule[]=[
   "WHERE o.owner_id=$1 AND s.kind='receipt' "+
   "AND NOT EXISTS(SELECT 1 FROM receivable_settlements undo WHERE undo.reverses_id=s.id) "+
   "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events b WHERE b.actor_id=o.owner_id AND b.kind='match' "+
-  "AND b.receipt_id=s.id AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events unmatch WHERE unmatch.reverses_id=b.id))"},
+  "AND b.receipt_id=s.id AND EXISTS(SELECT 1 FROM bank_statement_lines line "+
+  "JOIN bank_statements bs ON bs.id=line.statement_id AND bs.actor_id=o.owner_id "+
+  "WHERE line.id=b.line_id AND line.amount=s.amount) "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events unmatch "+
+  "WHERE unmatch.reverses_id=b.id AND unmatch.actor_id=o.owner_id))"},
  {code:'BANK_MATCH_ON_REVERSED_RECEIPT',scope:'treasury',severity:'critical',
   label:'Conciliação ativa de recebimento posteriormente estornado',
   query:"SELECT count(*)::int n FROM bank_reconciliation_events b "+
