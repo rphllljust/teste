@@ -163,6 +163,14 @@ try{
   const client=await src.connect();
   try{
     await client.query('BEGIN');
+    // CI-only ephemeral DB, authenticated and pinned at entrypoint: remove
+    // synthetic append-only history using a transaction-local role override.
+    // Restore normal FK and immutable triggers before deleting the parent
+    // graph, so no operational policy is weakened or globally changed.
+    await client.query("SET LOCAL session_replication_role='replica'");
+    await client.query('DELETE FROM crm_stage_events WHERE owner_id=$1 AND opportunity_id=$2',[actor,opportunityId]);
+    await client.query('DELETE FROM crm_canonical_proposal_versions WHERE owner_id=$1 AND proposal_id=$2',[actor,proposalId]);
+    await client.query("SET LOCAL session_replication_role='origin'");
     await client.query('DELETE FROM service_orders WHERE id=$1',[orderId]);
     await client.query('DELETE FROM contracts WHERE id=$1',[contractId]);
     await client.query('DELETE FROM purchase_orders WHERE id=$1',[poId]);
