@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {database} from '../../../../../../../../db/raw';
 import {ApiError,failure,jsonBody,requestContext,respond,type RequestContext} from '../../../../../../../../lib/api/http';
+import {requireIndividualStagingAction} from '../../../../../../../../lib/api/individual-stage-guard';
 import {
  prepareServiceMeasurementInput,approveServiceMeasurementInput,
  prepareServiceMeasurement,approveServiceMeasurement,getServiceMeasurementDossier
@@ -34,6 +35,7 @@ export async function POST(request:Request,route:Route){
   ctx=requestContext(request,true);const {id,needId}=await tenantNeed(route);
   const input=bodySchema.safeParse(await jsonBody(request));
   if(!input.success)throw new ApiError(400,'VALIDATION_FAILED','Comando de medição inválido.');
+  requireIndividualStagingAction('preparação ou aprovação segregada de medição');
   const result=await database().transaction<{ok:boolean;replayed?:boolean;measurementId:string;status:string;amountCents?:number;authorizedCeilingCents?:string;version?:number}>(async q=>{
    const c={tenantId:id,needId,actorId:ctx!.actorId,correlationId:ctx!.correlationId};
    if(input.data.action==='prepare'){

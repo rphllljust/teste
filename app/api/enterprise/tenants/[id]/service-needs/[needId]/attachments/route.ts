@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {database} from '../../../../../../../../db/raw';
 import {ApiError,failure,requestContext,respond,type RequestContext} from '../../../../../../../../lib/api/http';
+import {requireIndividualStagingAction} from '../../../../../../../../lib/api/individual-stage-guard';
 import {MAX_SERVICE_EVIDENCE_BYTES,MAX_HTTP_UPLOAD_BYTES,
  listServiceEvidence,saveServiceEvidence,type ServiceEvidenceCategory} from '../../../../../../../../lib/application/service-evidence';
 
@@ -48,6 +49,7 @@ export async function POST(request:Request,route:Route){
   if(!uuid.safeParse(id).success||!uuid.safeParse(needId).success)
    throw new ApiError(400,'VALIDATION_FAILED','Identificador inválido.');
   const kind=category(request.headers.get('x-cisne-evidence-category'));
+  if(kind==='field')requireIndividualStagingAction('anexo operacional de campo');
   const raw=request.headers.get('x-cisne-filename')??'';
   let filename:string;
   try{filename=decodeURIComponent(raw);}catch{throw new ApiError(400,'VALIDATION_FAILED','Nome de arquivo inválido.');}

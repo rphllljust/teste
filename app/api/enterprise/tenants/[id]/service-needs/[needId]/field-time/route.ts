@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {database} from '../../../../../../../../db/raw';
 import {ApiError,failure,jsonBody,requestContext,respond,type RequestContext} from '../../../../../../../../lib/api/http';
+import {requireIndividualStagingAction} from '../../../../../../../../lib/api/individual-stage-guard';
 import {getFieldTime,recordFieldTime,reviewFieldTime} from '../../../../../../../../lib/application/service-field-time';
 export const dynamic='force-dynamic';
 type Route={params:Promise<{id:string;needId:string}>};
@@ -28,6 +29,7 @@ export async function POST(req:Request,p:Route){let ctx:RequestContext|undefined
  ctx=requestContext(req,true);const {id,needId}=await ids(p);
  const parsed=post.safeParse(await jsonBody(req));
  if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Registro de jornada inválido.');
+ requireIndividualStagingAction('registro ou aprovação da jornada de campo');
  const c={tenantId:id,needId,actorId:ctx!.actorId,correlationId:ctx!.correlationId};
  const data=await database().transaction(q=>parsed.data.action==='review'?
   reviewFieldTime(q,c,parsed.data):recordFieldTime(q,c,parsed.data));

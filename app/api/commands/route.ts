@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { database } from '../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext, validDate } from '../../../lib/api/http';
 import { transitions, parseAmount } from '../../../lib/domain/orders';
+import {requireIndividualStagingAction} from '../../../lib/api/individual-stage-guard';
 import { billApprovedMeasurement } from '../../../lib/application/billing';
 
 const input = z.object({
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
     const parsed = input.safeParse(await jsonBody(request));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Comando operacional inválido.');
     const p = parsed.data;
+    if(p.command==='approve_measurement'||p.command==='invoice')requireIndividualStagingAction('aprovação ou faturamento de medição');
     if (p.dueDate && !validDate(p.dueDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'Vencimento inválido.');
     if (p.command === 'measure' && (!p.description || !p.amount)) throw new ApiError(400, 'VALIDATION_FAILED', 'Descrição e valor da medição são obrigatórios.');
     if (p.command === 'invoice' && !p.dueDate) throw new ApiError(400, 'VALIDATION_FAILED', 'Vencimento da cobrança é obrigatório.');

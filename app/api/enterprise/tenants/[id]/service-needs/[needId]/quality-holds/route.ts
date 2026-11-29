@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {database} from '../../../../../../../../db/raw';
 import {ApiError,failure,jsonBody,requestContext,respond,type RequestContext} from '../../../../../../../../lib/api/http';
+import {requireIndividualStagingAction} from '../../../../../../../../lib/api/individual-stage-guard';
 import {getQualityHolds,openQualityHold,decideQualityHold} from '../../../../../../../../lib/application/service-quality-holds';
 export const dynamic='force-dynamic';
 type Route={params:Promise<{id:string;needId:string}>};
@@ -24,6 +25,7 @@ export async function POST(req:Request,route:Route){let ctx:RequestContext|undef
  ctx=requestContext(req,true);const {id,needId}=await ids(route);
  const p=command.safeParse(await jsonBody(req));
  if(!p.success)throw new ApiError(400,'VALIDATION_FAILED','Ocorrência inválida.');
+ requireIndividualStagingAction('ocorrência ou resolução de qualidade');
  const c={tenantId:id,needId,actorId:ctx!.actorId,correlationId:ctx!.correlationId};
  const result=await database().transaction(q=>p.data.action==='open'?
   openQualityHold(q,c,p.data):decideQualityHold(q,c,p.data));
