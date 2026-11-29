@@ -37,7 +37,7 @@ export default function CRMWave2Enterprise(){
    if(!result.ok)throw Error(label(body.error)||'A consulta empresarial não foi concluída.');
    setData(old=>({...old,[target]:body}));
    if(target==='qualification')setLeadId(old=>old||label(rows(body.leads)[0]?.id));
-   if(target==='quality')setCandidateId(old=>old||label(rows(body.candidates)[0]?.clientAId));
+   if(target==='quality')setCandidateId(old=>old||(rows(body.candidates)[0]?label(rows(body.candidates)[0].clientAId)+'|'+label(rows(body.candidates)[0].clientBId):''));
   }catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar os dados.');}
   finally{setLoading(false);}
  }
@@ -55,7 +55,7 @@ export default function CRMWave2Enterprise(){
  }
  const integrity=obj(data.integrity),qualification=obj(data.qualification),quality=obj(data.quality),performance=obj(data.performance);
  const lead=rows(qualification.leads).find(x=>label(x.id)===leadId);
- const candidate=rows(quality.candidates).find(x=>label(x.clientAId)===candidateId);
+ const candidate=rows(quality.candidates).find(x=>label(x.clientAId)+'|'+label(x.clientBId)===candidateId);
  const individual=integrity.individualSessionRequiredForRepair!==true;
  async function saveLead(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!lead)return;
@@ -120,7 +120,7 @@ export default function CRMWave2Enterprise(){
        ['companySize','Porte',[['','Não informado'],['micro','Micro'],['small','Pequeno'],['medium','Médio'],['large','Grande'],['unknown','Desconhecido']]],
        ['temperature','Temperatura',[['unrated','Sem avaliação'],['cold','Frio'],['warm','Morno'],['hot','Quente']]],
        ['consentStatus','LGPD',[['not_recorded','Não registrado'],['granted','Consentimento registrado'],['refused','Recusado'],['revoked','Revogado']]],
-     ] as const).map(([k,l,options])=><label key={k} style={{display:'grid',gap:4,fontSize:12}}>{l}<select name={k} defaultValue={label(lead[k])|| (k==='temperature'?'unrated':'not_recorded')} style={{...field,width:'100%',minWidth:0}}>{options.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>)}
+     ] as const).map(([k,l,options])=><label key={k} style={{display:'grid',gap:4,fontSize:12}}>{l}<select name={k} defaultValue={label(lead[k])|| (k==='temperature'?'unrated':k==='consentStatus'?'not_recorded':'')} style={{...field,width:'100%',minWidth:0}}>{options.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>)}
      <label style={{display:'grid',gap:4,fontSize:12}}>Próxima atividade<input style={field} type="datetime-local" name="nextActionAt" defaultValue={dateInput(lead.nextActionAt)}/></label>
      <label style={{display:'grid',gap:4,fontSize:12}}>Prazo SLA<input style={field} type="datetime-local" name="slaDueAt" defaultValue={dateInput(lead.slaDueAt)}/></label>
      <div style={{alignSelf:'end'}}><button className="secondary" type="submit" disabled={saving}>Salvar perfil com controle de versão</button></div>
@@ -132,7 +132,7 @@ export default function CRMWave2Enterprise(){
     <p><strong>{rows(quality.candidates).length}</strong> pares potenciais · <strong>{rows(quality.missingClientDocuments).length}</strong> cadastros sem documento (lista limitada) · <strong>{rows(quality.unusualProposalValidity).length}</strong> propostas com validade a partir de 2090.</p>
     <div style={{overflowX:'auto'}}><table style={table}><thead><tr><th style={cell}>Cliente A</th><th style={cell}>Cliente B</th><th style={cell}>Base</th><th style={cell}>Revisão</th></tr></thead><tbody>{rows(quality.candidates).map(x=><tr key={label(x.clientAId)+label(x.clientBId)}><td style={cell}>{label(x.nameA)}</td><td style={cell}>{label(x.nameB)}</td><td style={cell}>{label(x.matchBasis)}</td><td style={cell}>{label(x.latestReview)||'Aguardando'}</td></tr>)}</tbody></table></div>
     {candidate&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send('quality',{action:'reviewCandidate',id:crypto.randomUUID(),clientAId:candidate.clientAId,clientBId:candidate.clientBId,decision:String(f.get('decision')),reason:String(f.get('reason')??'')});}} style={line}>
-     <select style={field} value={candidateId} onChange={e=>setCandidateId(e.target.value)} aria-label="Selecionar par de clientes">{rows(quality.candidates).map(x=><option key={label(x.clientAId)+label(x.clientBId)} value={label(x.clientAId)}>{label(x.nameA)} / {label(x.nameB)}</option>)}</select>
+     <select style={field} value={candidateId} onChange={e=>setCandidateId(e.target.value)} aria-label="Selecionar par de clientes">{rows(quality.candidates).map(x=><option key={label(x.clientAId)+label(x.clientBId)} value={label(x.clientAId)+'|'+label(x.clientBId)}>{label(x.nameA)} / {label(x.nameB)}</option>)}</select>
      <select name="decision" style={field} defaultValue="needs_research" aria-label="Decisão de duplicidade"><option value="needs_research">Investigar</option><option value="different_entities">Entidades distintas</option><option value="same_entity">Mesma entidade (exige login individual)</option></select>
      <input name="reason" required minLength={8} maxLength={1000} placeholder="Justificativa da revisão" style={{...field,flex:1}}/>
      <button className="secondary" disabled={saving}>Registrar decisão imutável</button>
