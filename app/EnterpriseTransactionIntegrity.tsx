@@ -22,7 +22,7 @@ export default function EnterpriseTransactionIntegrity(){
   <header className="enterprise-exception-heading">
    <div><span className="eyebrow">CONTABILIDADE · ESTOQUE · OS · COMPRAS · TESOURARIA</span>
     <h2><ShieldCheck size={16}/> Auditoria transacional integrada</h2>
-    <p>Conferência de 16 invariantes de negócio sobre registros reais do PostgreSQL, sem alterações ou reconciliações fictícias.</p>
+    <p>Conferência de 30 invariantes de negócio sobre registros reais do PostgreSQL, sem alterações ou reconciliações fictícias.</p>
    </div>
    <div>
     <button type="button" className="secondary" onClick={()=>{if(!open)setLoading(true);setOpen(v=>!v);}} aria-expanded={open}>

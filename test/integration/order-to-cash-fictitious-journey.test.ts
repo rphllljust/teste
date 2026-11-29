@@ -34,6 +34,7 @@ import {POST as receivePurchase} from '../../app/api/procurement/[id]/receipts/r
 import { GET as listEnterpriseDossiers } from '../../app/api/enterprise/journeys/route';
 import { GET as readEnterpriseDossier } from '../../app/api/enterprise/journeys/[id]/route';
 import { GET as readOperationalCenter } from '../../app/api/enterprise/operations/route';
+import { GET as readTier1Readiness } from '../../app/api/enterprise/tier1-readiness/route';
 import { POST as closePeriod } from '../../app/api/finance/periods/close/route';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -537,6 +538,38 @@ async () => {
     '14a Centro operacional não expõe OS de outro usuário',200);
   assert.equal(unauthorizedTower.summary.total,0);
   assert.deepEqual(unauthorizedTower.items,[]);
+  // 14b: enterprise acceptance inspects the same real synthetic journey,
+  // but a fictional bank match must NEVER certify external bank connectivity.
+  const readinessResponse=await readTier1Readiness(req(owner,'/api/enterprise/tier1-readiness'));
+  assert.equal(readinessResponse.status,200,JSON.stringify(await readinessResponse.clone().json()));
+  const readiness=await readinessResponse.json() as {
+   canIssueProductionGo:boolean;status:string;summary:{integrityRules:number;processSteps:number;externalProofsMissing:number};
+   processEvidence:Array<{id:string;count:number}>;
+   audit:{findings:Array<{code:string;affected:number}>};
+   externalAcceptance:Array<{id:string;status:string}>;
+  };
+  assert.equal(readiness.canIssueProductionGo,false);
+  assert.equal(readiness.status,'NOT_APPROVED_TIER1');
+  assert.equal(readiness.summary.integrityRules,30);
+  assert.equal(readiness.summary.processSteps,20);
+  assert.equal(readiness.summary.externalProofsMissing,7);
+  const evidence=new Map(readiness.processEvidence.map(row=>[row.id,row.count]));
+  for(const step of ['accepted_proposals','active_contracts','service_orders','execution_reports',
+    'approved_measurements','invoices','receivables','receipts','bank_matches',
+    'posted_journals','period_closes','supplier_purchase_orders','procurement_receipts']){
+   assert.ok((evidence.get(step)??0)>0,'real ERP evidence missing at '+step);
+  }
+  for(const code of ['INVOICE_LINKED_TO_REVERSED_JOURNAL','SETTLEMENT_LINKED_TO_REVERSED_JOURNAL',
+    'BANK_MATCH_ON_REVERSED_RECEIPT','BILLED_MEASUREMENT_WITHOUT_INVOICE']){
+   assert.equal(readiness.audit.findings.find(x=>x.code===code)?.affected,0,
+    'completed business transaction inconsistent at '+code);
+  }
+  assert.ok(readiness.externalAcceptance.every(x=>x.status==='NOT_VERIFIED'));
+  const foreignReadiness=await readTier1Readiness(req(outsider,'/api/enterprise/tier1-readiness'));
+  assert.equal(foreignReadiness.status,200);
+  const foreign=(await foreignReadiness.json() as typeof readiness).processEvidence;
+  for(const step of ['service_orders','invoices','receivables','bank_matches','period_closes'])
+   assert.equal(foreign.find(x=>x.id===step)?.count,0,'cross-owner evidence leaked at '+step);
   assert.equal((await readOperationalCenter(req(owner,
     '/api/enterprise/operations?pageSize=999'))).status,400);
   assert.equal((await readOperationalCenter(req(owner,

@@ -112,6 +112,97 @@ export const integrityRules:readonly Rule[]=[
     WHERE r.actor_id=p.actor_id AND r.source_type='payable_accrual' AND r.active=1)
    AND NOT EXISTS(SELECT 1 FROM accounting_payable_links a
     WHERE a.payable_id=p.id AND a.actor_id=p.actor_id)`},
+
+ {code:'CRM_DOCUMENT_STAGE_DIVERGENCE',scope:'commercial',severity:'critical',
+  label:'Estágio comercial incompatível com contrato, PO ou proposta confirmada',
+  query:"SELECT count(*)::int n FROM crm_opportunities o WHERE o.owner_id=$1 AND "+
+  "((crm_verified_document_stage(o.owner_id,o.id)='won' AND o.stage<>'won') OR "+
+  "(crm_verified_document_stage(o.owner_id,o.id)='negotiation' AND o.stage IN ('discovery','proposal','lost')))"},
+ {code:'CRM_LOST_WITH_COMMITMENT',scope:'commercial',severity:'critical',
+  label:'Oportunidade perdida com compromisso comercial posterior',
+  query:"SELECT count(*)::int n FROM crm_opportunities o WHERE o.owner_id=$1 AND o.stage='lost' "+
+  "AND crm_verified_document_stage(o.owner_id,o.id) IS NOT NULL"},
+ {code:'CONTRACT_ACTIVE_PROPOSAL_NOT_ACCEPTED',scope:'commercial',severity:'critical',
+  label:'Contrato ativo cuja proposta vinculada não foi aceita',
+  query:"SELECT count(*)::int n FROM contracts c LEFT JOIN proposals p ON p.id=c.proposal_id "+
+  "AND p.owner_id=c.owner_id WHERE c.owner_id=$1 AND c.status='active' "+
+  "AND (p.id IS NULL OR p.status<>'accepted')"},
+ {code:'SERVICE_ORDER_ON_CANCELLED_CONTRACT',scope:'operations',severity:'critical',
+  label:'OS em execução ou concluída vinculada a contrato cancelado',
+  query:"SELECT count(*)::int n FROM service_orders o JOIN contracts c ON c.id=o.contract_id "+
+  "WHERE o.owner_id=$1 AND o.status IN ('authorized','executing','completed') "+
+  "AND (c.owner_id<>o.owner_id OR c.status='cancelled')"},
+ {code:'BILLED_MEASUREMENT_WITHOUT_INVOICE',scope:'finance',severity:'critical',
+  label:'Medição marcada faturada sem documento de faturamento',
+  query:"SELECT count(*)::int n FROM measurements m JOIN service_orders o ON o.id=m.order_id "+
+  "WHERE o.owner_id=$1 AND m.status='billed' AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.measurement_id=m.id)"},
+ {code:'SERVICE_MEASUREMENT_APPROVAL_MISSING',scope:'operations',severity:'critical',
+  label:'Medição de serviço empresarial aprovada sem aceite segregado',
+  query:"SELECT count(*)::int n FROM svc_measurement_links link "+
+  "JOIN measurements m ON m.id=link.measurement_id JOIN service_orders o ON o.id=m.order_id "+
+  "WHERE o.owner_id=$1 AND m.status IN ('approved','billed') "+
+  "AND NOT EXISTS(SELECT 1 FROM svc_measurement_approvals a WHERE a.measurement_id=m.id AND a.tenant_id=link.tenant_id AND a.need_id=link.need_id)"},
+ {code:'SERVICE_MEASUREMENT_SELF_APPROVAL',scope:'operations',severity:'critical',
+  label:'Preparação e aprovação de medição realizadas pela mesma identidade',
+  query:"SELECT count(*)::int n FROM svc_measurement_links link "+
+  "JOIN svc_measurement_approvals a ON a.measurement_id=link.measurement_id "+
+  "JOIN measurements m ON m.id=link.measurement_id JOIN service_orders o ON o.id=m.order_id "+
+  "WHERE o.owner_id=$1 AND a.approved_by_actor_id=link.created_by_actor_id"},
+ {code:'SERVICE_ASSIGNMENT_INACTIVE_MEMBER',scope:'operations',severity:'warning',
+  label:'Atribuição de OS a usuário sem vínculo empresarial ativo',
+  query:"SELECT count(*)::int n FROM svc_assignments a "+
+  "JOIN svc_needs n ON n.id=a.need_id AND n.tenant_id=a.tenant_id "+
+  "JOIN service_orders o ON o.id=n.order_id "+
+  "LEFT JOIN enterprise_tenant_memberships m ON m.tenant_id=a.tenant_id AND m.actor_id=a.employee_actor_id "+
+  "WHERE o.owner_id=$1 AND (m.actor_id IS NULL OR m.status<>'active')"},
+ {code:'SERVICE_RESPONSE_SLA_OVERDUE',scope:'operations',severity:'warning',
+  label:'Solicitação recebida ultrapassou prazo de resposta configurado',
+  query:"SELECT count(*)::int n FROM svc_needs n JOIN enterprise_tenant_memberships em "+
+  "ON em.tenant_id=n.tenant_id AND em.actor_id=$1 AND em.status='active' AND em.role='owner' "+
+  "LEFT JOIN LATERAL (SELECT response_hours FROM svc_dispatch_sla_policies p "+
+  "WHERE p.tenant_id=n.tenant_id AND p.priority=n.priority ORDER BY p.revision DESC LIMIT 1) sla ON TRUE "+
+  "WHERE n.status='received' AND sla.response_hours IS NOT NULL "+
+  "AND n.created_at+make_interval(hours=>sla.response_hours)<now()"},
+ {code:'INVOICE_LINKED_TO_REVERSED_JOURNAL',scope:'accounting',severity:'critical',
+  label:'Fatura apontada para diário contábil estornado',
+  query:"SELECT count(*)::int n FROM accounting_invoice_links l "+
+  "JOIN invoices i ON i.id=l.invoice_id JOIN service_orders o ON o.id=i.order_id "+
+  "JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=l.actor_id "+
+  "WHERE o.owner_id=$1 AND (j.reversal_of IS NOT NULL OR "+
+  "EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id))"},
+ {code:'SETTLEMENT_LINKED_TO_REVERSED_JOURNAL',scope:'accounting',severity:'critical',
+  label:'Recebimento vinculado a diário estornado ou não publicado',
+  query:"SELECT count(*)::int n FROM accounting_settlement_links l "+
+  "JOIN receivable_settlements s ON s.id=l.settlement_id "+
+  "JOIN receivables r ON r.id=s.receivable_id JOIN invoices i ON i.id=r.invoice_id "+
+  "JOIN service_orders o ON o.id=i.order_id "+
+  "LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=l.actor_id "+
+  "WHERE o.owner_id=$1 AND (j.id IS NULL OR j.status<>'posted' "+
+  "OR (s.kind='receipt' AND (j.reversal_of IS NOT NULL OR "+
+  "EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id))))"},
+ {code:'RECEIPT_WITHOUT_ACTIVE_BANK_MATCH',scope:'treasury',severity:'warning',
+  label:'Recebimento registrado sem conciliação bancária ativa',
+  query:"SELECT count(*)::int n FROM receivable_settlements s "+
+  "JOIN receivables r ON r.id=s.receivable_id JOIN invoices i ON i.id=r.invoice_id "+
+  "JOIN service_orders o ON o.id=i.order_id "+
+  "WHERE o.owner_id=$1 AND s.kind='receipt' "+
+  "AND NOT EXISTS(SELECT 1 FROM receivable_settlements undo WHERE undo.reverses_id=s.id) "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events b WHERE b.actor_id=o.owner_id AND b.kind='match' "+
+  "AND b.receipt_id=s.id AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events unmatch WHERE unmatch.reverses_id=b.id))"},
+ {code:'BANK_MATCH_ON_REVERSED_RECEIPT',scope:'treasury',severity:'critical',
+  label:'Conciliação ativa de recebimento posteriormente estornado',
+  query:"SELECT count(*)::int n FROM bank_reconciliation_events b "+
+  "JOIN receivable_settlements s ON s.id=b.receipt_id "+
+  "WHERE b.actor_id=$1 AND b.kind='match' "+
+  "AND EXISTS(SELECT 1 FROM receivable_settlements undo WHERE undo.reverses_id=s.id) "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events unmatch WHERE unmatch.reverses_id=b.id)"},
+ {code:'CRM_LEAD_SLA_OVERDUE',scope:'commercial',severity:'warning',
+  label:'Lead com prazo explícito de atendimento vencido',
+  query:"SELECT count(*)::int n FROM crm_lead_profiles p "+
+  "JOIN crm_leads l ON l.id=p.lead_id AND l.owner_id=p.owner_id "+
+  "WHERE p.owner_id=$1 AND l.status NOT IN ('converted','disqualified') "+
+  "AND p.sla_due_at IS NOT NULL AND p.sla_due_at<now()"},
+
 ];
 
 export async function enterpriseTransactionIntegrity(q:Query,actorId:string){
