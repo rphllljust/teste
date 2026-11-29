@@ -44,7 +44,7 @@ test('bank and procurement readiness probes only count owner and amount-consiste
  assert.match(bank,/line\.amount=s\.amount/);
  assert.match(bank,/bs\.actor_id=b\.actor_id/);
  assert.match(bank,/reversal\.reverses_id=s\.id/);
- const invoice=sqls.find(sql=>sql.includes('FROM procurement_supplier_invoices si'));
+ const invoice=sqls.find(sql=>sql.includes('FROM procurement_supplier_invoices si')&&sql.includes('JOIN payables p ON p.id=si.payable_id'));
  assert.ok(invoice);
  assert.match(invoice,/po\.supplier_id=si\.supplier_id/);
  assert.match(invoice,/p\.amount=si\.amount/);
