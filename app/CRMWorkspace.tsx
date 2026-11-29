@@ -19,6 +19,7 @@ type Client = {id:string;legalName:string};
 type Snapshot = {
   leads:Lead[]; opportunities:Opportunity[]; clients:Client[];
   totals:{leads:number;opportunities:number}; limits:{leads:number;opportunities:number};
+  pageInfo?:{page:number;pageSize:number;totalLeads:number;totalOpportunities:number;leadsHasMore:boolean;opportunitiesHasMore:boolean};
   error?:string;code?:string;
 };
 type Notice = {message:string;error:boolean};
@@ -49,7 +50,7 @@ function parseMoney(input:string):number{
 
 function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(proposalId?:string)=>void}){
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
-  const [loading,setLoading]=useState(true),[sending,setSending]=useState(false);
+  const [loading,setLoading]=useState(true),[sending,setSending]=useState(false),[loadingMore,setLoadingMore]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState<Notice|null>(null);
   const [needsAuth,setNeedsAuth]=useState(false),[loginBusy,setLoginBusy]=useState(false);
   const [authMode,setAuthMode]=useState<'shared'|'individual'>('shared');
@@ -87,6 +88,27 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     }catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar o CRM.');}
     finally{setLoading(false);}
   },[]);
+  async function loadMore(){
+    const current=snapshot?.pageInfo;
+    if(!current||loading||sending||loadingMore)return;
+    if(!current.leadsHasMore&&!current.opportunitiesHasMore)return;
+    setLoadingMore(true);setNotice(null);
+    try{
+      const page=current.page+1;
+      const response=await fetch('/api/crm?page='+page+'&pageSize='+current.pageSize,{cache:'no-store'});
+      const next=await response.json() as Snapshot;
+      if(!response.ok||!next.pageInfo)throw new Error(next.error||'Falha ao consultar próxima página do CRM.');
+      setSnapshot(prev=>{
+        if(!prev||!prev.pageInfo||prev.pageInfo.page!==current.page)return prev;
+        const knownLeads=new Set(prev.leads.map(x=>x.id)),knownOpportunities=new Set(prev.opportunities.map(x=>x.id));
+        return {...prev,
+          leads:[...prev.leads,...next.leads.filter(x=>!knownLeads.has(x.id))],
+          opportunities:[...prev.opportunities,...next.opportunities.filter(x=>!knownOpportunities.has(x.id))],
+          pageInfo:next.pageInfo};
+      });
+    }catch(e){setNotice({message:e instanceof Error?e.message:'Paginação indisponível.',error:true});}
+    finally{setLoadingMore(false);}
+  }
   useEffect(()=>{
     // Schedule the initial network read after commit; do not synchronously
     // cascade a loading-state update from an effect.
@@ -290,7 +312,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
             {l.clientId&&<span className="cisne-crm-owner">Cliente vinculado</span>}
           </div>
         </div>):<div className="cisne-crm-state">Nenhum lead para o filtro atual.</div>}
-        {snapshot.totals.leads>snapshot.limits.leads&&<p className="cisne-crm-footnote">Exibindo os 100 leads mais recentes. O histórico completo permanece no banco.</p>}
+        {snapshot.pageInfo?.leadsHasMore&&<p className="cisne-crm-footnote">Leads carregados: {snapshot.leads.length} de {snapshot.pageInfo.totalLeads}. A próxima página é consultada diretamente no servidor.</p>}
       </div>:
       snapshot&&<div role="tabpanel" aria-label="Funil de oportunidades" className="cisne-crm-pipeline">
         {stages.map(stage=><div className="cisne-crm-column" key={stage}>
@@ -323,6 +345,14 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           </article>)}
           {!opportunities.some(o=>o.stage===stage)&&<p className="cisne-crm-empty">Sem oportunidades</p>}
         </div>)}
+      </div>}
+
+    {snapshot?.pageInfo&&((tab==='leads'&&snapshot.pageInfo.leadsHasMore)||
+       (tab==='opportunities'&&snapshot.pageInfo.opportunitiesHasMore))&&
+      <div className="cisne-crm-pagination" role="navigation" aria-label="Paginação dos registros comerciais">
+        <span>Carregados {tab==='leads'?snapshot.leads.length:snapshot.opportunities.length} de {tab==='leads'?snapshot.pageInfo.totalLeads:snapshot.pageInfo.totalOpportunities}</span>
+        <button className="secondary" type="button" disabled={loading||loadingMore||sending}
+          onClick={()=>void loadMore()}>{loadingMore?'Carregando…':'Carregar mais registros'}</button>
       </div>}
 
     <footer className="cisne-crm-footer">
