@@ -7,6 +7,11 @@ import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type
 
 export const dynamic = 'force-dynamic';
 
+const crmListFilters=z.object({
+ q:z.string().trim().max(120).default(''),
+ page:z.coerce.number().int().min(1).max(10000).default(1),
+ pageSize:z.coerce.number().int().refine(n=>[25,50,100].includes(n)).default(100),
+}).strict();
 const key = z.string().uuid();
 const id = z.string().uuid();
 const createLead = z.object({
@@ -65,22 +70,25 @@ type OpportunityRow = {
 const listLeadsSql = `SELECT id, contact_name AS "contactName", company_name AS "companyName",
  contact_email AS "contactEmail", source, status, client_id AS "clientId",
  row_version AS "rowVersion", created_at AS "createdAt"
- FROM crm_leads WHERE owner_id=? ORDER BY created_at DESC,id DESC LIMIT 100`;
+ FROM crm_leads WHERE owner_id=? AND (?='' OR contact_name ILIKE ('%'||?||'%') OR company_name ILIKE ('%'||?||'%')) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`;
 const listOpportunitiesSql = `SELECT o.id, o.lead_id AS "leadId", o.client_id AS "clientId",
  o.title, o.amount_cents::text AS "amountCents", o.stage, o.row_version AS "rowVersion",
  o.created_at AS "createdAt", cp.proposal_id AS "proposalId", p.status AS "proposalStatus"
  FROM crm_opportunities o
  LEFT JOIN crm_opportunity_proposals cp ON cp.owner_id=o.owner_id AND cp.opportunity_id=o.id
  LEFT JOIN proposals p ON p.owner_id=cp.owner_id AND p.id=cp.proposal_id
- WHERE o.owner_id=? ORDER BY o.created_at DESC,o.id DESC LIMIT 100`;
+ WHERE o.owner_id=? AND (?='' OR o.title ILIKE ('%'||?||'%')) ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?`;
 
 export async function GET(request:Request) {
   let context:RequestContext|undefined;
   try {
     context=requestContext(request);
-    const [leads,opportunities,clients,totals]=await Promise.all([
-      database().prepare(listLeadsSql).bind(context.actorId).all<LeadRow>(),
-      database().prepare(listOpportunitiesSql).bind(context.actorId).all<OpportunityRow>(),
+    const parsed=crmListFilters.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+    if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Filtros do CRM inválidos.');
+    const {q,page,pageSize}=parsed.data,offset=(page-1)*pageSize;
+    const [leads,opportunities,clients,totals,filteredTotals]=await Promise.all([
+      database().prepare(listLeadsSql).bind(context.actorId,q,q,q,pageSize,offset).all<LeadRow>(),
+      database().prepare(listOpportunitiesSql).bind(context.actorId,q,q,pageSize,offset).all<OpportunityRow>(),
       database().prepare(`SELECT id,legal_name AS "legalName"
         FROM clients WHERE owner_id=? AND status='active'
         ORDER BY legal_name,id LIMIT 100`)
@@ -89,11 +97,22 @@ export async function GET(request:Request) {
         (SELECT count(*)::int FROM crm_leads WHERE owner_id=?) AS "leads",
         (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=?) AS "opportunities"`)
         .bind(context.actorId,context.actorId).first<{leads:number;opportunities:number}>(),
+      database().prepare(`SELECT
+        (SELECT count(*)::int FROM crm_leads WHERE owner_id=?
+         AND (?='' OR contact_name ILIKE ('%'||?||'%') OR company_name ILIKE ('%'||?||'%'))) AS "leads",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=?
+         AND (?='' OR title ILIKE ('%'||?||'%'))) AS "opportunities"`)
+        .bind(context.actorId,q,q,q,context.actorId,q,q)
+        .first<{leads:number;opportunities:number}>(),
     ]);
     return respond({
       leads:leads.results, opportunities:opportunities.results, clients:clients.results,
       totals:totals??{leads:0,opportunities:0},
-      limits:{leads:100,opportunities:100},
+      filters:{q},pageInfo:{page,pageSize,
+        totalLeads:filteredTotals?.leads??0,totalOpportunities:filteredTotals?.opportunities??0,
+        leadsHasMore:page*pageSize<(filteredTotals?.leads??0),
+        opportunitiesHasMore:page*pageSize<(filteredTotals?.opportunities??0)},
+      limits:{leads:pageSize,opportunities:pageSize},
     },context);
   } catch(error) { return failure(error,context); }
 }
