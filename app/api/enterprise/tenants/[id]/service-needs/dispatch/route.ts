@@ -127,6 +127,7 @@ export async function POST(request:Request,route:Route){
     return {replayed:false,revision:revision+1,priority:data.priority};
    }
    if(!['owner','admin'].includes(role))throw new ApiError(403,'FORBIDDEN','A gestão de exceções exige controlador.');
+   await q('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[tenant,'triage:'+data.key]);
    const existing=await q('SELECT actor_id,request_hash,need_id,event_type FROM svc_dispatch_attention_events WHERE tenant_id=$1 AND command_key=$2',[tenant,data.key]);
    if(existing.rows.length){
     const e=existing.rows[0];
