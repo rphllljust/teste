@@ -135,7 +135,7 @@ export const integrityRules:readonly Rule[]=[
   "LEFT JOIN procurement_receipts r ON r.id=rl.receipt_id "+
   "WHERE m.owner_id=$1 AND m.procurement_receipt_line_id IS NOT NULL "+
   "AND (rl.id IS NULL OR r.id IS NULL OR r.owner_id<>m.owner_id "+
-  "OR rl.item_id<>m.item_id OR r.order_id<>m.procurement_order_id)"},
+  "OR rl.item_id IS DISTINCT FROM m.item_id OR r.order_id IS DISTINCT FROM m.procurement_order_id)"},
  {code:'SUPPLIER_DOCUMENT_ORDER_OWNER_MISMATCH',scope:'procurement',severity:'critical',
   label:'Documento de fornecedor vinculado a pedido de outro titular ou fornecedor',
   query:"SELECT count(*)::int n FROM procurement_supplier_invoices si "+
