@@ -155,6 +155,63 @@ export const integrityRules:readonly Rule[]=[
   "WHERE a.actor_id=$1 AND (o.id IS NULL OR o.owner_id<>a.actor_id "+
   "OR p.id IS NULL OR p.actor_id<>a.actor_id)"},
 
+ // Superlote 9: active owner/line-level proofs that a mere linked ID misses.
+ {code:'AR_SETTLEMENT_CROSS_OWNER',scope:'treasury',severity:'critical',
+  label:'Baixa de recebível realizada por ator de outra empresa',
+  query:"SELECT count(*)::int n FROM receivable_settlements s "+
+   "JOIN receivables r ON r.id=s.receivable_id JOIN invoices i ON i.id=r.invoice_id "+
+   "JOIN service_orders o ON o.id=i.order_id WHERE o.owner_id=$1 AND s.actor_id IS DISTINCT FROM o.owner_id"},
+ {code:'AP_PAYMENT_CROSS_OWNER',scope:'treasury',severity:'critical',
+  label:'Pagamento de obrigação realizado por ator de outro titular',
+  query:"SELECT count(*)::int n FROM payable_payments s JOIN payables p ON p.id=s.payable_id "+
+   "WHERE p.actor_id=$1 AND s.actor_id IS DISTINCT FROM p.actor_id"},
+ {code:'AR_REVERSAL_ORIGIN_MISMATCH',scope:'finance',severity:'critical',
+  label:'Estorno de recebimento aponta evento de outro titular, título ou valor',
+  query:"SELECT count(*)::int n FROM receivable_settlements s JOIN receivables r ON r.id=s.receivable_id "+
+   "JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id "+
+   "LEFT JOIN receivable_settlements source ON source.id=s.reverses_id "+
+   "WHERE o.owner_id=$1 AND s.kind='reversal' AND (source.id IS NULL OR source.kind<>'receipt' "+
+   "OR source.actor_id IS DISTINCT FROM o.owner_id OR source.receivable_id IS DISTINCT FROM s.receivable_id "+
+   "OR source.amount IS DISTINCT FROM s.amount)"},
+ {code:'AP_REVERSAL_ORIGIN_MISMATCH',scope:'finance',severity:'critical',
+  label:'Estorno de pagamento aponta outra obrigação, ator ou montante',
+  query:"SELECT count(*)::int n FROM payable_payments s JOIN payables p ON p.id=s.payable_id "+
+   "LEFT JOIN payable_payments source ON source.id=s.reverses_id WHERE p.actor_id=$1 "+
+   "AND s.kind='reversal' AND (source.id IS NULL OR source.kind<>'payment' "+
+   "OR source.actor_id IS DISTINCT FROM p.actor_id OR source.payable_id IS DISTINCT FROM p.id "+
+   "OR source.amount IS DISTINCT FROM s.amount)"},
+ {code:'PROJECT_COST_EXCEEDS_PAYABLE',scope:'finance',severity:'critical',
+  label:'Custo líquido atribuído a projeto é negativo ou supera obrigação de origem',
+  query:"SELECT count(*)::int n FROM payables p LEFT JOIN LATERAL ("+
+   "SELECT COALESCE(SUM(CASE WHEN a.kind='allocate' THEN a.amount ELSE -a.amount END),0)::bigint net "+
+   "FROM enterprise_project_cost_allocations a WHERE a.payable_id=p.id AND a.actor_id=p.actor_id) costs ON TRUE "+
+   "WHERE p.actor_id=$1 AND (costs.net<0 OR costs.net>p.amount)"},
+ {code:'SUPPLIER_INVOICE_LINE_WRONG_ORDER',scope:'procurement',severity:'critical',
+  label:'Linha do documento de fornecedor pertence a pedido ou titular diferente',
+  query:"SELECT count(*)::int n FROM procurement_supplier_invoice_lines il "+
+   "JOIN procurement_supplier_invoices si ON si.id=il.supplier_invoice_id "+
+   "LEFT JOIN supplier_purchase_order_lines pl ON pl.id=il.order_line_id "+
+   "WHERE si.owner_id=$1 AND (pl.id IS NULL OR pl.order_id IS DISTINCT FROM si.order_id "+
+   "OR pl.owner_id IS DISTINCT FROM si.owner_id)"},
+ {code:'SUPPLIER_INVOICE_RECEIPT_WRONG_ORDER',scope:'procurement',severity:'critical',
+  label:'Documento de fornecedor utiliza recebimento de outro pedido ou valor',
+  query:"SELECT count(*)::int n FROM procurement_supplier_invoice_receipts link "+
+   "JOIN procurement_supplier_invoices si ON si.id=link.supplier_invoice_id "+
+   "LEFT JOIN procurement_receipt_lines rl ON rl.id=link.receipt_line_id "+
+   "LEFT JOIN procurement_receipts pr ON pr.id=rl.receipt_id "+
+   "WHERE si.owner_id=$1 AND (rl.id IS NULL OR pr.id IS NULL "+
+   "OR pr.owner_id IS DISTINCT FROM si.owner_id OR pr.order_id IS DISTINCT FROM si.order_id "+
+   "OR link.accepted_quantity IS DISTINCT FROM rl.accepted_quantity)"},
+ {code:'FISCAL_DOCUMENT_CROSS_OWNER_ORIGIN',scope:'finance',severity:'critical',
+  label:'Documento fiscal manual aponta origem financeira ou operacional de outro titular',
+  query:"SELECT count(*)::int n FROM fiscal_documents f WHERE f.actor_id=$1 AND ("+
+   "(f.customer_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM clients c WHERE c.id=f.customer_id AND c.owner_id=f.actor_id)) OR "+
+   "(f.contract_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM contracts c WHERE c.id=f.contract_id AND c.owner_id=f.actor_id)) OR "+
+   "(f.order_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM service_orders o WHERE o.id=f.order_id AND o.owner_id=f.actor_id)) OR "+
+   "(f.payable_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM payables p WHERE p.id=f.payable_id AND p.actor_id=f.actor_id)) OR "+
+   "(f.billing_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM invoices i JOIN service_orders o ON o.id=i.order_id WHERE i.id=f.billing_id AND o.owner_id=f.actor_id)) OR "+
+   "(f.receivable_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM receivables r JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id WHERE r.id=f.receivable_id AND o.owner_id=f.actor_id)))"},
+
  {code:'CRM_DOCUMENT_STAGE_DIVERGENCE',scope:'commercial',severity:'critical',
   label:'Estágio comercial incompatível com contrato, PO ou proposta confirmada',
   query:"SELECT count(*)::int n FROM crm_opportunities o WHERE o.owner_id=$1 AND "+
