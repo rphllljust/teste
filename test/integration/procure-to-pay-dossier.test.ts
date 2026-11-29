@@ -78,3 +78,21 @@ test('payments reduce AP outstanding without pretending cash was bank-reconciled
  assert.ok(result.alerts.some(x=>x.code==='AP_PAYMENT_POSTING_UNVERIFIED'));
  assert.equal(result.stages.find(s=>s.key==='bank')?.state,'pending');
 });
+
+test('reversed AP payment restores full outstanding balance without a phantom bank blocker',async()=>{
+ const reversal=randomUUID();
+ await pool.query("INSERT INTO payable_payments(id,payable_id,kind,reverses_id,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id) "+
+  "VALUES($1,$2,'reversal',$3,8000,'2029-06-03','CI REVERSAL',$4,$5,'ci','trace')",
+  [reversal,payable,payment,now,actor]);
+ const response=await read(actor);
+ assert.equal(response.status,200);
+ const result=await response.json() as Data;
+ assert.equal(result.financials.paidScaled,'0');
+ assert.equal(result.financials.outstandingScaled,'20000');
+ assert.equal(result.checks.inventoryMismatchCount,0);
+ assert.ok(!result.alerts.some(x=>x.code==='BANK_RECONCILIATION_PENDING'),
+  'a fully reversed internal payment is not an outstanding bank obligation');
+ assert.equal(result.stages.find(s=>s.key==='bank')?.state,'pending',
+  'there is no active bank settlement, even if payment history exists');
+ assert.equal((await read(other)).status,404,'reversal history must not expose another owner');
+});
