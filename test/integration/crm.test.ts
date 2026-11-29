@@ -27,6 +27,8 @@ type TestBody={
   leads:Array<{companyName:string}>;
   opportunities:Array<{amountCents:string;stage:string;proposalId:string|null;proposalStatus:string|null}>;
   clients:Array<{legalName:string}>;
+  metrics?:{qualifiedLeads:number;openOpportunities:number;wonOpportunities:number;
+    stageCounts:Record<string,number>};
 };
 const read=async(r:Response)=>r.clone().json() as Promise<TestBody>;
 const send=(body:unknown,actor=owner)=>POST(req('POST',body,actor));
@@ -179,6 +181,46 @@ test('real PostgreSQL CRM lifecycle isolates owners and validates every transiti
   assert.equal(own.opportunities.length,1);
   assert.equal(own.opportunities[0].amountCents,'125050');
   assert.equal(own.opportunities[0].stage,'won');
+  assert.equal(own.metrics?.qualifiedLeads,1);
+  assert.equal(own.metrics?.openOpportunities,0);
+  assert.equal(own.metrics?.wonOpportunities,1);
+  assert.equal(own.metrics?.stageCounts.won,1);
+  assert.equal(own.metrics?.stageCounts.proposal,0);
+  // Paginated, filtered reads must keep the caller-owned data boundary and
+  // report exact counts; the empty page cannot invent a second opportunity.
+  const filtered=await GET(setTestIdentity(new Request(
+    'http://localhost/api/crm?pageSize=25&page=1&q=Contrato'),owner));
+  assert.equal(filtered.status,200);
+  const filteredBody=await filtered.json() as {
+    opportunities:Array<{stage:string}>;leads:Array<{companyName:string}>;
+    pageInfo:{page:number;pageSize:number;totalLeads:number;totalOpportunities:number;opportunitiesHasMore:boolean};
+  };
+  assert.equal(filteredBody.opportunities.length,1);
+  assert.equal(filteredBody.leads.length,0);
+  assert.deepEqual(filteredBody.pageInfo,{page:1,pageSize:25,totalLeads:0,totalOpportunities:1,opportunitiesHasMore:false,
+    leadsHasMore:false} as typeof filteredBody.pageInfo);
+  const emptyPage=await GET(setTestIdentity(new Request(
+    'http://localhost/api/crm?pageSize=25&page=2&q=Contrato'),owner));
+  assert.equal(emptyPage.status,200);
+  assert.equal(((await emptyPage.json()) as {opportunities:unknown[]}).opportunities.length,0);
+  const companySearch=await GET(setTestIdentity(new Request(
+    'http://localhost/api/crm?pageSize=25&q=Empresa'),owner));
+  assert.equal(companySearch.status,200);
+  const companyData=await companySearch.json() as {
+    opportunities:unknown[];leads:unknown[];pageInfo:{totalOpportunities:number;totalLeads:number}};
+  assert.equal(companyData.pageInfo.totalLeads,1);
+  assert.equal(companyData.pageInfo.totalOpportunities,1);
+  assert.equal(companyData.opportunities.length,1);
+  const emailSearch=await GET(setTestIdentity(new Request(
+    'http://localhost/api/crm?pageSize=25&q=marina%40example.invalid'),owner));
+  assert.equal(emailSearch.status,200);
+  const emailData=await emailSearch.json() as {
+    opportunities:unknown[];leads:unknown[];pageInfo:{totalOpportunities:number;totalLeads:number}};
+  assert.equal(emailData.pageInfo.totalLeads,1);
+  assert.equal(emailData.pageInfo.totalOpportunities,0);
+  const badLimit=await GET(setTestIdentity(new Request(
+    'http://localhost/api/crm?pageSize=999'),owner));
+  assert.equal(badLimit.status,400);
   assert.equal(own.clients[0].legalName,'Cliente ERP CI');
   const stranger=await read(await GET(req('GET',undefined,other)));
   assert.deepEqual(stranger.opportunities,[]);

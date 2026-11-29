@@ -19,6 +19,9 @@ type Client = {id:string;legalName:string};
 type Snapshot = {
   leads:Lead[]; opportunities:Opportunity[]; clients:Client[];
   totals:{leads:number;opportunities:number}; limits:{leads:number;opportunities:number};
+  metrics?:{qualifiedLeads:number;openOpportunities:number;wonOpportunities:number;
+    stageCounts:Record<Opportunity['stage'],number>};
+  pageInfo?:{page:number;pageSize:number;totalLeads:number;totalOpportunities:number;leadsHasMore:boolean;opportunitiesHasMore:boolean};
   error?:string;code?:string;
 };
 type Notice = {message:string;error:boolean};
@@ -49,7 +52,7 @@ function parseMoney(input:string):number{
 
 function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(proposalId?:string)=>void}){
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
-  const [loading,setLoading]=useState(true),[sending,setSending]=useState(false);
+  const [loading,setLoading]=useState(true),[sending,setSending]=useState(false),[loadingMore,setLoadingMore]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState<Notice|null>(null);
   const [needsAuth,setNeedsAuth]=useState(false),[loginBusy,setLoginBusy]=useState(false);
   const [authMode,setAuthMode]=useState<'shared'|'individual'>('shared');
@@ -80,17 +83,38 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const load=useCallback(async()=>{
     setLoading(true);setError('');
     try{
-      const response=await fetch('/api/crm',{cache:'no-store'});
+      const response=await fetch('/api/crm'+(query.trim()?'?q='+encodeURIComponent(query.trim()):''),{cache:'no-store'});
       const data=await response.json() as Snapshot;
       if(!response.ok){if(response.status===403||response.status===401){setNeedsAuth(true);void fetch('/api/auth/staging-login',{cache:'no-store'}).then(r=>r.json()).then((v:unknown)=>{const mode=v as {authMode?:string};setAuthMode(mode?.authMode==='individual'?'individual':'shared');}).catch(()=>{});}throw new Error(data.error||'CRM indisponível.');}
       setNeedsAuth(false);setSnapshot(data);
     }catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar o CRM.');}
     finally{setLoading(false);}
-  },[]);
+  },[query]);
+  async function loadMore(){
+    const current=snapshot?.pageInfo;
+    if(!current||loading||sending||loadingMore)return;
+    if(!current.leadsHasMore&&!current.opportunitiesHasMore)return;
+    setLoadingMore(true);setNotice(null);
+    try{
+      const page=current.page+1;
+      const response=await fetch('/api/crm?page='+page+'&pageSize='+current.pageSize+'&q='+encodeURIComponent(query.trim()),{cache:'no-store'});
+      const next=await response.json() as Snapshot;
+      if(!response.ok||!next.pageInfo)throw new Error(next.error||'Falha ao consultar próxima página do CRM.');
+      setSnapshot(prev=>{
+        if(!prev||!prev.pageInfo||prev.pageInfo.page!==current.page)return prev;
+        const knownLeads=new Set(prev.leads.map(x=>x.id)),knownOpportunities=new Set(prev.opportunities.map(x=>x.id));
+        return {...prev,
+          leads:[...prev.leads,...next.leads.filter(x=>!knownLeads.has(x.id))],
+          opportunities:[...prev.opportunities,...next.opportunities.filter(x=>!knownOpportunities.has(x.id))],
+          pageInfo:next.pageInfo};
+      });
+    }catch(e){setNotice({message:e instanceof Error?e.message:'Paginação indisponível.',error:true});}
+    finally{setLoadingMore(false);}
+  }
   useEffect(()=>{
     // Schedule the initial network read after commit; do not synchronously
     // cascade a loading-state update from an effect.
-    const handle=window.setTimeout(()=>{void load();},0);
+    const handle=window.setTimeout(()=>{void load();},250);
     return ()=>window.clearTimeout(handle);
   },[load]);
 
@@ -211,7 +235,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       .some(x=>x?.toLocaleLowerCase('pt-BR').includes(q)))
   ).sort((a,b)=>sortMode==='value'?Number(b.amountCents)-Number(a.amountCents):Date.parse(b.createdAt)-Date.parse(a.createdAt));
   const visibleCount=tab==='leads'?leads.length:opportunities.length;
-  const active=(snapshot?.opportunities??[]).filter(o=>o.stage!=='won'&&o.stage!=='lost').length;
+
   return <section className="cisne-crm" aria-label="CRM nativo do CISNE">
     <header className="cisne-crm-heading">
       <div>
@@ -227,6 +251,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
 
     {snapshot&&<CRMTier1Enterprise opportunities={snapshot.opportunities} leads={snapshot.leads}/>}
     {snapshot&&<CRMWave2Enterprise/>}
+    {snapshot?.pageInfo&&(snapshot.pageInfo.leadsHasMore||snapshot.pageInfo.opportunitiesHasMore)&&
+      <p className="cisne-crm-footnote" role="note">Indicadores e totais de funil calculados sobre todos os registros do proprietário no PostgreSQL. Listas, gráficos detalhados e ações exibem inicialmente a página carregada.</p>}
 
     {error&&<div role="alert" className="cisne-crm-alert">
       <CircleAlert size={19}/><span><strong>Dados do CRM não disponíveis.</strong> {error}
@@ -246,9 +272,9 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
 
     <div className="cisne-crm-metrics">
       <div><span>Leads registrados</span><strong>{snapshot?snapshot.totals.leads:'—'}</strong><small>Cadastro comercial</small></div>
-      <div><span>Leads qualificados</span><strong>{snapshot?snapshot.leads.filter(l=>l.status==='qualified').length:'—'}</strong><small>Prontos para oportunidades</small></div>
-      <div><span>Oportunidades abertas</span><strong>{snapshot?active:'—'}</strong><small>Funil comercial</small></div>
-      <div><span>Oportunidades ganhas</span><strong>{snapshot?snapshot.opportunities.filter(o=>o.stage==='won').length:'—'}</strong><small>Concluídas</small></div>
+      <div><span>Leads qualificados</span><strong>{snapshot?.metrics?.qualifiedLeads??'—'}</strong><small>Prontos para oportunidades</small></div>
+      <div><span>Oportunidades abertas</span><strong>{snapshot?.metrics?.openOpportunities??'—'}</strong><small>Funil comercial</small></div>
+      <div><span>Oportunidades ganhas</span><strong>{snapshot?.metrics?.wonOpportunities??'—'}</strong><small>Concluídas</small></div>
     </div>
 
     <div className="cisne-crm-toolbar">
@@ -290,11 +316,11 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
             {l.clientId&&<span className="cisne-crm-owner">Cliente vinculado</span>}
           </div>
         </div>):<div className="cisne-crm-state">Nenhum lead para o filtro atual.</div>}
-        {snapshot.totals.leads>snapshot.limits.leads&&<p className="cisne-crm-footnote">Exibindo os 100 leads mais recentes. O histórico completo permanece no banco.</p>}
+        {snapshot.pageInfo?.leadsHasMore&&<p className="cisne-crm-footnote">Leads carregados: {snapshot.leads.length} de {snapshot.pageInfo.totalLeads}. A próxima página é consultada diretamente no servidor.</p>}
       </div>:
       snapshot&&<div role="tabpanel" aria-label="Funil de oportunidades" className="cisne-crm-pipeline">
         {stages.map(stage=><div className="cisne-crm-column" key={stage}>
-          <header><strong>{stageLabel[stage]}</strong><span>{opportunities.filter(o=>o.stage===stage).length}</span></header>
+          <header><strong>{stageLabel[stage]}</strong><span>{snapshot?.metrics?.stageCounts?.[stage]??opportunities.filter(o=>o.stage===stage).length}</span></header>
           {opportunities.filter(o=>o.stage===stage).map(o=><article className="cisne-crm-deal" key={o.id}>
             <button className="cisne-crm-deal-title" onClick={()=>void openOpportunity(o.id)} disabled={opportunityLoading}>{o.title}</button>
             <small>{snapshot.leads.find(l=>l.id===o.leadId)?.companyName??'Lead de origem'}</small>
@@ -323,6 +349,14 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           </article>)}
           {!opportunities.some(o=>o.stage===stage)&&<p className="cisne-crm-empty">Sem oportunidades</p>}
         </div>)}
+      </div>}
+
+    {snapshot?.pageInfo&&((tab==='leads'&&snapshot.pageInfo.leadsHasMore)||
+       (tab==='opportunities'&&snapshot.pageInfo.opportunitiesHasMore))&&
+      <div className="cisne-crm-pagination" role="navigation" aria-label="Paginação dos registros comerciais">
+        <span>Carregados {tab==='leads'?snapshot.leads.length:snapshot.opportunities.length} de {tab==='leads'?snapshot.pageInfo.totalLeads:snapshot.pageInfo.totalOpportunities}</span>
+        <button className="secondary" type="button" disabled={loading||loadingMore||sending}
+          onClick={()=>void loadMore()}>{loadingMore?'Carregando…':'Carregar mais registros'}</button>
       </div>}
 
     <footer className="cisne-crm-footer">
