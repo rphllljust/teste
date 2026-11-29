@@ -27,6 +27,8 @@ type TestBody={
   leads:Array<{companyName:string}>;
   opportunities:Array<{amountCents:string;stage:string;proposalId:string|null;proposalStatus:string|null}>;
   clients:Array<{legalName:string}>;
+  metrics?:{qualifiedLeads:number;openOpportunities:number;wonOpportunities:number;
+    stageCounts:Record<string,number>};
 };
 const read=async(r:Response)=>r.clone().json() as Promise<TestBody>;
 const send=(body:unknown,actor=owner)=>POST(req('POST',body,actor));
@@ -179,6 +181,11 @@ test('real PostgreSQL CRM lifecycle isolates owners and validates every transiti
   assert.equal(own.opportunities.length,1);
   assert.equal(own.opportunities[0].amountCents,'125050');
   assert.equal(own.opportunities[0].stage,'won');
+  assert.equal(own.metrics?.qualifiedLeads,1);
+  assert.equal(own.metrics?.openOpportunities,0);
+  assert.equal(own.metrics?.wonOpportunities,1);
+  assert.equal(own.metrics?.stageCounts.won,1);
+  assert.equal(own.metrics?.stageCounts.proposal,0);
   // Paginated, filtered reads must keep the caller-owned data boundary and
   // report exact counts; the empty page cannot invent a second opportunity.
   const filtered=await GET(setTestIdentity(new Request(
