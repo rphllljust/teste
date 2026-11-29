@@ -581,7 +581,9 @@ async () => {
   assert.equal(worklistResponse.status,200,JSON.stringify(await worklistResponse.clone().json()));
   const flow=await worklistResponse.json() as {items:Array<{
    id:string;invoiceCount:number;measurementCount:number;openReceivableScaled:string;
-   unmatchedReceipts:number;invoicesWithoutVerifiedJournal:number;stage:string;reasons:string[]
+   unmatchedReceipts:number;invoicesWithoutVerifiedJournal:number;stage:string;reasons:string[];
+   internalSettlementEvidenced:boolean;activeReceiptCount:number;receivableCount:number;
+   invoicesWithAmountMismatch:number
   }>;pageInfo:{total:number};warnings:string[]};
   const official=flow.items.find(row=>row.id===orderId);
   assert.ok(official,'posted ERP OS must appear in owner financial worklist');
