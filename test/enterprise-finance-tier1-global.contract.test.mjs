@@ -158,3 +158,17 @@ test('AP run readiness never bypasses locked posting and requires a fresh author
  assert.ok(execute.includes('assertFinancePeriodOpen'));
  assert.ok(execute.includes('registerPayablePaymentWithQuery'));
 });
+
+test('financial close cardinality never counts the same invoice or settlement more than once',()=>{
+ const src=read('lib/application/finance.ts');
+ const method=src.slice(src.indexOf('export async function getPeriodCloseReadiness'),src.indexOf('export async function assertPeriodReadyToClose'));
+ assert.ok(method.includes('SELECT count(*) FROM accounting_invoice_links link WHERE link.invoice_id=i.id'));
+ assert.ok(method.includes('link.invoice_id=i.id)<>1'));
+ assert.ok(method.includes('NOT EXISTS(SELECT 1 FROM accounting_invoice_links l'));
+ assert.ok(method.includes('LEFT JOIN LATERAL (SELECT COUNT(*)::int AS link_count'));
+ assert.ok(method.includes('check_links.valid_count<>1 OR check_links.link_count<>1'));
+ assert.ok(method.includes('check_links.link_count>1'));
+ assert.ok(method.includes('WHERE l.settlement_id=s.id) check_links ON TRUE'));
+ assert.ok(!method.includes('LEFT JOIN accounting_invoice_links l ON l.invoice_id=i.id'));
+ assert.ok(!method.includes('LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id'));
+});
