@@ -5,7 +5,7 @@ import {ApiError} from './http';
  * This is an environment guard; normal tenant and business authorization still runs. */
 export function requireIndividualStagingAction(
  operation:string,
- env:Partial<Pick<NodeJS.ProcessEnv,'RAILWAY_ENVIRONMENT_NAME'|'CISNE_STAGING_AUTH_MODE'>>=process.env,
+ env:{RAILWAY_ENVIRONMENT_NAME?:string;CISNE_STAGING_AUTH_MODE?:string}={RAILWAY_ENVIRONMENT_NAME:process.env.RAILWAY_ENVIRONMENT_NAME,CISNE_STAGING_AUTH_MODE:process.env.CISNE_STAGING_AUTH_MODE},
 ){
  if(env.RAILWAY_ENVIRONMENT_NAME==='staging'&&env.CISNE_STAGING_AUTH_MODE!=='individual')
   throw new ApiError(409,'INDIVIDUAL_AUTH_REQUIRED',
