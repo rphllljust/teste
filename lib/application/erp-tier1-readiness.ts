@@ -16,7 +16,16 @@ export const erpProcessProbes:readonly Probe[]=[
  {id:'invoices',domain:'finance',label:'Faturas geradas',sql:'SELECT count(*)::int n FROM invoices i JOIN service_orders o ON o.id=i.order_id WHERE o.owner_id=$1',limitation:'Fatura não equivale a recebimento'},
  {id:'receivables',domain:'finance',label:'Títulos a receber',sql:'SELECT count(*)::int n FROM receivables r JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id WHERE o.owner_id=$1',limitation:'Título não equivale a liquidação'},
  {id:'receipts',domain:'treasury',label:'Recebimentos líquidos ativos (eventos)',sql:"SELECT count(*)::int n FROM receivable_settlements s JOIN receivables r ON r.id=s.receivable_id JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id WHERE o.owner_id=$1 AND s.actor_id=$1 AND s.kind='receipt' AND NOT EXISTS(SELECT 1 FROM receivable_settlements rev WHERE rev.reverses_id=s.id)",limitation:'Registro interno não comprova transferência externa'},
- {id:'bank_matches',domain:'treasury',label:'Conciliações bancárias internas ativas',sql:"SELECT count(*)::int n FROM bank_reconciliation_events b JOIN receivable_settlements s ON s.id=b.receipt_id JOIN receivables r ON r.id=s.receivable_id JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id WHERE o.owner_id=$1 AND b.actor_id=$1 AND b.kind='match' AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=b.id)",limitation:'Conciliação interna não certifica conexão bancária real'},
+ {id:'bank_matches',domain:'treasury',label:'Conciliações bancárias internas ativas',sql:"SELECT count(*)::int n FROM bank_reconciliation_events b "+
+ "JOIN receivable_settlements s ON s.id=b.receipt_id AND s.actor_id=b.actor_id AND s.kind='receipt' "+
+ "JOIN receivables r ON r.id=s.receivable_id JOIN invoices i ON i.id=r.invoice_id "+
+ "JOIN service_orders o ON o.id=i.order_id AND o.owner_id=b.actor_id "+
+ "JOIN bank_statement_lines line ON line.id=b.line_id AND line.amount=s.amount "+
+ "JOIN bank_statements bs ON bs.id=line.statement_id AND bs.actor_id=b.actor_id "+
+ "WHERE o.owner_id=$1 AND b.actor_id=$1 AND b.kind='match' "+
+ "AND NOT EXISTS(SELECT 1 FROM receivable_settlements reversal WHERE reversal.actor_id=s.actor_id AND reversal.reverses_id=s.id) "+
+ "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.actor_id=b.actor_id AND undo.reverses_id=b.id)",
+  limitation:'Conciliação interna assinada no extrato, não certifica conexão bancária real'},
  {id:'posted_journals',domain:'accounting',label:'Diários publicados e não estornados',sql:"SELECT count(*)::int n FROM journal_entries j WHERE j.actor_id=$1 AND j.status='posted' AND j.reversal_of IS NULL AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id)",limitation:'Quantidade não certifica completude do razão'},
  {id:'period_closes',domain:'accounting',label:'Períodos encerrados',sql:"SELECT count(*)::int n FROM finance_period_closes WHERE actor_id=$1 AND status='closed'",limitation:'Fechamento de período requer demonstrações e assinatura separadas'},
  {id:'supplier_purchase_orders',domain:'procurement',label:'Pedidos a fornecedores aprovados/recebidos',sql:"SELECT count(*)::int n FROM supplier_purchase_orders WHERE owner_id=$1 AND status IN ('approved','received')",limitation:'Pedido não equivale a nota/recebimento'},
@@ -31,8 +40,11 @@ export const erpProcessProbes:readonly Probe[]=[
   "JOIN service_orders o ON o.id=n.order_id WHERE o.owner_id=$1 AND r.decision='accepted'",
   limitation:'Aceite de campo não substitui medição nem fatura'},
  {id:'matched_supplier_invoices',domain:'procurement',label:'Documentos de fornecedor vinculados a pedidos e AP',
-  sql:"SELECT count(*)::int n FROM procurement_supplier_invoices WHERE owner_id=$1",
-  limitation:'Matching de fornecedor não comprova pagamento nem autorização fiscal externa'},
+  sql:"SELECT count(*)::int n FROM procurement_supplier_invoices si "+
+  "JOIN supplier_purchase_orders po ON po.id=si.order_id AND po.owner_id=si.owner_id AND po.supplier_id=si.supplier_id "+
+  "JOIN payables p ON p.id=si.payable_id AND p.actor_id=si.owner_id AND p.amount=si.amount "+
+  "WHERE si.owner_id=$1",
+  limitation:'Matching documental com AP não comprova estoque, pagamento nem autorização fiscal externa'},
  {id:'imported_bank_statement_lines',domain:'treasury',label:'Linhas de extrato bancário persistidas',
   sql:"SELECT count(*)::int n FROM bank_statement_lines line JOIN bank_statements s ON s.id=line.statement_id "+
   "WHERE s.actor_id=$1",
@@ -64,8 +76,12 @@ export async function getErpTier1Readiness(q:Query,actorId:string){
   probes.push({id:p.id,domain:p.domain,label:p.label,count,observed:count>0,limitation:p.limitation,source:'canonical_postgresql'});
  }
  const history=await q('SELECT id::text,rule_code AS "ruleCode",action,assigned_actor_id AS "assignedActorId",due_date::text AS "dueDate",reason,evidence_reference AS "evidenceReference",actor_id AS "actorId",created_at AS "createdAt" FROM erp_readiness_actions WHERE owner_id=$1 ORDER BY created_at DESC,id DESC LIMIT 120',[actorId]);
+ // The 120-event timeline is DISPLAY ONLY. A rule last acted on before the
+ // latest 120 events must not lose its owner/action or show false inaction.
+ // DISTINCT ON guarantees one latest event per rule across the full ledger.
+ const latest=await q('SELECT DISTINCT ON (rule_code) rule_code AS "ruleCode",id::text,action,assigned_actor_id AS "assignedActorId",due_date::text AS "dueDate",reason,evidence_reference AS "evidenceReference",actor_id AS "actorId",created_at AS "createdAt" FROM erp_readiness_actions WHERE owner_id=$1 ORDER BY rule_code,created_at DESC,id DESC',[actorId]);
  const last=new Map<string,Record<string,unknown>>();
- for(const ev of history.rows){const id=String(ev.ruleCode);if(!last.has(id))last.set(id,ev);}
+ for(const ev of latest.rows)last.set(String(ev.ruleCode),ev);
  const rules=audit.findings.map(f=>({...f,lastAction:last.get(f.code)??null}));
  const internalCritical=audit.summary.criticalRecords,internalWarnings=audit.summary.warningRecords;
  const openProbes=probes.filter(p=>!p.observed).length;
