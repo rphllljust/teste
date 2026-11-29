@@ -551,7 +551,7 @@ async () => {
   };
   assert.equal(readiness.canIssueProductionGo,false);
   assert.equal(readiness.status,'NOT_APPROVED_TIER1');
-  assert.equal(readiness.summary.integrityRules,37);
+  assert.equal(readiness.summary.integrityRules,43);
   assert.equal(readiness.summary.processSteps,24);
   assert.equal(readiness.summary.externalProofsMissing,7);
   const evidence=new Map(readiness.processEvidence.map(row=>[row.id,row.count]));

@@ -16,12 +16,17 @@ export async function getPayableCloseReadiness(query:Query,actorId:string,start:
   "WHERE jl.entry_id=j.id AND jl.credit=p.amount AND jl.debit=0 AND a.type='liability' AND a.actor_id=p.actor_id) "+
   'AND EXISTS(SELECT 1 FROM journal_lines jl JOIN chart_accounts a ON a.id=jl.account_id '+
   "WHERE jl.entry_id=j.id AND jl.debit=p.amount AND jl.credit=0 AND a.type IN ('expense','asset') AND a.actor_id=p.actor_id)";
+ // The close must count one obligation only once, regardless of how many
+ // ledger links exist. An extra link (even another valid-looking link) makes
+ // this obligation inconsistent rather than artificially duplicating cash.
  const accrual=await query(
-  'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedPayables", '+
-  'COALESCE(SUM(p.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedPayablesAmountScaled", '+
-  'COUNT(*) FILTER (WHERE l.id IS NOT NULL AND NOT COALESCE(('+accrualValid+'),FALSE))::int AS "invalidPayableLinks" '+
-  'FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id '+
-  'LEFT JOIN journal_entries j ON j.id=l.journal_id '+
+  'SELECT COUNT(*) FILTER (WHERE proof.link_count=0)::int AS "unpostedPayables", '+
+  'COALESCE(SUM(p.amount) FILTER (WHERE proof.link_count=0),0)::text AS "unpostedPayablesAmountScaled", '+
+  'COUNT(*) FILTER (WHERE proof.link_count>0 AND (proof.link_count<>1 OR proof.valid_count<>1))::int AS "invalidPayableLinks" '+
+  'FROM payables p LEFT JOIN LATERAL (SELECT COUNT(*)::int AS link_count, '+
+  'COUNT(*) FILTER (WHERE ('+accrualValid+'))::int AS valid_count '+
+  'FROM accounting_payable_links l LEFT JOIN journal_entries j ON j.id=l.journal_id '+
+  'WHERE l.payable_id=p.id) proof ON TRUE '+
   'WHERE p.actor_id=$1 AND LEFT(p.created_at,10)>=$2 AND LEFT(p.created_at,10)<=$3',
   [actorId,start,end],
  );
@@ -54,13 +59,17 @@ export async function getPayableCloseReadiness(query:Query,actorId:string,start:
   "(e.kind='reversal' AND COALESCE(j.reversal_of=(SELECT prior.journal_id "+
   'FROM accounting_payable_payment_links prior WHERE prior.payment_id=e.reverses_id '+
   'AND prior.actor_id=p.actor_id),FALSE)))';
+ // Mirror the invoice/AR cardinality control for every supplier payment
+ // and reversal event; no duplicate GL links or cross-owner postings pass.
  const payment=await query(
-  'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedPayablePayments", '+
-  'COALESCE(SUM(e.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedPayablePaymentsAmountScaled", '+
-  'COUNT(*) FILTER (WHERE l.id IS NOT NULL AND NOT COALESCE(('+paymentValid+'),FALSE))::int AS "invalidPayablePaymentLinks" '+
+  'SELECT COUNT(*) FILTER (WHERE proof.link_count=0)::int AS "unpostedPayablePayments", '+
+  'COALESCE(SUM(e.amount) FILTER (WHERE proof.link_count=0),0)::text AS "unpostedPayablePaymentsAmountScaled", '+
+  'COUNT(*) FILTER (WHERE proof.link_count>0 AND (proof.link_count<>1 OR proof.valid_count<>1))::int AS "invalidPayablePaymentLinks" '+
   'FROM payable_payments e JOIN payables p ON p.id=e.payable_id '+
-  'LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id '+
-  'LEFT JOIN journal_entries j ON j.id=l.journal_id '+
+  'LEFT JOIN LATERAL (SELECT COUNT(*)::int AS link_count, '+
+  'COUNT(*) FILTER (WHERE ('+paymentValid+'))::int AS valid_count '+
+  'FROM accounting_payable_payment_links l LEFT JOIN journal_entries j ON j.id=l.journal_id '+
+  'WHERE l.payment_id=e.id) proof ON TRUE '+
   'WHERE p.actor_id=$1 AND e.effective_date>=$2 AND e.effective_date<=$3',
   [actorId,start,end],
  );

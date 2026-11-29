@@ -2,7 +2,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { POST as registerDocument } from '../../app/api/fiscal/documents/route';
+import { GET as listDocuments, POST as registerDocument } from '../../app/api/fiscal/documents/route';
 import { closeDatabase } from '../../db/raw';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 
@@ -65,6 +65,34 @@ test('fiscal registration resolves persisted UUIDs and enforces source ownership
       [documentIds],
     );
     assert.deepEqual(saved.rows, [{ id: created.id, order_id: orderId, customer_id: customerId, integration_provider: 'manual' }]);
+    const listFor=async(actor:string,query='')=>{
+      const response=await listDocuments(setTestIdentity(new Request(
+       'http://localhost/api/fiscal/documents'+query),actor));
+      return {status:response.status,body:await response.json() as {
+       items:Array<{id:string}>;pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean};
+       code?:string;
+      }};
+    };
+    const list=await listFor(owner,'?page=1&pageSize=25');
+    assert.equal(list.status,200);
+    assert.equal(list.body.pageInfo.total,1);
+    assert.equal(list.body.pageInfo.hasMore,false);
+    assert.equal(list.body.items[0]?.id,created.id);
+    const search=await listFor(owner,'?q='+encodeURIComponent(created.id));
+    assert.equal(search.status,200);
+    assert.equal(search.body.pageInfo.total,1);
+    const next=await listFor(owner,'?page=2&pageSize=25');
+    assert.equal(next.status,200);
+    assert.equal(next.body.pageInfo.total,1);
+    assert.equal(next.body.items.length,0);
+    const isolation=await listFor(other,'?page=1&pageSize=25');
+    assert.equal(isolation.status,200);
+    assert.equal(isolation.body.pageInfo.total,0);
+    for(const invalid of ['?page=NaN','?page=-1','?page=1.5','?pageSize=0',
+      '?pageSize=999','?q='+('x'.repeat(161))]){
+      const bad=await listFor(owner,invalid);
+      assert.equal(bad.status,400,'invalid fiscal filter must be rejected: '+invalid.slice(0,40));
+    }
   } finally {
     await pool.query('DELETE FROM fiscal_document_events WHERE document_id=ANY($1::text[])', [documentIds]);
     await pool.query('DELETE FROM fiscal_documents WHERE id=ANY($1::text[])', [documentIds]);
