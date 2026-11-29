@@ -25,19 +25,24 @@ export async function assertFinancePeriodOpen(query: Query, actorId: string, eff
  * In a close transaction, the caller MUST hold lockFinancePeriodScope first.
  */
 export async function getPeriodCloseReadiness(query: Query, actorId: string, periodStart: string, periodEnd: string) {
+  // Every invoice contributes at most ONE row to close blockers. A previous
+  // LEFT JOIN multiplied an invoice across duplicate or invalid GL links, and
+  // could either overstate blocked money or lose the anomaly to NULL logic.
+  // Exactly one owner-owned, balanced and unrevoked posting is required.
   const result = await query(
     'SELECT COUNT(*)::int AS "blockingInvoices", '+
     'COALESCE(SUM(i.amount),0)::text AS "blockingAmountScaled" '+
     'FROM invoices i JOIN service_orders o ON o.id=i.order_id '+
-    'LEFT JOIN accounting_invoice_links l ON l.invoice_id=i.id AND l.actor_id=o.owner_id '+
-    'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id '+
-    'LEFT JOIN journal_entries rev ON rev.reversal_of=j.id '+
     'WHERE o.owner_id=$1 AND LEFT(i.created_at,10)>=$2 AND LEFT(i.created_at,10)<=$3 '+
-    'AND NOT (l.id IS NOT NULL AND l.amount=i.amount '+
-    "AND j.status='posted' AND j.reversal_of IS NULL AND rev.id IS NULL "+
+    'AND ((SELECT count(*) FROM accounting_invoice_links link WHERE link.invoice_id=i.id)<>1 '+
+    'OR NOT EXISTS(SELECT 1 FROM accounting_invoice_links l '+
+    'JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id '+
+    'WHERE l.invoice_id=i.id AND l.actor_id=o.owner_id AND l.amount=i.amount '+
+    "AND j.status='posted' AND j.reversal_of IS NULL "+
+    'AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id) '+
     'AND j.effective_date>=$2 AND j.effective_date<=$3 '+
     'AND (SELECT COALESCE(SUM(jl.debit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount '+
-    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount)',
+    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount))',
     [actorId,periodStart,periodEnd],
   );
   // Legacy cash events without a source journal are evidence gaps. They are
@@ -52,17 +57,21 @@ export async function getPeriodCloseReadiness(query: Query, actorId: string, per
     "(s.kind='reversal' AND COALESCE(j.reversal_of=(SELECT orig.journal_id "+
     "FROM accounting_settlement_links orig WHERE orig.settlement_id=s.reverses_id "+
     "AND orig.actor_id=o.owner_id),FALSE)))";
-  const invalidLink='l.id IS NOT NULL AND NOT COALESCE(('+cashValid+'),FALSE)';
+  // Aggregate one row per settlement, not one row per candidate GL link.
+  // Both an absent posting and a conflicting additional link are blockers.
   const cash=await query(
-    'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedCashEvents", '+
-    'COALESCE(SUM(s.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedCashAmountScaled", '+
-    'COUNT(*) FILTER (WHERE '+invalidLink+')::int AS "invalidCashLinks" '+
+    'SELECT COUNT(*) FILTER (WHERE check_links.valid_count<>1 OR check_links.link_count<>1)::int AS "unpostedCashEvents", '+
+    'COALESCE(SUM(s.amount) FILTER (WHERE check_links.valid_count<>1 OR check_links.link_count<>1),0)::text AS "unpostedCashAmountScaled", '+
+    'COUNT(*) FILTER (WHERE check_links.link_count>0 AND check_links.valid_count<>check_links.link_count OR check_links.link_count>1)::int AS "invalidCashLinks" '+
     'FROM receivable_settlements s '+
     'JOIN receivables r ON r.id=s.receivable_id '+
     'JOIN invoices i ON i.id=r.invoice_id '+
     'JOIN service_orders o ON o.id=i.order_id '+
-    'LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id '+
+    'LEFT JOIN LATERAL (SELECT COUNT(*)::int AS link_count, '+
+    'COUNT(*) FILTER (WHERE '+cashValid+')::int AS valid_count '+
+    'FROM accounting_settlement_links l '+
     'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id '+
+    'WHERE l.settlement_id=s.id) check_links ON TRUE '+
     'WHERE o.owner_id=$1 AND s.effective_date>=$2 AND s.effective_date<=$3',
     [actorId,periodStart,periodEnd],
   );
