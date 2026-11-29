@@ -114,6 +114,16 @@ async function verify(){
     proposal_id:proposalId,po_id:poId,contract_id:contractId,order_id:orderId,
     total:2505000,contract_status:'active',order_status:'draft',
   });
+  // Prove the newly synchronized opportunity stage and its immutable
+  // commercial evidence survive the backup/restore boundary together.
+  const state=await pool.query('SELECT stage,row_version FROM crm_opportunities WHERE owner_id=$1 AND id=$2',[actor,opportunityId]);
+  assert.equal(state.rows[0]?.stage,'won','restored opportunity must reflect active contract');
+  const transitions=await pool.query(
+    'SELECT prior_stage,next_stage,origin_table FROM crm_stage_events WHERE owner_id=$1 AND opportunity_id=$2 ORDER BY recorded_at,id',
+    [actor,opportunityId]);
+  assert.equal(transitions.rows.length,2,'accepted PO and active contract must preserve two stage transitions');
+  assert.ok(transitions.rows.some(row=>row.next_stage==='negotiation'&&row.origin_table==='purchase_orders'));
+  assert.ok(transitions.rows.some(row=>row.next_stage==='won'&&row.origin_table==='contracts'));
   const migrations=await pool.query(
     "SELECT id FROM _cisne_schema_migrations WHERE id IN ('0000_salty_lilith','0001_native_crm','0002_crm_proposal_origin','0003_nextcrm_document_bridge') ORDER BY id");
   assert.deepEqual(migrations.rows.map(r=>r.id),[
