@@ -20,20 +20,29 @@ const activeMatch="NOT EXISTS(SELECT 1 FROM bank_reconciliation_events b "+
 
 const exceptionSql:Record<string,string>={
  all:'TRUE',
- execution:"o.status='completed' AND NOT EXISTS(SELECT 1 FROM measurements m WHERE m.order_id=o.id)",
+ execution:"o.status='completed' AND (NOT EXISTS(SELECT 1 FROM measurements m WHERE m.order_id=o.id) "+
+  "OR EXISTS(SELECT 1 FROM measurements m WHERE m.order_id=o.id AND m.status='draft'))",
  billing:"EXISTS(SELECT 1 FROM measurements m WHERE m.order_id=o.id AND m.status='approved' "+
-  "AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.measurement_id=m.id))",
- receivable:"EXISTS(SELECT 1 FROM invoices i WHERE i.order_id=o.id "+
-  "AND NOT EXISTS(SELECT 1 FROM receivables r WHERE r.invoice_id=i.id))",
+  "AND NOT EXISTS(SELECT 1 FROM invoices i WHERE i.measurement_id=m.id AND i.order_id=o.id))",
+ // A matching row does not prove a one-to-one invoice/receivable link.
+ receivable:"EXISTS(SELECT 1 FROM invoices i WHERE i.order_id=o.id AND "+
+  "((SELECT COUNT(*) FROM receivables r WHERE r.invoice_id=i.id)<>1 OR "+
+  "EXISTS(SELECT 1 FROM receivables r WHERE r.invoice_id=i.id AND r.amount<>i.amount)))",
  bank:"EXISTS(SELECT 1 FROM invoices i JOIN receivables r ON r.invoice_id=i.id "+
   "JOIN receivable_settlements s ON s.receivable_id=r.id WHERE i.order_id=o.id AND s.actor_id=o.owner_id "+
   "AND s.kind='receipt' AND NOT EXISTS(SELECT 1 FROM receivable_settlements undo WHERE undo.reverses_id=s.id) "+
   "AND "+activeMatch+")",
- accounting:"EXISTS(SELECT 1 FROM invoices i WHERE i.order_id=o.id AND NOT EXISTS("+
-  "SELECT 1 FROM accounting_invoice_links l JOIN journal_entries j ON j.id=l.journal_id "+
+ // The filter and row classifier must agree on posted, balanced, unreversed
+ // journals, amount and owner. Merely having an accounting link is not proof.
+ accounting:"EXISTS(SELECT 1 FROM invoices i WHERE i.order_id=o.id AND ("+
+  "(SELECT COUNT(*) FROM accounting_invoice_links l WHERE l.invoice_id=i.id)<>1 OR "+
+  "NOT EXISTS(SELECT 1 FROM accounting_invoice_links l "+
+  "JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id "+
   "WHERE l.invoice_id=i.id AND l.actor_id=o.owner_id AND l.amount=i.amount "+
-  "AND j.actor_id=o.owner_id AND j.status='posted' AND j.reversal_of IS NULL "+
-  "AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id)))",
+  "AND j.status='posted' AND j.reversal_of IS NULL "+
+  "AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id) "+
+  "AND (SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE entry_id=j.id)=i.amount "+
+  "AND (SELECT COALESCE(SUM(credit),0) FROM journal_lines WHERE entry_id=j.id)=i.amount)))",
 };
 const scope=" FROM service_orders o WHERE o.owner_id=$1 "+
  "AND ($2='' OR o.title ILIKE ('%'||$2||'%') OR o.client ILIKE ('%'||$2||'%')) "+
@@ -122,6 +131,7 @@ export function classifyOrderToCashCase(r:Row){
  if(r.receiptsWithoutVerifiedJournal>0)reasons.push('cash_without_posted_journal');
  if(outstanding>0n&&r.invoiceCount>0)reasons.push('open_receivable_balance');
  if(outstanding<0n)reasons.push('receivable_oversettled');
+ if(received>billed&&r.invoiceCount>0)reasons.push('cash_exceeds_invoiced_amount');
  if(r.invoiceCount>0&&r.status!=='completed')reasons.push('invoice_before_operational_acceptance');
  if(r.invoiceCount>0&&r.approvedMeasurements===0)reasons.push('invoice_without_approved_measurement');
  if(r.invoiceCount>0&&r.activeReceiptCount===0)reasons.push('invoice_without_active_receipt');
