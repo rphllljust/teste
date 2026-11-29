@@ -59,6 +59,7 @@ const migrations = [
   { id: '0047_crm_lead_qualification', file: '../drizzle-pg/0047_crm_lead_qualification.sql' },
   { id: '0048_crm_customer_quality', file: '../drizzle-pg/0048_crm_customer_quality.sql' },
   { id: '0049_crm_canonical_proposal_versions', file: '../drizzle-pg/0049_crm_canonical_proposal_versions.sql' },
+  { id: '0050_service_dispatch_sla_and_attention', file: '../drizzle-pg/0050_service_dispatch_sla_and_attention.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });

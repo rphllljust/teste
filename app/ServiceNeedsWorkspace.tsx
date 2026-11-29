@@ -18,6 +18,7 @@ import ServiceQualityHolds from './ServiceQualityHolds';
 import ServiceNeedsMaterialPlanPanel from './ServiceNeedsMaterialPlanPanel';
 import ServiceNeedsFulfillmentGate from './ServiceNeedsFulfillmentGate';
 import ServiceNeedsControlTower from './ServiceNeedsControlTower';
+import ServiceDispatchEnterprise from './ServiceDispatchEnterprise';
 
 type Tenant={id:string;name:string;role:string};
 type Need={id:string;channel:string;originRef:string;clientName:string;contactName:string;serviceDescription:string;requestedDate:string;priority:string;status:string;orderId:string|null};
@@ -41,6 +42,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [pending,setPending]=useState(false);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState('');
+ const [stagingAuthMode,setStagingAuthMode]=useState<'shared'|'individual'|'unknown'>('unknown');
  const [notice,setNotice]=useState('');
  const [revision,setRevision]=useState(0);
  const [reason,setReason]=useState('');
@@ -66,6 +68,14 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [poRef,setPoRef]=useState('');
  const [commercialTerms,setCommercialTerms]=useState('');
  const tenant=tenants.find(x=>x.id===tenantId);
+ useEffect(()=>{
+  let live=true;
+  void fetch('/api/auth/staging-login',{credentials:'same-origin',cache:'no-store'})
+    .then(async r=>r.ok?await r.json() as {authMode?:string}:null)
+    .then(x=>{if(live)setStagingAuthMode(x?.authMode==='shared'?'shared':x?.authMode==='individual'?'individual':'unknown');})
+    .catch(()=>{if(live)setStagingAuthMode('unknown');});
+  return()=>{live=false;};
+ },[]);
  const root='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
  const refresh=useCallback(()=>setRevision(v=>v+1),[]);
  useEffect(()=>{
@@ -87,7 +97,6 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
     ]);
     if(!live)return;
     setItems(queue.items);setInbox(assigned.items);
-    setSelected(prev=>queue.items.some(x=>x.id===prev)?prev:'');
     setError('');
    }catch(e){if(live){setError((e as Error).message);setItems([]);setInbox([]);}}
   };
@@ -131,15 +140,16 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   </div>
   {tenantId&&mode==='inbox'&&<div className="enterprise-governance-panel">
    <h2>Ordens atribuídas a esta identidade</h2>
+   {stagingAuthMode==='shared'&&<p role="alert">A sessão compartilhada de homologação não representa um empregado. Recebimento, início de execução e apontamentos ficam bloqueados até ativar uma sessão individual.</p>}
    {!inbox.length&&<p>Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado.</p>}
    {inbox.map(x=><article key={x.assignmentId} className="enterprise-governance-panel">
     <strong>{x.clientName}</strong><p>{x.serviceDescription}</p>
     <p>{x.location} · {x.requestedDate} · {x.status} · {x.events.join(' → ')}</p>
     <div className="form-row">
-     {['released','executing'].includes(x.status)&&!x.events.includes('viewed')&&<button type="button" disabled={pending} onClick={()=>void command(x.needId,'mark_viewed',{assignmentId:x.assignmentId})}>Confirmar visualização</button>}
-     {['released','executing'].includes(x.status)&&x.events.includes('viewed')&&!x.events.includes('received')&&<button type="button" disabled={pending} onClick={()=>void command(x.needId,'mark_received',{assignmentId:x.assignmentId})}>Confirmar recebimento</button>}
-     {x.events.includes('received')&&x.status==='released'&&<button type="button" className="primary" disabled={pending} onClick={()=>void command(x.needId,'start_execution',{assignmentId:x.assignmentId})}>Iniciar execução</button>}
-     {x.status==='executing'&&<ServiceNeedEmployeeFieldPanel key={x.assignmentId} tenantId={tenantId} needId={x.needId} assignmentId={x.assignmentId} planned={x.planned??[]} onRefresh={refresh}/>}
+     {['released','executing'].includes(x.status)&&!x.events.includes('viewed')&&<button type="button" disabled={pending||stagingAuthMode==='shared'} onClick={()=>void command(x.needId,'mark_viewed',{assignmentId:x.assignmentId})}>Confirmar visualização</button>}
+     {['released','executing'].includes(x.status)&&x.events.includes('viewed')&&!x.events.includes('received')&&<button type="button" disabled={pending||stagingAuthMode==='shared'} onClick={()=>void command(x.needId,'mark_received',{assignmentId:x.assignmentId})}>Confirmar recebimento</button>}
+     {x.events.includes('received')&&x.status==='released'&&<button type="button" className="primary" disabled={pending||stagingAuthMode==='shared'} onClick={()=>void command(x.needId,'start_execution',{assignmentId:x.assignmentId})}>Iniciar execução</button>}
+     {x.status==='executing'&&stagingAuthMode!=='shared'&&<ServiceNeedEmployeeFieldPanel key={x.assignmentId} tenantId={tenantId} needId={x.needId} assignmentId={x.assignmentId} planned={x.planned??[]} onRefresh={refresh}/>}
      {x.status==='review_pending'&&<p role="status">Relatório enviado. Aguardando conferência dos controladores; novos apontamentos estão bloqueados.</p>}
      {x.status==='completed'&&<p role="status">OS concluída após aceite administrativo. Apontamentos encerrados.</p>}
      {x.workReview?.status==='returned'&&x.status==='executing'&&<p role="alert">O relatório anterior foi devolvido: {x.workReview.reason}. Corrija e reenvie.</p>}
@@ -177,8 +187,9 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      </form>
     </details>
    </div>
-   <div className="enterprise-governance-panel">
-    <h2>Fila de necessidades · {items.length}</h2>
+   <ServiceDispatchEnterprise key={tenantId} tenantId={tenantId} revision={revision} onSelect={needId=>{setSelected(needId);setDetail(null);setNotice('');}}/>
+   <details className="enterprise-governance-panel"><summary><strong>Fila simples de consulta · {items.length}</strong></summary>
+    <div>
     {!items.length&&<p>Nenhuma necessidade disponível para a função autenticada.</p>}
     <div role="list" className="enterprise-governance-layout">
      {items.map(n=><button type="button" role="listitem" key={n.id} disabled={pending} aria-pressed={selected===n.id} className={selected===n.id?'primary':'secondary'}
@@ -186,7 +197,8 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
       {n.clientName} · {n.priority} · {n.status} · {n.requestedDate}
      </button>)}
     </div>
-   </div>
+    </div>
+   </details>
    {selected&&detail?.need.id===selected&&<article className="enterprise-governance-panel">
     <h2>{detail.need.clientName} · {detail.need.status}</h2>
     <p>{detail.need.serviceDescription}</p>
