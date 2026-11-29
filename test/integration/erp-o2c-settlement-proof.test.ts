@@ -56,3 +56,18 @@ test('O2C: negative receivable balance is never a successfully settled record',(
  assert.equal(oversettled.internalSettlementEvidenced,false);
  assert.ok(oversettled.reasons.includes('receivable_oversettled'));
 });
+
+test('O2C: recorded receipts exceeding invoice value remain financially exceptional',()=>{
+ const value=classifyOrderToCashCase({...valid(),receivedScaled:'2550000',openReceivableScaled:'0'});
+ assert.equal(value.internalSettlementEvidenced,false);
+ assert.ok(value.reasons.includes('cash_exceeds_invoiced_amount'));
+});
+test('O2C filters enforce one-to-one AR and balanced nonreversed posting evidence',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../../app/api/enterprise/order-to-cash/route.ts',import.meta.url),'utf8');
+ for(const phrase of ['COUNT(*) FROM receivables r WHERE r.invoice_id=i.id',
+  'COUNT(*) FROM accounting_invoice_links l WHERE l.invoice_id=i.id',
+  'r.amount<>i.amount','j.reversal_of IS NULL','rev.reversal_of=j.id',
+  'SUM(debit),0','SUM(credit),0'])
+  assert.ok(source.includes(phrase),'missing fail-closed O2C filter '+phrase);
+});
