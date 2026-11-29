@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { database } from '../../../../../db/raw';
 import { assertPeriodReadyToClose, lockFinancePeriodScope } from '../../../../../lib/application/finance';
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
   let context: RequestContext | undefined;
   try {
     context = requestContext(request, true);
+    requireIndividualStagingAction('fechamento contábil');
     const parsed = command.safeParse(await jsonBody(request));
     if (!parsed.success || !validDate(parsed.data.periodStart) ||
         !validDate(parsed.data.periodEnd) || parsed.data.periodStart > parsed.data.periodEnd)

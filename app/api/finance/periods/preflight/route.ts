@@ -29,6 +29,9 @@ export async function GET(request:Request){
       ['unpostedCashEvents',result.unpostedCashEvents],
       ['unpostedPayables',result.unpostedPayables],
       ['unpostedPayablePayments',result.unpostedPayablePayments],
+      ['unmatchedReceipts',result.unmatchedReceipts],
+      ['unmatchedPayments',result.unmatchedPayments],
+      ['invalidActiveBankMatches',result.invalidActiveBankMatches],
     ] as const;
     const tier1Blockers=accountingBlockers.filter(([,count])=>count>0)
       .map(([code,count])=>({code,count}));
@@ -39,9 +42,9 @@ export async function GET(request:Request){
         ready:tier1Blockers.length===0,
         status:tier1Blockers.length===0?'ready':'blocked',
         blockers:tier1Blockers,
-        policy:'Verificação estrita de faturas, obrigações e eventos de caixa antes de atestar fechamento contábil.',
+        policy:'Verificação estrita de faturas, obrigações, diários e conciliações bancárias internas válidas. Não atesta conexão bancária externa.',
       },
-      advisoryOnly:true,
+      advisoryOnly:true,externalBankVerified:false,
       policy:'A decisão revalida faturas, baixas, obrigações e pagamentos com diário de origem sob lock. Fatos legados sem diário bloqueiam um novo fechamento; não são contabilizados retroativamente.',
     },context);
   }catch(error){return failure(error,context);}

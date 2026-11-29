@@ -113,8 +113,33 @@ test('period close blocks legacy cash without journal and inconsistent persisted
  const cleared=await recognized.json() as typeof initial;
  assert.equal(cleared.unpostedCashEvents,0);
  assert.equal(cleared.invalidCashLinks,0);
- assert.equal(cleared.tier1Readiness.ready,true);
- assert.deepEqual(cleared.tier1Readiness.blockers,[]);
+ assert.equal(cleared.tier1Readiness.ready,false,'cash GL alone does not attest bank match');
+ assert.equal((cleared as typeof cleared&{unmatchedReceipts:number}).unmatchedReceipts,1);
+ const noBank=await closePeriod(req(actor,'/api/finance/periods/close',{
+  id:randomUUID(),periodStart:'2027-05-01',periodEnd:'2027-05-31',
+  reference:'CI no bank match must block close',
+ }));
+ assert.equal(noBank.status,409);
+ assert.equal((await noBank.json() as {code:string}).code,'FINANCE_BANK_RECONCILIATION_REQUIRED');
+ const statement=randomUUID(),line=randomUUID(),bankMatch=randomUUID();
+ await pool.query(
+  "INSERT INTO bank_statements (id,account_reference,source_reference,period_start,period_end,opening_balance,closing_balance,expected_count,status,created_at,actor_id,request_hash,correlation_id) "+
+  "VALUES($1,'CI-bank',$2,'2027-05-01','2027-05-31',0,4000,1,'imported',$3,$4,'ci','ci')",
+  [statement,'CI-'+statement,new Date().toISOString(),actor]);
+ await pool.query(
+  "INSERT INTO bank_statement_lines(id,statement_id,external_key,booked_date,description,amount) "+
+  "VALUES($1,$2,$3,'2027-05-10','Synthetic receipt in bank statement',4000)",
+  [line,statement,'line-'+line]);
+ await pool.query(
+  "INSERT INTO bank_reconciliation_events(id,line_id,kind,receipt_id,created_at,actor_id,request_hash,correlation_id) "+
+  "VALUES($1,$2,'match',$3,$4,$5,'ci','ci')",
+  [bankMatch,line,cashEvents[0],new Date().toISOString(),actor]);
+ const reconciled=await preflight(req(actor,preflightPath));
+ assert.equal(reconciled.status,200);
+ const matched=await reconciled.json() as typeof initial&{unmatchedReceipts:number;externalBankVerified:boolean};
+ assert.equal(matched.unmatchedReceipts,0);
+ assert.equal(matched.tier1Readiness.ready,true);
+ assert.equal(matched.externalBankVerified,false,'local bank matching is not external bank attestation');
 
  // Simulate a corrupt source-linked journal while preserving an immutable
  // link: a wrong effective date is forbidden even if its journal balances.

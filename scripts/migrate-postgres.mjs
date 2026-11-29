@@ -61,6 +61,7 @@ const migrations = [
   { id: '0049_crm_canonical_proposal_versions', file: '../drizzle-pg/0049_crm_canonical_proposal_versions.sql' },
   { id: '0050_service_dispatch_sla_and_attention', file: '../drizzle-pg/0050_service_dispatch_sla_and_attention.sql' },
   { id: '0051_erp_readiness_remediation', file: '../drizzle-pg/0051_erp_readiness_remediation.sql' },
+  { id: '0052_enterprise_o2c_close_indexes', file: '../drizzle-pg/0052_enterprise_o2c_close_indexes.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });

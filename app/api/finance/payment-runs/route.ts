@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import {z} from 'zod';
 import {database} from '../../../../db/raw';
 import {payableBalance} from '../../../../lib/projections/payables';
@@ -42,6 +43,7 @@ export async function POST(request:Request){
  let context:RequestContext|undefined;
  try{
   context=requestContext(request,true);
+  requireIndividualStagingAction('preparação de lote de pagamentos');
   const parsed=input.safeParse(await jsonBody(request));
   if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Verifique referência, data e títulos (máximo 50).');
   const data=parsed.data;

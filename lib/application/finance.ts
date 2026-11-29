@@ -3,6 +3,7 @@ import { ApiError, type RequestContext } from '../api/http';
 import { postReceiptIfConfigured,reverseReceiptPostingIfAny,savedReceiptPosting } from './receivable-posting';
 import { postPayablePaymentIfConfigured,reversePayablePaymentPostingIfAny,savedPayablePaymentPosting } from './payable-posting';
 import { getPayableCloseReadiness } from './payable-close-readiness';
+import {getFinanceBankCloseProof,assertBankCloseProof} from './finance-bank-close-proof';
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>>; rowCount: number | null }>;
 const audit = (query: Query, context: RequestContext, entityType: string, entityId: string, action: string, requestHash: string, metadata: Record<string, unknown>) => query(`INSERT INTO finance_audit_events (id,entity_type,entity_id,action,actor_id,request_hash,correlation_id,metadata,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [crypto.randomUUID(), entityType, entityId, action, context.actorId, requestHash, context.correlationId, JSON.stringify(metadata), new Date().toISOString()]);
@@ -66,9 +67,10 @@ export async function getPeriodCloseReadiness(query: Query, actorId: string, per
     [actorId,periodStart,periodEnd],
   );
   const payable=await getPayableCloseReadiness(query,actorId,periodStart,periodEnd);
+  const bank=await getFinanceBankCloseProof(query,actorId,periodStart,periodEnd);
   const row=result.rows[0],cashRow=cash.rows[0];
   return {
-    ...payable,
+    ...payable,...bank,
     blockingInvoices:Number(row?.blockingInvoices??0),
     blockingAmountScaled:String(row?.blockingAmountScaled??'0'),
     invalidCashLinks:Number(cashRow?.invalidCashLinks??0),
@@ -94,6 +96,7 @@ export async function assertPeriodReadyToClose(query: Query, actorId: string, pe
      readiness.unpostedPayablePayments>0)
     throw new ApiError(409,'FINANCE_UNPOSTED_SOURCE_BLOCKED',
       'Fechamento Tier 1 bloqueado: existem baixas, obrigações ou pagamentos sem diário contábil comprovado. Regularize os fatos antes de encerrar.');
+  assertBankCloseProof(readiness);
   return readiness;
 }
 

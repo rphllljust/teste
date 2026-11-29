@@ -35,6 +35,7 @@ import { GET as listEnterpriseDossiers } from '../../app/api/enterprise/journeys
 import { GET as readEnterpriseDossier } from '../../app/api/enterprise/journeys/[id]/route';
 import { GET as readOperationalCenter } from '../../app/api/enterprise/operations/route';
 import { GET as readTier1Readiness } from '../../app/api/enterprise/tier1-readiness/route';
+import {GET as orderToCashWorklist} from '../../app/api/enterprise/order-to-cash/route';
 import { POST as closePeriod } from '../../app/api/finance/periods/close/route';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -574,6 +575,28 @@ async () => {
     '/api/enterprise/operations?pageSize=999'))).status,400);
   assert.equal((await readOperationalCenter(req(owner,
     '/api/enterprise/operations?queue=invalid'))).status,400);
+
+  // 14c. Worklist uses original persisted financial documents, without mock cards.
+  const worklistResponse=await orderToCashWorklist(req(owner,'/api/enterprise/order-to-cash?pageSize=25'));
+  assert.equal(worklistResponse.status,200,JSON.stringify(await worklistResponse.clone().json()));
+  const flow=await worklistResponse.json() as {items:Array<{
+   id:string;invoiceCount:number;measurementCount:number;openReceivableScaled:string;
+   unmatchedReceipts:number;invoicesWithoutVerifiedJournal:number;stage:string;reasons:string[]
+  }>;pageInfo:{total:number};warnings:string[]};
+  const official=flow.items.find(row=>row.id===orderId);
+  assert.ok(official,'posted ERP OS must appear in owner financial worklist');
+  assert.equal(official.measurementCount,1);
+  assert.equal(official.invoiceCount,1);
+  assert.equal(official.openReceivableScaled,'0');
+  assert.equal(official.unmatchedReceipts,0);
+  assert.equal(official.invoicesWithoutVerifiedJournal,0);
+  assert.equal(official.stage,'internally_settled');
+  assert.ok(flow.warnings.some(x=>x.includes('Conciliação interna')));
+  const foreignWorklist=await orderToCashWorklist(req(outsider,'/api/enterprise/order-to-cash'));
+  assert.equal(foreignWorklist.status,200);
+  assert.equal((await foreignWorklist.json() as typeof flow).pageInfo.total,0,'financial worklist leaked another owner');
+  assert.equal((await orderToCashWorklist(req(owner,
+   '/api/enterprise/order-to-cash?exception=unknown'))).status,400);
 
   // Keep the independent source-reuse fixture after the original E2E
   // assertions: its draft measurement must not influence the dashboard

@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import {z} from 'zod';
 import {database} from '../../../../db/raw';
 import {ApiError,failure,fingerprint,jsonBody,requestContext,respond,type RequestContext} from '../../../../lib/api/http';
@@ -72,6 +73,7 @@ export async function POST(request:Request){
  let context:RequestContext|undefined;
  try{
   context=requestContext(request,true);
+  requireIndividualStagingAction('conciliação bancária em lote');
   const parsed=batchInput.safeParse(await jsonBody(request));
   if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Selecione até 50 correspondências válidas.');
   const input=parsed.data;
