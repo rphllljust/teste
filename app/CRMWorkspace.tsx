@@ -19,6 +19,8 @@ type Client = {id:string;legalName:string};
 type Snapshot = {
   leads:Lead[]; opportunities:Opportunity[]; clients:Client[];
   totals:{leads:number;opportunities:number}; limits:{leads:number;opportunities:number};
+  metrics?:{qualifiedLeads:number;openOpportunities:number;wonOpportunities:number;
+    stageCounts:Record<Opportunity['stage'],number>};
   pageInfo?:{page:number;pageSize:number;totalLeads:number;totalOpportunities:number;leadsHasMore:boolean;opportunitiesHasMore:boolean};
   error?:string;code?:string;
 };
@@ -233,7 +235,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       .some(x=>x?.toLocaleLowerCase('pt-BR').includes(q)))
   ).sort((a,b)=>sortMode==='value'?Number(b.amountCents)-Number(a.amountCents):Date.parse(b.createdAt)-Date.parse(a.createdAt));
   const visibleCount=tab==='leads'?leads.length:opportunities.length;
-  const active=(snapshot?.opportunities??[]).filter(o=>o.stage!=='won'&&o.stage!=='lost').length;
+
   return <section className="cisne-crm" aria-label="CRM nativo do CISNE">
     <header className="cisne-crm-heading">
       <div>
@@ -248,7 +250,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     </header>
 
     {snapshot&&<CRMTier1Enterprise opportunities={snapshot.opportunities} leads={snapshot.leads}/>}
-    {snapshot&&<CRMWave2Enterprise/>}
+    {snapshot&&<CRMWave2Enterprise/>}\n    {snapshot?.pageInfo&&(snapshot.pageInfo.leadsHasMore||snapshot.pageInfo.opportunitiesHasMore)&&\n      <p className="cisne-crm-footnote" role="note">Indicadores e totais de funil calculados sobre todos os registros do proprietário no PostgreSQL. Listas, gráficos detalhados e ações exibem inicialmente a página carregada.</p>}
 
     {error&&<div role="alert" className="cisne-crm-alert">
       <CircleAlert size={19}/><span><strong>Dados do CRM não disponíveis.</strong> {error}
@@ -268,9 +270,9 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
 
     <div className="cisne-crm-metrics">
       <div><span>Leads registrados</span><strong>{snapshot?snapshot.totals.leads:'—'}</strong><small>Cadastro comercial</small></div>
-      <div><span>Leads qualificados</span><strong>{snapshot?snapshot.leads.filter(l=>l.status==='qualified').length:'—'}</strong><small>Prontos para oportunidades</small></div>
-      <div><span>Oportunidades abertas</span><strong>{snapshot?active:'—'}</strong><small>Funil comercial</small></div>
-      <div><span>Oportunidades ganhas</span><strong>{snapshot?snapshot.opportunities.filter(o=>o.stage==='won').length:'—'}</strong><small>Concluídas</small></div>
+      <div><span>Leads qualificados</span><strong>{snapshot?.metrics?.qualifiedLeads??'—'}</strong><small>Prontos para oportunidades</small></div>
+      <div><span>Oportunidades abertas</span><strong>{snapshot?.metrics?.openOpportunities??'—'}</strong><small>Funil comercial</small></div>
+      <div><span>Oportunidades ganhas</span><strong>{snapshot?.metrics?.wonOpportunities??'—'}</strong><small>Concluídas</small></div>
     </div>
 
     <div className="cisne-crm-toolbar">
@@ -316,7 +318,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       </div>:
       snapshot&&<div role="tabpanel" aria-label="Funil de oportunidades" className="cisne-crm-pipeline">
         {stages.map(stage=><div className="cisne-crm-column" key={stage}>
-          <header><strong>{stageLabel[stage]}</strong><span>{opportunities.filter(o=>o.stage===stage).length}</span></header>
+          <header><strong>{stageLabel[stage]}</strong><span>{snapshot?.metrics?.stageCounts?.[stage]??opportunities.filter(o=>o.stage===stage).length}</span></header>
           {opportunities.filter(o=>o.stage===stage).map(o=><article className="cisne-crm-deal" key={o.id}>
             <button className="cisne-crm-deal-title" onClick={()=>void openOpportunity(o.id)} disabled={opportunityLoading}>{o.title}</button>
             <small>{snapshot.leads.find(l=>l.id===o.leadId)?.companyName??'Lead de origem'}</small>
