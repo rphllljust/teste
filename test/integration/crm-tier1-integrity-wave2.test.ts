@@ -49,7 +49,7 @@ test('CRM wave2: accepted proposal advances pipeline, loss is guarded, active co
   assert.equal(won.rows[0].stage,'won');
   assert.equal(won.rows[0].row_version,3);
   await q.query("INSERT INTO service_orders(id,owner_id,client_id,contract_id,title,client,category,description,status,created_at) VALUES($1,$2,$3,$4,'OS fictícia','Empresa UAT','maintenance','Teste de sincronização','completed',$5)",[order,owner,customer,contract,now]);
-  await q.query("INSERT INTO measurements(id,order_id,description,amount,status) VALUES($1,$2,'Medição fictícia',12500000,'approved')",[measurement,order]);
+  await q.query("INSERT INTO measurements(id,order_id,description,amount,status,created_at) VALUES($1,$2,'Medição fictícia',12500000,'approved',$3)",[measurement,order,now]);
   await q.query("INSERT INTO invoices(id,order_id,measurement_id,amount,due_date,created_at) VALUES($1,$2,$3,12500000,'2027-01-15',$4)",[invoice,order,measurement,now]);
   const latest=await q.query('SELECT stage,row_version FROM crm_opportunities WHERE id=$1',[opp]);
   assert.equal(latest.rows[0].stage,'won');
