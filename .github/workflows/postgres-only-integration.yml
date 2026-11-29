@@ -187,6 +187,10 @@ jobs:
             '0043_crm_revenue_tier1',
             '0044_crm_commercial_tier1',
             '0045_crm_integration_evidence',
+            '0046_crm_stage_integrity',
+            '0047_crm_lead_qualification',
+            '0048_crm_customer_quality',
+            '0049_crm_canonical_proposal_versions',
           ];
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;
