@@ -10,7 +10,7 @@ Na versão anterior, a Worklist Order-to-Cash podia considerar “liquidada inte
 
 ### 1. Reconciliação Order-to-Cash com prova positiva
 
-A API `GET /api/enterprise/order-to-cash` agora obtém separadamente as quantidades de títulos, recibos ativos, faturas sem AR, diferenças de valor, diários de faturas/baixas e conciliações bancárias. A classificação `internally_settled` exige, cumulativamente: OS concluída, medição vinculada, fatura positiva, títulos para todas as faturas, baixa ativa, valor recebido igual ao faturado, saldo de AR zero, ausência de anomalia de montante, diários válidos e conciliações bancárias internas válidas.
+A API `GET /api/enterprise/order-to-cash` agora obtém separadamente as quantidades de títulos, recibos ativos, faturas sem AR, diferenças de valor, diários de faturas/baixas e conciliações bancárias. A classificação `internally_settled` exige, cumulativamente: OS concluída, medição vinculada, fatura positiva, títulos para todas as faturas, baixa ativa, valor recebido igual ao faturado, saldo de AR zero, ausência de anomalia de montante, medição aprovada, diários válidos (com linhas de débito e crédito do mesmo valor e datas correspondentes) e conciliações bancárias internas válidas.
 
 A existência de fatura sem título com saldo zero torna-se **`awaiting_receivable`**, e não liquidada. O fluxo diferencia `awaiting_gl`, `awaiting_reconciliation`, `collection`, `financial_exception`. Os blocos são conservadores: um pedido parcialmente faturado ou erro de status não pode ser usado para emissão de GO.
 

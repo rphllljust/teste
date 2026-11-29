@@ -26,6 +26,7 @@ const reasons:Record<string,string>={
  invoice_receivable_amount_mismatch:'Valor da fatura e do recebível divergente',
  invoice_before_operational_acceptance:'Fatura antes da conclusão operacional',
  invoice_without_active_receipt:'Fatura sem recebimento ativo',
+ invoice_without_approved_measurement:'Fatura sem medição aprovada',
  receivable_oversettled:'Recebível pago além do saldo',
  invoice_without_posted_journal:'Fatura sem diário válido',
  cash_without_bank_reconciliation:'Baixa sem conciliação bancária',

@@ -42,8 +42,8 @@ export default function EnterpriseCloseEvidence({periodStart,periodEnd}:{
     'É necessária uma sessão individual autenticada; a sessão compartilhada de homologação não registra assinatura.':
     body.code==='EVIDENCE_STALE'?'Dados alterados: revalide os livros antes de registrar.':
     body.error||'Falha ao registrar evidência.');
-   setNotice('Snapshot persistido imutavelmente. Esta ação não encerra a competência nem autoriza produção.');
    setReason('');await load();
+   setNotice('Snapshot persistido imutavelmente. Esta ação não encerra a competência nem autoriza produção.');
   }catch(e){setError(e instanceof Error?e.message:'Registro indisponível.');}
   finally{setSaving(false);}
  }

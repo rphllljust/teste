@@ -37,6 +37,9 @@ test('O2C: receivable without receipt or with a different invoice amount must NO
  assert.ok(mismatch.reasons.includes('invoice_receivable_amount_mismatch'));
 });
 test('O2C: reversed journal, bank mismatch and uncompleted operations are independent blocks',()=>{
+ const noApproval=classifyOrderToCashCase({...valid(),approvedMeasurements:0});
+ assert.equal(noApproval.internalSettlementEvidenced,false);
+ assert.ok(noApproval.reasons.includes('invoice_without_approved_measurement'));
  const noGl=classifyOrderToCashCase({...valid(),invoicesWithoutVerifiedJournal:1});
  assert.equal(noGl.stage,'awaiting_gl');
  assert.ok(noGl.requiresAction);
