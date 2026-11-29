@@ -70,14 +70,14 @@ type OpportunityRow = {
 const listLeadsSql = `SELECT id, contact_name AS "contactName", company_name AS "companyName",
  contact_email AS "contactEmail", source, status, client_id AS "clientId",
  row_version AS "rowVersion", created_at AS "createdAt"
- FROM crm_leads WHERE owner_id=? AND (?='' OR contact_name ILIKE ('%'||?||'%') OR company_name ILIKE ('%'||?||'%')) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`;
+ FROM crm_leads WHERE owner_id=? AND (?='' OR contact_name ILIKE ('%'||?||'%') OR company_name ILIKE ('%'||?||'%') OR contact_email ILIKE ('%'||?||'%')) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`;
 const listOpportunitiesSql = `SELECT o.id, o.lead_id AS "leadId", o.client_id AS "clientId",
  o.title, o.amount_cents::text AS "amountCents", o.stage, o.row_version AS "rowVersion",
  o.created_at AS "createdAt", cp.proposal_id AS "proposalId", p.status AS "proposalStatus"
  FROM crm_opportunities o
  LEFT JOIN crm_opportunity_proposals cp ON cp.owner_id=o.owner_id AND cp.opportunity_id=o.id
  LEFT JOIN proposals p ON p.owner_id=cp.owner_id AND p.id=cp.proposal_id
- WHERE o.owner_id=? AND (?='' OR o.title ILIKE ('%'||?||'%')) ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?`;
+ WHERE o.owner_id=? AND (?='' OR o.title ILIKE ('%'||?||'%') OR EXISTS (SELECT 1 FROM crm_leads l WHERE l.owner_id=o.owner_id AND l.id=o.lead_id AND l.company_name ILIKE ('%'||?||'%'))) ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?`;
 
 export async function GET(request:Request) {
   let context:RequestContext|undefined;
@@ -87,8 +87,8 @@ export async function GET(request:Request) {
     if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Filtros do CRM inválidos.');
     const {q,page,pageSize}=parsed.data,offset=(page-1)*pageSize;
     const [leads,opportunities,clients,totals,filteredTotals]=await Promise.all([
-      database().prepare(listLeadsSql).bind(context.actorId,q,q,q,pageSize,offset).all<LeadRow>(),
-      database().prepare(listOpportunitiesSql).bind(context.actorId,q,q,pageSize,offset).all<OpportunityRow>(),
+      database().prepare(listLeadsSql).bind(context.actorId,q,q,q,q,pageSize,offset).all<LeadRow>(),
+      database().prepare(listOpportunitiesSql).bind(context.actorId,q,q,q,pageSize,offset).all<OpportunityRow>(),
       database().prepare(`SELECT id,legal_name AS "legalName"
         FROM clients WHERE owner_id=? AND status='active'
         ORDER BY legal_name,id LIMIT 100`)
@@ -99,10 +99,10 @@ export async function GET(request:Request) {
         .bind(context.actorId,context.actorId).first<{leads:number;opportunities:number}>(),
       database().prepare(`SELECT
         (SELECT count(*)::int FROM crm_leads WHERE owner_id=?
-         AND (?='' OR contact_name ILIKE ('%'||?||'%') OR company_name ILIKE ('%'||?||'%'))) AS "leads",
-        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=?
-         AND (?='' OR title ILIKE ('%'||?||'%'))) AS "opportunities"`)
-        .bind(context.actorId,q,q,q,context.actorId,q,q)
+         AND (?='' OR contact_name ILIKE ('%'||?||'%') OR company_name ILIKE ('%'||?||'%') OR contact_email ILIKE ('%'||?||'%'))) AS "leads",
+        (SELECT count(*)::int FROM crm_opportunities o WHERE o.owner_id=?
+         AND (?='' OR o.title ILIKE ('%'||?||'%') OR EXISTS (SELECT 1 FROM crm_leads l WHERE l.owner_id=o.owner_id AND l.id=o.lead_id AND l.company_name ILIKE ('%'||?||'%')))) AS "opportunities"`)
+        .bind(context.actorId,q,q,q,q,context.actorId,q,q,q)
         .first<{leads:number;opportunities:number}>(),
     ]);
     return respond({
