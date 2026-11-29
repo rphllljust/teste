@@ -551,8 +551,8 @@ async () => {
   };
   assert.equal(readiness.canIssueProductionGo,false);
   assert.equal(readiness.status,'NOT_APPROVED_TIER1');
-  assert.equal(readiness.summary.integrityRules,30);
-  assert.equal(readiness.summary.processSteps,20);
+  assert.equal(readiness.summary.integrityRules,37);
+  assert.equal(readiness.summary.processSteps,24);
   assert.equal(readiness.summary.externalProofsMissing,7);
   const evidence=new Map(readiness.processEvidence.map(row=>[row.id,row.count]));
   for(const step of ['accepted_proposals','active_contracts','service_orders','execution_reports',
@@ -581,7 +581,9 @@ async () => {
   assert.equal(worklistResponse.status,200,JSON.stringify(await worklistResponse.clone().json()));
   const flow=await worklistResponse.json() as {items:Array<{
    id:string;invoiceCount:number;measurementCount:number;openReceivableScaled:string;
-   unmatchedReceipts:number;invoicesWithoutVerifiedJournal:number;stage:string;reasons:string[]
+   unmatchedReceipts:number;invoicesWithoutVerifiedJournal:number;stage:string;reasons:string[];
+   internalSettlementEvidenced:boolean;activeReceiptCount:number;receivableCount:number;
+   invoicesWithAmountMismatch:number
   }>;pageInfo:{total:number};warnings:string[]};
   const official=flow.items.find(row=>row.id===orderId);
   assert.ok(official,'posted ERP OS must appear in owner financial worklist');
@@ -591,6 +593,10 @@ async () => {
   assert.equal(official.unmatchedReceipts,0);
   assert.equal(official.invoicesWithoutVerifiedJournal,0);
   assert.equal(official.stage,'internally_settled');
+  assert.equal(official.internalSettlementEvidenced,true);
+  assert.equal(official.activeReceiptCount,1);
+  assert.equal(official.receivableCount,1);
+  assert.equal(official.invoicesWithAmountMismatch,0);
   assert.ok(flow.warnings.some(x=>x.includes('Conciliação interna')));
   const foreignWorklist=await orderToCashWorklist(req(outsider,'/api/enterprise/order-to-cash'));
   assert.equal(foreignWorklist.status,200);

@@ -14,13 +14,20 @@ type P2P={id:string;reference:string;supplier:string;status:string;expectedOn:st
 type Page<T>={items:T[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean};
  warnings:string[];error?:string};
 const stageNames:Record<string,string>={operational:'Operação',awaiting_billing:'Medição/faturamento',
- collection:'Cobrança',financial_exception:'Pendência financeira',internally_settled:'Liquidação interna'};
+ collection:'Cobrança',financial_exception:'Pendência financeira',internally_settled:'Liquidação interna comprovada',
+ awaiting_receivable:'Aguardando título a receber',awaiting_gl:'Pendente de diário contábil',
+ awaiting_reconciliation:'Aguardando conciliação bancária'};
 const reasons:Record<string,string>={
  cancelled_contract_active_os:'Contrato cancelado com OS ativa',
  completed_without_measurement:'OS concluída sem medição',
  measurement_pending_approval:'Medição pendente de aprovação',
  approved_not_billed:'Medição aprovada não faturada',
  invoice_without_receivable:'Fatura sem título a receber',
+ invoice_receivable_amount_mismatch:'Valor da fatura e do recebível divergente',
+ invoice_before_operational_acceptance:'Fatura antes da conclusão operacional',
+ invoice_without_active_receipt:'Fatura sem recebimento ativo',
+ invoice_without_approved_measurement:'Fatura sem medição aprovada',
+ receivable_oversettled:'Recebível pago além do saldo',
  invoice_without_posted_journal:'Fatura sem diário válido',
  cash_without_bank_reconciliation:'Baixa sem conciliação bancária',
  cash_without_posted_journal:'Baixa sem diário contábil',

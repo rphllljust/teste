@@ -1,6 +1,7 @@
 'use client';
 import {useState,type CSSProperties} from 'react';
 import {ArrowRight,ShieldAlert} from 'lucide-react';
+import EnterpriseCloseEvidence from './EnterpriseCloseEvidence';
 
 type Blocker={code:string;count:number};
 type Preflight={
@@ -80,6 +81,7 @@ export default function EnterpriseCloseAssurance({navigate}:{navigate:(module:st
     {current.tier1Readiness.blockers.length>0&&
      <p role="alert"><strong>{current.tier1Readiness.blockers.length} classe(s) de bloqueio.</strong> Corrija os documentos nos módulos de origem, revalide as ligações bancárias e contábeis e consulte novamente.</p>}
     <p><strong>Autorização externa: NÃO COMPROVADA.</strong> Mesmo sem bloqueios internos, esta consulta não verifica extratos de bancos em produção, SEFAZ, auditoria independente ou aprovação por usuário distinto.</p>
+    <EnterpriseCloseEvidence key={start+':'+end} periodStart={start} periodEnd={end}/>
     <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
      <button type="button" className="secondary" onClick={()=>navigate('Fechamentos')}>Consultar períodos contábeis</button>
      <button type="button" className="secondary" onClick={()=>navigate('Tesouraria')}>Abrir Tesouraria</button>

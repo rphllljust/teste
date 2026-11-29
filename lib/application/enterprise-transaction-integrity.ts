@@ -203,6 +203,65 @@ export const integrityRules:readonly Rule[]=[
   "WHERE p.owner_id=$1 AND l.status NOT IN ('converted','disqualified') "+
   "AND p.sla_due_at IS NOT NULL AND p.sla_due_at<now()"},
 
+
+ {code:'BANK_MATCH_ON_REVERSED_PAYMENT',scope:'treasury',severity:'critical',
+  label:'Conciliação ativa associada a pagamento estornado',
+  query:"SELECT count(*)::int n FROM bank_reconciliation_events b "+
+  "JOIN payable_payments p ON p.id=b.payment_id "+
+  "WHERE b.actor_id=$1 AND p.actor_id=$1 AND b.kind='match' "+
+  "AND EXISTS(SELECT 1 FROM payable_payments reversal WHERE reversal.reverses_id=p.id) "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=b.id)"},
+ {code:'BANK_MATCH_RECEIPT_VALUE_MISMATCH',scope:'treasury',severity:'critical',
+  label:'Conciliação de recebimento sem correspondência exata de valor e titular',
+  query:"SELECT count(*)::int n FROM bank_reconciliation_events b "+
+  "JOIN receivable_settlements s ON s.id=b.receipt_id "+
+  "LEFT JOIN bank_statement_lines line ON line.id=b.line_id "+
+  "LEFT JOIN bank_statements statement ON statement.id=line.statement_id "+
+  "WHERE b.actor_id=$1 AND b.kind='match' "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=b.id) "+
+  "AND (s.actor_id<>$1 OR s.kind<>'receipt' OR line.id IS NULL OR "+
+  "statement.actor_id<>$1 OR line.amount<>s.amount)"},
+ {code:'BANK_MATCH_PAYMENT_VALUE_MISMATCH',scope:'treasury',severity:'critical',
+  label:'Conciliação de pagamento sem correspondência exata de sinal, valor e titular',
+  query:"SELECT count(*)::int n FROM bank_reconciliation_events b "+
+  "JOIN payable_payments p ON p.id=b.payment_id "+
+  "LEFT JOIN bank_statement_lines line ON line.id=b.line_id "+
+  "LEFT JOIN bank_statements statement ON statement.id=line.statement_id "+
+  "WHERE b.actor_id=$1 AND b.kind='match' "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=b.id) "+
+  "AND (p.actor_id<>$1 OR p.kind<>'payment' OR line.id IS NULL OR "+
+  "statement.actor_id<>$1 OR line.amount<>-p.amount)"},
+ {code:'BANK_LINE_MULTIPLE_ACTIVE_MATCHES',scope:'treasury',severity:'critical',
+  label:'Linha de extrato utilizada em mais de uma conciliação ativa',
+  query:"SELECT count(*)::int n FROM (SELECT b.line_id FROM bank_reconciliation_events b "+
+  "JOIN bank_statement_lines line ON line.id=b.line_id "+
+  "JOIN bank_statements s ON s.id=line.statement_id "+
+  "WHERE s.actor_id=$1 AND b.actor_id=$1 AND b.kind='match' "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=b.id) "+
+  "GROUP BY b.line_id HAVING count(*)>1) invalid"},
+ {code:'PAYMENT_WITHOUT_ACTIVE_BANK_MATCH',scope:'treasury',severity:'warning',
+  label:'Pagamento de fornecedor ativo sem conciliação interna válida',
+  query:"SELECT count(*)::int n FROM payable_payments p WHERE p.actor_id=$1 AND p.kind='payment' "+
+  "AND NOT EXISTS(SELECT 1 FROM payable_payments reversal WHERE reversal.reverses_id=p.id) "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events b "+
+  "JOIN bank_statement_lines line ON line.id=b.line_id AND line.amount=-p.amount "+
+  "JOIN bank_statements s ON s.id=line.statement_id AND s.actor_id=$1 "+
+  "WHERE b.payment_id=p.id AND b.actor_id=$1 AND b.kind='match' "+
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=b.id))"},
+ {code:'SUPPLIER_INVOICE_PAYABLE_MISMATCH',scope:'procurement',severity:'critical',
+  label:'Documento de fornecedor divergente de obrigação ou titular do financeiro',
+  query:"SELECT count(*)::int n FROM procurement_supplier_invoices i "+
+  "LEFT JOIN payables p ON p.id=i.payable_id "+
+  "WHERE i.owner_id=$1 AND (p.id IS NULL OR p.actor_id<>i.owner_id OR p.amount<>i.amount)"},
+ {code:'SUPPLIER_INVOICE_RECEIPT_MISMATCH',scope:'procurement',severity:'critical',
+  label:'Documento de fornecedor vincula recebimento físico de quantidade ou pedido inconsistente',
+  query:"SELECT count(*)::int n FROM procurement_supplier_invoice_receipts ir "+
+  "JOIN procurement_supplier_invoices i ON i.id=ir.supplier_invoice_id "+
+  "LEFT JOIN procurement_receipt_lines rl ON rl.id=ir.receipt_line_id "+
+  "LEFT JOIN procurement_receipts r ON r.id=rl.receipt_id "+
+  "WHERE i.owner_id=$1 AND (rl.id IS NULL OR rl.accepted_quantity<>ir.accepted_quantity "+
+  "OR r.order_id<>i.order_id OR r.owner_id<>i.owner_id)"},
+
 ];
 
 export async function enterpriseTransactionIntegrity(q:Query,actorId:string){
