@@ -70,7 +70,7 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
    'FROM accounting_payable_links al LEFT JOIN journal_entries j ON j.id=al.journal_id '+
    'WHERE al.payable_id=$1 ORDER BY al.id',[payable.id,actorId,payable.amount]):[];
   const accrual=accrualRows.length===1?accrualRows[0]:undefined;
-  const accrualVerified=accrualRows.length===1&&accrualVerified;
+  const accrualVerified=accrualRows.length===1&&accrual?.verified===true;
   const paymentPostings=payable?await read(
    'SELECT p.id AS payment_id,l.journal_id,j.status,'+
    '(l.id IS NOT NULL AND l.actor_id=$2 AND l.kind=p.kind AND l.amount=p.amount '+
