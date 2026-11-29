@@ -250,7 +250,9 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     </header>
 
     {snapshot&&<CRMTier1Enterprise opportunities={snapshot.opportunities} leads={snapshot.leads}/>}
-    {snapshot&&<CRMWave2Enterprise/>}\n    {snapshot?.pageInfo&&(snapshot.pageInfo.leadsHasMore||snapshot.pageInfo.opportunitiesHasMore)&&\n      <p className="cisne-crm-footnote" role="note">Indicadores e totais de funil calculados sobre todos os registros do proprietário no PostgreSQL. Listas, gráficos detalhados e ações exibem inicialmente a página carregada.</p>}
+    {snapshot&&<CRMWave2Enterprise/>}
+    {snapshot?.pageInfo&&(snapshot.pageInfo.leadsHasMore||snapshot.pageInfo.opportunitiesHasMore)&&
+      <p className="cisne-crm-footnote" role="note">Indicadores e totais de funil calculados sobre todos os registros do proprietário no PostgreSQL. Listas, gráficos detalhados e ações exibem inicialmente a página carregada.</p>}
 
     {error&&<div role="alert" className="cisne-crm-alert">
       <CircleAlert size={19}/><span><strong>Dados do CRM não disponíveis.</strong> {error}
