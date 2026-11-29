@@ -172,3 +172,15 @@ test('financial close cardinality never counts the same invoice or settlement mo
  assert.ok(!method.includes('LEFT JOIN accounting_invoice_links l ON l.invoice_id=i.id'));
  assert.ok(!method.includes('LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id'));
 });
+
+test('AP close inspects exactly one ledger link per payable and payment event',()=>{
+ const ap=read('lib/application/payable-close-readiness.ts');
+ assert.ok(ap.includes('LEFT JOIN LATERAL (SELECT COUNT(*)::int AS link_count'));
+ assert.ok(ap.includes('FROM accounting_payable_links l LEFT JOIN journal_entries j'));
+ assert.ok(ap.includes('FROM accounting_payable_payment_links l LEFT JOIN journal_entries j'));
+ assert.ok(ap.includes('COUNT(*) FILTER (WHERE proof.link_count>0 AND (proof.link_count<>1 OR proof.valid_count<>1))'));
+ assert.ok(ap.includes('SUM(p.amount) FILTER (WHERE proof.link_count=0)'));
+ assert.ok(ap.includes('SUM(e.amount) FILTER (WHERE proof.link_count=0)'));
+ assert.ok(!ap.includes('FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id'));
+ assert.ok(!ap.includes('LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id'));
+});
