@@ -44,7 +44,7 @@ export default function ServiceDispatchEnterprise({tenantId,onSelect,revision}:{
  [resolutionHours,setResolutionHours]=useState('72'),[policyReason,setPolicyReason]=useState('');
  const [triageNeed,setTriageNeed]=useState(''),[triageReason,setTriageReason]=useState(''),[decision,setDecision]=useState('acknowledged');
  const refresh=useCallback(()=>setReload(n=>n+1),[]);
- useEffect(()=>{setPage(1);setData(null);setRoster(null);},[tenantId]);
+
  useEffect(()=>{
   const controller=new AbortController();
   const delay=setTimeout(async()=>{
