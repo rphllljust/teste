@@ -79,7 +79,7 @@ test('ERP Tier 1: remediation events are immutable, idempotent, authorization-sc
   assert.equal(saved.result.certified,false);
   const replay=await POST(req(owner,command));assert.equal(replay.status,200);
   assert.equal((await replay.json() as typeof saved).result.replayed,true);
-  const tamper=await POST(req(owner,{...command,reason:'Outra justificativa com a mesma chave de idempotência'});
+  const tamper=await POST(req(owner,{...command,reason:'Outra justificativa com a mesma chave de idempotência'}));
   assert.equal(tamper.status,409);
   const invalid=await POST(req(owner,{...command,key:randomUUID(),ruleCode:'RULE_DOES_NOT_EXIST'}));
   assert.equal(invalid.status,400);
