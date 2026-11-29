@@ -56,3 +56,17 @@ test('CRM Tier 1 UI is actually embedded within native CRM workspace',()=>{
  assert.ok(panel.includes('Atestar dossiê com sessão individual'));
  assert.ok(panel.includes('Nenhuma atividade registrada.'));
 });
+
+test('CRM delegated approvals fail closed after reviewer or tenant revocation',()=>{
+ const route=read('app/api/crm/tier1/governance/route.ts');
+ for(const code of ['REVIEWER_TENANT_MISMATCH','REVIEWER_REVOKED','REVIEWER_UNAVAILABLE',
+  'SEGREGATION_REQUIRED'])assert.ok(route.includes(code),code);
+ assert.ok(route.includes("JOIN enterprise_tenants t ON t.id=mine.tenant_id AND t.status='active'"));
+ assert.ok(route.includes("mine.status='active'"));
+ assert.ok(route.includes("peer.actor_id=$2 AND peer.status='active'"));
+ assert.ok(route.includes("enabled=true"));
+ assert.ok(route.includes('await assertReviewerEligible(ctx!.actorId,c.reviewerActorId)'));
+ assert.ok(route.includes('await assertReviewerEligible(ctx!.actorId,String(policy.reviewer_actor_id))'));
+ assert.ok(route.includes('await assertReviewerEligible(String(row.owner_id),ctx!.actorId)'));
+ assert.ok(route.includes("WHERE owner_id=$1 AND reviewer_actor_id=$2 AND active=true"));
+});
