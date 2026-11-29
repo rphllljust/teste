@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { database } from '../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../lib/api/http';
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
   let context: RequestContext | undefined;
   try {
     context = requestContext(request, true);
+ requireIndividualStagingAction('importação bancária');
     return await saveBankStatement(context, await jsonBody(request));
   } catch (error) { return failure(error, context); }
 }

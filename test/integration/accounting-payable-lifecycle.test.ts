@@ -11,6 +11,7 @@ import {POST as makePayment} from '../../app/api/finance/payables/payments/route
 import {POST as payableCommand} from '../../app/api/payables/[id]/payments/route';
 import {POST as createBankStatement} from '../../app/api/bank/statements/route';
 import {POST as bankCommand} from '../../app/api/bank/commands/route';
+import {getFinanceBankCloseProof} from '../../lib/application/finance-bank-close-proof';
 import {POST as reverseJournal} from '../../app/api/accounting/journals/[id]/reverse/route';
 import {GET as ledger} from '../../app/api/accounting/ledger/route';
 
@@ -116,6 +117,8 @@ test('AP fictitious source -> accrued GL -> payment -> bank -> GL reversal -> cl
  const paid=await json(payments.find(r=>r.status===201)!);
  assert.equal(paid.resource.accounting.status,'auto_posted');
  const payJournalId=String(paid.resource.accounting.journalId);
+ const beforeBank=await getFinanceBankCloseProof((sql,params)=>pool.query(sql,params),owner,today,today);
+ assert.equal(beforeBank.unmatchedPayments,1,'internal AP payment without bank matching cannot close');
  assert.equal((await json(payments.find(r=>r.status===200)!)).resource.accounting.journalId,payJournalId);
  const pair=await pool.query('SELECT account_id,debit,credit FROM journal_lines WHERE entry_id=$1',[payJournalId]);
  assert.deepEqual(new Map(pair.rows.map(x=>[x.account_id,{d:x.debit,c:x.credit}])),new Map([
@@ -135,6 +138,8 @@ test('AP fictitious source -> accrued GL -> payment -> bank -> GL reversal -> cl
   key:matchId,statementId,lineId:bankLineId,command:'match',version:1,
   targetType:'payment',targetId:paymentId,
  })),201,'Match supplier payment to bank line');
+ const matchedBank=await getFinanceBankCloseProof((sql,params)=>pool.query(sql,params),owner,today,today);
+ assert.equal(matchedBank.unmatchedPayments,0,'active match must clear internal bank close blocker');
 
  const reversePath='/api/payables/'+payableId+'/payments';
  const reversal={key:randomUUID(),command:'reverse_payment',effectiveDate:today,
@@ -147,6 +152,7 @@ test('AP fictitious source -> accrued GL -> payment -> bank -> GL reversal -> cl
   key:randomUUID(),statementId,lineId:bankLineId,command:'unmatch',version:1,
   matchId,
  })),201,'Unmatch before reversal');
+ assert.equal((await getFinanceBankCloseProof((sql,params)=>pool.query(sql,params),owner,today,today)).unmatchedPayments,1);
 
  const direct=await reverseJournal(req(owner,'/api/accounting/journals/'+payJournalId+'/reverse',{
   commandKey:randomUUID(),effectiveDate:today,sourceReference:'BYPASS-NO',
@@ -165,6 +171,7 @@ test('AP fictitious source -> accrued GL -> payment -> bank -> GL reversal -> cl
   {params:Promise.resolve({id:payableId})}),201,'Source controlled reverse');
  assert.equal(reversed.resource.accounting.status,'auto_reversed');
  const revJournal=String(reversed.resource.accounting.journalId);
+ assert.equal((await getFinanceBankCloseProof((sql,params)=>pool.query(sql,params),owner,today,today)).unmatchedPayments,0,'reversed payment is no longer an outstanding bank proof');
  const reversedOf=await pool.query('SELECT reversal_of FROM journal_entries WHERE id=$1',[revJournal]);
  assert.equal(reversedOf.rows[0].reversal_of,payJournalId);
  assert.equal((await status(await payableCommand(req(owner,reversePath,reversal),

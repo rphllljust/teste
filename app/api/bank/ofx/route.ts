@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, type RequestContext } from '../../../../lib/api/http';
 import { OfxImportError, parseOfxBankStatement } from '../../../../lib/domain/bank-ofx';
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
   let context: RequestContext | undefined;
   try {
     context = requestContext(request, true);
+ requireIndividualStagingAction('importação de extrato bancário');
     if (Number(request.headers.get('content-length') ?? '0') > 1_200_000)
       throw new ApiError(413, 'OFX_TOO_LARGE', 'Arquivo OFX superior ao limite de 1 MB.');
     const parsed = payloadSchema.safeParse(await jsonBody(request));

@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { database } from '../../../../db/raw';
 import {lockFinancePeriodScope,assertFinancePeriodOpen} from '../../../../lib/application/finance';
@@ -9,6 +10,7 @@ export async function POST(request: Request) {
   let context: RequestContext | undefined;
   try {
     context = requestContext(request, true);
+    requireIndividualStagingAction('conciliação bancária');
     const parsed = command.safeParse(await jsonBody(request));
     if (!parsed.success || (parsed.data.command === 'match' && (!parsed.data.targetType || !parsed.data.targetId)) || (parsed.data.command === 'unmatch' && !parsed.data.matchId)) throw new ApiError(400, 'VALIDATION_FAILED', 'Comando de conciliação inválido.');
     const data = parsed.data;
