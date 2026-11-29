@@ -76,7 +76,7 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
    'JOIN payable_payments pay ON pay.id=e.payment_id AND pay.actor_id=e.actor_id '+
    'JOIN bank_statement_lines line ON line.id=e.line_id '+
    'JOIN bank_statements bs ON bs.id=line.statement_id AND bs.actor_id=e.actor_id '+
-   "WHERE pay.payable_id=$1 AND e.actor_id=$2 AND e.kind='match' "+
+   "WHERE pay.payable_id=$1 AND e.actor_id=$2 AND e.kind='match' AND line.amount=-pay.amount "+
    'AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=e.id) '+
    "AND pay.kind='payment' AND NOT EXISTS(SELECT 1 FROM payable_payments rev "+
     "WHERE rev.actor_id=pay.actor_id AND rev.reverses_id=pay.id AND rev.kind='reversal') "+
@@ -89,7 +89,7 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
    'JOIN payable_payments pay ON pay.id=e.payment_id AND pay.actor_id=e.actor_id '+
    'JOIN bank_statement_lines line ON line.id=e.line_id '+
    'JOIN bank_statements bs ON bs.id=line.statement_id AND bs.actor_id=e.actor_id '+
-   "WHERE pay.payable_id=$1 AND e.actor_id=$2 AND e.kind='match' AND pay.kind='payment' "+
+   "WHERE pay.payable_id=$1 AND e.actor_id=$2 AND e.kind='match' AND line.amount=-pay.amount AND pay.kind='payment' "+
    'AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=e.id) '+
    "AND NOT EXISTS(SELECT 1 FROM payable_payments rev WHERE rev.actor_id=pay.actor_id "+
     "AND rev.reverses_id=pay.id AND rev.kind='reversal')",
