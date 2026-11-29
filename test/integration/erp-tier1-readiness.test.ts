@@ -30,12 +30,12 @@ type ResponseData={canIssueProductionGo:boolean;status:string;summary:{
  audit:{findings:Array<{code:string;affected:number}>};
  remediationEvents:Array<{ruleCode:string;action:string}>;};
 
-test('ERP Tier 1: 30 integrity checks, 20 canonical steps and 7 explicit external NO-GO controls',async()=>{
+test('ERP Tier 1: 37 integrity checks, 24 canonical steps and 7 explicit external NO-GO controls',async()=>{
  const response=await GET(req(owner));
  assert.equal(response.status,200,JSON.stringify(await response.clone().json()));
  const data=await response.json() as ResponseData;
- assert.equal(data.summary.integrityRules,30);
- assert.equal(data.summary.processSteps,20);
+ assert.equal(data.summary.integrityRules,37);
+ assert.equal(data.summary.processSteps,24);
  assert.equal(data.summary.externalProofsMissing,7);
  assert.equal(data.canIssueProductionGo,false);
  assert.equal(data.status,'NOT_APPROVED_TIER1');

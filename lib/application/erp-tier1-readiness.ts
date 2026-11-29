@@ -25,6 +25,22 @@ export const erpProcessProbes:readonly Probe[]=[
  {id:'supplier_payments',domain:'treasury',label:'Pagamentos a fornecedores ativos',sql:"SELECT count(*)::int n FROM payable_payments p WHERE p.actor_id=$1 AND p.kind='payment' AND NOT EXISTS(SELECT 1 FROM payable_payments undo WHERE undo.reverses_id=p.id)",limitation:'Registro interno não certifica liquidação bancária externa'},
  {id:'inventory_items',domain:'inventory',label:'Itens cadastrados em estoque',sql:'SELECT count(*)::int n FROM inventory_items WHERE owner_id=$1',limitation:'Cadastro não certifica saldo físico'},
  {id:'manual_fiscal_documents',domain:'fiscal',label:'Documentos fiscais manuais registrados',sql:"SELECT count(*)::int n FROM fiscal_documents WHERE actor_id=$1 AND status='registered'",limitation:'Registro manual não comprova autorização SEFAZ ou prefeitura'},
+
+ {id:'accepted_field_reports',domain:'operations',label:'Relatórios de campo aceitos por revisor',
+  sql:"SELECT count(*)::int n FROM svc_work_report_reviews r JOIN svc_needs n ON n.id=r.need_id AND n.tenant_id=r.tenant_id "+
+  "JOIN service_orders o ON o.id=n.order_id WHERE o.owner_id=$1 AND r.decision='accepted'",
+  limitation:'Aceite de campo não substitui medição nem fatura'},
+ {id:'matched_supplier_invoices',domain:'procurement',label:'Documentos de fornecedor vinculados a pedidos e AP',
+  sql:"SELECT count(*)::int n FROM procurement_supplier_invoices WHERE owner_id=$1",
+  limitation:'Matching de fornecedor não comprova pagamento nem autorização fiscal externa'},
+ {id:'imported_bank_statement_lines',domain:'treasury',label:'Linhas de extrato bancário persistidas',
+  sql:"SELECT count(*)::int n FROM bank_statement_lines line JOIN bank_statements s ON s.id=line.statement_id "+
+  "WHERE s.actor_id=$1",
+  limitation:'Extrato importado internamente não certifica conexão em tempo real'},
+ {id:'immutable_period_evidence',domain:'accounting',label:'Snapshots imutáveis de pré-fechamento',
+  sql:"SELECT count(*)::int n FROM erp_period_close_evidence WHERE owner_id=$1",
+  limitation:'Registro de observação não equivale a fechamento nem aceite de auditor externo'},
+
 ];
 
 /** Controls without an independently verified external acceptance artifact remain UNVERIFIED.
