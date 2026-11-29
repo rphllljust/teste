@@ -196,6 +196,21 @@ test('real PostgreSQL CRM lifecycle isolates owners and validates every transiti
     'http://localhost/api/crm?pageSize=25&page=2&q=Contrato'),owner));
   assert.equal(emptyPage.status,200);
   assert.equal(((await emptyPage.json()) as {opportunities:unknown[]}).opportunities.length,0);
+  const companySearch=await GET(setTestIdentity(new Request(
+    'http://localhost/api/crm?pageSize=25&q=Empresa'),owner));
+  assert.equal(companySearch.status,200);
+  const companyData=await companySearch.json() as {
+    opportunities:unknown[];leads:unknown[];pageInfo:{totalOpportunities:number;totalLeads:number}};
+  assert.equal(companyData.pageInfo.totalLeads,1);
+  assert.equal(companyData.pageInfo.totalOpportunities,1);
+  assert.equal(companyData.opportunities.length,1);
+  const emailSearch=await GET(setTestIdentity(new Request(
+    'http://localhost/api/crm?pageSize=25&q=marina%40example.invalid'),owner));
+  assert.equal(emailSearch.status,200);
+  const emailData=await emailSearch.json() as {
+    opportunities:unknown[];leads:unknown[];pageInfo:{totalOpportunities:number;totalLeads:number}};
+  assert.equal(emailData.pageInfo.totalLeads,1);
+  assert.equal(emailData.pageInfo.totalOpportunities,0);
   const badLimit=await GET(setTestIdentity(new Request(
     'http://localhost/api/crm?pageSize=999'),owner));
   assert.equal(badLimit.status,400);
