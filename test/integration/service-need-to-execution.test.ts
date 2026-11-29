@@ -23,6 +23,7 @@ import {GET as measurementGet,POST as measurementPost} from '../../app/api/enter
 import {GET as controlTowerGet} from '../../app/api/enterprise/tenants/[id]/service-needs/control-tower/route';
 import {GET as dispatchGet,POST as dispatchPost} from '../../app/api/enterprise/tenants/[id]/service-needs/dispatch/route';
 import {GET as rosterGet} from '../../app/api/enterprise/tenants/[id]/service-needs/dispatch/assignments/route';
+import {GET as operationGet} from '../../app/api/operation/route';
 import {POST as recordReceipt} from '../../app/api/finance/receivables/settlements/route';
 import {GET as cashAssurance} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/finance-assurance/route';
 import {POST as reconcileBatch} from '../../app/api/bank/reconciliation-batches/route';
@@ -600,6 +601,15 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal((await measurePost(abrahim,tenantA,needId,prepare)).status,200,'same measurement command idempotent');
  assert.equal((await measurePost(abrahim,tenantA,needId,{...prepare,id:randomUUID(),commandKey:randomUUID()})).status,409,'one accepted report never gets duplicate measurement');
  assert.equal((await measurementGet(get(employee),np(tenantA,needId))).status,403,'commercial dossier inaccessible to employee');
+ // Operation list must show real provenance instead of presenting all
+ // declared values as evidence-backed field production.
+ const linkedList=await operationGet(setTestIdentity(new Request('http://localhost/api/operation?kind=measurements&orderId='+orderId),abrahim));
+ assert.equal(linkedList.status,200,JSON.stringify(await linkedList.clone().json()));
+ const linkedRows=(await linkedList.json() as any).measurements;
+ const linkedMeas=linkedRows.find((x:any)=>x.id===measureId);
+ assert.equal(linkedMeas?.sourceEvidence?.kind,'accepted_report_controlled');
+ assert.equal(linkedMeas?.sourceEvidence?.reviewedInFinance,false,'measurement origin does not certify accounting');
+
  const draftMeas=await (await measurementGet(get(rafael),np(tenantA,needId))).json() as any;
  assert.equal(draftMeas.measurements[0].status,'draft');
  assert.equal(draftMeas.measurements[0].commercialSnapshot.authorizedCeilingCents,'499900');
