@@ -4,6 +4,7 @@ import {
   ApiError,failure,fingerprint,jsonBody,requestContext,respond,type RequestContext,
 } from '../../../../../lib/api/http';
 import { commercialToday, proposalAmounts, proposalData } from '../../../../../lib/domain/proposals';
+import { captureCanonicalCrmProposalVersion } from '../../../../../lib/application/crm-canonical-versions';
 
 export const dynamic='force-dynamic';
 type RouteContext={params:Promise<{id:string}>};
@@ -164,6 +165,8 @@ export async function POST(request:Request,{params}:RouteContext){
           );
           break;
       }
+      if(['revise','issue','accept'].includes(command.command))
+        await captureCanonicalCrmProposalVersion(query,context!.actorId,id,context!.actorId);
       const receipt={ok:true,resource:{type:'proposal',id,rowVersion:p.row_version+1},
         state:status,refreshPolicy:['proposals.list','proposals.detail']};
       await query(

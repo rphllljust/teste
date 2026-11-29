@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { commercialToday } from '../../../lib/domain/proposals';
+import { captureCanonicalCrmProposalVersion } from '../../../lib/application/crm-canonical-versions';
 import { validDate } from '../../../lib/api/http';
 import { database } from '../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../lib/api/http';
@@ -236,6 +237,7 @@ export async function POST(request:Request) {
              VALUES($1,$2,$3,$4,$5)`,
             [context!.actorId,op.id,command.proposalId,command.key,now],
           );
+          await captureCanonicalCrmProposalVersion(query,context!.actorId,command.proposalId,context!.actorId);
           receipt={id:command.proposalId,action:command.action,state:'draft',rowVersion:1,resourceType:'proposal'};
           break;
         }

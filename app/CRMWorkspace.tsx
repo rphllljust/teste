@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import CRMTier1Enterprise from './CRMTier1Enterprise';
+import CRMWave2Enterprise from './CRMWave2Enterprise';
 import { ArrowRight, CheckCircle2, CircleAlert, Plus, RefreshCw, Search, Users, X } from 'lucide-react';
 
 type Lead = {
@@ -225,6 +226,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     </header>
 
     {snapshot&&<CRMTier1Enterprise opportunities={snapshot.opportunities} leads={snapshot.leads}/>}
+    {snapshot&&<CRMWave2Enterprise/>}
 
     {error&&<div role="alert" className="cisne-crm-alert">
       <CircleAlert size={19}/><span><strong>Dados do CRM não disponíveis.</strong> {error}

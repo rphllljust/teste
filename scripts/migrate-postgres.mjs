@@ -55,6 +55,10 @@ const migrations = [
   { id: '0043_crm_revenue_tier1', file: '../drizzle-pg/0043_crm_revenue_tier1.sql' },
   { id: '0044_crm_commercial_tier1', file: '../drizzle-pg/0044_crm_commercial_tier1.sql' },
   { id: '0045_crm_integration_evidence', file: '../drizzle-pg/0045_crm_integration_evidence.sql' },
+  { id: '0046_crm_stage_integrity', file: '../drizzle-pg/0046_crm_stage_integrity.sql' },
+  { id: '0047_crm_lead_qualification', file: '../drizzle-pg/0047_crm_lead_qualification.sql' },
+  { id: '0048_crm_customer_quality', file: '../drizzle-pg/0048_crm_customer_quality.sql' },
+  { id: '0049_crm_canonical_proposal_versions', file: '../drizzle-pg/0049_crm_canonical_proposal_versions.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
