@@ -2,6 +2,7 @@ import {requireIndividualStagingAction} from '../../../../lib/api/individual-sta
 import {z} from 'zod';
 import {database} from '../../../../db/raw';
 import {ApiError,failure,fingerprint,jsonBody,requestContext,respond,type RequestContext} from '../../../../lib/api/http';
+import {lockFinancePeriodScope,assertFinancePeriodOpen} from '../../../../lib/application/finance';
 export const dynamic='force-dynamic';
 const uuid=z.string().uuid();
 const matchInput=z.object({lineId:uuid,targetType:z.enum(['receipt','payment']),targetId:uuid}).strict();
@@ -82,6 +83,7 @@ export async function POST(request:Request){
    throw new ApiError(400,'VALIDATION_FAILED','Linha ou lançamento repetido no lote.');
   const hash=await fingerprint({actor:context.actorId,input});
   const result=await database().transaction(async query=>{
+   await lockFinancePeriodScope(query,context!.actorId);
    // Single owner-scoped lock: no other assisted batch can assign the same source in parallel.
    await query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',['cisne-bank-match:'+context!.actorId]);
    const previous=await query('SELECT actor_id,request_hash,result FROM bank_assisted_match_batches WHERE id=$1',[input.id]);
@@ -97,6 +99,7 @@ export async function POST(request:Request){
     'WHERE statement_id=$1 AND id=ANY($2::text[]) ORDER BY id FOR UPDATE',
     [input.statementId,ids]);
    const lines=new Map(locked.rows.map(x=>[String(x.id),x]));
+   for(const line of locked.rows)await assertFinancePeriodOpen(query,context!.actorId,String(line.booked_date));
    if(lines.size!==ids.length)throw new ApiError(409,'MATCH_STALE','Linhas indisponíveis.');
    const existing=await query('SELECT m.line_id FROM bank_reconciliation_events m '+
     "WHERE m.line_id=ANY($1::text[]) AND m.kind='match' AND NOT EXISTS "+
