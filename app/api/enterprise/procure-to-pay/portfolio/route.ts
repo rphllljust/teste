@@ -79,7 +79,9 @@ const pageSql=[
  'AND NOT EXISTS(SELECT 1 FROM payable_payments rev WHERE rev.reverses_id=pp.id '+
  "AND rev.actor_id=$1 AND rev.kind='reversal') AND NOT EXISTS(",
  'SELECT 1 FROM bank_reconciliation_events e',
- "WHERE e.payment_id=pp.id AND e.actor_id=$1 AND e.kind='match'",
+ 'JOIN bank_statement_lines line ON line.id=e.line_id',
+ 'JOIN bank_statements bs ON bs.id=line.statement_id AND bs.actor_id=$1',
+ "WHERE e.payment_id=pp.id AND e.actor_id=$1 AND e.kind='match' AND line.amount=-pp.amount",
  'AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo',
  'WHERE undo.reverses_id=e.id AND undo.actor_id=$1)',
  ')) bank ON TRUE',
