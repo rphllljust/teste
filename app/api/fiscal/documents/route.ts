@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { database } from '../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../lib/api/http';
@@ -25,7 +26,8 @@ const document = z.object({ id:z.string().uuid(), direction:z.enum(['inbound','o
 
 export async function GET(request:Request){let context:RequestContext|undefined;try{context=requestContext(request);const u=new URL(request.url),q=(u.searchParams.get('q')??'').trim(),period=(u.searchParams.get('period')??'').trim(),status=(u.searchParams.get('status')??'').trim(),page=Math.max(1,Number(u.searchParams.get('page')??'1'));if(status&&!['registered','cancelled','reversed'].includes(status))throw new ApiError(400,'VALIDATION_FAILED','Situação fiscal inválida.');if(period&&!validateFiscalPeriod(period))throw new ApiError(400,'VALIDATION_FAILED','Competência fiscal inválida.');const db=database();const result=await db.prepare("SELECT id,direction,document_type AS \"documentType\",number,series,access_key AS \"accessKey\",issued_on AS \"issuedOn\",period,client_name AS \"clientName\",supplier,gross_amount::text AS \"grossAmountScaled\",tax_base::text AS \"taxBaseScaled\",status,billing_id AS \"billingId\",receivable_id AS \"receivableId\",payable_id AS \"payableId\",contract_id AS \"contractId\",order_id AS \"orderId\",integration_provider AS \"integrationProvider\",created_at AS \"createdAt\" FROM fiscal_documents WHERE actor_id=? AND (?='' OR period=?) AND (?='' OR status=?) AND (?='' OR number LIKE '%'||?||'%' OR COALESCE(client_name,'') LIKE '%'||?||'%') ORDER BY issued_on DESC,id DESC LIMIT 26 OFFSET ?").bind(context.actorId,period,period,status,status,q,q,q,(page-1)*25).all();return respond({items:result.results.slice(0,25),pageInfo:{hasMore:result.results.length>25},notice:FISCAL_MANUAL_NOTICE},context);}catch(e){return failure(e,context);}}
 
-export async function POST(request:Request){let context:RequestContext|undefined;try{context=requestContext(request,true);const parsed=document.safeParse(await jsonBody(request));if(!parsed.success){
+export async function POST(request:Request){let context:RequestContext|undefined;try{context=requestContext(request,true);
+ requireIndividualStagingAction('registro fiscal');const parsed=document.safeParse(await jsonBody(request));if(!parsed.success){
   for (const issue of parsed.error.issues) {
     const field = issue.path[0] as keyof typeof originLabels;
     if (Object.hasOwn(originLabels, field)) {

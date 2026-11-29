@@ -11,7 +11,7 @@ Referência de implantação: branch \`feat/erp-tier1-superlote5-finance-operati
 
 **4. Fluxo de suprimentos à tesouraria.** A interface reutiliza a carteira canônica \`/api/enterprise/procure-to-pay/portfolio\` com filtros, recebimento físico, saldo AP, vínculo GL e pendência de conciliação; não duplica tabelas nem cria pedidos sintéticos.
 
-**5. Segregação de identidade nas mutações financeiras.** O mesmo \`requireIndividualStagingAction\` já utilizado para execução de campo passa a proteger oito rotas críticas: fechar competência, conciliar extratos, criar lotes de pagamentos, publicar diários, alterar regra de contabilização, baixar ou estornar AR e pagar ou estornar AP. Em sessão compartilhada no staging, essas decisões são recusadas; consultas continuam disponíveis. Identidade individual não substitui as autorizações existentes por titular, período e comandos de negócio.
+**5. Segregação de identidade em 18 superfícies de mutação financeira.** O mesmo \`requireIndividualStagingAction\` já utilizado para execução de campo passa a proteger as rotas críticas principais e alternativas: fechar competência, conciliar extratos, criar lotes de pagamentos, publicar diários, alterar regra de contabilização, baixar ou estornar AR e pagar ou estornar AP. Em sessão compartilhada no staging, essas decisões são recusadas; consultas continuam disponíveis. Identidade individual não substitui as autorizações existentes por titular, período e comandos de negócio.
 
 **6. Migração aditiva 0052.** Índices owner/date e chaves relacionais de OS→medição→fatura→AR→caixa→extrato para paginação e anti-joins por proprietário. Não modifica saldos, contratos, itens, clientes nem lançamentos históricos.
 
@@ -31,3 +31,6 @@ Referência de implantação: branch \`feat/erp-tier1-superlote5-finance-operati
 ## Restrições preservadas
 
 Sem produção, sem Vercel, sem merge forçado, sem serviços inventados, sem conversão retroativa de movimentos financeiros não contabilizados. **O sistema continua não certificado como ERP Tier 1** enquanto identidade individual e dependências externas não forem homologadas.
+
+### Ampliação de superfície protegida
+Os comandos alternativos de faturamento, lançamentos e estornos, importação OFX, extratos, lotes de conciliação, lotes de pagamento, registro fiscal e transferências também exigem identidade pessoal no staging. A mesma regra se aplica ao endpoint principal e aos endpoints legados de recebível e contas a pagar, impedindo desvio por URL alternativa.

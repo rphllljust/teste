@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../../../lib/api/individual-stage-guard';
 import {z} from 'zod';
 import {database} from '../../../../../../db/raw';
 import {payableBalance} from '../../../../../../lib/projections/payables';
@@ -9,6 +10,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
  let context:RequestContext|undefined;
  try{
   context=requestContext(request,true);
+ requireIndividualStagingAction('execução ou cancelamento de lote de pagamento');
   const id=(await params).id;
   if(!z.string().uuid().safeParse(id).success)throw new ApiError(400,'VALIDATION_FAILED','Lote inválido.');
   const parsed=command.safeParse(await jsonBody(request));

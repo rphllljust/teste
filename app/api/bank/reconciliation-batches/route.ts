@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import {z} from 'zod';
 import {database} from '../../../../db/raw';
 import {lockFinancePeriodScope,assertFinancePeriodOpen} from '../../../../lib/application/finance';
@@ -53,6 +54,7 @@ export async function POST(request:Request){
  let ctx:RequestContext|undefined;
  try{
   ctx=requestContext(request,true);
+ requireIndividualStagingAction('conciliação bancária em lote');
   const parsed=command.safeParse(await jsonBody(request));
   if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Lote bancário inválido ou superior a 25 vínculos.');
   const data=parsed.data;

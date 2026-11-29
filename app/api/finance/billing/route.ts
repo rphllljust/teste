@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { database } from '../../../../db/raw';
 import { billApprovedMeasurement } from '../../../../lib/application/billing';
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
   let context: RequestContext | undefined;
   try {
     context = requestContext(request, true);
+ requireIndividualStagingAction('faturamento operacional');
     const parsed = command.safeParse(await jsonBody(request));
     if (!parsed.success || !validDate(parsed.success ? parsed.data.dueDate : '')) {
       throw new ApiError(400, 'VALIDATION_FAILED', 'Informe uma medição, uma chave e um vencimento válidos.');
