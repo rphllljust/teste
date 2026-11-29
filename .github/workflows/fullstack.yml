@@ -20,6 +20,8 @@ jobs:
           node-version: 22.16.0
       - name: Execute MRP and shared purchasing valuation tests
         run: node --experimental-strip-types --test lib/domain/purchase-order-pricing.test.mjs
+      - name: Validate P2P three-way document, reversals and bank exceptions
+        run: node --experimental-strip-types --test lib/domain/procure-to-pay-status.test.mjs lib/domain/procure-portfolio.test.mjs
       - name: Validate staging CRM navigation and production deny-by-default
         run: node --experimental-strip-types --test lib/integrations/nextcrm/public-navigation.test.mjs lib/integrations/nextcrm/native-crm-ui.test.mjs
       - name: Reject unsafe historical NextCRM migration combinations
@@ -61,6 +63,12 @@ jobs:
         run: pnpm exec tsc --noEmit
       - name: ESLint
         run: pnpm lint
+      - name: Quality parity — domain, route inventory and enterprise contract suites
+        run: |
+          pnpm test:domain
+          pnpm test:route-inventory
+          pnpm test:enterprise-contracts
+          pnpm test:enterprise-quality-contracts
       - name: Production build
         run: pnpm build
 

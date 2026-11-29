@@ -75,9 +75,13 @@ const pageSql=[
  'AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id)',
  ') AS verified) accrual ON TRUE',
  'LEFT JOIN LATERAL (SELECT COUNT(*)::int AS unmatched_payments FROM payable_payments pp',
- "WHERE pp.payable_id=p.id AND pp.actor_id=$1 AND pp.kind='payment' AND NOT EXISTS(",
+ "WHERE pp.payable_id=p.id AND pp.actor_id=$1 AND pp.kind='payment' "+
+ 'AND NOT EXISTS(SELECT 1 FROM payable_payments rev WHERE rev.reverses_id=pp.id '+
+ "AND rev.actor_id=$1 AND rev.kind='reversal') AND NOT EXISTS(",
  'SELECT 1 FROM bank_reconciliation_events e',
- "WHERE e.payment_id=pp.id AND e.actor_id=$1 AND e.kind='match'",
+ 'JOIN bank_statement_lines line ON line.id=e.line_id',
+ 'JOIN bank_statements bs ON bs.id=line.statement_id AND bs.actor_id=$1',
+ "WHERE e.payment_id=pp.id AND e.actor_id=$1 AND e.kind='match' AND line.amount=-pp.amount",
  'AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo',
  'WHERE undo.reverses_id=e.id AND undo.actor_id=$1)',
  ')) bank ON TRUE',
