@@ -86,7 +86,7 @@ export async function GET(request:Request) {
     const parsed=crmListFilters.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Filtros do CRM inválidos.');
     const {q,page,pageSize}=parsed.data,offset=(page-1)*pageSize;
-    const [leads,opportunities,clients,totals,filteredTotals]=await Promise.all([
+    const [leads,opportunities,clients,totals,filteredTotals,metrics]=await Promise.all([
       database().prepare(listLeadsSql).bind(context.actorId,q,q,q,q,pageSize,offset).all<LeadRow>(),
       database().prepare(listOpportunitiesSql).bind(context.actorId,q,q,q,pageSize,offset).all<OpportunityRow>(),
       database().prepare(`SELECT id,legal_name AS "legalName"
@@ -104,10 +104,26 @@ export async function GET(request:Request) {
          AND (?='' OR o.title ILIKE ('%'||?||'%') OR EXISTS (SELECT 1 FROM crm_leads l WHERE l.owner_id=o.owner_id AND l.id=o.lead_id AND l.company_name ILIKE ('%'||?||'%')))) AS "opportunities"`)
         .bind(context.actorId,q,q,q,q,context.actorId,q,q,q)
         .first<{leads:number;opportunities:number}>(),
+      database().prepare(`SELECT
+        (SELECT count(*)::int FROM crm_leads WHERE owner_id=? AND status='qualified') AS "qualifiedLeads",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=? AND stage NOT IN('won','lost')) AS "openOpportunities",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=? AND stage='won') AS "wonOpportunities",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=? AND stage='discovery') AS "discovery",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=? AND stage='proposal') AS "proposal",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=? AND stage='negotiation') AS "negotiation",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=? AND stage='won') AS "won",
+        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=? AND stage='lost') AS "lost"`)
+        .bind(...Array(8).fill(context.actorId))
+        .first<{qualifiedLeads:number;openOpportunities:number;wonOpportunities:number;
+          discovery:number;proposal:number;negotiation:number;won:number;lost:number}>(),
     ]);
     return respond({
       leads:leads.results, opportunities:opportunities.results, clients:clients.results,
       totals:totals??{leads:0,opportunities:0},
+      metrics:{qualifiedLeads:metrics?.qualifiedLeads??0,
+        openOpportunities:metrics?.openOpportunities??0,wonOpportunities:metrics?.wonOpportunities??0,
+        stageCounts:{discovery:metrics?.discovery??0,proposal:metrics?.proposal??0,
+          negotiation:metrics?.negotiation??0,won:metrics?.won??0,lost:metrics?.lost??0}},
       filters:{q},pageInfo:{page,pageSize,
         totalLeads:filteredTotals?.leads??0,totalOpportunities:filteredTotals?.opportunities??0,
         leadsHasMore:page*pageSize<(filteredTotals?.leads??0),
