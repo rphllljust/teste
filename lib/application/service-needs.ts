@@ -215,6 +215,10 @@ export async function linkEmployeeProfessional(q:Query,c:Ctx,d:z.infer<typeof li
  await requireOwner(q,c,'vincular empregados a profissionais');
  const m=await q(`SELECT 1 FROM enterprise_tenant_memberships WHERE tenant_id=$1 AND actor_id=$2 AND status='active'`,[c.tenantId,d.employeeActorId]);
  if(!m.rows.length)throw new ApiError(404,'NOT_FOUND','Empregado não é membro autenticado desta empresa.');
+ if(process.env.RAILWAY_ENVIRONMENT_NAME==='staging'&&process.env.CISNE_STAGING_AUTH_MODE==='individual'){
+  const login=await q('SELECT 1 FROM cisne_login_accounts WHERE actor_id=$1 AND enabled=true',[d.employeeActorId]);
+  if(!login.rows.length)throw new ApiError(409,'PERSONAL_ACCOUNT_REQUIRED','Crie uma conta individual habilitada antes de vincular o empregado.');
+ }
  const p=await q(`SELECT p.id FROM professionals p JOIN cisne_erp_owner_declarations o ON o.identity_actor_id=p.owner_id
   WHERE p.id=$1 AND p.status='active' AND o.identity_state='verified'`,[d.professionalId]);
  if(!p.rows.length)throw new ApiError(404,'NOT_FOUND','Profissional não encontrado no contexto autorizado.');
@@ -283,6 +287,10 @@ const eventByCommand: Record<z.infer<typeof needCommand>['command'], string> = {
 
 export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typeof needCommand>){
  await memberRole(q,c.tenantId,c.actorId);
+ // Shared staging tokens cannot attest a real employee's receipt or execution.
+ if(process.env.RAILWAY_ENVIRONMENT_NAME==='staging'&&process.env.CISNE_STAGING_AUTH_MODE!=='individual'&&
+   ['mark_viewed','mark_received','start_execution','record_actual','record_field_event','request_additional','submit_work_report'].includes(cmd.command))
+  throw new ApiError(409,'INDIVIDUAL_AUTH_REQUIRED','A execução exige uma sessão individual. O acesso compartilhado serve para observação.');
  const locked=await q('SELECT * FROM svc_needs WHERE tenant_id=$1 AND id=$2 FOR UPDATE',[c.tenantId,needId]);
  if(!locked.rows.length)throw notFound();
  const need=locked.rows[0];
@@ -371,6 +379,12 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
    state(need,['released'],cmd.command);
    const l=await q('SELECT 1 FROM svc_employee_links WHERE tenant_id=$1 AND employee_actor_id=$2',[c.tenantId,cmd.employeeActorId]);
    if(!l.rows.length)throw new ApiError(409,'INVALID_STATE','Empregado sem vínculo autenticado com profissional.');
+   const member=await q('SELECT 1 FROM enterprise_tenant_memberships WHERE tenant_id=$1 AND actor_id=$2 AND status=$3',[c.tenantId,cmd.employeeActorId,'active']);
+   if(!member.rows.length)throw new ApiError(409,'EMPLOYEE_MEMBERSHIP_INACTIVE','Empregado precisa de vínculo organizacional ativo.');
+   if(process.env.RAILWAY_ENVIRONMENT_NAME==='staging'&&process.env.CISNE_STAGING_AUTH_MODE==='individual'){
+     const login=await q('SELECT 1 FROM cisne_login_accounts WHERE actor_id=$1 AND enabled=true',[cmd.employeeActorId]);
+     if(!login.rows.length)throw new ApiError(409,'PERSONAL_ACCOUNT_REQUIRED','Empregado não possui conta individual habilitada.');
+   }
    const id=crypto.randomUUID();
    try{await q('INSERT INTO svc_assignments(id,tenant_id,need_id,employee_actor_id,assigned_by_actor_id) VALUES($1,$2,$3,$4,$5)',[id,c.tenantId,needId,cmd.employeeActorId,c.actorId]);}
    catch(e){if(/duplicate key/.test(String((e as Error).message)))throw new ApiError(409,'CONFLICT','Empregado já atribuído.');throw e;}

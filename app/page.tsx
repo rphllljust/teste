@@ -124,6 +124,7 @@ const chain = [
 ];
 type Linked = {
   availableCommands: AvailableCommand[];
+  sourceEvidence?: {kind:string;detail:string;reviewedInFinance:boolean};
   facts?: { outstandingScaled: string; settledScaled: string };
   amountScaled: string;
   id: string;
@@ -2514,6 +2515,11 @@ function HomeView() {
                               "Cobrança · " + r.id.slice(0, 8).toUpperCase()}
                             {r.due_date && (
                               <small>Vencimento: {date(r.due_date)}</small>
+                            )}
+                            {page === "Medições" && r.sourceEvidence && (
+                              <small role={r.sourceEvidence.kind==='declared_without_execution'||r.sourceEvidence.kind==='reversed_execution_link'?'alert':undefined}>
+                                Origem: {r.sourceEvidence.detail}. Aprovação, faturamento e liquidação exigem comprovação separada.
+                              </small>
                             )}
                           </td>
                           <td className="amount">

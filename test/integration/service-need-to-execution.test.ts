@@ -21,6 +21,8 @@ import {POST as evidencePost,GET as evidenceList} from '../../app/api/enterprise
 import {GET as evidenceFile} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/attachments/[fileId]/route';
 import {GET as measurementGet,POST as measurementPost} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/measurements/route';
 import {GET as controlTowerGet} from '../../app/api/enterprise/tenants/[id]/service-needs/control-tower/route';
+import {GET as dispatchGet,POST as dispatchPost} from '../../app/api/enterprise/tenants/[id]/service-needs/dispatch/route';
+import {GET as rosterGet} from '../../app/api/enterprise/tenants/[id]/service-needs/dispatch/assignments/route';
 import {POST as recordReceipt} from '../../app/api/finance/receivables/settlements/route';
 import {GET as cashAssurance} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/finance-assurance/route';
 import {POST as reconcileBatch} from '../../app/api/bank/reconciliation-batches/route';
@@ -132,6 +134,40 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const body=needBody(needId);
  const replayed=await postNeed(post(abrahim,{...body,commandKey:(await pool.query('SELECT command_key FROM svc_need_events WHERE need_id=$1',[needId])).rows[0].command_key}),tp(tenantA));
  assert.equal(replayed.status,201);assert.equal((await replayed.json() as any).replayed,true);
+ // Wave 3: owner-signed SLA, optimistic concurrency and server-side worklist.
+ const slaKey=randomUUID(),sla={action:'setSla',key:slaKey,priority:'high',expectedRevision:0,
+  responseHours:24,resolutionHours:72,reason:'Resposta em vinte e quatro horas por política da empresa UAT'};
+ const s=await dispatchPost(post(abrahim,sla),tp(tenantA));
+ assert.equal(s.status,201,JSON.stringify(await s.clone().json()));
+ const replayPolicy=await dispatchPost(post(abrahim,sla),tp(tenantA));
+ assert.equal(replayPolicy.status,200);
+ assert.equal((await replayPolicy.json() as any).result.replayed,true);
+ assert.equal((await dispatchPost(post(admin,{...sla,key:randomUUID(),expectedRevision:1}),tp(tenantA))).status,403);
+ assert.equal((await dispatchPost(post(abrahim,{...sla,key:randomUUID()}),tp(tenantA))).status,409);
+ const options=new URLSearchParams({q:'Ficticio',priority:'high',attention:'all',sort:'priority',pageSize:'25'});
+ const queue=await dispatchGet(setTestIdentity(new Request('http://localhost/dispatch?'+options),abrahim),tp(tenantA));
+ assert.equal(queue.status,200,JSON.stringify(await queue.clone().json()));
+ const board=await queue.json() as any;
+ assert.equal(board.pageInfo.total,1);
+ assert.equal(board.items[0].id,needId);
+ assert.equal(board.items[0].slaRevision,1);
+ assert.equal(board.items[0].responseHours,24);
+ assert.equal(board.items[0].assignedCount,0);
+ assert.equal((await dispatchGet(get(employee),tp(tenantA))).status,403);
+ assert.equal((await dispatchGet(get(outsider),tp(tenantA))).status,404);
+ const triageKey=randomUUID(),triage={action:'triage',key:triageKey,needId,
+  decision:'escalated',reason:'Necessidade de prioridade alta encaminhada ao controlador'};
+ const escalated=await dispatchPost(post(admin,triage),tp(tenantA));
+ assert.equal(escalated.status,201,JSON.stringify(await escalated.clone().json()));
+ assert.equal((await (await dispatchPost(post(admin,triage),tp(tenantA))).json() as any).result.replayed,true);
+ assert.equal((await dispatchPost(post(admin,{...triage,reason:'Outra justificativa para a mesma chave'}),tp(tenantA))).status,409);
+ assert.equal((await dispatchPost(post(admin,{...triage,key:randomUUID(),needId:randomUUID()}),tp(tenantA))).status,404);
+ const decision=await dispatchGet(get(abrahim),tp(tenantA));
+ assert.equal((await decision.json() as any).items[0].latestTriage.decision,'escalated');
+ await assert.rejects(()=>pool.query("DELETE FROM svc_dispatch_attention_events WHERE tenant_id=$1 AND need_id=$2",[tenantA,needId]),
+   /CISNE_SERVICE_NEED_APPEND_ONLY/);
+ await assert.rejects(()=>pool.query("UPDATE svc_dispatch_sla_policies SET response_hours=12 WHERE tenant_id=$1",[tenantA]),
+   /CISNE_SERVICE_NEED_APPEND_ONLY/);
  const q=await listNeeds(get(abrahim),tp(tenantA));const items=(await q.json() as any).items;
  assert.equal(items.length,1);assert.equal(items[0].channel,'whatsapp');assert.equal(items[0].poRef,'PO-F-1');assert.equal(items[0].commercialLimitCents,500000);
  // (2) analysis and decision: admin may analyze but never approve; employee/outsider cannot
@@ -348,6 +384,16 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal((await lk(rafael,employee,professional2)).status,409);
  const asg=await cmd(rafael,tenantA,needId,{command:'assign',employeeActorId:employee});assert.equal(asg.status,200);
  const assignmentId=asg.body.assignmentId as string;
+ const rosterResult=await rosterGet(get(abrahim),tp(tenantA));
+ assert.equal(rosterResult.status,200,JSON.stringify(await rosterResult.clone().json()));
+ const roster=await rosterResult.json() as any;
+ assert.equal(roster.items.length,1);
+ assert.equal(roster.items[0].employeeActorId,employee);
+ assert.equal(roster.items[0].individualIdentityProvisioned,true);
+ assert.equal(roster.items[0].workStatus,'awaiting_view');
+ assert.equal((await rosterGet(get(employee),tp(tenantA))).status,403);
+ assert.equal((await rosterGet(get(outsider),tp(tenantA))).status,404);
+
  let inbox=await (await inboxGet(get(employee),tp(tenantA))).json() as any;
  assert.deepEqual(inbox.items[0].events,['assigned']);
  assert.ok(!('commercialLimitCents' in inbox.items[0])&&!('commercialTerms' in inbox.items[0]));
