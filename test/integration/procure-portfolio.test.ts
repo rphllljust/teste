@@ -103,3 +103,30 @@ test('rejects invalid portfolio filters without cross-tenant fallback',async()=>
  assert.equal((await read(actor,'?unexpected=1')).status,400);
  assert.equal((await read(actor,'?format=pdf')).status,400);
 });
+
+
+test('portfolio bank queue counts only effective AP payments after an audit reversal',async()=>{
+ const paymentId=randomUUID(),reversalId=randomUUID();
+ await pool.query("INSERT INTO payable_payments(id,payable_id,kind,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id) "+
+  "VALUES($1,$2,'payment',25000,'2029-08-31','CI PORTFOLIO PAY',$3,$4,'ci','ci')",
+  [paymentId,payable,now,actor]);
+ const beforeResponse=await read(actor);
+ assert.equal(beforeResponse.status,200);
+ const before=await beforeResponse.json() as {items:Array<Entry & {unmatchedPayments:number;flags:string[]}>};
+ const pending=before.items.find(x=>x.id===order);
+ assert.ok(pending);
+ assert.equal(pending.unmatchedPayments,1);
+ assert.ok(pending.flags.includes('BANK_MATCH_UNVERIFIED'));
+ await pool.query("INSERT INTO payable_payments(id,payable_id,kind,reverses_id,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id) "+
+  "VALUES($1,$2,'reversal',$3,25000,'2029-08-31','CI PORTFOLIO REVERSAL',$4,$5,'ci','ci')",
+  [reversalId,payable,paymentId,now,actor]);
+ const afterResponse=await read(actor);
+ assert.equal(afterResponse.status,200);
+ const afterBody=await afterResponse.json() as {items:Array<Entry & {unmatchedPayments:number;flags:string[]}>};
+ const effective=afterBody.items.find(x=>x.id===order);
+ assert.ok(effective);
+ assert.equal(effective.unmatchedPayments,0,'reversed internal payments have no remaining bank match obligation');
+ assert.equal(effective.outstandingScaled,'100000');
+ assert.ok(!effective.flags.includes('BANK_MATCH_UNVERIFIED'));
+ assert.equal((await read(other)).status,200,'unrelated owner remains isolated');
+});
