@@ -31,6 +31,21 @@ type TestBody={
 const read=async(r:Response)=>r.clone().json() as Promise<TestBody>;
 const send=(body:unknown,actor=owner)=>POST(req('POST',body,actor));
 async function cleanup(){
+  // Canonical CRM proposal snapshots are legally append-only. For synthetic
+  // fixtures ONLY, use a transaction-local PostgreSQL trigger override; it
+  // cannot affect other sessions or production data.
+  const cleanupUrl=new URL(process.env.DATABASE_URL!);
+  if(!['localhost','127.0.0.1'].includes(cleanupUrl.hostname) ||
+      !['/cisne_test','/cisne_ci'].includes(cleanupUrl.pathname))
+    throw Error('CRM_TEST_CLEANUP_NO_GO_NON_EPHEMERAL');
+  const disposable=await pool.connect();
+  try{
+    await disposable.query('BEGIN');
+    await disposable.query("SET LOCAL session_replication_role='replica'");
+    await disposable.query('DELETE FROM crm_canonical_proposal_versions WHERE owner_id=$1 OR owner_id=$2',[owner,other]);
+    await disposable.query('COMMIT');
+  }catch(e){await disposable.query('ROLLBACK').catch(()=>{});throw e;}
+  finally{disposable.release();}
   // Proposal-origin links and proposal lines must be removed before their FK parents.
   await pool.query('DELETE FROM crm_opportunity_proposals WHERE owner_id=$1 OR owner_id=$2',[owner,other]);
   await pool.query('DELETE FROM proposal_lines WHERE proposal_id IN (SELECT id FROM proposals WHERE owner_id=$1 OR owner_id=$2)',[owner,other]);
