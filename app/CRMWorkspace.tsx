@@ -81,13 +81,13 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const load=useCallback(async()=>{
     setLoading(true);setError('');
     try{
-      const response=await fetch('/api/crm',{cache:'no-store'});
+      const response=await fetch('/api/crm'+(query.trim()?'?q='+encodeURIComponent(query.trim()):''),{cache:'no-store'});
       const data=await response.json() as Snapshot;
       if(!response.ok){if(response.status===403||response.status===401){setNeedsAuth(true);void fetch('/api/auth/staging-login',{cache:'no-store'}).then(r=>r.json()).then((v:unknown)=>{const mode=v as {authMode?:string};setAuthMode(mode?.authMode==='individual'?'individual':'shared');}).catch(()=>{});}throw new Error(data.error||'CRM indisponível.');}
       setNeedsAuth(false);setSnapshot(data);
     }catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar o CRM.');}
     finally{setLoading(false);}
-  },[]);
+  },[query]);
   async function loadMore(){
     const current=snapshot?.pageInfo;
     if(!current||loading||sending||loadingMore)return;
@@ -95,7 +95,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     setLoadingMore(true);setNotice(null);
     try{
       const page=current.page+1;
-      const response=await fetch('/api/crm?page='+page+'&pageSize='+current.pageSize,{cache:'no-store'});
+      const response=await fetch('/api/crm?page='+page+'&pageSize='+current.pageSize+'&q='+encodeURIComponent(query.trim()),{cache:'no-store'});
       const next=await response.json() as Snapshot;
       if(!response.ok||!next.pageInfo)throw new Error(next.error||'Falha ao consultar próxima página do CRM.');
       setSnapshot(prev=>{
@@ -112,7 +112,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   useEffect(()=>{
     // Schedule the initial network read after commit; do not synchronously
     // cascade a loading-state update from an effect.
-    const handle=window.setTimeout(()=>{void load();},0);
+    const handle=window.setTimeout(()=>{void load();},250);
     return ()=>window.clearTimeout(handle);
   },[load]);
 
