@@ -24,7 +24,46 @@ const money = z.string().trim().transform((value, context) => {
 });
 const document = z.object({ id:z.string().uuid(), direction:z.enum(['inbound','outbound','service']), documentType:z.enum(['invoice','service_invoice','receipt','other']), number:z.string().trim().min(1).max(40), series:z.string().trim().max(20).optional(), accessKey:z.string().trim().max(80).optional(), issuedOn:z.string().regex(/^\d{4}-\d{2}-\d{2}$/), period:z.string().regex(/^\d{4}-\d{2}$/), customerId:optionalOrigin, supplier:z.string().trim().max(200).optional(), clientName:z.string().trim().max(200).optional(), cfop:z.string().trim().max(20).optional(), nature:z.string().trim().max(160).optional(), municipality:z.string().trim().max(120).optional(), taxRegime:z.string().trim().max(80).optional(), grossAmount:money, taxBase:money.default('0'), issRate:money.default('0'), issAmount:money.default('0'), icmsRate:money.default('0'), icmsAmount:money.default('0'), ipiAmount:money.default('0'), pisAmount:money.default('0'), cofinsAmount:money.default('0'), withheldAmount:money.default('0'), sourceReference:z.string().trim().max(160).optional(), billingId:optionalOrigin, receivableId:optionalOrigin, payableId:optionalOrigin, contractId:optionalOrigin, orderId:optionalOrigin, notes:z.string().trim().max(4000).optional(), attachmentReference:z.string().trim().max(500).optional() }).strict();
 
-export async function GET(request:Request){let context:RequestContext|undefined;try{context=requestContext(request);const u=new URL(request.url),q=(u.searchParams.get('q')??'').trim(),period=(u.searchParams.get('period')??'').trim(),status=(u.searchParams.get('status')??'').trim(),page=Math.max(1,Number(u.searchParams.get('page')??'1'));if(status&&!['registered','cancelled','reversed'].includes(status))throw new ApiError(400,'VALIDATION_FAILED','Situação fiscal inválida.');if(period&&!validateFiscalPeriod(period))throw new ApiError(400,'VALIDATION_FAILED','Competência fiscal inválida.');const db=database();const result=await db.prepare("SELECT id,direction,document_type AS \"documentType\",number,series,access_key AS \"accessKey\",issued_on AS \"issuedOn\",period,client_name AS \"clientName\",supplier,gross_amount::text AS \"grossAmountScaled\",tax_base::text AS \"taxBaseScaled\",status,billing_id AS \"billingId\",receivable_id AS \"receivableId\",payable_id AS \"payableId\",contract_id AS \"contractId\",order_id AS \"orderId\",integration_provider AS \"integrationProvider\",created_at AS \"createdAt\" FROM fiscal_documents WHERE actor_id=? AND (?='' OR period=?) AND (?='' OR status=?) AND (?='' OR number LIKE '%'||?||'%' OR COALESCE(client_name,'') LIKE '%'||?||'%') ORDER BY issued_on DESC,id DESC LIMIT 26 OFFSET ?").bind(context.actorId,period,period,status,status,q,q,q,(page-1)*25).all();return respond({items:result.results.slice(0,25),pageInfo:{hasMore:result.results.length>25},notice:FISCAL_MANUAL_NOTICE},context);}catch(e){return failure(e,context);}}
+export async function GET(request:Request){
+ let context:RequestContext|undefined;
+ try{
+  context=requestContext(request);
+  const params=new URL(request.url).searchParams;
+  const q=(params.get('q')??'').trim();
+  const period=(params.get('period')??'').trim(),status=(params.get('status')??'').trim();
+  const page=Number(params.get('page')??'1'),pageSize=Number(params.get('pageSize')??'25');
+  if(!Number.isSafeInteger(page)||page<1||page>10000||
+     !Number.isSafeInteger(pageSize)||![25,50,100].includes(pageSize)||q.length>160)
+   throw new ApiError(400,'VALIDATION_FAILED','Filtros e paginação fiscal inválidos.');
+  if(status&&!['registered','cancelled','reversed'].includes(status))
+   throw new ApiError(400,'VALIDATION_FAILED','Situação fiscal inválida.');
+  if(period&&!validateFiscalPeriod(period))
+   throw new ApiError(400,'VALIDATION_FAILED','Competência fiscal inválida.');
+  const filter="actor_id=? AND (?='' OR period=?) AND (?='' OR status=?) "+
+   "AND (?='' OR number ILIKE '%'||?||'%' OR COALESCE(client_name,'') ILIKE '%'||?||'%')";
+  const args=[context.actorId,period,period,status,status,q,q,q];
+  const db=database();
+  // Both queries honor identical owner and filter predicates; count is NOT
+  // an estimate based on the current page length.
+  const [items,count]=await Promise.all([
+   db.prepare(`SELECT id,direction,document_type AS "documentType",number,series,
+     access_key AS "accessKey",issued_on AS "issuedOn",period,client_name AS "clientName",
+     supplier,gross_amount::text AS "grossAmountScaled",tax_base::text AS "taxBaseScaled",
+     status,billing_id AS "billingId",receivable_id AS "receivableId",payable_id AS "payableId",
+     contract_id AS "contractId",order_id AS "orderId",
+     integration_provider AS "integrationProvider",created_at AS "createdAt"
+     FROM fiscal_documents WHERE ${filter}
+     ORDER BY issued_on DESC,id DESC LIMIT ? OFFSET ?`)
+    .bind(...args,pageSize,(page-1)*pageSize).all(),
+   db.prepare(`SELECT COUNT(*)::int AS "total" FROM fiscal_documents WHERE ${filter}`)
+    .bind(...args).first<{total:number}>(),
+  ]);
+  const total=count?.total??0;
+  return respond({items:items.results,
+   pageInfo:{page,pageSize,total,hasMore:page*pageSize<total},
+   notice:FISCAL_MANUAL_NOTICE},context);
+ }catch(e){return failure(e,context);}
+}
 
 export async function POST(request:Request){let context:RequestContext|undefined;try{context=requestContext(request,true);
  requireIndividualStagingAction('registro fiscal');const parsed=document.safeParse(await jsonBody(request));if(!parsed.success){
