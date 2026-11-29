@@ -107,3 +107,17 @@ test('P2P financial portfolio is an owner-scoped read-only worklist integrated w
  assert.ok(overview.includes('onOpenPayable={onProcurementPayable}'));
  assert.ok(page.includes("onProcurementPayable={id=>{navigate('Contas a pagar');setPayableDrilldown(id);}}"));
 });
+
+test('Tier 1 audit guards cross-owner P2P/stock/origin links and duplicate receivables',()=>{
+ const rules=read('lib/application/enterprise-transaction-integrity.ts');
+ for(const code of ['INVOICE_MULTIPLE_RECEIVABLES','PO_RECEIPT_LINE_ORIGIN_MISMATCH',
+  'STOCK_RECEIPT_MOVEMENT_ORIGIN_MISMATCH','SUPPLIER_DOCUMENT_ORDER_OWNER_MISMATCH'])
+  assert.ok(rules.includes("code:'"+code+"'"),'missing integrity rule '+code);
+ assert.ok(rules.includes('GROUP BY i.id HAVING count(*)>1'));
+ assert.ok(rules.includes('l.order_id<>r.order_id OR l.item_id<>rl.item_id'));
+ assert.ok(rules.includes('r.order_id IS DISTINCT FROM m.procurement_order_id'));
+ assert.ok(rules.includes('po.supplier_id<>si.supplier_id'));
+ assert.ok(rules.includes('WHERE i.measurement_id=m.id AND i.order_id=m.order_id'));
+ assert.ok(rules.includes('line.id=b.line_id AND line.amount=s.amount'));
+ assert.ok(rules.includes('bs.actor_id=o.owner_id'));
+});
