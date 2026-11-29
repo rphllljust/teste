@@ -187,7 +187,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      </form>
     </details>
    </div>
-   <ServiceDispatchEnterprise tenantId={tenantId} revision={revision} onSelect={needId=>{setSelected(needId);setDetail(null);setNotice('');}}/>
+   <ServiceDispatchEnterprise key={tenantId} tenantId={tenantId} revision={revision} onSelect={needId=>{setSelected(needId);setDetail(null);setNotice('');}}/>
    <details className="enterprise-governance-panel"><summary><strong>Fila simples de consulta · {items.length}</strong></summary>
     <div>
     {!items.length&&<p>Nenhuma necessidade disponível para a função autenticada.</p>}
