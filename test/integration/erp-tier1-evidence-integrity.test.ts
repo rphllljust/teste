@@ -39,7 +39,7 @@ test('bank and procurement readiness probes only count owner and amount-consiste
   return {rows:[{n:0}]};
  };
  await getErpTier1Readiness(q,owner);
- const bank=sqls.find(sql=>sql.includes('FROM bank_reconciliation_events b')&&sql.includes('JOIN bank_statement_lines line'));
+ const bank=sqls.find(sql=>sql.includes('FROM bank_reconciliation_events b')&&sql.includes('JOIN bank_statement_lines line ON line.id=b.line_id AND line.amount=s.amount'));
  assert.ok(bank);
  assert.match(bank,/line\.amount=s\.amount/);
  assert.match(bank,/bs\.actor_id=b\.actor_id/);
