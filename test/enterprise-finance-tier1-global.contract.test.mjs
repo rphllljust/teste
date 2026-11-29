@@ -158,3 +158,29 @@ test('AP run readiness never bypasses locked posting and requires a fresh author
  assert.ok(execute.includes('assertFinancePeriodOpen'));
  assert.ok(execute.includes('registerPayablePaymentWithQuery'));
 });
+
+test('financial close cardinality never counts the same invoice or settlement more than once',()=>{
+ const src=read('lib/application/finance.ts');
+ const method=src.slice(src.indexOf('export async function getPeriodCloseReadiness'),src.indexOf('export async function assertPeriodReadyToClose'));
+ assert.ok(method.includes('SELECT count(*) FROM accounting_invoice_links link WHERE link.invoice_id=i.id'));
+ assert.ok(method.includes('link.invoice_id=i.id)<>1'));
+ assert.ok(method.includes('NOT EXISTS(SELECT 1 FROM accounting_invoice_links l'));
+ assert.ok(method.includes('LEFT JOIN LATERAL (SELECT COUNT(*)::int AS link_count'));
+ assert.ok(method.includes('check_links.valid_count<>1 OR check_links.link_count<>1'));
+ assert.ok(method.includes('check_links.link_count>1'));
+ assert.ok(method.includes('WHERE l.settlement_id=s.id) check_links ON TRUE'));
+ assert.ok(!method.includes('LEFT JOIN accounting_invoice_links l ON l.invoice_id=i.id'));
+ assert.ok(!method.includes('LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id'));
+});
+
+test('AP close inspects exactly one ledger link per payable and payment event',()=>{
+ const ap=read('lib/application/payable-close-readiness.ts');
+ assert.ok(ap.includes('LEFT JOIN LATERAL (SELECT COUNT(*)::int AS link_count'));
+ assert.ok(ap.includes('FROM accounting_payable_links l LEFT JOIN journal_entries j'));
+ assert.ok(ap.includes('FROM accounting_payable_payment_links l LEFT JOIN journal_entries j'));
+ assert.ok(ap.includes('COUNT(*) FILTER (WHERE proof.link_count>0 AND (proof.link_count<>1 OR proof.valid_count<>1))'));
+ assert.ok(ap.includes('SUM(p.amount) FILTER (WHERE proof.link_count=0)'));
+ assert.ok(ap.includes('SUM(e.amount) FILTER (WHERE proof.link_count=0)'));
+ assert.ok(!ap.includes('FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id'));
+ assert.ok(!ap.includes('LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id'));
+});
