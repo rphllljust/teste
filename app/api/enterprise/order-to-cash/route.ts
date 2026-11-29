@@ -67,7 +67,9 @@ const basePage=(filter:string)=>[
  'SELECT 1 FROM accounting_invoice_links l JOIN journal_entries j ON j.id=l.journal_id',
  "WHERE l.invoice_id=i.id AND l.actor_id=o.owner_id AND l.amount=i.amount AND j.actor_id=o.owner_id",
  "AND j.status='posted' AND j.reversal_of IS NULL",
- 'AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id)))::int unposted',
+ 'AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id)',
+ 'AND (SELECT COALESCE(sum(debit),0) FROM journal_lines WHERE entry_id=j.id)=i.amount',
+ 'AND (SELECT COALESCE(sum(credit),0) FROM journal_lines WHERE entry_id=j.id)=i.amount))::int unposted',
  'FROM invoices i WHERE i.order_id=o.id) i ON TRUE',
  'LEFT JOIN LATERAL (SELECT',
  'count(*)::int AS receivables,',
@@ -88,7 +90,10 @@ const basePage=(filter:string)=>[
  'AND NOT EXISTS(SELECT 1 FROM receivable_settlements rev WHERE rev.reverses_id=s.id)',
  'AND NOT EXISTS(SELECT 1 FROM accounting_settlement_links link JOIN journal_entries j',
  "ON j.id=link.journal_id WHERE link.settlement_id=s.id AND link.actor_id=o.owner_id",
- "AND j.actor_id=o.owner_id AND j.status='posted' AND j.reversal_of IS NULL",
+ "AND link.amount=s.amount AND link.kind=s.kind AND link.effective_date=s.effective_date",
+ "AND j.actor_id=o.owner_id AND j.status='posted' AND j.effective_date=s.effective_date AND j.reversal_of IS NULL",
+ 'AND (SELECT COALESCE(sum(debit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount',
+ 'AND (SELECT COALESCE(sum(credit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount',
  'AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id)))),0)::int unposted_cash',
  'FROM receivables r JOIN invoices i ON i.id=r.invoice_id WHERE i.order_id=o.id) r ON TRUE',
  'ORDER BY o.created_at DESC,o.id DESC',
@@ -118,10 +123,11 @@ export function classifyOrderToCashCase(r:Row){
  if(outstanding>0n&&r.invoiceCount>0)reasons.push('open_receivable_balance');
  if(outstanding<0n)reasons.push('receivable_oversettled');
  if(r.invoiceCount>0&&r.status!=='completed')reasons.push('invoice_before_operational_acceptance');
+ if(r.invoiceCount>0&&r.approvedMeasurements===0)reasons.push('invoice_without_approved_measurement');
  if(r.invoiceCount>0&&r.activeReceiptCount===0)reasons.push('invoice_without_active_receipt');
  // Every link must exist: zero balance from a missing receivable is not
  // proof of payment; a matched bank import is not external bank attestation.
- const fullyEvidenced=r.status==='completed'&&r.measurementCount>0&&
+ const fullyEvidenced=r.status==='completed'&&r.measurementCount>0&&r.approvedMeasurements>0&&
   r.invoiceCount>0&&r.receivableCount===r.invoiceCount&&r.activeReceiptCount>0&&
   billed>0n&&received===billed&&outstanding===0n&&reasons.length===0;
  const stage=r.invoiceCount===0?(r.status==='completed'?'awaiting_billing':'operational'):
