@@ -55,21 +55,44 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
    'SELECT id,kind,reverses_id,amount::text AS "amountScaled",effective_date,reference,created_at '+
    'FROM payable_payments WHERE payable_id=$1 AND actor_id=$2 ORDER BY created_at DESC,id DESC',
    [payable.id,actorId]):[];
-  const accrual=payable?(await read(
+  // Every GL link is inspected, including cross-owner and duplicate rows.
+  // A random LIMIT 1 is never proof of accounting reconciliation.
+  const accrualRows=payable?await read(
    'SELECT al.id,al.journal_id AS "journalId",al.amount,j.status,j.effective_date,'+
-   '(j.status=\'posted\' AND j.reversal_of IS NULL AND NOT EXISTS('+
-    'SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id)) AS verified '+
-   'FROM accounting_payable_links al JOIN journal_entries j ON j.id=al.journal_id AND j.actor_id=al.actor_id '+
-   'WHERE al.payable_id=$1 AND al.actor_id=$2 LIMIT 1',[payable.id,actorId]))[0]:undefined;
+   '(al.actor_id=$2 AND al.amount=$3 AND j.actor_id=$2 '+
+    "AND j.status='posted' AND j.reversal_of IS NULL "+
+    'AND j.effective_date=al.effective_date '+
+    'AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id) '+
+    'AND j.expected_count=2 '+
+    'AND (SELECT COUNT(*) FROM journal_lines jl WHERE jl.entry_id=j.id)=2 '+
+    'AND (SELECT COALESCE(SUM(jl.debit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=$3 '+
+    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=$3) AS verified '+
+   'FROM accounting_payable_links al LEFT JOIN journal_entries j ON j.id=al.journal_id '+
+   'WHERE al.payable_id=$1 ORDER BY al.id',[payable.id,actorId,payable.amount]):[];
+  const accrual=accrualRows.length===1?accrualRows[0]:undefined;
+  const accrualVerified=accrualRows.length===1&&accrualVerified;
   const paymentPostings=payable?await read(
-   'SELECT l.payment_id,j.id AS journal_id,j.status,'+
-   // A posted original remains verifiable history even after a valid reversal.
-   // Only the ACCRUAL stage requires a currently active unreversed journal.
-   "(j.status='posted') AS verified "+
-   'FROM accounting_payable_payment_links l '+
-   'JOIN payable_payments p ON p.id=l.payment_id AND p.actor_id=l.actor_id '+
-   'JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=l.actor_id '+
-   'WHERE p.payable_id=$1 AND p.actor_id=$2',[payable.id,actorId]):[];
+   'SELECT p.id AS payment_id,l.journal_id,j.status,'+
+   '(l.id IS NOT NULL AND l.actor_id=$2 AND l.kind=p.kind AND l.amount=p.amount '+
+    'AND l.effective_date=p.effective_date AND j.actor_id=$2 '+
+    "AND j.status='posted' AND j.effective_date=p.effective_date "+
+    'AND j.expected_count=2 '+
+    'AND (SELECT COUNT(*) FROM journal_lines jl WHERE jl.entry_id=j.id)=2 '+
+    'AND (SELECT COALESCE(SUM(jl.debit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=p.amount '+
+    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=p.amount) AS verified '+
+   'FROM payable_payments p LEFT JOIN accounting_payable_payment_links l ON l.payment_id=p.id '+
+   'LEFT JOIN journal_entries j ON j.id=l.journal_id '+
+   'WHERE p.payable_id=$1 AND p.actor_id=$2 ORDER BY p.created_at,p.id,l.id',[payable.id,actorId]):[];
+  const paymentJournalRows=paymentPostings.filter(x=>x.journal_id!=null);
+  const postCounts=new Map<string,Row[]>();
+  for(const p of paymentPostings){
+   const id=txt(p.payment_id);
+   postCounts.set(id,[...(postCounts.get(id)??[]),p]);
+  }
+  const validPaymentPosting=(id:string)=>{
+   const found=postCounts.get(id);
+   return found?.length===1&&found[0]?.verified===true;
+  };
   const bankMatches=payable?await read(
    "SELECT e.id,e.payment_id AS payment_id,e.created_at,bs.source_reference AS reference "+
    'FROM bank_reconciliation_events e '+
@@ -85,7 +108,7 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
   // Count distinct matched active payments across the entire payable, including
   // older matches omitted from the timeline. Exclude reversed source payments.
   const bankCoverage=payable?(await read(
-   'SELECT COUNT(DISTINCT e.payment_id)::int AS matched FROM bank_reconciliation_events e '+
+   'SELECT COUNT(DISTINCT e.payment_id)::int AS matched,COUNT(*)::int AS active_links FROM bank_reconciliation_events e '+
    'JOIN payable_payments pay ON pay.id=e.payment_id AND pay.actor_id=e.actor_id '+
    'JOIN bank_statement_lines line ON line.id=e.line_id '+
    'JOIN bank_statements bs ON bs.id=line.statement_id AND bs.actor_id=e.actor_id '+
@@ -111,20 +134,21 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
   const lineCount=lines.length;
   const unreceivedCount=lines.filter(l=>BigInt(txt(l.accepted))<BigInt(txt(l.quantity))||BigInt(txt(l.rejected))>0n).length;
   const inventoryMismatchCount=lines.filter(l=>BigInt(txt(l.accepted))!==BigInt(txt(l.stock_delta))).length;
-  const postings=new Map(paymentPostings.map(row=>[txt(row.payment_id),row]));
+
   const reversedPaymentIds=new Set(payments.filter(p=>p.kind==='reversal').map(p=>txt(p.reverses_id)));
   const activePayments=payments.filter(p=>p.kind==='payment'&&!reversedPaymentIds.has(txt(p.id)));
   const matchedActivePayments=Number(bankCoverage?.matched??0);
-  // Inconsistencies cannot be papered over by a non-empty bank timeline.
-  const unmatchedActivePayments=Math.max(0,activePayments.length-matchedActivePayments);
+  const duplicateActiveBankLinks=Math.max(0,Number(bankCoverage?.active_links??0)-matchedActivePayments);
+  // A duplicated active match for one payment cannot certify a healthy bank.
+  const unmatchedActivePayments=Math.max(0,activePayments.length-matchedActivePayments)+duplicateActiveBankLinks;
   const warnings=classifyProcureToPay({
    lineCount,unreceivedCount,inventoryMismatchCount,orderStatus:order.status,
    hasInvoice:!!invoice,hasPayable:!!payable,
    invoiceAmount:invoice?.amount==null?'0':txt(invoice.amount),orderAmount:txt(order.total),
    payableAmount:payable?.amount==null?'0':txt(payable.amount),
-   accrualVerified:accrual?.verified===true,
+   accrualVerified:accrualVerified,
    paymentCount:payments.length,
-   unpostedPaymentCount:payments.filter(p=>postings.get(txt(p.id))?.verified!==true).length,
+   unpostedPaymentCount:payments.filter(p=>!validPaymentPosting(txt(p.id))).length,
    unmatchedPaymentCount:unmatchedActivePayments,
    outstandingScaled:totals.outstandingScaled
   });
@@ -140,18 +164,22 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
       invoice?[{...invoice,reference:invoice.document_number}]:[],'Compras'),
     stage('payable','Obrigação financeira',status(!!payable,txt(invoice?.amount)===txt(payable?.amount)),payable?[{...payable,reference:payable.source_reference}]:[],'Contas a pagar'),
     stage('payments','Pagamentos e estornos',status(payments.length>0),payments.map(v=>({...v,amount:v.amountScaled})),'Contas a pagar'),
-    stage('accrual','Reconhecimento contábil',status(!!accrual,accrual?.verified===true),accrual?[{...accrual,id:accrual.journalId,reference:'Diário de reconhecimento'}]:[],'Contabilidade'),
-    stage('paymentJournals','Diários de pagamentos',status(paymentPostings.length>0,
-      payments.every(v=>postings.get(txt(v.id))?.verified===true)),paymentPostings.map(p=>({...p,id:p.journal_id,reference:'Diário de baixa'})),'Contabilidade'),
+    stage('accrual','Reconhecimento contábil',status(accrualRows.length>0,accrualVerified),accrualRows.map(x=>({...x,id:x.journalId??x.id,reference:'Diário de reconhecimento'})),'Contabilidade'),
+    stage('paymentJournals','Diários de pagamentos',status(paymentJournalRows.length>0,
+      payments.every(v=>validPaymentPosting(txt(v.id)))),paymentJournalRows.map(p=>({...p,id:p.journal_id,reference:'Diário de baixa'})),'Contabilidade'),
     stage('bank','Conciliações bancárias',status(bankMatches.length>0,unmatchedActivePayments===0&&activePayments.length>0),bankMatches,'Caixa e conciliação'),
     stage('projectCost','Custo atribuído a OS',status(costs.length>0),costs,'Controladoria')
    ],financials:totals,
    checks:{lineCount,unreceivedCount,inventoryMismatchCount,
-    paymentCount:payments.length,accrualVerified:accrual?.verified===true,
-    bankMatches:matchedActivePayments,unmatchedActivePayments,attributionRows:costs.length},
+    paymentCount:payments.length,accrualVerified:accrualVerified,
+    bankMatches:matchedActivePayments,unmatchedActivePayments,duplicateActiveBankLinks,
+    accrualLinkCount:accrualRows.length,attributionRows:costs.length},
    payableId:payable?txt(payable.id):null,
    documentNumber:invoice?txt(invoice.document_number):null,
-   alerts:warnings,
+   alerts:duplicateActiveBankLinks>0
+    ?[...warnings,{code:'DUPLICATE_ACTIVE_BANK_MATCH',severity:'warning',
+      message:'Pagamento de fornecedor com mais de uma conciliação bancária ativa.'}]
+    :warnings,
    provenance:{source:'postgres_owner_scoped_repeatable_read',readOnly:true,actorScoped:true,
     constraints:['Documentos vinculados não equivalem a operação aprovada ou encerrada.',
       'Conciliação bancária requer evento match ainda não estornado; caixa disponível não é inferido.',
