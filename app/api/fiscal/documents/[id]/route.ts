@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { database } from '../../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
@@ -26,6 +27,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   let context: RequestContext | undefined;
   try {
     context = requestContext(request, true);
+    requireIndividualStagingAction('decisão sobre documento fiscal');
     const { id } = await params;
     if (!z.string().uuid().safeParse(id).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Identificador fiscal inválido.');
     const parsed = command.safeParse(await jsonBody(request));

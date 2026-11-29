@@ -1,3 +1,4 @@
+import {requireIndividualStagingAction} from '../../../../../../../lib/api/individual-stage-guard';
 import { z } from 'zod';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../../../lib/api/http';
 import { reverseReceivableSettlement } from '../../../../../../../lib/application/finance';
@@ -12,6 +13,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   let context: RequestContext | undefined;
   try {
     context = requestContext(request, true);
+    requireIndividualStagingAction('estorno de recebimento');
     const id = (await params).id;
     if (!z.string().uuid().safeParse(id).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Baixa inválida.');
     const parsed = command.safeParse(await jsonBody(request));
