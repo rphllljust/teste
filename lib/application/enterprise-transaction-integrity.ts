@@ -143,6 +143,18 @@ export const integrityRules:readonly Rule[]=[
   "WHERE si.owner_id=$1 AND (po.id IS NULL OR po.owner_id<>si.owner_id "+
   "OR po.supplier_id<>si.supplier_id)"},
 
+ {code:'CRM_WON_WITHOUT_EXECUTABLE_COMMITMENT',scope:'commercial',severity:'critical',
+  label:'Oportunidade declarada ganha sem contrato ou execução efetivamente comprovados',
+  query:"SELECT count(*)::int n FROM crm_opportunities o WHERE o.owner_id=$1 "+
+  "AND o.stage='won' AND crm_verified_document_stage(o.owner_id,o.id) IS DISTINCT FROM 'won'"},
+ {code:'PROJECT_COST_CROSS_OWNER_LINK',scope:'finance',severity:'critical',
+  label:'Custo de projeto atribuído a OS ou obrigação de outro titular',
+  query:"SELECT count(*)::int n FROM enterprise_project_cost_allocations a "+
+  "LEFT JOIN service_orders o ON o.id=a.service_order_id "+
+  "LEFT JOIN payables p ON p.id=a.payable_id "+
+  "WHERE a.actor_id=$1 AND (o.id IS NULL OR o.owner_id<>a.actor_id "+
+  "OR p.id IS NULL OR p.actor_id<>a.actor_id)"},
+
  {code:'CRM_DOCUMENT_STAGE_DIVERGENCE',scope:'commercial',severity:'critical',
   label:'Estágio comercial incompatível com contrato, PO ou proposta confirmada',
   query:"SELECT count(*)::int n FROM crm_opportunities o WHERE o.owner_id=$1 AND "+
