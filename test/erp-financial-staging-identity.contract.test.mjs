@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-// Every route here creates, approves, reverses, posts, settles or matches
-// canonical financial/fiscal facts. A shared staging principal can only read.
+// Every route here mutates financial/fiscal facts or appends financial audit attestations.
+// A shared staging principal can only read; even a documentary evidence record needs personal identity.
 // Maintain this inventory when a new alternate endpoint is introduced.
 const FINANCIAL_WRITE_ROUTES=[
  'app/api/finance/periods/close/route.ts',
+ 'app/api/finance/periods/evidence/route.ts',
+ 'app/api/enterprise/tier1-readiness/route.ts',
  'app/api/finance/payment-runs/route.ts',
  'app/api/finance/payment-runs/[id]/commands/route.ts',
  'app/api/finance/billing/route.ts',
@@ -31,7 +33,7 @@ const FINANCIAL_WRITE_ROUTES=[
  'app/api/fiscal/documents/[id]/route.ts',
 ];
 test('ERP Tier1 individual staging identity guard covers every registered financial and fiscal mutation',()=>{
- assert.equal(FINANCIAL_WRITE_ROUTES.length,22);
+ assert.equal(FINANCIAL_WRITE_ROUTES.length,24);
  for(const path of FINANCIAL_WRITE_ROUTES){
   const source=readFileSync(join(process.cwd(),path),'utf8');
   assert.match(source,/import\s*\{\s*requireIndividualStagingAction\s*\}\s*from\s*['"][^'"]+individual-stage-guard['"]/,
