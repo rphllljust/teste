@@ -19,9 +19,9 @@ const request=(who:string)=>setTestIdentity(new Request('http://localhost/api/en
 type Result={status:string;readOnly:boolean;summary:{checks:number;criticalRecords:number};
  findings:Array<{code:string;affected:number;domain:string;severity:string}>};
 const finding=(data:Result,code:string)=>{const x=data.findings.find(f=>f.code===code);assert.ok(x,'missing '+code);return x.affected;};
-test('16 cross-module PostgreSQL checks: real shortages, tenant isolation and read-only snapshots',async()=>{
+test('30 cross-module PostgreSQL checks: real shortages, tenant isolation and read-only snapshots',async()=>{
  const before=await audit(request(owner));assert.equal(before.status,200);
- const initial=await before.json() as Result;assert.equal(initial.summary.checks,16);
+ const initial=await before.json() as Result;assert.equal(initial.summary.checks,30);
  assert.equal(initial.summary.criticalRecords,0);
  const created=new Date().toISOString();
  try{
