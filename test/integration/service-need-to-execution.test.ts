@@ -162,8 +162,8 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal((await (await dispatchPost(post(admin,triage),tp(tenantA))).json() as any).result.replayed,true);
  assert.equal((await dispatchPost(post(admin,{...triage,reason:'Outra justificativa para a mesma chave'}),tp(tenantA))).status,409);
  assert.equal((await dispatchPost(post(admin,{...triage,key:randomUUID(),needId:randomUUID()}),tp(tenantA))).status,404);
- const decision=await dispatchGet(get(abrahim),tp(tenantA));
- assert.equal((await decision.json() as any).items[0].latestTriage.decision,'escalated');
+ const dispatchDecision=await dispatchGet(get(abrahim),tp(tenantA));
+ assert.equal((await dispatchDecision.json() as any).items[0].latestTriage.decision,'escalated');
  await assert.rejects(()=>pool.query("DELETE FROM svc_dispatch_attention_events WHERE tenant_id=$1 AND need_id=$2",[tenantA,needId]),
    /CISNE_SERVICE_NEED_APPEND_ONLY/);
  await assert.rejects(()=>pool.query("UPDATE svc_dispatch_sla_policies SET response_hours=12 WHERE tenant_id=$1",[tenantA]),
