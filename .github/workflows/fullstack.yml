@@ -63,6 +63,12 @@ jobs:
         run: pnpm exec tsc --noEmit
       - name: ESLint
         run: pnpm lint
+      - name: Quality parity — domain, route inventory and enterprise contract suites
+        run: |
+          pnpm test:domain
+          pnpm test:route-inventory
+          pnpm test:enterprise-contracts
+          pnpm test:enterprise-quality-contracts
       - name: Production build
         run: pnpm build
 
