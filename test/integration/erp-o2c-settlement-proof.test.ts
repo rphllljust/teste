@@ -71,3 +71,16 @@ test('O2C filters enforce one-to-one AR and balanced nonreversed posting evidenc
   'SUM(debit),0','SUM(credit),0'])
   assert.ok(source.includes(phrase),'missing fail-closed O2C filter '+phrase);
 });
+
+test('O2C report cannot hide duplicate bank/GL links or cross-tenant AR cash',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const s=await readFile(new URL('../../app/api/enterprise/order-to-cash/route.ts',import.meta.url),'utf8');
+ for(const phrase of [
+  'FROM receivable_settlements s WHERE s.receivable_id=r.id AND s.actor_id=o.owner_id',
+  '(SELECT COUNT(*) FROM bank_reconciliation_events b',
+  "AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events unmatch WHERE unmatch.reverses_id=b.id))<>1",
+  '(SELECT COUNT(*) FROM accounting_invoice_links l WHERE l.invoice_id=i.id)<>1',
+  '(SELECT COUNT(*) FROM accounting_settlement_links link WHERE link.settlement_id=s.id)<>1',
+  '(SELECT COUNT(*) FROM receivables r WHERE r.invoice_id=i.id)>1'
+ ])assert.ok(s.includes(phrase),'missing exact bank/GL/tenant proof: '+phrase);
+});

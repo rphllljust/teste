@@ -195,6 +195,7 @@ jobs:
             '0051_erp_readiness_remediation',
             '0052_enterprise_o2c_close_indexes',
             '0053_erp_period_close_evidence',
+            '0054_erp_wave9_operational_indexes',
           ];
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;

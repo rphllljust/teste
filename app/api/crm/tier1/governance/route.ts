@@ -61,6 +61,22 @@ export async function POST(request:Request){
     if(!prior.rowCount||prior.rows[0].owner_id!==ctx!.actorId||prior.rows[0].request_hash!==hash||!prior.rows[0].result)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Chave já usada.');
     return prior.rows[0].result;
    }
+   // Approval authorization is evaluated on every sensitive transition.
+   // An old delegation is NOT an entitlement after account/tenant revocation.
+   const assertReviewerEligible=async(ownerId:string,reviewerId:string)=>{
+    if(ownerId===reviewerId)throw new ApiError(409,'SEGREGATION_REQUIRED','Aprovação própria proibida.');
+    const account=await q('SELECT actor_id FROM cisne_login_accounts WHERE actor_id=$1 AND enabled=true',[reviewerId]);
+    if(!account.rowCount)throw new ApiError(409,'REVIEWER_UNAVAILABLE','Conta pessoal do aprovador indisponível.');
+    const membership=await q(
+     "SELECT 1 FROM enterprise_tenant_memberships mine "+
+     "JOIN enterprise_tenant_memberships peer ON peer.tenant_id=mine.tenant_id "+
+     "JOIN enterprise_tenants t ON t.id=mine.tenant_id AND t.status='active' "+
+     "WHERE mine.actor_id=$1 AND mine.status='active' "+
+     "AND peer.actor_id=$2 AND peer.status='active' LIMIT 1",
+     [ownerId,reviewerId]);
+    if(!membership.rowCount)throw new ApiError(403,'REVIEWER_TENANT_MISMATCH',
+      'Aprovação exige dois usuários ativos da mesma empresa.');
+   };
    let result:{id:string;state:string;revisionNumber?:number};
    let eventOwner=ctx!.actorId,eventId='',resourceType='';
    switch(c.action){
@@ -104,8 +120,7 @@ export async function POST(request:Request){
     case 'delegateReviewer':{
      if(process.env.RAILWAY_ENVIRONMENT_NAME==='staging' && process.env.CISNE_STAGING_AUTH_MODE!=='individual')throw new ApiError(409,'INDIVIDUAL_AUTH_REQUIRED','Aprovação requer contas individuais.');
      if(c.reviewerActorId===ctx!.actorId)throw new ApiError(409,'SEGREGATION_REQUIRED','Solicitante não pode aprovar.');
-     const active=await q('SELECT actor_id FROM cisne_login_accounts WHERE actor_id=$1 AND enabled=true',[c.reviewerActorId]);
-     if(!active.rowCount)throw new ApiError(409,'REVIEWER_UNAVAILABLE','Conta individual de revisor não provisionada.');
+     await assertReviewerEligible(ctx!.actorId,c.reviewerActorId);
      const saved=await q('INSERT INTO crm_approval_delegations(id,owner_id,reviewer_actor_id) VALUES($1,$2,$3) ON CONFLICT(owner_id,reviewer_actor_id) DO NOTHING RETURNING id',[c.id,ctx!.actorId,c.reviewerActorId]);
      if(!saved.rowCount)throw new ApiError(409,'ALREADY_EXISTS','Revisor já delegado.');
      result={id:c.id,state:'delegated'};eventId=c.id;resourceType='delegation';break;
@@ -113,6 +128,7 @@ export async function POST(request:Request){
     case 'setApprovalPolicy':{
      const reviewer=await q('SELECT id FROM crm_approval_delegations WHERE owner_id=$1 AND reviewer_actor_id=$2 AND active=true',[ctx!.actorId,c.reviewerActorId]);
      if(!reviewer.rowCount)throw new ApiError(409,'REVIEWER_REQUIRED','Delegue um revisor individual válido.');
+     await assertReviewerEligible(ctx!.actorId,c.reviewerActorId);
      await q('INSERT INTO crm_quote_approval_policies(owner_id,reviewer_actor_id,threshold_cents,minimum_margin_bp) VALUES($1,$2,$3,$4) ON CONFLICT(owner_id) DO UPDATE SET reviewer_actor_id=EXCLUDED.reviewer_actor_id,threshold_cents=EXCLUDED.threshold_cents,minimum_margin_bp=EXCLUDED.minimum_margin_bp,updated_at=now()',[ctx!.actorId,c.reviewerActorId,c.thresholdCents,c.minimumMarginBp]);
      result={id:ctx!.actorId,state:'policy_updated'};eventId=ctx!.actorId;resourceType='approval_policy';break;
     }
@@ -124,6 +140,10 @@ export async function POST(request:Request){
      if(!conf.rowCount)throw new ApiError(409,'APPROVAL_POLICY_REQUIRED','Configure aprovação com revisor distinto.');
      const policy=conf.rows[0];
      if(policy.reviewer_actor_id===ctx!.actorId)throw new ApiError(409,'SEGREGATION_REQUIRED','Revisor deve ser outra pessoa.');
+     const delegated=await q('SELECT 1 FROM crm_approval_delegations WHERE owner_id=$1 AND reviewer_actor_id=$2 AND active=true',
+      [ctx!.actorId,policy.reviewer_actor_id]);
+     if(!delegated.rowCount)throw new ApiError(409,'REVIEWER_REVOKED','A delegação de aprovação foi revogada.');
+     await assertReviewerEligible(ctx!.actorId,String(policy.reviewer_actor_id));
      const required=asInt(rev.rows[0].gross_cents)>=asInt(policy.threshold_cents)||rev.rows[0].margin_basis_points<policy.minimum_margin_bp;
      const saved=await q('INSERT INTO crm_quote_approvals(id,owner_id,revision_id,requested_by,reviewer_actor_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(owner_id,revision_id) DO NOTHING RETURNING id',[c.id,ctx!.actorId,c.revisionId,ctx!.actorId,policy.reviewer_actor_id]);
      if(!saved.rowCount)throw new ApiError(409,'APPROVAL_EXISTS','Revisão já submetida.');
@@ -136,6 +156,11 @@ export async function POST(request:Request){
      const row=old.rows[0];
      if(row.state!=='pending'||row.row_version!==c.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','Solicitação já decidida ou alterada.');
      if(row.requested_by===ctx!.actorId)throw new ApiError(409,'SEGREGATION_REQUIRED','Não é permitido autoaprovar.');
+     const activeDelegation=await q(
+      'SELECT 1 FROM crm_approval_delegations WHERE owner_id=$1 AND reviewer_actor_id=$2 AND active=true',
+      [row.owner_id,ctx!.actorId]);
+     if(!activeDelegation.rowCount)throw new ApiError(403,'REVIEWER_REVOKED','Delegação do revisor foi desativada.');
+     await assertReviewerEligible(String(row.owner_id),ctx!.actorId);
      await q('UPDATE crm_quote_approvals SET state=$1,decision_note=$2,decided_by=$3,decided_at=now(),row_version=row_version+1 WHERE id=$4 AND reviewer_actor_id=$3',[c.decision,c.note,ctx!.actorId,c.approvalId]);
      eventOwner=row.owner_id;eventId=c.approvalId;resourceType='approval';
      result={id:c.approvalId,state:c.decision};break;

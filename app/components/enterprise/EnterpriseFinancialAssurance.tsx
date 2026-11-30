@@ -8,7 +8,9 @@ type FinanceMetric={metricId:string;value:string|null;status:'available'|'unknow
 type FinanceData={metrics:FinanceMetric[];generatedAt:string};
 type Reconciliation={summary:{withoutVerifiedPostingCount:number;missingReceivableCount:number}};
 type Cash={summary:{unpostedEvents:number}};
-type Result={finance:FinanceData|null;accounting:Reconciliation|null;cash:Cash|null};
+type MonetaryReadiness={status:'NOT_READY'|'SCHEMA_CAPACITY_READY';enterpriseMonetaryReady:boolean;
+ checkedColumns:number;blockers:string[];columns:Array<{column:string;dataType:string;status:string}>};
+type Result={finance:FinanceData|null;accounting:Reconciliation|null;cash:Cash|null;monetary:MonetaryReadiness|null};
 const money=(scaled:string|null|undefined)=>{
  if(scaled==null||!/^-?\d+$/.test(scaled))return 'Indisponível';
  try {
@@ -28,21 +30,23 @@ const get=async<T,>(url:string,signal:AbortSignal):Promise<T>=>{
 export default function EnterpriseFinancialAssurance({navigate}:{
  navigate:(module:string)=>void
 }){
- const [data,setData]=useState<Result>({finance:null,accounting:null,cash:null});
+ const [data,setData]=useState<Result>({finance:null,accounting:null,cash:null,monetary:null});
  const [loading,setLoading]=useState(true);
  useEffect(()=>{
   const abort=new AbortController();
   const run=async()=>{
-   const [finance,accounting,cash]=await Promise.allSettled([
+   const [finance,accounting,cash,monetary]=await Promise.allSettled([
     get<FinanceData>('/api/finance/workspace',abort.signal),
     get<Reconciliation>('/api/accounting/reconciliation',abort.signal),
     get<Cash>('/api/accounting/receipt-reconciliation',abort.signal),
+    get<MonetaryReadiness>('/api/enterprise/monetary-readiness',abort.signal),
    ]);
    if(abort.signal.aborted)return;
    setData({
     finance:finance.status==='fulfilled'?finance.value:null,
     accounting:accounting.status==='fulfilled'?accounting.value:null,
     cash:cash.status==='fulfilled'?cash.value:null,
+    monetary:monetary.status==='fulfilled'?monetary.value:null,
    });
    setLoading(false);
   };
@@ -78,6 +82,21 @@ export default function EnterpriseFinancialAssurance({navigate}:{
    </button>
   </div>
   <EnterpriseCloseReadiness navigate={navigate}/>
+  <section aria-label="Diagnóstico de capacidade monetária" className="cisne-finance-capacity">
+   <h3>Capacidade monetária — arquitetura Tier 1</h3>
+   {loading?<p>Conferindo o catálogo PostgreSQL e valores do proprietário autenticado…</p>:
+    !data.monetary?<p role="alert">Diagnóstico monetário indisponível. Não declarar capacidade para grandes contratos sem evidência.</p>:
+    <><p role="status">{data.monetary.enterpriseMonetaryReady
+      ?'Capacidade de coluna validada nas nove posições monitoradas; APIs e valores ainda exigem homologação.'
+      :'Capacidade empresarial incompleta: existem colunas que exigem migração monetária coordenada.'}</p>
+     <p>{data.monetary.checkedColumns} campos conferidos no banco ·
+      {' '+data.monetary.blockers.length} bloqueios de capacidade identificados.</p>
+     {data.monetary.blockers.length>0&&<ul>
+      {data.monetary.blockers.slice(0,9).map(column=><li key={column}>{column}: migração obrigatória antes de grandes valores</li>)}
+     </ul>}
+    </>}
+   <small>Consulta somente leitura: não converte valores, não altera colunas e não certifica banco ou fiscalização externa.</small>
+  </section>
   <p className={issues>0?'cisne-finance-assurance-warning':''}>
    {loading?'Consultando indicadores com autorização do usuário…':
     !data.finance&&!data.accounting&&!data.cash?'As consultas financeiras estão indisponíveis. Nenhum valor foi presumido.':

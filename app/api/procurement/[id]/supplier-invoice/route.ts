@@ -22,7 +22,7 @@ const command=z.object({
 }).strict();
 type Query=(sql:string,params?:unknown[])=>Promise<{rows:Array<Record<string,unknown>>;rowCount:number|null}>;
 type OrderLine={id:string;item_id:string;quantity:number;unit_price:number;discount:number;tax:number;subtotal:number};
-type ReceiptEvidence={id:string;accepted_quantity:number;rejected_quantity:number};
+type ReceiptEvidence={id:string;item_id:string;accepted_quantity:number;rejected_quantity:number};
 const number=(value:unknown)=>Number(value);
 const round=(product:bigint)=>(product+500n)/1000n;
 
@@ -42,14 +42,21 @@ export async function GET(request:Request,{params}:{params:Promise<{id:string}>}
   const invoice=await database().prepare(
    'SELECT i.id,i.document_number AS "documentNumber",i.issue_date AS "issueDate", '+
    'i.due_date AS "dueDate",i.amount,i.payable_id AS "payableId", '+
-   'p.source_reference AS "payableReference",al.journal_id AS "journalId" '+
+   'p.source_reference AS "payableReference",al.journal_id AS "journalId",j.status AS "journalStatus", '+
+   "(al.id IS NOT NULL AND al.actor_id=i.owner_id AND al.amount=i.amount "+
+   "AND j.actor_id=i.owner_id AND j.status='posted' AND j.reversal_of IS NULL "+
+   "AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id) "+
+   "AND j.expected_count=2 AND (SELECT COUNT(*) FROM journal_lines WHERE entry_id=j.id)=2 "+
+   "AND (SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE entry_id=j.id)=i.amount "+
+   'AND (SELECT COALESCE(SUM(credit),0) FROM journal_lines WHERE entry_id=j.id)=i.amount) AS "accrualVerified" '+
    'FROM procurement_supplier_invoices i '+
    'JOIN payables p ON p.id=i.payable_id AND p.actor_id=i.owner_id '+
-   'LEFT JOIN accounting_payable_links al ON al.payable_id=p.id AND al.actor_id=p.actor_id '+
+   'LEFT JOIN accounting_payable_links al ON al.payable_id=p.id '+
+   'LEFT JOIN journal_entries j ON j.id=al.journal_id '+
    'WHERE i.order_id=? AND i.owner_id=?').bind(orderId,context.actorId).first();
   return respond({order,invoice:invoice??null,
    eligibility:invoice?'already_matched':order.status==='received'?'requires_server_three_way_check':'awaiting_complete_receipt',
-   policy:'full_receipt_exact_price_one_invoice_per_order_no_fiscal_transmission'},context);
+   policy:'full_receipt_exact_price_one_invoice_per_order_no_external_fiscal_transmission'},context);
  }catch(error){return failure(error,context);}
 }
 
@@ -117,7 +124,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
      throw new ApiError(409,'THREE_WAY_PRICE_MISMATCH','Valor da linha diverge da composição aprovada.');
     subtotal+=expected;
     const receiptQuery=await query(
-     'SELECT rl.id,rl.accepted_quantity,rl.rejected_quantity '+
+     'SELECT rl.id,rl.item_id,rl.accepted_quantity,rl.rejected_quantity '+
      'FROM procurement_receipt_lines rl JOIN procurement_receipts r ON r.id=rl.receipt_id '+
      'WHERE rl.order_line_id=$1 AND r.order_id=$2 AND r.owner_id=$3 ORDER BY rl.id',
      [line.id,orderId,context!.actorId]);
@@ -128,6 +135,8 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
      throw new ApiError(409,'THREE_WAY_RECEIPT_MISMATCH',
       'A quantidade recebida e aceita deve corresponder integralmente ao pedido; rejeições ou pendências impedem faturamento.');
     for(const receipt of receipts){
+     if(receipt.item_id!==line.item_id)
+      throw new ApiError(409,'THREE_WAY_RECEIPT_SKU_MISMATCH','SKU recebido difere do item aprovado no pedido.');
      if(number(receipt.accepted_quantity)<=0)
       throw new ApiError(409,'THREE_WAY_RECEIPT_MISMATCH','Recebimento sem quantidade aceita.');
      const movement=await query('SELECT COUNT(*)::int AS n,COALESCE(SUM(delta),0)::bigint AS delta '+

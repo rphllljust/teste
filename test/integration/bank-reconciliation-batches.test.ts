@@ -50,7 +50,7 @@ test('batch preview is read-only; invalid line aborts all; valid commit is atomi
   const res=await integrityGet(setTestIdentity(new Request('http://localhost/api/enterprise/transaction-integrity'),owner));
   assert.equal(res.status,200,JSON.stringify(await res.clone().json()));
   const report=await res.json() as {summary:{checks:number};findings:Array<{code:string;affected:number}>};
-  assert.equal(report.summary.checks,43);
+  assert.equal(report.summary.checks,51);
   return new Map(report.findings.map(r=>[r.code,r.affected]));
  };
  const unmatchedBefore=await integrity();

@@ -12,11 +12,11 @@ const params=z.object({
  pageSize:z.coerce.number().int().refine(n=>[10,25,50].includes(n)).default(25),
 }).strict();
 
-const activeMatch="NOT EXISTS(SELECT 1 FROM bank_reconciliation_events b "+
+const activeMatch="(SELECT COUNT(*) FROM bank_reconciliation_events b "+
  "JOIN bank_statement_lines line ON line.id=b.line_id "+
  "JOIN bank_statements st ON st.id=line.statement_id AND st.actor_id=s.actor_id "+
  "WHERE b.receipt_id=s.id AND b.actor_id=s.actor_id AND b.kind='match' "+
- "AND line.amount=s.amount AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events unmatch WHERE unmatch.reverses_id=b.id))";
+ "AND line.amount=s.amount AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events unmatch WHERE unmatch.reverses_id=b.id))<>1";
 
 const exceptionSql:Record<string,string>={
  all:'TRUE',
@@ -71,8 +71,8 @@ const basePage=(filter:string)=>[
  'coalesce(sum(amount),0)::bigint amount FROM measurements WHERE order_id=o.id) m ON TRUE',
  'LEFT JOIN LATERAL (SELECT count(*)::int cnt,coalesce(sum(i.amount),0)::bigint billed,',
  'count(*) FILTER (WHERE NOT EXISTS(SELECT 1 FROM receivables r WHERE r.invoice_id=i.id))::int missing_ar,',
- 'count(*) FILTER (WHERE EXISTS(SELECT 1 FROM receivables r WHERE r.invoice_id=i.id AND r.amount<>i.amount))::int mismatched_ar,',
- 'count(*) FILTER (WHERE NOT EXISTS(',
+ 'count(*) FILTER (WHERE (SELECT COUNT(*) FROM receivables r WHERE r.invoice_id=i.id)>1 OR EXISTS(SELECT 1 FROM receivables r WHERE r.invoice_id=i.id AND r.amount<>i.amount))::int mismatched_ar,',
+ 'count(*) FILTER (WHERE (SELECT COUNT(*) FROM accounting_invoice_links l WHERE l.invoice_id=i.id)<>1 OR NOT EXISTS(',
  'SELECT 1 FROM accounting_invoice_links l JOIN journal_entries j ON j.id=l.journal_id',
  "WHERE l.invoice_id=i.id AND l.actor_id=o.owner_id AND l.amount=i.amount AND j.actor_id=o.owner_id",
  "AND j.status='posted' AND j.reversal_of IS NULL",
@@ -83,7 +83,7 @@ const basePage=(filter:string)=>[
  'LEFT JOIN LATERAL (SELECT',
  'count(*)::int AS receivables,',
  'COALESCE(sum(r.amount - COALESCE((SELECT sum(CASE WHEN s.kind=\'receipt\' THEN s.amount ELSE -s.amount END)',
- 'FROM receivable_settlements s WHERE s.receivable_id=r.id),0)),0)::bigint open_amount,',
+ 'FROM receivable_settlements s WHERE s.receivable_id=r.id AND s.actor_id=o.owner_id),0)),0)::bigint open_amount,',
  'COALESCE(sum(COALESCE((SELECT sum(s.amount) FROM receivable_settlements s',
  "WHERE s.receivable_id=r.id AND s.kind='receipt' AND s.actor_id=o.owner_id",
  'AND NOT EXISTS(SELECT 1 FROM receivable_settlements rev WHERE rev.reverses_id=s.id)),0)),0)::bigint received,',
@@ -97,13 +97,13 @@ const basePage=(filter:string)=>[
  'COALESCE(sum((SELECT count(*) FROM receivable_settlements s',
  "WHERE s.receivable_id=r.id AND s.actor_id=o.owner_id AND s.kind='receipt'",
  'AND NOT EXISTS(SELECT 1 FROM receivable_settlements rev WHERE rev.reverses_id=s.id)',
- 'AND NOT EXISTS(SELECT 1 FROM accounting_settlement_links link JOIN journal_entries j',
+ 'AND ((SELECT COUNT(*) FROM accounting_settlement_links link WHERE link.settlement_id=s.id)<>1 OR NOT EXISTS(SELECT 1 FROM accounting_settlement_links link JOIN journal_entries j',
  "ON j.id=link.journal_id WHERE link.settlement_id=s.id AND link.actor_id=o.owner_id",
  "AND link.amount=s.amount AND link.kind=s.kind AND link.effective_date=s.effective_date",
  "AND j.actor_id=o.owner_id AND j.status='posted' AND j.effective_date=s.effective_date AND j.reversal_of IS NULL",
  'AND (SELECT COALESCE(sum(debit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount',
  'AND (SELECT COALESCE(sum(credit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount',
- 'AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id)))),0)::int unposted_cash',
+ 'AND NOT EXISTS(SELECT 1 FROM journal_entries undo WHERE undo.reversal_of=j.id))))),0)::int unposted_cash',
  'FROM receivables r JOIN invoices i ON i.id=r.invoice_id WHERE i.order_id=o.id) r ON TRUE',
  'ORDER BY o.created_at DESC,o.id DESC',
 ].join(' ');
