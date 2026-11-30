@@ -23,7 +23,7 @@ const read=(owner:string,id:string=po)=>GET(request(owner,id),{params:Promise.re
 type Data={order:{id:string;status:string};
  financials:{orderScaled:string;payableScaled:string;paidScaled:string;outstandingScaled:string};
  alerts:Array<{code:string}>;stages:Array<{key:string;state:string;items:Array<{id:string}>}>;
- payableId:string|null;provenance:{readOnly:boolean;actorScoped:boolean};checks:{inventoryMismatchCount:number}};
+ payableId:string|null;provenance:{readOnly:boolean;actorScoped:boolean};checks:{inventoryMismatchCount:number;accrualLinkCount:number;duplicateActiveBankLinks:number}};
 before(async()=>{
  await pool.query('INSERT INTO suppliers(id,owner_id,legal_name,document,email,created_at,updated_at,request_hash) VALUES($1,$2,$3,$4,NULL,$5,$5,$6)',
   [supplier,actor,'CI synthetic vendor','CI-'+supplier,now,'ci']);
@@ -95,4 +95,19 @@ test('reversed AP payment restores full outstanding balance without a phantom ba
  assert.equal(result.stages.find(s=>s.key==='bank')?.state,'pending',
   'there is no active bank settlement, even if payment history exists');
  assert.equal((await read(other)).status,404,'reversal history must not expose another owner');
+});
+
+test('cross-owner and unbalanced AP accrual is not accepted as verified posting',async()=>{
+ const foreignJournal=randomUUID();
+ await pool.query("INSERT INTO journal_entries(id,effective_date,source_reference,description,status,expected_count,created_at,actor_id,request_hash,correlation_id) VALUES($1,'2029-06-02','CI-P2P-GL','Foreign journal','posted',2,$2,$3,'ci','trace')",
+  [foreignJournal,now,other]);
+ await pool.query('INSERT INTO accounting_payable_links(id,actor_id,payable_id,journal_id,amount,effective_date,rule_version,request_hash,correlation_id,created_at) VALUES($1,$2,$3,$4,20000,$5,1,$6,$7,$8)',
+  [randomUUID(),other,payable,foreignJournal,'2029-06-02','ci','trace',now]);
+ const response=await read(actor);
+ assert.equal(response.status,200);
+ const result=await response.json() as Data;
+ assert.equal(result.checks.accrualLinkCount,1);
+ assert.equal(result.stages.find(x=>x.key==='accrual')?.state,'exception');
+ assert.ok(result.alerts.some(x=>x.code==='AP_ACCRUAL_UNVERIFIED'));
+ assert.equal((await read(other)).status,404);
 });
