@@ -148,8 +148,8 @@ test('configured revenue recognition posts exactly once within invoice/receivabl
     [row.journal_id],
   );
   assert.deepEqual(lines.rows,[
-    {account_id:debitId,debit:25000,credit:0},
-    {account_id:creditId,debit:0,credit:25000},
+    {account_id:debitId,debit:'25000',credit:'0'},
+    {account_id:creditId,debit:'0',credit:'25000'},
   ]);
   const reconciled=await reconciliation(request(actor,'/api/accounting/reconciliation'));
   assert.equal(reconciled.status,200);
