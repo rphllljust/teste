@@ -198,18 +198,51 @@ export async function GET(request:Request,{params}:{params:Promise<{id:string}>}
   if(!z.string().uuid().safeParse(orderId).success||!Number.isSafeInteger(page)||page<1||page>10000)
    throw new ApiError(400,'VALIDATION_FAILED','Pedido ou página inválidos.');
   const db=database();
-  const [po,items,total,receipts]=await db.batch([
-   db.prepare('SELECT id,reference,status,total,supplier_id AS "supplierId" FROM supplier_purchase_orders WHERE id=? AND owner_id=?').bind(orderId,context.actorId),
+  const [po,items,total,receipts,physicalRows,merchandiseSummary]=await db.batch([
+   db.prepare('SELECT id,reference,status,total,freight,additional_costs AS "additionalCosts",supplier_id AS "supplierId" FROM supplier_purchase_orders WHERE id=? AND owner_id=?').bind(orderId,context.actorId),
    db.prepare('SELECT i.id,i.document_number AS "documentNumber",i.amount,i.issue_date AS "issueDate",i.due_date AS "dueDate",i.payable_id AS "payableId",p.amount AS "payableAmount" FROM procurement_supplier_invoices i JOIN payables p ON p.id=i.payable_id AND p.actor_id=i.owner_id WHERE i.order_id=? AND i.owner_id=? ORDER BY i.created_at DESC,i.id DESC LIMIT 25 OFFSET ?').bind(orderId,context.actorId,(page-1)*25),
    db.prepare('SELECT COUNT(*)::int AS n,COALESCE(SUM(amount),0)::text AS amount FROM procurement_supplier_invoices WHERE order_id=? AND owner_id=?').bind(orderId,context.actorId),
    db.prepare('SELECT COUNT(*)::int AS n,COUNT(*) FILTER (WHERE ir.receipt_line_id IS NOT NULL)::int AS allocated FROM procurement_receipt_lines rl JOIN procurement_receipts pr ON pr.id=rl.receipt_id LEFT JOIN procurement_supplier_invoice_receipts ir ON ir.receipt_line_id=rl.id WHERE pr.order_id=? AND pr.owner_id=? AND rl.accepted_quantity>0').bind(orderId,context.actorId),
+   db.prepare('SELECT rl.id,rl.order_line_id AS "orderLineId",rl.accepted_quantity AS "acceptedQuantity", '+
+    'l.quantity,l.subtotal,l.item_id AS "itemId",it.name AS "itemName",it.sku, '+
+    'ir.supplier_invoice_id AS "assignedInvoice" FROM procurement_receipt_lines rl '+
+    'JOIN procurement_receipts pr ON pr.id=rl.receipt_id '+
+    'JOIN supplier_purchase_order_lines l ON l.id=rl.order_line_id AND l.order_id=pr.order_id AND l.owner_id=pr.owner_id '+
+    'JOIN inventory_items it ON it.id=l.item_id AND it.owner_id=l.owner_id '+
+    'LEFT JOIN procurement_supplier_invoice_receipts ir ON ir.receipt_line_id=rl.id '+
+    'WHERE pr.order_id=? AND pr.owner_id=? AND rl.accepted_quantity>0 '+
+    'ORDER BY pr.created_at,pr.id,rl.id').bind(orderId,context.actorId),
+   db.prepare('SELECT COALESCE(SUM(subtotal),0)::text AS merchandise FROM supplier_purchase_order_lines WHERE order_id=? AND owner_id=?').bind(orderId,context.actorId),
   ]);
   if(!po.results.length)throw new ApiError(404,'NOT_FOUND','Pedido indisponível.');
   const sum=total.results[0] as {n:number;amount:string};
   const r=receipts.results[0] as {n:number;allocated:number};
-  return respond({order:po.results[0],items:items.results,
+  const p=po.results[0] as {total:number;freight:number;additionalCosts:number};
+  const merchandise=integer((merchandiseSummary.results[0] as {merchandise:string}).merchandise);
+  const overhead=integer(p.freight)+integer(p.additionalCosts);
+  const qtyByLine=new Map<string,bigint>();
+  let accruedMerchandise=0n,previousOverhead=0n;
+  const availableReceiptLines=[];
+  for(const row of physicalRows.results as Array<{id:string;orderLineId:string;acceptedQuantity:number;
+     quantity:number;subtotal:number;itemId:string;itemName:string;sku:string;assignedInvoice:string|null}>){
+   const prev=qtyByLine.get(row.orderLineId)??0n,qty=integer(row.quantity),accepted=integer(row.acceptedQuantity);
+   if(qty<=0n||accepted<=0n||prev+accepted>qty||merchandise<=0n)
+    throw new ApiError(409,'THREE_WAY_RECEIPT_MISMATCH','Prova física de recebimento inconsistente.');
+   const oldGross=integer(row.subtotal)*prev/qty,newGross=integer(row.subtotal)*(prev+accepted)/qty;
+   qtyByLine.set(row.orderLineId,prev+accepted);
+   accruedMerchandise+=newGross-oldGross;
+   const nextOverhead=overhead*accruedMerchandise/merchandise;
+   const projectedAmount=newGross-oldGross+nextOverhead-previousOverhead;
+   previousOverhead=nextOverhead;
+   if(!row.assignedInvoice)availableReceiptLines.push({
+    id:row.id,orderLineId:row.orderLineId,itemName:row.itemName,sku:row.sku,
+    acceptedQuantity:String(row.acceptedQuantity),suggestedAmountScaled:String(projectedAmount)
+   });
+  }
+  return respond({order:po.results[0],items:items.results,availableReceiptLines:availableReceiptLines.slice(0,100),
+   availableReceiptLineCount:availableReceiptLines.length,
    totals:{count:sum.n,documentedScaled:sum.amount,remainingScaled:
-    (integer((po.results[0] as {total:number}).total)-integer(sum.amount)).toString(),
+    (integer(p.total)-integer(sum.amount)).toString(),
     receiptLines:r.n,allocatedReceiptLines:r.allocated},
    pageInfo:{page,pageSize:25,total:sum.n,hasMore:page*25<sum.n},
    policy:'manual_supplier_documents_exact_full_receipt_line_allocations_no_external_fiscal_transmission'
