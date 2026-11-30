@@ -40,5 +40,8 @@ test('contratos fiscais preservam auditoria e cancelamento manual controlado', (
   assert.match(route, /integration_provider/);
   assert.match(detail, /document\.integrationProvider !== 'manual'/);
   assert.match(detail, /assertFinancePeriodOpen/);
-  assert.match(detail, /command: z\.literal\('cancel'\)/);
+  assert.match(detail, /command: z\\.enum\\(\\['cancel', 'reverse'\\]\\)/);
+  assert.match(detail, /FOR UPDATE/);
+  assert.match(detail, /parsed\\.data\\.command==='cancel'\\?'cancelled':'reversed'/);
+  assert.match(detail, /scope:'internal_registry_only'/);
 });
