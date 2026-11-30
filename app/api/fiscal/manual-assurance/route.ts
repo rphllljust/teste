@@ -17,7 +17,7 @@ const from=` FROM fiscal_documents f
  LEFT JOIN service_orders o ON o.id=f.order_id AND o.owner_id=f.actor_id
  LEFT JOIN invoices i ON i.id=f.billing_id
   AND EXISTS(SELECT 1 FROM service_orders io WHERE io.id=i.order_id AND io.owner_id=f.actor_id)
- LEFT JOIN receivables r ON r.id=f.receivable_id AND r.invoice_id=i.id
+ LEFT JOIN receivables r ON r.id=f.receivable_id AND EXISTS (SELECT 1 FROM invoices ri JOIN service_orders ro ON ro.id=ri.order_id WHERE ri.id=r.invoice_id AND ro.owner_id=f.actor_id)
  LEFT JOIN payables p ON p.id=f.payable_id AND p.actor_id=f.actor_id
  LEFT JOIN LATERAL (
   SELECT count(*)::int AS n,
@@ -33,7 +33,7 @@ const conditions=[
  "(f.contract_id IS NOT NULL AND ct.id IS NULL)",
  "(f.order_id IS NOT NULL AND o.id IS NULL)",
  "(f.billing_id IS NOT NULL AND i.id IS NULL)",
- "(f.receivable_id IS NOT NULL AND r.id IS NULL)",
+ "(f.receivable_id IS NOT NULL AND (r.id IS NULL OR (f.billing_id IS NOT NULL AND r.invoice_id IS DISTINCT FROM i.id)))",
  "(f.payable_id IS NOT NULL AND p.id IS NULL)",
  "(f.order_id IS NOT NULL AND f.contract_id IS NOT NULL AND o.contract_id IS DISTINCT FROM ct.id)",
  "(f.order_id IS NOT NULL AND f.billing_id IS NOT NULL AND i.order_id IS DISTINCT FROM o.id)",
@@ -75,19 +75,14 @@ export async function GET(request:Request){
   client=await databasePool().connect();
   await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const binds=[ctx.actorId,period??null];
-  const [summary,documents]=await Promise.all([
-   // Do not issue queries concurrently on the same dedicated client.
-   client.query(`SELECT count(*)::int AS total,
+  const summary=await client.query(`SELECT count(*)::int AS total,
      COUNT(*) FILTER(WHERE f.status='registered')::int AS registered,
      COUNT(*) FILTER(WHERE f.status='cancelled')::int AS cancelled,
      COUNT(*) FILTER(WHERE f.status='reversed')::int AS reversed,
      COUNT(*) FILTER(WHERE ${fail})::int AS exceptions,
      COALESCE(SUM(f.gross_amount) FILTER(WHERE f.status='registered'),0)::text AS "registeredAmountScaled",
      COALESCE(SUM(f.gross_amount) FILTER(WHERE f.status='cancelled'),0)::text AS "cancelledAmountScaled"
-     ${from}`,binds),
-   // no concurrent second query: this will be ordered in a subsequent statement
-   Promise.resolve(null),
-  ]);
+     ${from}`,binds);
   const pageRows=await client.query(`SELECT ${fields} ${from} ORDER BY f.issued_on DESC,f.id DESC
     LIMIT $3 OFFSET $4`,[...binds,pageSize,(page-1)*pageSize]);
   await client.query('COMMIT');
