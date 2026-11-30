@@ -205,6 +205,7 @@ async function run() {
       '0042_crm_engagement_tier1','0043_crm_revenue_tier1','0044_crm_commercial_tier1','0045_crm_integration_evidence',
       '0046_crm_stage_integrity','0047_crm_lead_qualification','0048_crm_customer_quality','0049_crm_canonical_proposal_versions',
       '0050_service_dispatch_sla_and_attention','0051_erp_readiness_remediation','0052_enterprise_o2c_close_indexes','0053_erp_period_close_evidence','0054_erp_wave9_operational_indexes',
+  '0056_commercial_proposal_bigint',
     ];
     await assertPreserved(scoped,canonical);
     await guardImmutableAudit(scoped);
