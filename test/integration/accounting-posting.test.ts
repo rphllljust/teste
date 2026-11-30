@@ -56,7 +56,7 @@ test('journal posting requires exclusive debit/credit, preserves idempotency and
   const posted = await pool.query(
     'SELECT debit,credit FROM journal_lines WHERE entry_id=$1 ORDER BY debit DESC', [journalId],
   );
-  assert.deepEqual(posted.rows, [{ debit: 125000, credit: 0 }, { debit: 0, credit: 125000 }]);
+  assert.deepEqual(posted.rows, [{ debit: '125000', credit: '0' }, { debit: '0', credit: '125000' }]);
 
   const replay = await postJournal(request('/api/accounting/journals', input));
   assert.equal(replay.status, 200);
