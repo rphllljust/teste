@@ -553,7 +553,7 @@ async () => {
   assert.equal(readiness.status,'NOT_APPROVED_TIER1');
   assert.equal(readiness.summary.integrityRules,51);
   assert.equal(readiness.summary.processSteps,24);
-  assert.equal(readiness.summary.externalProofsMissing,7);
+  assert.equal(readiness.summary.externalProofsMissing,6);
   const evidence=new Map(readiness.processEvidence.map(row=>[row.id,row.count]));
   for(const step of ['accepted_proposals','active_contracts','service_orders','execution_reports',
     'approved_measurements','invoices','receivables','receipts','bank_matches',
@@ -565,7 +565,8 @@ async () => {
    assert.equal(readiness.audit.findings.find(x=>x.code===code)?.affected,0,
     'completed business transaction inconsistent at '+code);
   }
-  assert.ok(readiness.externalAcceptance.every(x=>x.status==='NOT_VERIFIED'));
+  assert.equal(readiness.externalAcceptance.find(x=>x.id==='SEFAZ_EXTERNAL')?.status,'OUT_OF_SCOPE');
+  assert.equal(readiness.externalAcceptance.filter(x=>x.status==='NOT_VERIFIED').length,6);
   const foreignReadiness=await readTier1Readiness(req(outsider,'/api/enterprise/tier1-readiness'));
   assert.equal(foreignReadiness.status,200);
   const foreign=(await foreignReadiness.json() as typeof readiness).processEvidence;
