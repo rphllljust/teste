@@ -36,10 +36,11 @@ test('ERP Tier 1: 51 integrity checks, 24 canonical steps and 7 explicit externa
  const data=await response.json() as ResponseData;
  assert.equal(data.summary.integrityRules,51);
  assert.equal(data.summary.processSteps,24);
- assert.equal(data.summary.externalProofsMissing,7);
+ assert.equal(data.summary.externalProofsMissing,6);
  assert.equal(data.canIssueProductionGo,false);
  assert.equal(data.status,'NOT_APPROVED_TIER1');
- assert.ok(data.externalAcceptance.every(x=>x.status==='NOT_VERIFIED'));
+ assert.equal(data.externalAcceptance.find(x=>x.id==='SEFAZ_EXTERNAL')?.status,'OUT_OF_SCOPE');
+ assert.equal(data.externalAcceptance.filter(x=>x.status==='NOT_VERIFIED').length,6);
  assert.ok(data.audit.findings.some(x=>x.code==='CRM_DOCUMENT_STAGE_DIVERGENCE'));
  assert.ok(data.audit.findings.some(x=>x.code==='INVOICE_LINKED_TO_REVERSED_JOURNAL'));
  assert.ok(data.audit.findings.some(x=>x.code==='SERVICE_MEASUREMENT_SELF_APPROVAL'));
