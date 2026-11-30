@@ -45,9 +45,14 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
   const receipts=await read(
    'SELECT id,reference,created_at FROM procurement_receipts WHERE order_id=$1 AND owner_id=$2 '+
    'ORDER BY created_at DESC,id DESC LIMIT 51',[orderId,actorId]);
-  const invoice=(await read('SELECT si.id,si.document_number,si.issue_date,si.due_date,si.amount,si.status,'+
+  const invoices=await read('SELECT si.id,si.document_number,si.issue_date,si.due_date,si.amount,si.status,'+
    'si.created_at,si.payable_id FROM procurement_supplier_invoices si '+
-   'WHERE si.order_id=$1 AND si.owner_id=$2 LIMIT 1',[orderId,actorId]))[0];
+   'WHERE si.order_id=$1 AND si.owner_id=$2 ORDER BY si.created_at DESC,si.id DESC LIMIT 51',[orderId,actorId]);
+  // A single payable's journal/bank cannot certify every installment on an
+  // order. Multi-document flows are visible and intentionally require a
+  // consolidated P2P portfolio; never mark this single-payable dossier complete.
+  const multiDocument=invoices.length>1;
+  const invoice=invoices.length===1?invoices[0]:undefined;
   const payable=invoice?(await read(
    'SELECT p.id,p.supplier,p.source_reference,p.amount,p.due_date,p.created_at FROM payables p '+
    'WHERE p.id=$1 AND p.actor_id=$2 LIMIT 1',[invoice.payable_id,actorId]))[0]:undefined;
@@ -158,10 +163,10 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
    stages:[
     stage('purchase','Pedido aprovado',status(true,['approved','received'].includes(txt(order.status))),[order],'Compras'),
     stage('receipt','Recebimento e estoque',status(receipts.length>0,lineCount>0&&unreceivedCount===0&&inventoryMismatchCount===0),receipts,'Estoque e compras'),
-    stage('supplierDocument','Conciliação três vias',status(!!invoice,!!payable&&lineCount>0&&
+    stage('supplierDocument','Conciliação três vias',status(invoices.length>0,!multiDocument&&!!payable&&lineCount>0&&
       ['approved','received'].includes(txt(order.status))&&unreceivedCount===0&&inventoryMismatchCount===0&&
       txt(invoice?.amount)===txt(payable?.amount)&&txt(invoice?.amount)===txt(order.total)),
-      invoice?[{...invoice,reference:invoice.document_number}]:[],'Compras'),
+      invoices.map(x=>({...x,reference:x.document_number})),'Compras'),
     stage('payable','Obrigação financeira',status(!!payable,txt(invoice?.amount)===txt(payable?.amount)),payable?[{...payable,reference:payable.source_reference}]:[],'Contas a pagar'),
     stage('payments','Pagamentos e estornos',status(payments.length>0),payments.map(v=>({...v,amount:v.amountScaled})),'Contas a pagar'),
     stage('accrual','Reconhecimento contábil',status(accrualRows.length>0,accrualVerified),accrualRows.map(x=>({...x,id:x.journalId??x.id,reference:'Diário de reconhecimento'})),'Contabilidade'),
@@ -171,16 +176,20 @@ export async function getProcureToPayDossier(actorId:string,orderId:string){
     stage('projectCost','Custo atribuído a OS',status(costs.length>0),costs,'Controladoria')
    ],financials:totals,
    checks:{lineCount,unreceivedCount,inventoryMismatchCount,
+    documentCount:invoices.length,multiDocument,
     paymentCount:payments.length,accrualVerified:accrualVerified,
     bankMatches:matchedActivePayments,unmatchedActivePayments,duplicateActiveBankLinks,
     accrualLinkCount:accrualRows.length,attributionRows:costs.length},
    payableId:payable?txt(payable.id):null,
    documentNumber:invoice?txt(invoice.document_number):null,
-   alerts:duplicateActiveBankLinks>0
-    ?[...warnings,{code:'DUPLICATE_ACTIVE_BANK_MATCH',severity:'warning',
-      message:'Pagamento de fornecedor com mais de uma conciliação bancária ativa.'}]
-    :warnings,
-   provenance:{source:'postgres_owner_scoped_repeatable_read',readOnly:true,actorScoped:true,
+   alerts:[
+    ...warnings,
+    ...(multiDocument?[{code:'MULTI_DOCUMENT_DOSSIER_PARTIAL',severity:'warning',
+      message:'Este pedido possui múltiplos documentos de fornecedor. O dossiê de um único AP não comprova a jornada inteira; confira a carteira P2P agregada.'}]:[]),
+    ...(duplicateActiveBankLinks>0?[{code:'DUPLICATE_ACTIVE_BANK_MATCH',severity:'warning',
+      message:'Pagamento de fornecedor com mais de uma conciliação bancária ativa.'}]:[])
+   ],
+   provenance:{source:'postgres_owner_scoped_repeatable_read',readOnly:true,actorScoped:true,fullFinancialCoverage:!multiDocument,
     constraints:['Documentos vinculados não equivalem a operação aprovada ou encerrada.',
       'Conciliação bancária requer evento match ainda não estornado; caixa disponível não é inferido.',
       'Custo atribuído não prova escrituração, margem total, folha ou transmissão fiscal.']},
