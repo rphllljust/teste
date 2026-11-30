@@ -207,6 +207,7 @@ async function run() {
       '0050_service_dispatch_sla_and_attention','0051_erp_readiness_remediation','0052_enterprise_o2c_close_indexes','0053_erp_period_close_evidence','0054_erp_wave9_operational_indexes',
   '0055_procurement_partial_supplier_documents',
   '0056_commercial_proposal_bigint',
+  '0057_accounting_journal_line_bigint',
     ];
     await assertPreserved(scoped,canonical);
     await guardImmutableAudit(scoped);
