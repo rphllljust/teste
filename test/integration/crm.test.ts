@@ -338,10 +338,10 @@ test('CRM opportunity creates exactly one tenant-owned ERP proposal draft with t
   assert.equal(linked.rows[0].owner_id,owner);
   assert.equal(linked.rows[0].client_id,clientId);
   assert.equal(linked.rows[0].status,'draft');
-  assert.equal(linked.rows[0].total,12505000);
+  assert.equal(Number(linked.rows[0].total),12505000);
   assert.equal(linked.rows[0].quantity,1000000);
   assert.equal(linked.rows[0].unit_price,12505000);
-  assert.equal(linked.rows[0].amount,12505000);
+  assert.equal(Number(linked.rows[0].amount),12505000);
   assert.equal(linked.rows[0].opportunity_id,draftOpportunity);
   assert.equal(linked.rows[0].command_key,draft.key);
   assert.equal(linked.rows[0].valid_until,validUntil);
