@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { GET as listDocuments, POST as registerDocument } from '../../app/api/fiscal/documents/route';
 import { GET as listOrigins } from '../../app/api/fiscal/origins/route';
+import { GET as manualAssurance } from '../../app/api/fiscal/manual-assurance/route';
 import { closeDatabase } from '../../db/raw';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 
@@ -121,4 +122,45 @@ test('fiscal registration resolves persisted UUIDs and enforces source ownership
     await pool.query('DELETE FROM service_orders WHERE id=ANY($1::text[])', [[orderId, foreignOrderId]]);
     await pool.query('DELETE FROM clients WHERE id=$1', [customerId]);
   }
+});
+
+test('manual fiscal assurance proves real internal audit, catches tampered foreign origin, never claims transmission',async()=>{
+ const owner=randomUUID(),outsider=randomUUID(),doc=randomUUID(),client=randomUUID();
+ const date=new Date().toISOString(),issued=date.slice(0,10),period=issued.slice(0,7);
+ const request=(actor:string,url='')=>manualAssurance(setTestIdentity(new Request(
+  'http://localhost/api/fiscal/manual-assurance'+url),actor));
+ try{
+  await pool.query('INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$4,$4)',
+   [client,owner,'CI proprietário fiscal',date]);
+  await pool.query("INSERT INTO fiscal_documents (id,direction,document_type,number,issued_on,period,customer_id,gross_amount,actor_id,request_hash,correlation_id,created_at,updated_at,status,integration_provider) VALUES ($1,'service','service_invoice',$2,$3,$4,$5,150000,$6,'ci','ci',$7,$7,'registered','manual')",
+   [doc,'CI-MANUAL-'+doc.slice(0,8),issued,period,client,owner,date]);
+  await pool.query("INSERT INTO fiscal_document_events(id,document_id,action,actor_id,metadata,created_at,correlation_id) VALUES($1,$2,'registered',$3,'{}',$4,'ci')",
+   [randomUUID(),doc,owner,date]);
+  let r=await request(owner,'?period='+period);
+  assert.equal(r.status,200);
+  let value=await r.json() as {mode:string;externalFiscalIntegration:string;summary:{total:number;exceptions:number;registeredAmountScaled:string};items:Array<{exception:boolean;exceptionCodes:string[]}>;acceptance:{internalEvidenceReady:boolean;externalAuthorizationVerified:boolean}};
+  assert.equal(value.mode,'manual_only');
+  assert.equal(value.externalFiscalIntegration,'OUT_OF_SCOPE');
+  assert.equal(value.summary.total,1);
+  assert.equal(value.summary.exceptions,0);
+  assert.equal(value.summary.registeredAmountScaled,'150000');
+  assert.equal(value.acceptance.internalEvidenceReady,true);
+  assert.equal(value.acceptance.externalAuthorizationVerified,false);
+  assert.equal(value.items[0].exception,false);
+  assert.equal((await request(outsider,'?period='+period)).status,200);
+  assert.equal(((await (await request(outsider,'?period='+period)).json()) as typeof value).summary.total,0);
+  await pool.query('UPDATE fiscal_documents SET customer_id=$1 WHERE id=$2',[randomUUID(),doc]);
+  r=await request(owner,'?period='+period);
+  value=await r.json() as typeof value;
+  assert.equal(value.summary.exceptions,1);
+  assert.equal(value.acceptance.internalEvidenceReady,false);
+  assert.ok(value.items[0].exceptionCodes.includes('CUSTOMER_OWNER_MISMATCH'));
+  for(const query of ['?page=0','?pageSize=11','?page=NaN','?period=2026-13']){
+   assert.equal((await request(owner,query)).status,400,query);
+  }
+ }finally{
+  await pool.query('DELETE FROM fiscal_document_events WHERE document_id=$1',[doc]);
+  await pool.query('DELETE FROM fiscal_documents WHERE id=$1',[doc]);
+  await pool.query('DELETE FROM clients WHERE id=$1',[client]);
+ }
 });
