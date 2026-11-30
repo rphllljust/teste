@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   }
 }
 
-const amount = z.string().regex(/^\d+$/).refine(value => BigInt(value) <= 2147483647n, 'Valor contábil fora do limite.');
+const amount = z.string().regex(/^\d{1,16}$/).refine(value => BigInt(value) <= BigInt(Number.MAX_SAFE_INTEGER), 'Valor contábil fora do limite.');
 const journalLine = z.object({
   id: z.string().uuid(),
   accountId: z.string().uuid(),
