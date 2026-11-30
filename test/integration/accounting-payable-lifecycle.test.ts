@@ -100,8 +100,8 @@ test('AP fictitious source -> accrued GL -> payment -> bank -> GL reversal -> cl
  assert.equal(sourceRows.rowCount,1);
  assert.equal(sourceRows.rows[0].journal_id,accrualId);
  const debitCredit=await pool.query('SELECT account_id,debit,credit FROM journal_lines WHERE entry_id=$1',[accrualId]);
- assert.deepEqual(new Map(debitCredit.rows.map(x=>[x.account_id,{d:x.debit,c:x.credit}])),new Map([
-  [expenseId,{d:amount,c:0}],[liabilityId,{d:0,c:amount}],
+ assert.deepEqual(new Map(debitCredit.rows.map(x=>[x.account_id,{d:String(x.debit),c:String(x.credit)}])),new Map([
+  [expenseId,{d:String(amount),c:'0'}],[liabilityId,{d:'0',c:String(amount)}],
  ]));
 
  const outsider=await makePayment(req(other,path,{
@@ -121,8 +121,8 @@ test('AP fictitious source -> accrued GL -> payment -> bank -> GL reversal -> cl
  assert.equal(beforeBank.unmatchedPayments,1,'internal AP payment without bank matching cannot close');
  assert.equal((await json(payments.find(r=>r.status===200)!)).resource.accounting.journalId,payJournalId);
  const pair=await pool.query('SELECT account_id,debit,credit FROM journal_lines WHERE entry_id=$1',[payJournalId]);
- assert.deepEqual(new Map(pair.rows.map(x=>[x.account_id,{d:x.debit,c:x.credit}])),new Map([
-  [liabilityId,{d:amount,c:0}],[bankId,{d:0,c:amount}],
+ assert.deepEqual(new Map(pair.rows.map(x=>[x.account_id,{d:String(x.debit),c:String(x.credit)}])),new Map([
+  [liabilityId,{d:String(amount),c:'0'}],[bankId,{d:'0',c:String(amount)}],
  ]));
  const liabLedger=await status(await ledger(req(owner,'/api/accounting/ledger?accountId='+liabilityId)),200,'Liability ledger');
  assert.equal(liabLedger.totals.debitScaled,String(amount));
