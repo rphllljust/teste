@@ -132,7 +132,7 @@ test('proposal lifecycle enforces row versions, idempotence, evidence and total 
   assert.equal((await call(revision)).status,200);
   assert.equal((await call({...revision,key:randomUUID()})).status,409);
   const rows=await pool.query('SELECT total,row_version,status FROM proposals WHERE id=$1',[proposalId]);
-  assert.equal(rows.rows[0].total,4755000);
+  assert.equal(Number(rows.rows[0].total),4755000);
   assert.equal(rows.rows[0].row_version,2);
   assert.equal(rows.rows[0].status,'draft');
   const line=await pool.query('SELECT count(*)::int AS n,sum(amount)::int AS sum FROM proposal_lines WHERE proposal_id=$1',[proposalId]);
@@ -158,7 +158,7 @@ test('proposal lifecycle enforces row versions, idempotence, evidence and total 
   const done=await pool.query(
     'SELECT status,row_version,evidence_reference,total FROM proposals WHERE id=$1',[proposalId]);
   assert.deepEqual(done.rows[0],{status:'accepted',row_version:4,
-    evidence_reference:'ACEITE-DECLARADO-CI-001',total:4755000});
+    evidence_reference:'ACEITE-DECLARADO-CI-001',total:'4755000'});
   const detail=await detailProposal(req('GET','/api/proposals/'+proposalId,owner),route);
   const body=(await detail.json() as {projection:{
     state:{code:string};availableCommands:Array<{id:string}>;history:Array<{command:string}>
