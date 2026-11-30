@@ -225,3 +225,27 @@ test('simultaneous proposal issue commands cannot both commit',async()=>{
   const issued=await pool.query("SELECT count(*)::int AS n FROM business_commands WHERE entity_id=$1 AND command='issue'",[id]);
   assert.equal(issued.rows[0].n,1);
 });
+
+test('large but safe 64-bit commercial proposal survives issue and owner isolation without rounding',async()=>{
+ const customer=randomUUID(),proposal=randomUUID(),now=new Date().toISOString();
+ await pool.query('INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$4,$4)',
+  [customer,owner,'Cliente fictício alto valor',now]);
+ const data={title:'Contrato empresarial de grande valor',scope:'Projeto plurianual fictício',validUntil:'2028-12-31',
+  lines:[{description:'Lote de prestação de serviços',unit:'un',quantity:'1000',unitPrice:'100000.0000'}]};
+ const amount=1000000000000n;
+ const r=await createProposal(req('POST','/api/proposals',owner,{id:proposal,clientId:customer,clientVersion:1,data}));
+ assert.equal(r.status,201,JSON.stringify(await r.clone().json()));
+ const stored=await pool.query('SELECT total::text AS total FROM proposals WHERE id=$1',[proposal]);
+ assert.equal(stored.rows[0].total,amount.toString());
+ const line=await pool.query('SELECT amount::text AS amount FROM proposal_lines WHERE proposal_id=$1',[proposal]);
+ assert.equal(line.rows[0].amount,amount.toString());
+ const detail=await detailProposal(req('GET','/api/proposals/'+proposal,owner),{params:Promise.resolve({id:proposal})});
+ assert.equal(detail.status,200);
+ assert.equal(((await detail.json()) as {projection:{totalScaled:string}}).projection.totalScaled,amount.toString());
+ const emit=await proposalCommand(req('POST','/api/proposals/'+proposal+'/commands',owner,{
+  key:randomUUID(),version:1,command:'issue',
+ }),{params:Promise.resolve({id:proposal})});
+ assert.equal(emit.status,200,JSON.stringify(await emit.clone().json()));
+ const outsiderRead=await detailProposal(req('GET','/api/proposals/'+proposal,outsider),{params:Promise.resolve({id:proposal})});
+ assert.equal(outsiderRead.status,404);
+});
