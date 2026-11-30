@@ -6,16 +6,30 @@ import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, vali
 
 const command = z.object({ id: z.string().uuid(), periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reference: z.string().trim().min(1).max(160) }).strict();
 
-export async function GET(request: Request) {
-  let context: RequestContext | undefined;
-  try {
-    context = requestContext(request);
-    const url = new URL(request.url);
-    const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
-    const db = database();
-    const result = await db.prepare(`SELECT p.id,p.period_start AS "periodStart",p.period_end AS "periodEnd",p.status,p.closed_at AS "closedAt",COALESCE((SELECT a.metadata::jsonb->>'reference' FROM finance_audit_events a WHERE a.entity_type='finance_period' AND a.entity_id=p.id AND a.action='period_closed' ORDER BY a.occurred_at DESC LIMIT 1),'') AS reference FROM finance_period_closes p WHERE p.actor_id=? ORDER BY p.period_end DESC,p.id DESC LIMIT 26 OFFSET ?`).bind(context.actorId, (page - 1) * 25).all();
-    return respond({ items: result.results.slice(0, 25), pageInfo: { hasMore: result.results.length > 25 } }, context);
-  } catch (error) { return failure(error, context); }
+export async function GET(request:Request){
+ let context:RequestContext|undefined;
+ try{
+  context=requestContext(request);
+  const params=new URL(request.url).searchParams;
+  const page=Number(params.get('page')??'1'),size=Number(params.get('pageSize')??'25');
+  if(!Number.isSafeInteger(page)||page<1||page>10000||
+     !Number.isSafeInteger(size)||![10,25,50].includes(size))
+   throw new ApiError(400,'VALIDATION_FAILED','Paginação de fechamentos inválida.');
+  const db=database();
+  const [result,count]=await Promise.all([
+   db.prepare(`SELECT p.id,p.period_start AS "periodStart",p.period_end AS "periodEnd",
+    p.status,p.closed_at AS "closedAt",
+    COALESCE((SELECT a.metadata::jsonb->>'reference' FROM finance_audit_events a
+     WHERE a.entity_type='finance_period' AND a.entity_id=p.id AND a.actor_id=p.actor_id
+      AND a.action='period_closed' ORDER BY a.occurred_at DESC LIMIT 1),'') AS reference
+    FROM finance_period_closes p WHERE p.actor_id=? ORDER BY p.period_end DESC,p.id DESC LIMIT ? OFFSET ?`)
+    .bind(context.actorId,size,(page-1)*size).all(),
+   db.prepare('SELECT COUNT(*)::int AS total FROM finance_period_closes WHERE actor_id=?')
+    .bind(context.actorId).first<{total:number}>()
+  ]);
+  const total=count?.total??0;
+  return respond({items:result.results,pageInfo:{page,pageSize:size,total,hasMore:page*size<total}},context);
+ }catch(error){return failure(error,context);}
 }
 
 export async function POST(request: Request) {
