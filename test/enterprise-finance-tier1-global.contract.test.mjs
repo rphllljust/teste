@@ -184,3 +184,17 @@ test('AP close inspects exactly one ledger link per payable and payment event',(
  assert.ok(!ap.includes('FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id'));
  assert.ok(!ap.includes('LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id'));
 });
+
+test('finance dashboard never hides the measured 32-bit monetary bottleneck',()=>{
+ const assurance=read('app/components/enterprise/EnterpriseFinancialAssurance.tsx');
+ const endpoint=read('app/api/enterprise/monetary-readiness/route.ts');
+ assert.ok(assurance.includes("get<MonetaryReadiness>('/api/enterprise/monetary-readiness'"));
+ assert.ok(assurance.includes('data.monetary.enterpriseMonetaryReady'));
+ assert.ok(assurance.includes('data.monetary.blockers'));
+ assert.ok(endpoint.includes("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"));
+ assert.ok(endpoint.includes("table_schema='public'"));
+ assert.ok(endpoint.includes("MAX(ABS("));
+ assert.ok(endpoint.includes("MIGRATION_REQUIRED"));
+ assert.ok(endpoint.includes("requestContext(request)"));
+ assert.ok(!endpoint.includes('ALTER TABLE'));
+});
