@@ -46,7 +46,7 @@ test('proposal API performs owner-scoped list and idempotent manual draft regist
   assert.equal(conflict.status,409);
   const duplicateRow=await pool.query('SELECT count(*)::int AS n,total FROM proposals WHERE id=$1 GROUP BY total',[proposalId]);
   assert.equal(duplicateRow.rows[0].n,1);
-  assert.equal(duplicateRow.rows[0].total,2510000);
+  assert.equal(Number(duplicateRow.rows[0].total),2510000);
   const countLines=await pool.query('SELECT count(*)::int AS n, sum(amount)::int AS total FROM proposal_lines WHERE proposal_id=$1',[proposalId]);
   assert.equal(countLines.rows[0].n,1);
   assert.equal(countLines.rows[0].total,2510000);
