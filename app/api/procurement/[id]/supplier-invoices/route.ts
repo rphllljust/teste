@@ -86,7 +86,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     'WHERE order_id=$1 AND owner_id=$2 ORDER BY position,id',[orderId,context!.actorId]);
    const lines=rows.rows as unknown as PoLine[];
    if(!lines.length)throw new ApiError(409,'THREE_WAY_NO_ORDER_LINES','Pedido sem itens.');
-   const map=new Map<string,{line:PoLine;accepted:bigint;value:bigint}>();
+   const map=new Map<string,{line:PoLine;accepted:bigint;rejected:bigint;value:bigint}>();
    let merchandise=0n,orderedValue=0n;
    for(const line of lines){
     const quantity=integer(line.quantity),unit=integer(line.unit_price);
@@ -96,7 +96,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     if(lineValue!==integer(line.subtotal)||lineValue<=0n)
      throw new ApiError(409,'THREE_WAY_PRICE_MISMATCH','Linha diferente do pedido aprovado.');
     merchandise+=lineValue;orderedValue+=quantity;
-    map.set(line.id,{line,accepted:0n,value:0n});
+    map.set(line.id,{line,accepted:0n,rejected:0n,value:0n});
    }
    const overhead=integer(po.freight)+integer(po.additional_costs);
    if(overhead<0n||integer(po.total)!==merchandise+overhead||merchandise<=0n)
@@ -119,10 +119,11 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
      throw new ApiError(409,'THREE_WAY_RECEIPT_SKU_MISMATCH','Recebimento incompatível com o SKU.');
     const accepted=integer(receipt.accepted_quantity);
     const rejected=integer(receipt.rejected_quantity);
-    if(accepted<0n||rejected<0n||entry.accepted+accepted+rejected>integer(entry.line.quantity))
+    if(accepted<0n||rejected<0n||entry.accepted+entry.rejected+accepted+rejected>integer(entry.line.quantity))
      throw new ApiError(409,'THREE_WAY_RECEIPT_MISMATCH','Quantidade recebida excede a aprovada.');
     const before=entry.value;
     entry.accepted+=accepted;
+    entry.rejected+=rejected;
     entry.value=(integer(entry.line.subtotal)*entry.accepted)/integer(entry.line.quantity);
     const amount=entry.value-before;
     earnedMerch+=amount;
