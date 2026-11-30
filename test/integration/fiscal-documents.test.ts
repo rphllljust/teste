@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import { GET as listDocuments, POST as registerDocument } from '../../app/api/fiscal/documents/route';
 import { GET as listOrigins } from '../../app/api/fiscal/origins/route';
 import { GET as manualAssurance } from '../../app/api/fiscal/manual-assurance/route';
+import { POST as manualDocumentCommand } from '../../app/api/fiscal/documents/[id]/route';
 import { closeDatabase } from '../../db/raw';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 
@@ -162,5 +163,46 @@ test('manual fiscal assurance proves real internal audit, catches tampered forei
   await pool.query('DELETE FROM fiscal_document_events WHERE document_id=$1',[doc]);
   await pool.query('DELETE FROM fiscal_documents WHERE id=$1',[doc]);
   await pool.query('DELETE FROM clients WHERE id=$1',[client]);
+ }
+});
+
+test('manual internal fiscal reversal is real, idempotent, owner-scoped and audited without external action',async()=>{
+ const owner=randomUUID(),other=randomUUID(),id=randomUUID(),key=randomUUID();
+ const issue=new Date().toISOString().slice(0,10);
+ const path='/api/fiscal/documents/'+id;
+ const command=(actor:string,body:object)=>manualDocumentCommand(
+  setTestIdentity(new Request('http://localhost'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),actor),
+  {params:Promise.resolve({id})});
+ try{
+  const created=await registerDocument(setTestIdentity(new Request('http://localhost/api/fiscal/documents',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({id,direction:'inbound',documentType:'invoice',number:id,issuedOn:issue,period:issue.slice(0,7),supplier:'Fornecedor fictício CI',grossAmount:'45.00'})
+  }),owner));
+  assert.equal(created.status,201,JSON.stringify(await created.clone().json()));
+  assert.equal((await command(other,{command:'reverse',key,reason:'Estorno fora do escopo'})).status,404);
+  assert.equal((await command(owner,{command:'reverse',key,reason:'a'})).status,400);
+  const body={command:'reverse',key,reason:'Correção interna do lançamento fictício'};
+  const reversed=await command(owner,body);
+  assert.equal(reversed.status,200,JSON.stringify(await reversed.clone().json()));
+  assert.equal(((await reversed.json()) as {resource:{status:string}}).resource.status,'reversed');
+  const replay=await command(owner,body);
+  assert.equal(replay.status,200);
+  assert.equal((await command(owner,{command:'cancel',key:randomUUID(),reason:'Outro ciclo'})).status,409);
+  const proof=await pool.query('SELECT status,integration_provider FROM fiscal_documents WHERE id=$1',[id]);
+  assert.deepEqual(proof.rows[0],{status:'reversed',integration_provider:'manual'});
+  const audit=await pool.query('SELECT action,metadata FROM fiscal_document_events WHERE document_id=$1 ORDER BY created_at,id',[id]);
+  assert.equal(audit.rowCount,2);
+  assert.deepEqual(new Set(audit.rows.map(x=>x.action)),new Set(['registered','reversed']));
+  assert.equal((audit.rows.find(x=>x.action==='reversed')?.metadata as string).includes('scope'),true);
+  const verified=await manualAssurance(setTestIdentity(new Request('http://localhost/api/fiscal/manual-assurance?period='+issue.slice(0,7)),owner));
+  assert.equal(verified.status,200);
+  const report=await verified.json() as {summary:{total:number;reversed:number;exceptions:number}};
+  assert.equal(report.summary.total,1);
+  assert.equal(report.summary.reversed,1);
+  assert.equal(report.summary.exceptions,0);
+ }finally{
+  await pool.query('DELETE FROM fiscal_document_events WHERE document_id=$1',[id]);
+  await pool.query('DELETE FROM fiscal_documents WHERE id=$1',[id]);
+  await pool.query('DELETE FROM business_commands WHERE id=ANY($1::text[])',[[id,key]]);
  }
 });
