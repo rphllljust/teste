@@ -164,9 +164,9 @@ test('bigint high-value balanced journal posts, replays and reverses exact 4dp w
     assert.equal(created.resource?.id,journalId);
     const sql=`SELECT CAST(COALESCE(SUM(debit),0) AS TEXT) AS debit,
       CAST(COALESCE(SUM(credit),0) AS TEXT) AS credit,
-      COUNT(*)::int AS rows FROM journal_lines WHERE entry_id=$1`;
+      COUNT(*)::int AS row_count FROM journal_lines WHERE entry_id=$1`;
     const stored=await pool.query(sql,[journalId]);
-    assert.deepEqual(stored.rows[0],{debit:amount,credit:amount,rows:2});
+    assert.deepEqual(stored.rows[0],{debit:amount,credit:amount,row_count:2});
     const readBack=await GET(request(actor));
     assert.equal(readBack.status,200);
     const journalView=await readBack.json() as JournalBody;
@@ -179,7 +179,7 @@ test('bigint high-value balanced journal posts, replays and reverses exact 4dp w
     assert.equal(replay.status,200,JSON.stringify(replayBody));
     assert.equal(replayBody.replayed,true);
     const afterReplay=await pool.query(sql,[journalId]);
-    assert.deepEqual(afterReplay.rows[0],{debit:amount,credit:amount,rows:2});
+    assert.deepEqual(afterReplay.rows[0],{debit:amount,credit:amount,row_count:2});
     const stolen=await POST(post(foreignActor));
     assert.equal(stolen.status,409,'a foreign actor cannot replay the original command');
 
@@ -199,7 +199,7 @@ test('bigint high-value balanced journal posts, replays and reverses exact 4dp w
     assert.ok(reversalId);
     assert.equal(reversedBody.resource?.reversalOf,journalId);
     const reversed=await pool.query(sql,[reversalId]);
-    assert.deepEqual(reversed.rows[0],{debit:amount,credit:amount,rows:2});
+    assert.deepEqual(reversed.rows[0],{debit:amount,credit:amount,row_count:2});
     const reversedLines=await pool.query(
       'SELECT account_id,CAST(debit AS TEXT) AS debit,CAST(credit AS TEXT) AS credit FROM journal_lines WHERE entry_id=$1',
       [reversalId]);
