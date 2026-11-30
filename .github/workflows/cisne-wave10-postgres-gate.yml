@@ -1,0 +1,92 @@
+name: CISNE Wave10 — isolated PostgreSQL release proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cisne-wave10-postgres-gate.yml'
+      - 'test/enterprise-superlote10-release-proof.contract.test.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wave10-isolated-postgres:
+    name: Wave10 PostgreSQL18 exact migrations 0055/0056 + real end-to-end handlers
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: cisne_ci
+          POSTGRES_PASSWORD: ci-only-isolated-database
+          POSTGRES_DB: cisne_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cisne_ci -d cisne_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://cisne_ci:ci-only-isolated-database@127.0.0.1:5432/cisne_ci
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+          cache: pnpm
+      - name: Install exact locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Enforce disposable loopback PostgreSQL target
+        run: |
+          node --input-type=module <<'JS'
+          const u=new URL(process.env.DATABASE_URL);
+          if(u.hostname!=='127.0.0.1'||u.pathname!=='/cisne_ci'||u.username!=='cisne_ci')
+           throw Error('NO_GO: only isolated CI test database');
+          JS
+      - name: Validate migration safety and two historical schema lineages
+        run: |
+          node scripts/assert-postgres-only.mjs
+          node scripts/audit-active-migrations.mjs
+          node scripts/rehearse-nextcrm-dual-lineage.mjs
+          node scripts/rehearse-rc-document-first-finance-upgrade.mjs
+      - name: Apply actual migrations twice (replay invariant)
+        run: |
+          pnpm db:migrate
+          pnpm db:migrate
+      - name: Confirm exact additive migration ledger 0055/0056 and catalog
+        run: |
+          node --input-type=module <<'JS'
+          import {Pool} from 'pg';
+          const p=new Pool({connectionString:process.env.DATABASE_URL});
+          try{
+           const names=[
+            '0054_erp_wave9_operational_indexes',
+            '0055_procurement_partial_supplier_documents',
+            '0056_commercial_proposal_bigint'
+           ];
+           const rows=await p.query('SELECT id,COUNT(*)::int AS n FROM _cisne_schema_migrations WHERE id=ANY($1::text[]) GROUP BY id',[names]);
+           if(rows.rowCount!==names.length||rows.rows.some(x=>x.n!==1))throw Error('NO_GO: migration replay ledger incorrect');
+           const schema=await p.query("SELECT table_name,column_name,data_type FROM information_schema.columns WHERE (table_name='proposals' AND column_name='total') OR (table_name='proposal_lines' AND column_name='amount')");
+           if(schema.rowCount!==2||schema.rows.some(x=>x.data_type!=='bigint'))throw Error('NO_GO: commercial totals not widened');
+           const unique=await p.query("SELECT 1 FROM pg_constraint WHERE conname='procurement_supplier_invoices_order_id_key'");
+           if(unique.rowCount)throw Error('NO_GO: PO still constrained to a single supplier document');
+           const single=await p.query("SELECT 1 FROM pg_constraint WHERE conname='procurement_supplier_invoice_receipts_receipt_line_id_key'");
+           if(single.rowCount!==1)throw Error('NO_GO: receipt-line double allocation protection missing');
+           console.log('WAVE10_SCHEMA_PASS 0054,0055,0056 exactly once; int8 proposals; multi-document PO; single allocated receipt');
+          }finally{await p.end()}
+          JS
+      - name: Run all actual enterprise and cross-module handlers in ephemeral PostgreSQL
+        run: pnpm test:integration
+      - name: Prove independent business scope contracts
+        run: node --test test/enterprise-superlote10-release-proof.contract.test.mjs
+      - name: Confirm nextcrm document ownership and audit cross-tenant
+        run: pnpm test:integration:external-references
