@@ -33,7 +33,7 @@ const req=(who:string,url:string,body?:unknown)=>
   method:body===undefined?'GET':'POST',headers:{'content-type':'application/json'},
   ...(body===undefined?{}:{body:JSON.stringify(body)}),
  }),who);
-type Data={code?:string;error?:string;replayed?:boolean;resource?:{id:string;payableId:string;accounting:{status:string;journalId:string}};invoice?:{documentNumber:string;payableId:string;amount:number}|null};
+type Data={code?:string;error?:string;replayed?:boolean;resource?:{id:string;payableId:string;accounting:{status:string;journalId:string}};invoice?:{documentNumber:string;payableId:string;amount:number;accrualVerified:boolean;journalStatus:string|null}|null};
 async function expect(response:Response,status:number,message:string){
  const json=await response.clone().json() as Data;
  assert.equal(response.status,status,message+' '+JSON.stringify(json));
@@ -165,7 +165,10 @@ test('synthetic three-way: approved PO, two partial deliveries, exact invoice an
   new Map([[accountExpense,{debit:expectedAmount,credit:0}],
    [accountPayable,{debit:0,credit:expectedAmount}]]));
  const detail=await supplierInvoiceDetails(req(actor,path(orderId)),{params:Promise.resolve({id:orderId})});
- assert.equal((await expect(detail,200,'linked invoice')).invoice?.payableId,invoiceId);
+ const checkedInvoice=(await expect(detail,200,'linked invoice')).invoice;
+ assert.equal(checkedInvoice?.payableId,invoiceId);
+ assert.equal(checkedInvoice?.accrualVerified,true,'balanced posted AP must have positive GL proof');
+ assert.equal(checkedInvoice?.journalStatus,'posted');
  const apView=await payableDetail(req(actor,'/api/payables/'+invoiceId),{params:Promise.resolve({id:invoiceId})});
  assert.equal(apView.status,200);
  const apProjection=await apView.json() as {projection:{source:{procurement:{orderId:string;orderReference:string;documentNumber:string}}}};
@@ -193,4 +196,14 @@ test('a PO with rejected physical units cannot generate a payable even if status
   command(randomUUID(),'5.00','NF-CI-REJECTED'));
  assert.equal((await expect(result,409,'rejected quantity')).code,'THREE_WAY_RECEIPT_MISMATCH');
  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM procurement_supplier_invoices WHERE order_id=$1',[rejectedOrderId])).rows[0].n,0);
+});
+
+test('supplier match requires item SKU to be identical in receipt and PO',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const route=await readFile(new URL('../../app/api/procurement/[id]/supplier-invoice/route.ts',import.meta.url),'utf8');
+ assert.ok(route.includes('THREE_WAY_RECEIPT_SKU_MISMATCH'));
+ assert.ok(route.includes('receipt.item_id!==line.item_id'));
+ assert.ok(route.includes('j.expected_count=2'));
+ assert.ok(route.includes('j.status=\'posted\''));
+ assert.ok(route.includes('AS "accrualVerified"'));
 });
