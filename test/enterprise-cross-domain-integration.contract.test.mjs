@@ -122,3 +122,17 @@ test('Tier 1 audit guards cross-owner P2P/stock/origin links and duplicate recei
  assert.ok(rules.includes('line.id=b.line_id AND line.amount=s.amount'));
  assert.ok(rules.includes('bs.actor_id=o.owner_id'));
 });
+
+test('51 enterprise invariants include immutable cross-tenant cash, AP, fiscal and procurement line proof',()=>{
+ const sql=read('lib/application/enterprise-transaction-integrity.ts');
+ const codes=['AR_SETTLEMENT_CROSS_OWNER','AP_PAYMENT_CROSS_OWNER',
+  'AR_REVERSAL_ORIGIN_MISMATCH','AP_REVERSAL_ORIGIN_MISMATCH',
+  'PROJECT_COST_EXCEEDS_PAYABLE','SUPPLIER_INVOICE_LINE_WRONG_ORDER',
+  'SUPPLIER_INVOICE_RECEIPT_WRONG_ORDER','FISCAL_DOCUMENT_CROSS_OWNER_ORIGIN'];
+ for(const code of codes)assert.ok(sql.includes("code:'"+code+"'"),'missing owner-scoped invariant '+code);
+ assert.ok(sql.includes('source.amount IS DISTINCT FROM s.amount'));
+ assert.ok(sql.includes('pl.order_id IS DISTINCT FROM si.order_id'));
+ assert.ok(sql.includes('pr.owner_id IS DISTINCT FROM si.owner_id'));
+ assert.ok(sql.includes('f.receivable_id IS NOT NULL AND NOT EXISTS'));
+ assert.equal([...sql.matchAll(/code:'[A-Z0-9_]+'/g)].length,51);
+});
