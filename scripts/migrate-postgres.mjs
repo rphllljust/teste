@@ -64,6 +64,7 @@ const migrations = [
   { id: '0052_enterprise_o2c_close_indexes', file: '../drizzle-pg/0052_enterprise_o2c_close_indexes.sql' },
   { id: '0053_erp_period_close_evidence', file: '../drizzle-pg/0053_erp_period_close_evidence.sql' },
   { id: '0054_erp_wave9_operational_indexes', file: '../drizzle-pg/0054_erp_wave9_operational_indexes.sql' },
+  { id: '0056_commercial_proposal_bigint', file: '../drizzle-pg/0056_commercial_proposal_bigint.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
