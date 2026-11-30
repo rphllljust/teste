@@ -119,8 +119,8 @@ test('native receipt posting enforces recognized A/R, journal reversal chain, id
   [body.resource.accounting.journalId],
  );
  assert.deepEqual(dbLines.rows,[
-  {account_id:assetBank,debit:7000,credit:0},
-  {account_id:assetAR,debit:0,credit:7000},
+  {account_id:assetBank,debit:'7000',credit:'0'},
+  {account_id:assetAR,debit:'0',credit:'7000'},
  ]);
 
  const unauthorizedJournalReversal=await reverseJournal(makeRequest(actor,
@@ -168,8 +168,8 @@ test('native receipt posting enforces recognized A/R, journal reversal chain, id
   [reversalInfo.resource.accounting.journalId],
  );
  assert.deepEqual(reversalLines.rows,[
-  {account_id:assetBank,debit:0,credit:7000},
-  {account_id:assetAR,debit:7000,credit:0},
+  {account_id:assetBank,debit:'0',credit:'7000'},
+  {account_id:assetAR,debit:'7000',credit:'0'},
  ]);
  const reverseReplay=await reverseSettlement(makeRequest(actor,reversePath,reverseInput),{
   params:Promise.resolve({id:receiptKey}),
