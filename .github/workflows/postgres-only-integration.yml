@@ -198,6 +198,7 @@ jobs:
             '0054_erp_wave9_operational_indexes',
   '0055_procurement_partial_supplier_documents',
   '0056_commercial_proposal_bigint',
+  '0057_accounting_journal_line_bigint',
           ];
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;

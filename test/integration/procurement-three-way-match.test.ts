@@ -163,9 +163,9 @@ test('synthetic three-way: approved PO, two partial deliveries, exact invoice an
  const evidence=await pool.query('SELECT SUM(accepted_quantity)::int qty,COUNT(*)::int n FROM procurement_supplier_invoice_receipts WHERE supplier_invoice_id=$1',[invoiceId]);
  assert.deepEqual(evidence.rows[0],{qty:5000,n:4});
  const journal=await pool.query('SELECT jl.account_id,jl.debit,jl.credit FROM journal_lines jl WHERE jl.entry_id=$1',[postedJournal]);
- assert.deepEqual(new Map(journal.rows.map(x=>[x.account_id,{debit:x.debit,credit:x.credit}])),
-  new Map([[accountExpense,{debit:expectedAmount,credit:0}],
-   [accountPayable,{debit:0,credit:expectedAmount}]]));
+ assert.deepEqual(new Map(journal.rows.map(x=>[x.account_id,{debit:String(x.debit),credit:String(x.credit)}])),
+  new Map([[accountExpense,{debit:String(expectedAmount),credit:'0'}],
+   [accountPayable,{debit:'0',credit:String(expectedAmount)}]]));
  const detail=await supplierInvoiceDetails(req(actor,path(orderId)),{params:Promise.resolve({id:orderId})});
  const checkedInvoice=(await expect(detail,200,'linked invoice')).invoice;
  assert.equal(checkedInvoice?.payableId,invoiceId);
