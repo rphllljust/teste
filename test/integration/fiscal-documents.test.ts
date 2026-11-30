@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { GET as listDocuments, POST as registerDocument } from '../../app/api/fiscal/documents/route';
+import { GET as listOrigins } from '../../app/api/fiscal/origins/route';
 import { closeDatabase } from '../../db/raw';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 
@@ -65,6 +66,26 @@ test('fiscal registration resolves persisted UUIDs and enforces source ownership
       [documentIds],
     );
     assert.deepEqual(saved.rows, [{ id: created.id, order_id: orderId, customer_id: customerId, integration_provider: 'manual' }]);
+    const originsFor=async(actor:string,query='')=>{
+      const response=await listOrigins(setTestIdentity(new Request(
+        'http://localhost/api/fiscal/origins'+query),actor));
+      return {status:response.status,body:await response.json() as {
+        clients:Array<{id:string}>;orders:Array<{id:string}>;invoices:unknown[];
+        pageInfo:{page:number;pageSize:number;hasMore:boolean};code?:string;
+      }};
+    };
+    const firstOrigin=await originsFor(owner,'?q='+encodeURIComponent(orderId)+'&page=1');
+    assert.equal(firstOrigin.status,200);
+    assert.equal(firstOrigin.body.orders.length,1);
+    assert.equal(firstOrigin.body.orders[0]?.id,orderId);
+    assert.equal(firstOrigin.body.pageInfo.hasMore,false);
+    const originNext=await originsFor(owner,'?q='+encodeURIComponent(orderId)+'&page=2');
+    assert.equal(originNext.status,200);
+    assert.equal(originNext.body.orders.length,0);
+    assert.equal((await originsFor(other,'?q='+encodeURIComponent(orderId))).body.orders.length,0);
+    assert.equal((await originsFor(owner,'?page=NaN')).status,400);
+    assert.equal((await originsFor(owner,'?page=10001')).status,400);
+    assert.equal((await originsFor(owner,'?q='+('x'.repeat(121)))).status,400);
     const listFor=async(actor:string,query='')=>{
       const response=await listDocuments(setTestIdentity(new Request(
        'http://localhost/api/fiscal/documents'+query),actor));
