@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import {database} from '../../../../db/raw';
 import {verifyPersonalLogin} from '../../../../lib/api/personal-login.mjs';
@@ -34,7 +34,20 @@ function json(data:object,status=200,extra:Record<string,string>={}){
 export async function GET(request:Request){
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
     return json({error:'Not found'},404);
-  return json({authenticated:configured()&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared'});
+  const validConfiguration=configured();
+  const actorId=validConfiguration?validateStagingSession(request):null;
+  // Pseudonymous and stable only for this staging secret. No identity, role or
+  // credential is sent to the browser. Independent logins mapped to one actor
+  // therefore cannot be mistakenly certified as independent HML personas.
+  const personaProof=actorId&&personalMode()
+    ?createHmac('sha256',process.env.CISNE_STAGING_SESSION_SECRET!)
+      .update('cisne-uat-persona-v1:'+actorId).digest('hex')
+    :undefined;
+  return json({
+    authenticated:Boolean(actorId),
+    authMode:personalMode()?'individual':'shared',
+    ...(personaProof?{personaProof}:{}),
+  });
 }
 export async function POST(request:Request){
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
