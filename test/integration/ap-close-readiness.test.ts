@@ -9,7 +9,7 @@ import {POST as rule} from '../../app/api/accounting/posting-rules/route';
 import {POST as payable} from '../../app/api/payables/route';
 import {POST as payment} from '../../app/api/finance/payables/payments/route';
 import {GET as preflight} from '../../app/api/finance/periods/preflight/route';
-import {POST as close} from '../../app/api/finance/periods/close/route';
+import {GET as listCloses,POST as close} from '../../app/api/finance/periods/close/route';
 
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
  throw new Error('NO-GO: AP close test requires isolated PostgreSQL.');
@@ -113,4 +113,19 @@ test('AP close: legacy gaps block new closure; valid journals reconcile; corrupt
  assert.equal(saved.rowCount,0);
  console.log(JSON.stringify({event:'CISNE_AP_CLOSE_GUARD_CI',status:'BLOCKED_CORRUPTED_LINKS',
   legacyAdvisories:2,invalidLinks:2,realBankTransfers:0,realSuppliers:0}));
+});
+
+test('finance close worklist refuses invalid pagination and does not expose another owner',async()=>{
+ for(const invalid of ['?page=NaN','?page=0','?pageSize=-1','?pageSize=51','?page=1.5']){
+  const response=await listCloses(req(owner,'/api/finance/periods/close'+invalid));
+  assert.equal(response.status,400,'invalid '+invalid);
+ }
+ const result=await listCloses(req(owner,'/api/finance/periods/close?page=1&pageSize=10'));
+ assert.equal(result.status,200);
+ const body=await result.json() as {items:unknown[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}};
+ assert.equal(body.pageInfo.page,1);
+ assert.equal(body.pageInfo.pageSize,10);
+ assert.equal(body.pageInfo.hasMore,false);
+ assert.equal(body.pageInfo.total,0);
+ assert.equal((await listCloses(req(other,'/api/finance/periods/close'))).status,200);
 });
