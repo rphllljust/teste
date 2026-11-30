@@ -1,0 +1,52 @@
+name: CISNE Wave 9 HML — independent live browser and ACL acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cisne-wave9-live-uat.yml'
+      - 'test/hml-wave9-readonly-acceptance.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-read-only-uat:
+    name: Railway staging real Chromium — 9 fronts, 3 viewports, no mutation
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      CISNE_HML_BASE_URL: https://cisne-web-staging-staging.up.railway.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Install pinned Playwright on isolated CI runner only
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/cisne-wave9-hml"
+          npm install --prefix "${RUNNER_TEMP}/cisne-wave9-hml" --no-save --no-audit --no-fund playwright@1.65.1
+          "${RUNNER_TEMP}/cisne-wave9-hml/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify all 9 fronts without leaked data or login
+        shell: bash
+        run: |
+          cp test/hml-wave9-readonly-acceptance.mjs "${RUNNER_TEMP}/cisne-wave9-hml/verify.mjs"
+          cd "${RUNNER_TEMP}/cisne-wave9-hml"
+          node verify.mjs
+      - name: Run existing comprehensive visual HML safety gates
+        shell: bash
+        env:
+          CISNE_HML_REQUIRE_AUTH: '0'
+          CISNE_HML_ARTIFACT_DIR: ${{ runner.temp }}/cisne-wave9-public
+        run: |
+          cp test/hml-live-acceptance.mjs "${RUNNER_TEMP}/cisne-wave9-hml/existing.mjs"
+          cd "${RUNNER_TEMP}/cisne-wave9-hml"
+          node existing.mjs
+      - name: Preserve only PRE-login public screenshots, short retention
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-wave9-public-unauthenticated
+          path: ${{ runner.temp }}/cisne-wave9-public/unauthenticated-*.png
+          if-no-files-found: ignore
+          retention-days: 3
