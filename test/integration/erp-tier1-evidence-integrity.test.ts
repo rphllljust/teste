@@ -27,7 +27,8 @@ test('readiness last action comes from entire immutable ledger, not truncated di
  assert.equal(data.remediationEvents.length,0);
  assert.equal(data.canIssueProductionGo,false);
  assert.ok(sqls.some(sql=>sql.includes('ORDER BY rule_code,created_at DESC,id DESC')));
- assert.equal(data.externalAcceptance.every(g=>g.status==='NOT_VERIFIED'),true);
+ assert.equal(data.externalAcceptance.find(g=>g.id==='SEFAZ_EXTERNAL')?.status,'OUT_OF_SCOPE');
+ assert.equal(data.externalAcceptance.filter(g=>g.status==='NOT_VERIFIED').length,6);
 });
 
 test('bank and procurement readiness probes only count owner and amount-consistent evidence',async()=>{

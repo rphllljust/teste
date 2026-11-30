@@ -112,7 +112,7 @@ async function verify(){
   assert.deepEqual(result.rows[0],{
     client_id:clientId,lead_id:leadId,opportunity_id:opportunityId,
     proposal_id:proposalId,po_id:poId,contract_id:contractId,order_id:orderId,
-    total:2505000,contract_status:'active',order_status:'draft',
+    total:'2505000',contract_status:'active',order_status:'draft',
   });
   // Prove the newly synchronized opportunity stage and its immutable
   // commercial evidence survive the backup/restore boundary together.

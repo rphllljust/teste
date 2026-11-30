@@ -263,8 +263,8 @@ export async function POST(request:Request) {
           await query(
             `INSERT INTO proposal_lines
              (id,proposal_id,position,description,unit,quantity,unit_price,amount)
-             VALUES($1,$2,1,$3,'serviço',1000000,$4,$4)`,
-            [crypto.randomUUID(),command.proposalId,op.title,total],
+             VALUES($1,$2,1,$3,'serviço',1000000,$4,$5)`,
+            [crypto.randomUUID(),command.proposalId,op.title,total,total],
           );
           await query(
             `INSERT INTO crm_opportunity_proposals

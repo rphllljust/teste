@@ -33,7 +33,7 @@ export const erpProcessProbes:readonly Probe[]=[
  {id:'payables',domain:'finance',label:'Obrigações de contas a pagar',sql:'SELECT count(*)::int n FROM payables WHERE actor_id=$1',limitation:'Obrigação não certifica pagamento'},
  {id:'supplier_payments',domain:'treasury',label:'Pagamentos a fornecedores ativos',sql:"SELECT count(*)::int n FROM payable_payments p WHERE p.actor_id=$1 AND p.kind='payment' AND NOT EXISTS(SELECT 1 FROM payable_payments undo WHERE undo.reverses_id=p.id)",limitation:'Registro interno não certifica liquidação bancária externa'},
  {id:'inventory_items',domain:'inventory',label:'Itens cadastrados em estoque',sql:'SELECT count(*)::int n FROM inventory_items WHERE owner_id=$1',limitation:'Cadastro não certifica saldo físico'},
- {id:'manual_fiscal_documents',domain:'fiscal',label:'Documentos fiscais manuais registrados',sql:"SELECT count(*)::int n FROM fiscal_documents WHERE actor_id=$1 AND status='registered'",limitation:'Registro manual não comprova autorização SEFAZ ou prefeitura'},
+ {id:'manual_fiscal_documents',domain:'fiscal',label:'Documentos fiscais manuais registrados',sql:"SELECT count(*)::int n FROM fiscal_documents WHERE actor_id=$1 AND status='registered'",limitation:'Registro manual exige integridade documental e auditoria; emissão externa foi excluída do escopo'},
 
  {id:'accepted_field_reports',domain:'operations',label:'Relatórios de campo aceitos por revisor',
   sql:"SELECT count(*)::int n FROM svc_work_report_reviews r JOIN svc_needs n ON n.id=r.need_id AND n.tenant_id=r.tenant_id "+
@@ -44,7 +44,7 @@ export const erpProcessProbes:readonly Probe[]=[
   "JOIN supplier_purchase_orders po ON po.id=si.order_id AND po.owner_id=si.owner_id AND po.supplier_id=si.supplier_id "+
   "JOIN payables p ON p.id=si.payable_id AND p.actor_id=si.owner_id AND p.amount=si.amount "+
   "WHERE si.owner_id=$1",
-  limitation:'Matching documental com AP não comprova estoque, pagamento nem autorização fiscal externa'},
+  limitation:'Matching documental com AP não comprova estoque nem pagamento; documento fiscal é manual'},
  {id:'imported_bank_statement_lines',domain:'treasury',label:'Linhas de extrato bancário persistidas',
   sql:"SELECT count(*)::int n FROM bank_statement_lines line JOIN bank_statements s ON s.id=line.statement_id "+
   "WHERE s.actor_id=$1",
@@ -58,7 +58,7 @@ export const erpProcessProbes:readonly Probe[]=[
 /** Controls without an independently verified external acceptance artifact remain UNVERIFIED.
  * They are deliberately not inferred from the existence of API routes, credentials or DB rows. */
 export const externalAcceptanceGates=[
- {id:'SEFAZ_EXTERNAL',domain:'fiscal',label:'Autorização fiscal externa e retorno verificável',status:'NOT_VERIFIED'},
+ {id:'SEFAZ_EXTERNAL',domain:'fiscal',label:'Fora do escopo: documento fiscal exclusivamente manual, sem transmissão externa',status:'OUT_OF_SCOPE'},
  {id:'BANK_EXTERNAL',domain:'treasury',label:'Conectividade bancária de produção e liquidação confirmada',status:'NOT_VERIFIED'},
  {id:'NEXTCRM_BIDIRECTIONAL',domain:'commercial',label:'Sincronização bidirecional NextCRM e resolução de conflitos',status:'NOT_VERIFIED'},
  {id:'USER_SEGREGATION',domain:'security',label:'Homologação de aprovação e execução com identidades distintas',status:'NOT_VERIFIED'},
@@ -91,13 +91,15 @@ export async function getErpTier1Readiness(q:Query,actorId:string){
   internalStatus:internalCritical>0?'CRITICAL_DIVERGENCES':internalWarnings>0?'OPEN_WARNINGS':'CHECKED_RULES_ONLY',
   audit:{...audit,findings:rules},
   processEvidence:probes,externalAcceptance:externalAcceptanceGates,
+  fiscalPolicy:{mode:'MANUAL_ONLY',externalIntegration:'OUT_OF_SCOPE',internalOperatorUat:'NOT_VERIFIED'},
   remediationEvents:history.rows,
   summary:{integrityRules:audit.summary.checks,criticalFindings:internalCritical,warningFindings:internalWarnings,
     processSteps:probes.length,stepsWithRecords:probes.length-openProbes,stepsWithoutRecords:openProbes,
-    externalProofsMissing:externalAcceptanceGates.length},
+    externalProofsMissing:externalAcceptanceGates.filter(g=>g.status==='NOT_VERIFIED').length,
+    externalProofsOutOfScope:externalAcceptanceGates.filter(g=>g.status==='OUT_OF_SCOPE').length},
   segregationMode:process.env.RAILWAY_ENVIRONMENT_NAME==='staging'?
     process.env.CISNE_STAGING_AUTH_MODE==='individual'?'individual_mode_configured_not_homologated':'shared_no_personal_approval':
     'not_assessed',
-  caution:'Registros presentes são evidência documental, NÃO certificação. A ausência de divergências nas regras verificadas não comprova integração fiscal, banco real, NextCRM, segregação individual, escala ou aceite humano. O registro de ações corretivas jamais altera as constatações do PostgreSQL.',
+  caution:'Registros presentes são evidência documental, NÃO certificação. A ausência de divergências não comprova a operação fiscal manual autenticada, banco real, NextCRM, segregação individual, escala ou aceite humano. Integração fiscal externa é FORA DO ESCOPO por decisão do proprietário. O registro de ações corretivas jamais altera as constatações do PostgreSQL.',
  };
 }
