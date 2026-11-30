@@ -57,6 +57,14 @@ try{
    assert.equal(health.status(),200,'live PostgreSQL business readiness '+profile.name);
    const status=await health.json();
    assert.deepEqual(status,{ready:true},'health must not expose owner or tenant data');
+   const auth=await context.request.get(base+'/api/auth/staging-login',{timeout:30000});
+   assert.equal(auth.status(),200,'auth-mode endpoint '+profile.name);
+   const mode=(await auth.json()).authMode;
+   assert.ok(['shared','individual'].includes(mode),'NO_GO: HML auth mode not recognized');
+   console.log('HML_WAVE9_AUTH_MODE '+JSON.stringify({
+    viewport:profile.name,mode,
+    threePersonaReadiness:mode==='individual'?'IDENTITIES_STILL_REQUIRED':'BLOCKED_SHARED_SESSION'
+   }));
 
    for(const probe of protectedRoutes){
     const denied=await context.request.get(base+probe.path,{timeout:30000});
