@@ -24,9 +24,10 @@ if(ids.some(x=>typeof x.login!=='string'||x.login.length<3||
  throw Error('NO_GO: three distinct fully provisioned user credentials are mandatory');
 const tenantId=env.CISNE_HML_UAT_TENANT_ID||'';
 const needId=env.CISNE_HML_UAT_NEED_ID||'';
+const foreignTenantId=env.CISNE_HML_UAT_FOREIGN_TENANT_ID||'';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-if(!uuid.test(tenantId)||!uuid.test(needId))
- throw Error('NO_GO: an approved tenant and a persisted service-need fixture must be supplied');
+if(!uuid.test(tenantId)||!uuid.test(needId)||!uuid.test(foreignTenantId)||foreignTenantId===tenantId)
+ throw Error('NO_GO: an approved tenant, distinct foreign tenant and persisted service-need fixture must be supplied');
 const publicLogin=await fetch(base+'/api/auth/staging-login',{cache:'no-store'});
 assert.equal(publicLogin.status,200,'staging session availability');
 const config=await publicLogin.json();
@@ -51,7 +52,10 @@ for(const x of ids){
  assert.match(cookie,/Secure/i,'personal cookie must be Secure');
  const verified=await get(token,'/api/auth/staging-login');
  assert.equal(verified.status,200);
- assert.equal((await verified.json()).authenticated,true,'HML identity must be HMAC verified');
+ const verification=await verified.json();
+ assert.equal(verification.authenticated,true,'HML identity must be HMAC verified');
+ assert.match(verification.personaProof||'',/^[a-f0-9]{64}$/,
+  'NO_GO: personal identity server proof absent');
  const tenant=await get(token,'/api/enterprise/tenants');
  assert.equal(tenant.status,200,'enterprise membership must resolve');
  const membership=await tenant.json();
@@ -60,10 +64,19 @@ for(const x of ids){
  assert.ok(target,'NO_GO: user is not an active member of the target enterprise');
  assert.equal(target.role,x.role==='employee'?'operator':'owner',
   'NO_GO: role is not independently assigned as required');
- sessions.push({role:x.role,cookie:token});
+ sessions.push({role:x.role,cookie:token,personaProof:verification.personaProof});
  console.log('HML_SIGNED_PERSONA '+x.role+' authenticated=PASS membership=PASS');
 }
 assert.equal(new Set(sessions.map(x=>x.cookie)).size,3,'NO_GO: sessions are not independent');
+assert.equal(new Set(sessions.map(x=>x.personaProof)).size,3,
+ 'NO_GO: three distinct login handles do not prove three distinct actors');
+// Tenant isolation is a runtime security requirement, not a promise made by CI.
+for(const x of sessions){
+ const foreign=await get(x.cookie,'/api/enterprise/tenants/'+foreignTenantId+'/service-needs/readiness');
+ assert.ok(foreign.status===403||foreign.status===404,
+  'NO_GO: foreign enterprise data must not be readable by '+x.role);
+}
+console.log('HML_SIGNED_TENANT_ISOLATION three_personas=PASS foreign_tenant_denied=PASS');
 const ownerPaths='/api/enterprise/tenants/'+tenantId;
 for(const x of sessions.filter(s=>s.role!=='employee')){
  const readiness=await get(x.cookie,ownerPaths+'/service-needs/readiness');
