@@ -11,6 +11,7 @@ import {POST as approve,GET as preflightPurchase} from '../../app/api/procuremen
 import {POST as receive} from '../../app/api/procurement/[id]/receipts/route';
 import {GET as supplierInvoiceDetails,POST as matchInvoice} from '../../app/api/procurement/[id]/supplier-invoice/route';
 import {GET as listManualSupplierDocs,POST as addManualSupplierDoc} from '../../app/api/procurement/[id]/supplier-invoices/route';
+import {GET as procurementPortfolio} from '../../app/api/enterprise/procure-to-pay/portfolio/route';
 import {POST as account} from '../../app/api/accounting/accounts/route';
 import {GET as payableDetail} from '../../app/api/payables/[id]/route';
 import {POST as policy} from '../../app/api/accounting/posting-rules/route';
@@ -252,6 +253,23 @@ test('two independent manual supplier invoices on one PO settle the exact physic
  assert.equal(list.totals.receiptLines,2);
  assert.equal(list.totals.allocatedReceiptLines,2);
  assert.deepEqual(new Set(list.items.map(x=>x.id)),new Set([firstId,secondId]));
+
+ const portfolioResponse=await procurementPortfolio(req(actor,'/api/enterprise/procure-to-pay/portfolio?page=1&status=all'));
+ assert.equal(portfolioResponse.status,200,'real aggregated multi invoice portfolio');
+ const report=await portfolioResponse.json() as {items:Array<{id:string;invoiceCount:number;payableCount:number;orderScaled:string;payableScaled:string;outstandingScaled:string;phase:string;flags:string[]}>};
+ const row=report.items.find(x=>x.id===po);
+ assert.ok(row,'purchase order must be in owner-scoped portfolio');
+ assert.equal(row?.invoiceCount,2);
+ assert.equal(row?.payableCount,2);
+ assert.equal(row?.orderScaled,'230000');
+ assert.equal(row?.payableScaled,'230000');
+ assert.equal(row?.outstandingScaled,'230000');
+ assert.equal(row?.phase,'payment','two GL-posted APs should be payable, never a fully settled bank');
+ assert.ok(!row?.flags.includes('THREE_WAY_ORDER_AMOUNT_MISMATCH'));
+ const portfolioForeign=await procurementPortfolio(req(outsider,'/api/enterprise/procure-to-pay/portfolio?page=1'));
+ assert.equal(portfolioForeign.status,200);
+ assert.ok(!((await portfolioForeign.json()) as typeof report).items.some(x=>x.id===po),'tenant A purchase leaked into tenant B');
+
  const proof=await pool.query('SELECT i.id,i.amount,p.amount AS payable_amount,l.journal_id FROM procurement_supplier_invoices i JOIN payables p ON p.id=i.payable_id JOIN accounting_payable_links l ON l.payable_id=p.id WHERE i.order_id=$1',[po]);
  assert.equal(proof.rowCount,2);
  assert.equal(proof.rows.reduce((sum,x)=>sum+Number(x.amount),0),230000);
