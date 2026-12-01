@@ -183,6 +183,8 @@ jobs:
             '0039_service_material_catalog_binding',
             '0040_service_enterprise_execution_and_supply',
           '0041_mrp_approval_revocation',
+          '0060_enterprise_legacy_owner_bridge',
+          '0061_enterprise_exception_treatments',
           ];
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;

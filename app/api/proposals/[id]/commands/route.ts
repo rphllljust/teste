@@ -132,6 +132,38 @@ export async function POST(request:Request,{params}:RouteContext){
           break;
         case 'accept':
           if(p.status!=='issued'||expired)invalid('A proposta precisa estar emitida e vigente.');
+          // The proposal is the canonical commercial commitment. If it originated
+          // in CRM, acceptance advances that opportunity atomically and records
+          // a traceable command instead of leaving conflicting business states.
+          {
+            const linked=await query(
+              "SELECT o.id,o.stage,o.row_version FROM crm_opportunity_proposals origin "+
+              "JOIN crm_opportunities o ON o.id=origin.opportunity_id AND o.owner_id=origin.owner_id "+
+              "WHERE origin.proposal_id=$1 AND origin.owner_id=$2 FOR UPDATE OF o",
+              [id,context!.actorId],
+            );
+            const crm=linked.rows[0] as {id:string;stage:string;row_version:number}|undefined;
+            if(crm){
+              if(crm.stage==='lost')throw new ApiError(409,'CRM_COMMITMENT_CONFLICT',
+                'Oportunidade perdida não pode receber aceite sem revisão comercial.');
+              if(!['proposal','negotiation','won'].includes(crm.stage))
+                throw new ApiError(409,'CRM_STAGE_CONFLICT','Oportunidade ainda não atingiu a etapa comercial necessária.');
+              if(crm.stage!=='won'){
+                await query(
+                  "UPDATE crm_opportunities SET stage='won',row_version=row_version+1,updated_at=$1 WHERE id=$2 AND owner_id=$3",
+                  [now,crm.id,context!.actorId],
+                );
+                await query(
+                  "INSERT INTO crm_commands(id,actor_id,request_hash,action,resource_id,result,correlation_id,created_at) "+
+                  "VALUES($1,$2,$3,'proposalAccepted',$4,$5,$6,$7)",
+                  [crypto.randomUUID(),context!.actorId,hash,crm.id,
+                    JSON.stringify({id:crm.id,action:'proposalAccepted',proposalId:id,
+                      from:crm.stage,state:'won',rowVersion:crm.row_version+1}),
+                    context!.correlationId,now],
+                );
+              }
+            }
+          }
           status='accepted';reference=command.reference;
           await query(
             `UPDATE proposals SET status='accepted',evidence_reference=$1,

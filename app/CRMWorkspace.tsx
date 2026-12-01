@@ -20,7 +20,7 @@ type Snapshot = {
   error?:string;code?:string;
 };
 type Notice = {message:string;error:boolean};
-type CRMConsistency = {items:Array<{id:string;title:string;stage:string;findings:string[];needsReview:boolean}>};
+type CRMConsistency = {items:Array<{id:string;title:string;stage:string;rowVersion:number;proposalStatus:string|null;findings:string[];needsReview:boolean}>};
 type OpportunityProjection = {
   id:string; leadId:string; title:string; amountCents:string; stage:string;
   rowVersion:number; createdAt:string; updatedAt:string;
@@ -49,6 +49,7 @@ function parseMoney(input:string):number{
 function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(proposalId?:string)=>void}){
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [consistency,setConsistency]=useState<CRMConsistency|null>(null);
+  const [reviewReason,setReviewReason]=useState(''),[reviewBusy,setReviewBusy]=useState(false);
   const [loading,setLoading]=useState(true),[sending,setSending]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState<Notice|null>(null);
   const [needsAuth,setNeedsAuth]=useState(false),[loginBusy,setLoginBusy]=useState(false);
@@ -67,6 +68,21 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const [qualifyClient,setQualifyClient]=useState('');
   const [attempt,setAttempt]=useState<{key:string;encoded:string}|null>(null);
   const busy=useRef(false);
+  async function reconcileCommercialStage(id:string,version:number){
+    if(reviewBusy||reviewReason.trim().length<15)return;
+    setReviewBusy(true);setNotice(null);
+    try{
+      const response=await fetch('/api/crm/opportunities/'+encodeURIComponent(id)+'/reconcile',{
+        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({key:crypto.randomUUID(),expectedVersion:version,reason:reviewReason.trim()})
+      });
+      const body=await response.json() as {error?:string};
+      if(!response.ok)throw Error(body.error??'Retificação comercial indisponível.');
+      setNotice({message:'Etapa sincronizada com proposta aceita; evento registrado no histórico.',error:false});
+      setReviewReason('');await load();
+    }catch(error){setNotice({message:error instanceof Error?error.message:'Falha na retificação.',error:true});}
+    finally{setReviewBusy(false);}
+  }
   async function openOpportunity(id:string){
     setOpportunityLoading(true);setNotice(null);
     try{
@@ -265,6 +281,18 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
         <button type="button" className="secondary" onClick={()=>void openOpportunity(x.id)}>
          {x.title} — {x.findings.join(', ')} <ArrowRight size={13}/>
         </button>
+        {x.proposalStatus==='accepted'&&['proposal','negotiation'].includes(x.stage)&&<>
+          <label>Justificativa da retificação comercial
+            <input aria-label={'Justificativa da oportunidade '+x.id} minLength={15} maxLength={500}
+              value={reviewReason} onChange={e=>setReviewReason(e.target.value)}
+              placeholder="Registro documental da regularização"/>
+          </label>
+          <button type="button" className="secondary" disabled={reviewBusy||reviewReason.trim().length<15}
+            onClick={()=>void reconcileCommercialStage(x.id,x.rowVersion)}>
+            Corrigir etapa com aceite comprovado
+          </button>
+        </>}
+        {x.stage==='lost'&&<small>Oportunidade perdida: exige revisão do compromisso; retificação automática bloqueada.</small>}
        </div>)}
       </div>
     </section>}

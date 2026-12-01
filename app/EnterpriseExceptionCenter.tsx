@@ -3,6 +3,8 @@ import {useEffect,useState} from 'react';
 import {ArrowRight,AlertTriangle,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import EnterpriseTransactionIntegrity from './EnterpriseTransactionIntegrity';
+import EnterpriseExceptionGovernance from './EnterpriseExceptionGovernance';
+import EnterpriseLegacyPortfolio from './EnterpriseLegacyPortfolio';
 type Severity='all'|'critical'|'warning';
 type Category='all'|'procurement'|'inventory'|'capacity'|'operations'|'measurements'|'billing'|'accounting'|'receivables'|'payables'|'treasury';
 type Finding={id:string;exceptionKey?:string;category:Category;code:string;severity:'warning'|'critical';
@@ -76,7 +78,7 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
   },0);
   return()=>{clearTimeout(timer);controller.abort();};
  },[category,severity,query,page,asOf,revision]);
- return <div><EnterpriseTransactionIntegrity/><section className="enterprise-exception-center" aria-label="Fila transversal de exceções empresariais">
+ return <div><EnterpriseTransactionIntegrity/><EnterpriseLegacyPortfolio/><section className="enterprise-exception-center" aria-label="Fila transversal de exceções empresariais">
   <header className="enterprise-exception-heading">
    <div><span className="eyebrow">CONTROLE TRANSVERSAL</span><h2>
     <AlertTriangle size={16}/> Pendências entre módulos
@@ -128,6 +130,7 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
       <div><button disabled={page===1} onClick={()=>setPage(n=>n-1)}>Anterior</button>
       <button disabled={!data.pageInfo.hasMore} onClick={()=>setPage(n=>n+1)}>Próxima</button></div>
      </footer>
+     <EnterpriseExceptionGovernance findings={data.items}/>
      <details className="finance-source-disclosure"><summary>Escopo e ressalvas da fila</summary>
       {data.warnings.map(w=><p key={w}>{w}</p>)}
      </details>

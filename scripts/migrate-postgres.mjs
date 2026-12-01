@@ -51,6 +51,8 @@ const migrations = [
   { id: '0039_service_material_catalog_binding', file: '../drizzle-pg/0039_service_material_catalog_binding.sql' },
   { id: '0040_service_enterprise_execution_and_supply', file: '../drizzle-pg/0040_service_enterprise_execution_and_supply.sql' },
   { id: '0041_mrp_approval_revocation', file: '../drizzle-pg/0041_mrp_approval_revocation.sql' },
+  { id: '0060_enterprise_legacy_owner_bridge', file: '../drizzle-pg/0060_enterprise_legacy_owner_bridge.sql' },
+  { id: '0061_enterprise_exception_treatments', file: '../drizzle-pg/0061_enterprise_exception_treatments.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
