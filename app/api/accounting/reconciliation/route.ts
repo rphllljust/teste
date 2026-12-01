@@ -1,5 +1,5 @@
 import { database } from '../../../../db/raw';
-import { failure, requestContext, respond, type RequestContext } from '../../../../lib/api/http';
+import { ApiError, failure, requestContext, respond, type RequestContext } from '../../../../lib/api/http';
 
 export const dynamic='force-dynamic';
 
@@ -18,7 +18,20 @@ export async function GET(request:Request){
  let ctx:RequestContext|undefined;
  try{
   ctx=requestContext(request);
-  const [summary,entries,items]=await Promise.all([
+  const params=new URL(request.url).searchParams;
+  const status=params.get('status')??'all', rawPage=params.get('page')??'1',rawSize=params.get('pageSize')??'20';
+  if(!['all','verified','unverified','reversed'].includes(status) ||
+     !/^[1-9][0-9]*$/.test(rawPage)||!/^[1-9][0-9]*$/.test(rawSize))
+   throw new ApiError(400,'VALIDATION_FAILED','Filtros de reconciliação inválidos.');
+  const page=Number(rawPage),pageSize=Number(rawSize);
+  if(!Number.isSafeInteger(page)||page>10000||!Number.isSafeInteger(pageSize)||pageSize>100)
+   throw new ApiError(400,'VALIDATION_FAILED','Paginação de reconciliação inválida.');
+  const subset=status==='verified'?' AND ('+verified+')':
+   status==='unverified'?' AND NOT ('+verified+')':
+   status==='reversed'?' AND rev.id IS NOT NULL':'';
+  // Strictly allowlisted SQL fragments; no user-controlled text enters SQL.
+  const filteredSources=sources+subset;
+  const [summary,entries,items,count]=await Promise.all([
    database().prepare(
     'SELECT COUNT(*)::int AS "invoiceCount", '+
     'COALESCE(SUM(i.amount),0)::text AS "invoiceAmountScaled", '+
@@ -41,8 +54,10 @@ export async function GET(request:Request){
     'i.amount::text AS "amountScaled",i.due_date AS "dueDate",r.id AS "receivableId", '+
     'l.id AS "linkId",j.id AS "journalId",l.posting_mode AS "postingMode",('+verified+') AS "verifiedPosting", '+
     '(rev.id IS NOT NULL) AS "journalReversed" '+
-    sources+' ORDER BY i.created_at DESC,i.id DESC LIMIT 20',
-   ).bind(ctx.actorId).all(),
+    filteredSources+' ORDER BY i.created_at DESC,i.id DESC LIMIT ? OFFSET ?',
+   ).bind(ctx.actorId,pageSize,(page-1)*pageSize).all(),
+   database().prepare('SELECT COUNT(*)::int AS total '+filteredSources)
+    .bind(ctx.actorId).first<{total:number}>(),
   ]);
   return respond({
    generatedAt:new Date().toISOString(),
@@ -62,6 +77,9 @@ export async function GET(request:Request){
     standaloneJournalCount:entries?.journalCount??0,
    },
    items:items.results,
+   pageInfo:{page,pageSize,total:count?.total??0,hasMore:page*pageSize<(count?.total??0)},
+   filters:{status},
+   caution:'A consulta é documental: pendências contábeis não são corrigidas nem reconhecidas automaticamente.',
   },ctx);
  }catch(error){return failure(error,ctx);}
 }
