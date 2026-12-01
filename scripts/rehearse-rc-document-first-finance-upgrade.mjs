@@ -155,6 +155,16 @@ async function assertPreserved(db, expectedLedger) {
     "('nextcrm_doc_links_immutable','nextcrm_doc_events_immutable') AND NOT tgisinternal",
   );
   assert.equal(triggers[0].n,2);
+  const newGovernance=await db.query(
+    "SELECT to_regclass('enterprise_legacy_owner_links') IS NOT NULL AS legacy,"+
+    "to_regclass('enterprise_legacy_owner_events') IS NOT NULL AS legacy_events,"+
+    "to_regclass('enterprise_exception_treatments') IS NOT NULL AS treatments,"+
+    "to_regclass('enterprise_exception_treatment_events') IS NOT NULL AS treatment_events");
+  assert.deepEqual(newGovernance.rows[0],{legacy:true,legacy_events:true,treatments:true,treatment_events:true});
+  const {rows:immutable}=await db.query(
+    "SELECT count(*)::int n FROM pg_trigger WHERE tgname IN "+
+    "('enterprise_legacy_owner_events_immutable','enterprise_exception_treatment_events_immutable') AND NOT tgisinternal");
+  assert.equal(immutable[0].n,2,'new owner and exception audit events must remain immutable');
 }
 
 async function guardImmutableAudit(db) {
@@ -202,6 +212,7 @@ async function run() {
     const canonical=[
       ...preexisting,'0003_finance_audit','0004_cash_transfers','0005_finance_period_closes',
       '0006_professionals','0007_assets','0008_inventory_ledger','0009_workflow_approvals','0010_resource_allocations','0011_inventory_consumption','0012_field_service_measurements','0013_workflow_business_commands','0014_manual_fiscal_documents','0015_fiscal_bigint_integrity','0016_field_service_measurement_lifecycle','0017_enterprise_tenancy_foundation','0018_accounting_invoice_links','0019_native_invoice_posting_rules','0020_receivable_cash_ledger','0021_chart_accounts_tenant_unique','0022_native_payable_accounting','0023_procurement_supplier_three_way_match','0024_enterprise_owner_query_indexes','0025_controlling_budgets','0025_finance_payment_runs','0026_bank_assisted_match_batches','0027_finance_collection_cases','0028_enterprise_project_cost_allocations','0029_enterprise_os_work_packages','0030_enterprise_external_references','0031_enterprise_external_reference_review','0032_enterprise_cnae_activities','0033_cisne_dual_owner_declarations','0034_service_need_to_execution','0035_service_ops_enterprise_commercial_field','0036_cisne_individual_auth_and_evidence','0037_service_plan_revision_and_acceptance','0038_service_measurement_finance_bridge','0039_service_material_catalog_binding','0040_service_enterprise_execution_and_supply','0041_mrp_approval_revocation',
+      '0060_enterprise_legacy_owner_bridge','0061_enterprise_exception_treatments',
     ];
     await assertPreserved(scoped,canonical);
     await guardImmutableAudit(scoped);
