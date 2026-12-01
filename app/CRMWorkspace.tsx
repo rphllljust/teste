@@ -88,7 +88,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     finally{setLoading(false);}
   },[]);
   useEffect(()=>{
-    if(!snapshot){setConsistency(null);return;}
+    if(!snapshot)return;
     const controller=new AbortController();
     void fetch('/api/crm/opportunities/consistency',{credentials:'same-origin',cache:'no-store',signal:controller.signal})
       .then(async r=>{if(!r.ok)throw Error('Verificação comercial indisponível');return r.json() as Promise<CRMConsistency>;})
