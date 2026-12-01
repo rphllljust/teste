@@ -25,7 +25,11 @@ async function provision(){
         );
       }
       await client.query(
-        "INSERT INTO enterprise_tenant_memberships(tenant_id,actor_id,role,status,created_at) VALUES($1,$2,$3,'active',now()) ON CONFLICT DO UPDATE SET role=EXCLUDED.role,status='active'",
+        "UPDATE enterprise_tenant_memberships SET role=$3,status='active' WHERE tenant_id=$1 AND actor_id=$2",
+        [tenantId,identity.actor,identity.role],
+      );
+      await client.query(
+        "INSERT INTO enterprise_tenant_memberships(tenant_id,actor_id,role,status,created_at) VALUES($1,$2,$3,'active',now()) ON CONFLICT DO NOTHING",
         [tenantId,identity.actor,identity.role],
       );
       const credential=await hashPersonalPassword(identity.password);
