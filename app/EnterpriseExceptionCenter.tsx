@@ -43,6 +43,23 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
  const [revision,setRevision]=useState(0),[asOf,setAsOf]=useState('');
  const [data,setData]=useState<ResponseData|null>(null),[error,setError]=useState('');
  const [loading,setLoading]=useState(true);
+ function exportVisiblePage(){
+  if(!data?.items.length)return;
+  const cell=(value:unknown)=>{
+   let text=String(value??'');
+   // Prefix spreadsheet formula triggers so opening a CSV cannot execute formulas.
+   if(/^[=+@\\-\\t\\r]/.test(text))text="'"+text;
+   return '"'+text.replace(/"/g,'""')+'"';
+  };
+  const heading=['ID','Regra','Gravidade','Domínio','Documento','Data','Valor escalado'];
+  const values=data.items.map(item=>[item.exceptionKey??item.id,item.code,item.severity,item.category,
+   item.title,item.date,item.amountScaled]);
+  const csv=[heading,...values].map(line=>line.map(cell).join(';')).join('\\r\\n');
+  const blob=new Blob(['\\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob),anchor=document.createElement('a');
+  anchor.href=url;anchor.download='cisne-pendencias-pagina-'+page+'.csv';
+  document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+ }
  useEffect(()=>{
   const controller=new AbortController();
   const timer=setTimeout(async()=>{
@@ -84,6 +101,8 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
       placeholder="Documento ou regra" onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label>
     <label>Vencimento de referência<input type="date" value={asOf} onChange={e=>{setAsOf(e.target.value);setPage(1);}}/></label>
     <span>{data?.summary.total??0} ocorrência(s) neste filtro</span>
+    <button type="button" className="secondary" disabled={!data?.items.length}
+      onClick={exportVisiblePage}>Exportar página CSV</button>
    </div>
    {loading?<p role="status" className="finance-tier1-loading">Auditando documentos e vínculos autorizados…</p>:
     data&&<>
