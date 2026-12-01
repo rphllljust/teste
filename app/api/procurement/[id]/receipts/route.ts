@@ -29,7 +29,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const receiptId = input.key;
     const now = new Date().toISOString();
-    const result = { ok: true, resource: { type: 'procurementReceipt', id: receiptId, orderId: id } };
+    let status: 'approved' | 'received' = 'approved';
+    const result = { ok: true, resource: { type: 'procurementReceipt', id: receiptId, orderId: id }, get state() { return status; } };
     await db.transaction(async query => {
       const order = await query('SELECT status,row_version AS "rowVersion" FROM supplier_purchase_orders WHERE id=$1 AND owner_id=$2 FOR UPDATE', [id, context!.actorId]);
       if (!order.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Pedido indisponível.');
@@ -52,11 +53,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
       const complete = await query(`SELECT NOT EXISTS (SELECT 1 FROM supplier_purchase_order_lines l WHERE l.order_id=$1 AND l.owner_id=$2 AND
         COALESCE((SELECT SUM(accepted_quantity+rejected_quantity) FROM procurement_receipt_lines WHERE order_line_id=l.id),0) < l.quantity) AS complete`, [id, context!.actorId]);
-      const status = (complete.rows[0] as { complete: boolean }).complete ? 'received' : 'approved';
+      status = (complete.rows[0] as { complete: boolean }).complete ? 'received' : 'approved';
       await query('UPDATE supplier_purchase_orders SET status=$1,row_version=row_version+1,received_at=CASE WHEN $1=\'received\' THEN $2 ELSE received_at END,updated_at=$2 WHERE id=$3 AND owner_id=$4', [status, now, id, context!.actorId]);
       await query(`INSERT INTO procurement_commands(id,actor_id,entity_type,entity_id,command,request_hash,result,correlation_id,created_at)
         VALUES($1,$2,'supplierPurchaseOrder',$3,'receive',$4,$5,$6,$7)`, [input.key, context!.actorId, id, hash, JSON.stringify({ ...result, status }), context!.correlationId, now]);
     });
-    return respond(result, context, 201);
+    return respond({ ...result, status }, context, 201);
   } catch (error) { return failure(error, context); }
 }
