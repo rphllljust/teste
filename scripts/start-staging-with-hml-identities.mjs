@@ -25,7 +25,7 @@ async function provision(){
         );
       }
       await client.query(
-        'INSERT INTO enterprise_tenant_memberships(tenant_id,actor_id,role,created_at) VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING',
+        "INSERT INTO enterprise_tenant_memberships(tenant_id,actor_id,role,status,created_at) VALUES($1,$2,$3,'active',now()) ON CONFLICT DO UPDATE SET role=EXCLUDED.role,status='active'",
         [tenantId,identity.actor,identity.role],
       );
       const credential=await hashPersonalPassword(identity.password);
