@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 import { GET, POST } from '../../app/api/crm/route';
 import { GET as proposalDetail } from '../../app/api/proposals/[id]/route';
+import {POST as proposalCommand} from '../../app/api/proposals/[id]/commands/route';
 import { GET as opportunityDetail } from '../../app/api/crm/opportunities/[id]/route';
 import { GET as consistency } from '../../app/api/crm/opportunities/consistency/route';
 
@@ -360,4 +361,40 @@ test('real PostgreSQL denies loss of accepted commercial commitment and exposes 
  assert.equal(foreign.status,200);
  const foreignData=await foreign.json() as {items:Array<{id:string}>};
  assert.ok(!foreignData.items.some(x=>x.id===dealId));
+});
+
+test('accepted linked proposal atomically wins CRM without losing source audit or allowing cross-actor approval',async()=>{
+ await cleanup();
+ const lead=randomUUID(),opportunity=randomUUID(),proposal=randomUUID();
+ await pool.query('INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$4,$4)',
+  [clientId,owner,'Cliente aceite atômico CI',now]);
+ const created=await send({action:'createLead',key:randomUUID(),lead:{id:lead,
+  contactName:'Cliente comercial',companyName:'CISNE Homologação',contactEmail:null,source:'manual'}});
+ assert.equal(created.status,201);
+ assert.equal((await send({action:'qualifyLead',key:randomUUID(),leadId:lead,expectedVersion:1,
+  outcome:'qualified',clientId})).status,200);
+ assert.equal((await send({action:'createOpportunity',key:randomUUID(),opportunity:{
+  id:opportunity,leadId:lead,title:'Negócio com proposta aceita',amountCents:100000}})).status,201);
+ assert.equal((await send({action:'changeStage',key:randomUUID(),opportunityId:opportunity,
+  expectedVersion:1,stage:'proposal'})).status,200);
+ const drafted=await send({action:'createDraftProposal',key:randomUUID(),opportunityId:opportunity,
+  proposalId:proposal,expectedVersion:2,scope:'Serviço comercial da homologação',validUntil:'2099-12-31'});
+ assert.equal(drafted.status,201,JSON.stringify(await drafted.clone().json()));
+ const route={params:Promise.resolve({id:proposal})};
+ const call=(action:object,who=owner)=>proposalCommand(
+  req('POST',action,who),route);
+ assert.equal((await call({command:'issue',key:randomUUID(),version:1})).status,200);
+ const invalid=await call({command:'accept',key:randomUUID(),version:2,reference:'ACEITE-CRM-UAT'},other);
+ assert.equal(invalid.status,404);
+ const accept={command:'accept',key:randomUUID(),version:2,reference:'ACEITE-CRM-UAT'};
+ const accepted=await call(accept);
+ assert.equal(accepted.status,200,JSON.stringify(await accepted.clone().json()));
+ assert.equal((await call(accept)).status,200,'idempotent replay must not reapply CRM state');
+ const crm=await pool.query('SELECT stage,row_version FROM crm_opportunities WHERE id=$1',[opportunity]);
+ assert.equal(crm.rows[0].stage,'won');
+ assert.equal(crm.rows[0].row_version,3);
+ const history=await pool.query("SELECT count(*)::int n FROM crm_commands WHERE resource_id=$1 AND action='proposalAccepted'",[opportunity]);
+ assert.equal(history.rows[0].n,1,'one immutable sync event');
+ const lost=await send({action:'changeStage',key:randomUUID(),opportunityId:opportunity,expectedVersion:3,stage:'lost'});
+ assert.equal(lost.status,409);
 });
