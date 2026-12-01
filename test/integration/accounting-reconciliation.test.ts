@@ -5,6 +5,7 @@ import {Pool} from 'pg';
 import {closeDatabase} from '../../db/raw';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {GET as reconciliation} from '../../app/api/accounting/reconciliation/route';
+import {GET as financialAssurance} from '../../app/api/finance/integrity-dossier/route';
 import {POST as postJournal} from '../../app/api/accounting/journals/route';
 import {POST as linkInvoice} from '../../app/api/accounting/invoice-links/route';
 import {POST as reverseJournal} from '../../app/api/accounting/journals/[id]/reverse/route';
@@ -151,4 +152,20 @@ test('manual invoice link enforces same actor, equal journal balance, replay and
   assert.equal(reversed.status,201,JSON.stringify(await reversed.clone().json()));
   const after=await reconciliation(setTestIdentity(new Request(url),owner));
   assert.equal((await after.json() as {summary:{verifiedPostingCount:number;withoutVerifiedPostingCount:number}}).summary.verifiedPostingCount,0);
+});
+
+test('finance evidence dossier reads owner scoped invoice, posting and bank facts without mutations',async()=>{
+ const first=await financialAssurance(setTestIdentity(new Request('http://localhost/api/finance/integrity-dossier?asOf=2027-05-01'),owners[0]));
+ assert.equal(first.status,200,JSON.stringify(await first.clone().json()));
+ const data=await first.json() as {documents:{invoices:number};findings:Array<{code:string;count:number}>;readiness:{status:string}};
+ assert.equal(data.documents.invoices,1);
+ assert.ok(data.findings.some(f=>f.code==='INVOICE_GL_UNVERIFIED'));
+ assert.notEqual(data.readiness.status,'unproven');
+ const other=await financialAssurance(setTestIdentity(new Request('http://localhost/api/finance/integrity-dossier'),randomUUID()));
+ assert.equal(other.status,200);
+ const empty=await other.json() as {documents:{invoices:number;payables:number};readiness:{status:string}};
+ assert.equal(empty.documents.invoices,0);
+ assert.equal(empty.documents.payables,0);
+ assert.equal(empty.readiness.status,'unproven','zero evidence must not be marked certified');
+ assert.equal((await financialAssurance(setTestIdentity(new Request('http://localhost/api/finance/integrity-dossier?asOf=invalid'),owners[0]))).status,400);
 });

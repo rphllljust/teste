@@ -188,6 +188,21 @@ const source=[
  ')'
 ].join(' ');
 
+/**
+ * Evaluate exactly one active persisted exception for its canonical ledger
+ * owner. This is read-only and must be invoked only after authenticated ACL.
+ * Treatment notes can never substitute for disappearance of source evidence.
+ */
+export async function isPersistedExceptionOpen(
+ query:(sql:string,params?:unknown[])=>Promise<{rows:Array<Record<string,unknown>>}>,
+ ownerId:string,categoryCode:string,ruleCode:string,entityId:string,asOf:string,
+):Promise<boolean>{
+ const r=await query(source+
+   " SELECT EXISTS(SELECT 1 FROM events WHERE category=$3 AND code=$4 AND entity_id=$5) AS open",
+   [ownerId,asOf,categoryCode,ruleCode,entityId]);
+ return r.rows[0]?.open===true;
+}
+
 type CategoryRow={category:string;total:number};
 type ExceptionRow={category:string;code:string;severity:string;entity_id:string;order_id:string|null;
  title:string;module:string;reference_date:string;amount_scaled:string};
