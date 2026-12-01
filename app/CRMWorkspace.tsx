@@ -20,6 +20,7 @@ type Snapshot = {
   error?:string;code?:string;
 };
 type Notice = {message:string;error:boolean};
+type CRMConsistency = {items:Array<{id:string;title:string;stage:string;findings:string[];needsReview:boolean}>};
 type OpportunityProjection = {
   id:string; leadId:string; title:string; amountCents:string; stage:string;
   rowVersion:number; createdAt:string; updatedAt:string;
@@ -47,6 +48,7 @@ function parseMoney(input:string):number{
 
 function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(proposalId?:string)=>void}){
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
+  const [consistency,setConsistency]=useState<CRMConsistency|null>(null);
   const [loading,setLoading]=useState(true),[sending,setSending]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState<Notice|null>(null);
   const [needsAuth,setNeedsAuth]=useState(false),[loginBusy,setLoginBusy]=useState(false);
@@ -85,6 +87,15 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     }catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar o CRM.');}
     finally{setLoading(false);}
   },[]);
+  useEffect(()=>{
+    if(!snapshot){setConsistency(null);return;}
+    const controller=new AbortController();
+    void fetch('/api/crm/opportunities/consistency',{credentials:'same-origin',cache:'no-store',signal:controller.signal})
+      .then(async r=>{if(!r.ok)throw Error('Verificação comercial indisponível');return r.json() as Promise<CRMConsistency>;})
+      .then(result=>{if(!controller.signal.aborted)setConsistency(result);})
+      .catch(()=>{if(!controller.signal.aborted)setConsistency(null);});
+    return()=>controller.abort();
+  },[snapshot]);
   useEffect(()=>{
     // Schedule the initial network read after commit; do not synchronously
     // cascade a loading-state update from an effect.
@@ -246,6 +257,17 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       <div><span>Oportunidades ganhas</span><strong>{snapshot?snapshot.opportunities.filter(o=>o.stage==='won').length:'—'}</strong><small>Concluídas</small></div>
     </div>
 
+    {consistency?.items.some(x=>x.needsReview)&&<section className="cisne-crm-alert" aria-label="Divergências comerciais identificadas">
+      <CircleAlert size={18}/>
+      <div><strong>Compromissos comerciais que exigem revisão</strong>
+       <p>Estados divergentes são identificados sem alterar contratos ou oportunidades automaticamente.</p>
+       {consistency.items.filter(x=>x.needsReview).slice(0,8).map(x=><div key={x.id}>
+        <button type="button" className="secondary" onClick={()=>void openOpportunity(x.id)}>
+         {x.title} — {x.findings.join(', ')} <ArrowRight size={13}/>
+        </button>
+       </div>)}
+      </div>
+    </section>}
     <div className="cisne-crm-toolbar">
       <div className="cisne-crm-tabs" role="tablist" aria-label="Áreas comerciais">
         <button role="tab" aria-selected={tab==='leads'} className={tab==='leads'?'selected':''}
