@@ -2176,13 +2176,20 @@ function HomeView() {
                             : "Registre uma ordem para definir o cliente, a atividade e o escopo da operação.")}
                       </p>
                       {error ? (
-                        <button
-                          className="secondary"
-                          onClick={() => void load()}
-                        >
-                          <RefreshCw size={15} />
-                          Tentar novamente
-                        </button>
+                        <>
+                          {/autentic|sessão|sessao|login|forbidden|proibid/i.test(error) && (
+                            <Link className="secondary" href="/staging-login">
+                              Entrar na homologação
+                            </Link>
+                          )}
+                          <button
+                            className="secondary"
+                            onClick={() => void load()}
+                          >
+                            <RefreshCw size={15} />
+                            Tentar novamente
+                          </button>
+                        </>
                       ) : summary.total ? (
                         <button
                           className="secondary"
