@@ -26,7 +26,7 @@ type Treatment={id:string;tenant_id:string;owner_id:string;category:string;rule_
 async function member(q:Query,tenantId:string,actorId:string){
  const a=await q("SELECT m.role FROM enterprise_tenant_memberships m "+
  "JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active' "+
- "WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active' FOR SHARE OF m,t",
+ "WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active'",
  [tenantId,actorId]);
  if(!a.rows.length)throw new ApiError(404,'NOT_FOUND','Empresa não autorizada.');
  return String(a.rows[0].role);
