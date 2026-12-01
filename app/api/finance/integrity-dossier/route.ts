@@ -37,7 +37,7 @@ export async function financeEvidence(q:Query,ownerId:string,asOf:string){
     "LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id "+
     "WHERE o.owner_id=$1 AND NOT COALESCE((l.id IS NOT NULL AND l.amount=s.amount AND l.kind=s.kind "+
     "AND l.effective_date=s.effective_date AND j.effective_date=s.effective_date "+
-    "AND j.status='posted' AND j.reversal_of IS NULL "+
+    "AND j.status='posted' "+
     "AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id)),FALSE)"},
   {code:'PAYMENT_GL_UNVERIFIED',domain:'accounting',blocking:true,
    sql:"SELECT count(*)::int n,COALESCE(sum(pay.amount),0)::text amount "+
@@ -46,7 +46,7 @@ export async function financeEvidence(q:Query,ownerId:string,asOf:string){
     "LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=p.actor_id "+
     "WHERE p.actor_id=$1 AND NOT COALESCE((l.id IS NOT NULL AND l.amount=pay.amount AND l.kind=pay.kind "+
     "AND l.effective_date=pay.effective_date AND j.effective_date=pay.effective_date "+
-    "AND j.status='posted' AND j.reversal_of IS NULL "+
+    "AND j.status='posted' "+
     "AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id)),FALSE)"},
   {code:'BANK_LINE_UNMATCHED',domain:'treasury',blocking:false,
    sql:"SELECT count(*)::int n,COALESCE(sum(abs(l.amount)),0)::text amount "+
