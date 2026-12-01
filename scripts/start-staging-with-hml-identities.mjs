@@ -34,6 +34,7 @@ async function provision(){
         [identity.actor,identity.login,credential.salt,credential.hash],
       );
     }
+    await client.query('DELETE FROM cisne_login_attempts');
     await client.query('COMMIT');
     console.info('CISNE_HML_IDENTITIES_PROVISIONED');
   }catch(error){
