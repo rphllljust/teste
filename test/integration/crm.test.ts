@@ -382,7 +382,7 @@ test('accepted linked proposal atomically wins CRM without losing source audit o
  assert.equal(drafted.status,201,JSON.stringify(await drafted.clone().json()));
  const route={params:Promise.resolve({id:proposal})};
  const call=(action:object,who=owner)=>proposalCommand(
-  req('POST','/api/proposals/'+proposal+'/commands',who,action),route);
+  req('POST',action,who),route);
  assert.equal((await call({command:'issue',key:randomUUID(),version:1})).status,200);
  const invalid=await call({command:'accept',key:randomUUID(),version:2,reference:'ACEITE-CRM-UAT'},other);
  assert.equal(invalid.status,404);
