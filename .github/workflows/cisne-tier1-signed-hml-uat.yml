@@ -1,0 +1,41 @@
+name: CISNE Tier 1 — signed three-persona HML acceptance (read only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_strict_no_go:
+        description: 'Run strictly authenticated UAT proof; FAIL if any credential, role, employee assignment or real business fixture is missing'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cisne-tier1-three-persona-hml
+  cancel-in-progress: false
+
+jobs:
+  verified-three-persona-uat:
+    if: ${{ inputs.accept_strict_no_go }}
+    name: Protected HML — 2 owner identities + assigned employee + 26 real checkpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CISNE_HML_INDIVIDUAL_UAT_REQUIRED: '1'
+      CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+      CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+      CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+      CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+      CISNE_HML_EMPLOYEE_LOGIN: ${{ secrets.CISNE_HML_EMPLOYEE_LOGIN }}
+      CISNE_HML_EMPLOYEE_PASSPHRASE: ${{ secrets.CISNE_HML_EMPLOYEE_PASSPHRASE }}
+      CISNE_HML_UAT_TENANT_ID: ${{ secrets.CISNE_HML_UAT_TENANT_ID }}
+      CISNE_HML_UAT_NEED_ID: ${{ secrets.CISNE_HML_UAT_NEED_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Fail closed unless all three signed sessions and real persisted tenant/need are proven
+        run: node test/hml-strict-three-persona-uat.mjs

@@ -175,6 +175,14 @@ jobs:
             '0031_enterprise_external_reference_review',
             '0032_enterprise_cnae_activities',
             '0033_cisne_dual_owner_declarations',
+            '0034_service_need_to_execution',
+            '0035_service_ops_enterprise_commercial_field',
+            '0036_cisne_individual_auth_and_evidence',
+            '0037_service_plan_revision_and_acceptance',
+            '0038_service_measurement_finance_bridge',
+            '0039_service_material_catalog_binding',
+            '0040_service_enterprise_execution_and_supply',
+          '0041_mrp_approval_revocation',
           ];
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;

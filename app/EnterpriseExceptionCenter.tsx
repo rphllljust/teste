@@ -2,20 +2,32 @@
 import {useEffect,useState} from 'react';
 import {ArrowRight,AlertTriangle,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
-type Category='all'|'procurement'|'operations'|'measurements'|'billing'|'accounting'|'receivables'|'payables'|'treasury';
+import EnterpriseTransactionIntegrity from './EnterpriseTransactionIntegrity';
+type Category='all'|'procurement'|'inventory'|'capacity'|'operations'|'measurements'|'billing'|'accounting'|'receivables'|'payables'|'treasury';
 type Finding={id:string;category:Category;code:string;severity:'warning'|'critical';
  title:string;orderId:string|null;module:string;date:string;amountScaled:string};
 type ResponseData={asOf:string;items:Finding[];
  summary:{total:number;allOpen:number;byCategory:{category:Category;total:number}[]};
  pageInfo:{page:number;hasMore:boolean};warnings:string[];error?:string};
-const labels:Record<Category,string>={all:'Todos os domínios',procurement:'Compras',operations:'Operações',measurements:'Medições',
+const labels:Record<Category,string>={all:'Todos os domínios',procurement:'Compras',inventory:'Estoque',capacity:'Recursos',operations:'Operações',measurements:'Medições',
  billing:'Faturamento',accounting:'Contabilidade',receivables:'Recebíveis',payables:'Contas a pagar',treasury:'Bancos'};
 const descriptions:Record<string,string>={
  PURCHASE_ORDER_LATE:'Pedido aprovado com prazo previsto ultrapassado e recebimento não concluído',
- COMPLETED_WITHOUT_MEASUREMENT:'Ordem concluída sem medição documentada',
+ FREE_STOCK_BELOW_MINIMUM:'Saldo físico disponível após reservas caiu abaixo do mínimo cadastrado',
+ RECEIPT_STOCK_MISMATCH:'Quantidade recebida aceita difere do movimento efetivo de entrada no estoque',
+ ASSET_IN_MAINTENANCE_ALLOCATED:'Equipamento fora de serviço mantém agenda operacional ativa',
+ BOOKING_ON_FINISHED_OS:'Alocação permanece ativa em OS concluída ou cancelada',
+ RECEIPT_WITHOUT_BANK_MATCH:'Recebimento ativo sem correspondência a extrato bancário importado',
+ PAYMENT_WITHOUT_BANK_MATCH:'Pagamento ao fornecedor ainda não conciliado com o extrato',
+ COMPLETED_WITHOUT_MEASUREMENT:'Ordem concluída sem medição ativa (medições canceladas não encerram a pendência)',
+ MEASUREMENT_PENDING_APPROVAL:'Medição em rascunho ou submetida, aguardando aprovação formal',
+ EXECUTION_NOT_MEASURED:'Apontamento de execução ativo sem medição válida vinculada',
  APPROVED_UNBILLED:'Medição aprovada sem faturamento vinculado',
  INVOICE_WITHOUT_RECEIVABLE:'Fatura registrada sem título a receber vinculado',
  INVOICE_JOURNAL_UNVERIFIED:'Fatura sem diário publicado e não estornado comprovado',
+ PAYABLE_GL_UNVERIFIED:'Obrigação de fornecedor sem reconhecimento contábil comprovado',
+ PAYMENT_GL_UNVERIFIED:'Pagamento ou estorno sem diário contábil compatível com valor, tipo e data',
+ RECEIPT_GL_UNVERIFIED:'Recebimento ou estorno sem diário contábil compatível com valor, tipo e data',
  RECEIVABLE_OVERDUE:'Título a receber com saldo aberto após vencimento',
  PAYABLE_OVERDUE:'Obrigação a pagar com saldo aberto após vencimento',
  BANK_LINE_UNMATCHED:'Linha de extrato importado sem conciliação bancária ativa',
@@ -45,12 +57,12 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
   },0);
   return()=>{clearTimeout(timer);controller.abort();};
  },[category,page,asOf,revision]);
- return <section className="enterprise-exception-center" aria-label="Fila transversal de exceções empresariais">
+ return <div><EnterpriseTransactionIntegrity/><section className="enterprise-exception-center" aria-label="Fila transversal de exceções empresariais">
   <header className="enterprise-exception-heading">
    <div><span className="eyebrow">CONTROLE TRANSVERSAL</span><h2>
     <AlertTriangle size={16}/> Pendências entre módulos
     {data&&<small>{data.summary.allOpen} ocorrência(s) documentada(s)</small>}</h2>
-    <p>Compras → execução → medição → faturamento → financeiro → bancos → contabilidade.</p>
+    <p>Compras → estoque → recursos → execução → medição → faturamento → financeiro → bancos → contabilidade. Fontes sem escrituração aparecem como exceções, não como fatos concluídos.</p>
    </div>
    <div><button className="secondary" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>
     {open?'Recolher fila':'Inspecionar fila'} <ArrowRight size={14}/></button>
@@ -94,5 +106,5 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
      </details>
     </>}
   </div>}
- </section>;
+ </section></div>;
 }
