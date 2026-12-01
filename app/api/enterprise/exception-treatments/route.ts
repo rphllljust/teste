@@ -96,8 +96,9 @@ export async function POST(request:Request){
    const now=new Date().toISOString(),today=now.slice(0,10);
    const prior=await q('SELECT * FROM enterprise_exception_treatments WHERE id=$1 AND tenant_id=$2 FOR UPDATE',
     [data.id,data.tenantId]);
-   let current=prior.rows[0] as Treatment|undefined;
-   let state:Treatment['status'],from:string|null=current?.status??null,evidence:string|null=null;
+   const current=prior.rows[0] as Treatment|undefined;
+   let state:Treatment['status'],evidence:string|null=null;
+   const from:string|null=current?.status??null;
    if(data.action==='assign'){
     if(!owner)throw new ApiError(403,'FORBIDDEN','Somente o proprietário atribui pendências.');
     if(current)throw new ApiError(409,'TREATMENT_EXISTS','Tratamento já registrado.');
