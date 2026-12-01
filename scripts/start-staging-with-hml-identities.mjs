@@ -13,7 +13,7 @@ async function provision(){
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
-    const tenant=await client.query("SELECT id FROM enterprise_tenants WHERE slug='kakka' AND status='active' LIMIT 1");
+    const tenant=await client.query("SELECT id FROM enterprise_tenants WHERE status='active' ORDER BY created_at LIMIT 1");
     if(!tenant.rows.length) throw new Error('HML_TENANT_NOT_FOUND');
     const tenantId=tenant.rows[0].id;
     for(const identity of identities){
