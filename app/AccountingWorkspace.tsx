@@ -3,6 +3,12 @@ import {useCallback,useEffect,useState} from 'react';
 import {moneyScaled,parseAmount} from '../lib/domain/orders';
 import {EnterprisePageHeader,EnterpriseObjectSummary, EnterpriseObjectSectionNavigation} from './components/enterprise/EnterprisePrimitives';
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from './components/enterprise/EnterpriseSmartGrid';
+type FinanceEvidence={
+ documents:{invoices:number;payables:number;receipts:number;payments:number;statements:number};
+ findings:Array<{code:string;domain:string;blocking:boolean;count:number;amountScaled:string}>;
+ readiness:{status:'ready'|'blocked'|'unproven';canCertify:boolean;accountingBlockers:number;bankEvidenceUnresolved:boolean};
+ generatedAt?:string;
+};
 type Account={id:string;code:string;name:string;type:string;active:number};
 type PostingRule={id:string;sourceType:string;debitAccountId:string;creditAccountId:string;active:number;rowVersion:number};
 type PayablePolicyType='payable_accrual'|'payable_payment';
@@ -23,11 +29,24 @@ export default function AccountingWorkspace(){
  const [payablePolicies,setPayablePolicies]=useState<Record<PayablePolicyType,PostingRule|null>>({payable_accrual:null,payable_payment:null});
  const [payablePolicyLoading,setPayablePolicyLoading]=useState(true);
  const [payablePolicyErrors,setPayablePolicyErrors]=useState<Record<PayablePolicyType,string>>({payable_accrual:'',payable_payment:''});
+ const [integrity,setIntegrity]=useState<FinanceEvidence|null>(null),[integrityError,setIntegrityError]=useState('');
+ const [integrityRevision,setIntegrityRevision]=useState(0);
  const [reconStatus,setReconStatus]=useState<'all'|'verified'|'unverified'|'reversed'>('all'),[reconPage,setReconPage]=useState(1);
  const [reconciliation,setReconciliation]=useState<Reconciliation|null>(null),[reconciliationError,setReconciliationError]=useState(''),[linking,setLinking]=useState<{key:string;id:string;journalId:string}|null>(null);
  const [accounts,setAccounts]=useState<Account[]>([]),[entries,setEntries]=useState<Entry[]>([]),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[creatingAccount,setCreatingAccount]=useState(false),[creatingEntry,setCreatingEntry]=useState(false),[saving,setSaving]=useState(false),[accountKey,setAccountKey]=useState(''),[entryKey,setEntryKey]=useState(''),[lines,setLines]=useState<Row[]>([]),[detail,setDetail]=useState<{entry:Entry;lines:JournalLine[]}|null>(null),[reversing,setReversing]=useState<{key:string;originalId:string}|null>(null);
  const load=useCallback(async()=>{setLoading(true);setError('');try{const [ar,jr]=await Promise.all([fetch('/api/accounting/accounts'),fetch('/api/accounting/journals?page='+page)]);const a=await readAccountingJson<{items:Account[];error?:string}>(ar),j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);if(!ar.ok||!jr.ok)throw new Error(a.error??j.error);setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);}catch(e){setError(e instanceof Error?e.message:'Contabilidade indisponível.');}finally{setLoading(false);}},[page]);
  useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>clearTimeout(t);},[load]);
+ useEffect(()=>{
+  const controller=new AbortController();
+  void fetch('/api/finance/integrity-dossier',{credentials:'same-origin',cache:'no-store',signal:controller.signal})
+   .then(async response=>{
+    const data=await readAccountingJson<FinanceEvidence&{error?:string}>(response);
+    if(!response.ok)throw Error(data.error??'Evidências financeiras indisponíveis.');
+    if(!controller.signal.aborted){setIntegrity(data);setIntegrityError('');}
+   }).catch(error=>{if(!controller.signal.aborted){setIntegrity(null);
+    setIntegrityError(error instanceof Error?error.message:'Evidências indisponíveis.');}});
+  return()=>controller.abort();
+ },[integrityRevision]);
  useEffect(()=>{
    const controller=new AbortController();
    fetch('/api/accounting/reconciliation?'+new URLSearchParams({status:reconStatus,page:String(reconPage),pageSize:'20'}),{signal:controller.signal}).then(async response=>{
@@ -255,6 +274,22 @@ export default function AccountingWorkspace(){
      <button type="submit" className="secondary" disabled={saving||!debitAccounts.length||!creditAccounts.length}>Salvar política de {type==='payable_accrual'?'obrigações':'pagamentos'}</button>
     </form>;
    })}
+ </section>
+ <section className="linked-info" aria-label="Matriz documental de prontidão financeira">
+  <div className="worklist-tools"><strong>Integridade de ponta a ponta · evidências persistidas</strong>
+   <button type="button" className="secondary" onClick={()=>setIntegrityRevision(n=>n+1)}>Revalidar evidências</button>
+  </div>
+  {integrityError?<p role="alert">{integrityError}</p>:!integrity?<p role="status">Comparando livros de origem…</p>:<>
+   <p role="status"><strong>{integrity.readiness.status==='ready'?'Evidência documental sem pendência detectada':integrity.readiness.status==='unproven'?'SEM EVIDÊNCIA: nenhum documento no escopo':'BLOQUEADO: diferenças entre os módulos'}</strong>. A ausência de registros não autoriza GO.</p>
+   <p>Faturas: {integrity.documents.invoices} · Obrigações: {integrity.documents.payables} · Recebimentos: {integrity.documents.receipts} · Pagamentos: {integrity.documents.payments} · Extratos: {integrity.documents.statements}</p>
+   <div className="table-wrap"><table aria-label="Inconsistências financeiras por origem">
+    <thead><tr><th>Verificação</th><th>Documentos</th><th>Valor escalado</th><th>Gravidade</th></tr></thead>
+    <tbody>{integrity.findings.map(f=><tr key={f.code}>
+     <td>{f.code}</td><td>{f.count}</td><td>{moneyScaled(f.amountScaled)}</td><td>{f.blocking?'Contabilização':'Conciliação / alerta'}</td>
+    </tr>)}</tbody>
+   </table></div>
+   <p>A regularização exige comandos autorizados nos módulos de origem; esta matriz é somente de leitura.</p>
+  </>}
  </section>
  <section className="linked-info" aria-label="Conciliação contábil de faturamento">
    <strong>Conciliação de origem</strong>
