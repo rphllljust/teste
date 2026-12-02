@@ -338,7 +338,15 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const lk=(who:string,actorId:string,prof:string)=>linkEmployee(post(who,{commandKey:randomUUID(),employeeActorId:actorId,professionalId:prof}),tp(tenantA));
  assert.equal((await lk(admin,employee,professional)).status,403);
  assert.equal((await lk(abrahim,outsider,professional)).status,404,'link target must be tenant member');
- assert.equal((await lk(rafael,employee,professional)).status,201);
+ assert.equal((await lk(abrahim,admin,professional)).status,404,'non-operator cannot be linked');
+ assert.equal((await lk(abrahim,employee2,professional2)).status,404,'operator without personal login cannot be linked');
+ const employeeLink={commandKey:randomUUID(),employeeActorId:employee,professionalId:professional};
+ assert.equal((await linkEmployee(post(rafael,employeeLink),tp(tenantA))).status,201);
+ assert.equal((await linkEmployee(post(rafael,employeeLink),tp(tenantA))).status,200,'same command replays safely');
+ const auditLink=await pool.query(
+  "SELECT count(*)::int AS n FROM enterprise_permission_events WHERE tenant_id=$1 AND action='employee.professional.linked' AND resource_id=$2",
+  [tenantA,employee]);
+ assert.equal(Number(auditLink.rows[0]?.n),1,'replay must not duplicate audit evidence');
  const readiness=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
  assert.equal(readiness.status,'READY_FOR_PERSONAL_UAT','all three synthetic actors are configured and linked');
  assert.equal(readiness.findings.every(x=>x.ok),true);

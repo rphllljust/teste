@@ -212,12 +212,28 @@ export async function employeeInbox(q:Query,c:Ctx){
 }
 
 export async function linkEmployeeProfessional(q:Query,c:Ctx,d:z.infer<typeof linkEmployee>){
+ await memberRole(q,c.tenantId,c.actorId);
  await requireOwner(q,c,'vincular empregados a profissionais');
- const m=await q(`SELECT 1 FROM enterprise_tenant_memberships WHERE tenant_id=$1 AND actor_id=$2 AND status='active'`,[c.tenantId,d.employeeActorId]);
- if(!m.rows.length)throw new ApiError(404,'NOT_FOUND','Empregado não é membro autenticado desta empresa.');
- const p=await q(`SELECT p.id FROM professionals p JOIN cisne_erp_owner_declarations o ON o.identity_actor_id=p.owner_id
-  WHERE p.id=$1 AND p.status='active' AND o.identity_state='verified'`,[d.professionalId]);
- if(!p.rows.length)throw new ApiError(404,'NOT_FOUND','Profissional não encontrado no contexto autorizado.');
+ const requestHash=await fingerprint({scope:'service.employee.link',tenantId:c.tenantId,actorId:c.actorId,body:d});
+ const prior=await q('SELECT actor_id,entity_type,entity_id,request_hash,result FROM business_commands WHERE id=$1 FOR UPDATE',[d.commandKey]);
+ if(prior.rows.length){
+  const row=prior.rows[0];
+  if(row.actor_id!==c.actorId||row.entity_type!=='serviceEmployeeLink'||
+     row.entity_id!==c.tenantId||row.request_hash!==requestHash)
+   throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Chave utilizada para outra vinculação.');
+  return {...JSON.parse(String(row.result)),replayed:true};
+ }
+ const m=await q(`SELECT 1 FROM enterprise_tenant_memberships m
+  JOIN cisne_login_accounts a ON a.actor_id=m.actor_id AND a.enabled=true
+  WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active' AND m.role='operator' FOR SHARE OF m,a`,
+  [c.tenantId,d.employeeActorId]);
+ if(!m.rows.length)throw new ApiError(404,'NOT_FOUND','Operador ativo com credencial pessoal não encontrado nesta empresa.');
+ const p=await q(`SELECT p.id FROM professionals p
+  JOIN cisne_erp_owner_declarations o ON o.identity_actor_id=p.owner_id AND o.identity_state='verified'
+  JOIN enterprise_tenant_memberships m ON m.actor_id=p.owner_id
+    AND m.tenant_id=$2 AND m.role='owner' AND m.status='active'
+  WHERE p.id=$1 AND p.status='active' FOR SHARE OF p,m`,[d.professionalId,c.tenantId]);
+ if(!p.rows.length)throw new ApiError(404,'NOT_FOUND','Profissional ativo não encontrado nos controladores desta empresa.');
  try{
   await q(`INSERT INTO svc_employee_links(tenant_id,employee_actor_id,professional_id,linked_by_actor_id) VALUES($1,$2,$3,$4)`,
    [c.tenantId,d.employeeActorId,d.professionalId,c.actorId]);
@@ -225,7 +241,15 @@ export async function linkEmployeeProfessional(q:Query,c:Ctx,d:z.infer<typeof li
   if(/duplicate key/.test(String((e as Error).message)))throw new ApiError(409,'CONFLICT','Vínculo já existente.');
   throw e;
  }
- return {ok:true};
+ const receipt={ok:true,employeeActorId:d.employeeActorId,professionalId:d.professionalId};
+ const now=new Date().toISOString();
+ await q(`INSERT INTO enterprise_permission_events(id,tenant_id,actor_id,action,resource_id,correlation_id,created_at)
+  VALUES($1,$2,$3,'employee.professional.linked',$4,$5,$6)`,
+  [crypto.randomUUID(),c.tenantId,c.actorId,d.employeeActorId,c.correlationId,now]);
+ await q(`INSERT INTO business_commands(id,actor_id,entity_type,entity_id,command,request_hash,result,correlation_id,created_at)
+  VALUES($1,$2,'serviceEmployeeLink',$3,'link',$4,$5,$6,$7)`,
+  [d.commandKey,c.actorId,c.tenantId,requestHash,JSON.stringify(receipt),c.correlationId,now]);
+ return {...receipt,replayed:false};
 }
 
 async function ownAssignment(q:Query,c:Ctx,needId:string,assignmentId:string){
@@ -369,7 +393,11 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
   case 'assign':{
    await requireOwner(q,c,'atribuir execução');
    state(need,['released'],cmd.command);
-   const l=await q('SELECT 1 FROM svc_employee_links WHERE tenant_id=$1 AND employee_actor_id=$2',[c.tenantId,cmd.employeeActorId]);
+   const l=await q(`SELECT 1 FROM svc_employee_links l
+    JOIN enterprise_tenant_memberships m ON m.tenant_id=l.tenant_id AND m.actor_id=l.employee_actor_id
+      AND m.role='operator' AND m.status='active'
+    JOIN cisne_login_accounts a ON a.actor_id=l.employee_actor_id AND a.enabled=true
+    WHERE l.tenant_id=$1 AND l.employee_actor_id=$2`,[c.tenantId,cmd.employeeActorId]);
    if(!l.rows.length)throw new ApiError(409,'INVALID_STATE','Empregado sem vínculo autenticado com profissional.');
    const id=crypto.randomUUID();
    try{await q('INSERT INTO svc_assignments(id,tenant_id,need_id,employee_actor_id,assigned_by_actor_id) VALUES($1,$2,$3,$4,$5)',[id,c.tenantId,needId,cmd.employeeActorId,c.actorId]);}

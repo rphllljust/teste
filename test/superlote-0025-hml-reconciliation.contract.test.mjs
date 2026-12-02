@@ -42,3 +42,20 @@ test('0025 HML retains original routes and segregated employee identity',async()
  assert.match(field,/record_actual/);
  assert.doesNotMatch(ui,/operational-service-needs|operational-flow/);
 });
+
+test('0026 HML requires personally credentialed operators, tenant-scoped professional and auditable idempotent binding',async()=>{
+ const [domain,endpoint,readinessUi]=await Promise.all([
+  read('lib/application/service-needs.ts'),
+  read('app/api/enterprise/tenants/[id]/employee-links/route.ts'),
+  read('app/ServiceNeedsReadinessPanel.tsx'),
+ ]);
+ assert.match(domain,/JOIN cisne_login_accounts a ON a.actor_id=m.actor_id AND a.enabled=true/);
+ assert.match(domain,/m.role='operator'/);
+ assert.match(domain,/m.tenant_id=\$2 AND m.role='owner'/);
+ assert.match(domain,/entity_type,entity_id,command,request_hash,result,correlation_id/);
+ assert.match(domain,/employee.professional.linked/);
+ assert.match(endpoint,/export async function GET/);
+ assert.match(endpoint,/return respond\(result,ctx,result.replayed\?200:201\)/);
+ assert.match(readinessUi,/Vincular empregado e registrar auditoria/);
+ assert.match(readinessUi,/cada controlador deve entrar com seu próprio login/);
+});
