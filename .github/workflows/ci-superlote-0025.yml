@@ -29,6 +29,8 @@ jobs:
           echo '09cb034e5f10178599c5a504a2bdfc58effe512fb3e2b203f7e65ab3cf187fa1  /tmp/cisne-0025.tar.br' | sha256sum --check
           mkdir -p /tmp/cisne-0025
           tar -xf /tmp/cisne-0025.tar -C /tmp/cisne-0025
+          # Current main uses ten spaces before the operational page conditional.
+          sed -i 's/           ) : page === "Visão operacional" ? (/          ) : page === "Visão operacional" ? (/' /tmp/cisne-0025/cisne-superlote-operacional/scripts/apply-superlote.mjs
           node /tmp/cisne-0025/cisne-superlote-operacional/scripts/apply-superlote.mjs --check "$GITHUB_WORKSPACE"
           node /tmp/cisne-0025/cisne-superlote-operacional/scripts/apply-superlote.mjs "$GITHUB_WORKSPACE"
       - uses: pnpm/action-setup@v4
