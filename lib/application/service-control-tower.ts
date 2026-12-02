@@ -114,14 +114,15 @@ export async function getServiceControlTower(q:Query,c:Context){
  FROM svc_needs n WHERE n.tenant_id=$1 AND n.status<>'rejected'
  ORDER BY CASE n.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
  n.requested_date,n.created_at,n.id LIMIT 200`,[c.tenantId]);
+ const countNonRejected=await q("SELECT count(*)::int AS n FROM svc_needs WHERE tenant_id=$1 AND status<>'rejected'",[c.tenantId]);
  const financialIntegrity={
   invoiceJournalGaps:entries.rows.reduce((total,row)=>total+Number(row.invoice_posting_gaps??0),0),
   receiptJournalGaps:entries.rows.reduce((total,row)=>total+Number(row.receipt_posting_gaps??0),0),
   bankUnmatchedReceipts:entries.rows.reduce((total,row)=>total+Number(row.bank_match_gaps??0),0),
   sampleLimit:200,
-  sampleLimited:Number(kpi.rows[0]?.total??0)>200,
+  sampleLimited:Number(countNonRejected.rows[0]?.n??0)>entries.rows.length,
   scope:'tenant_owned_service_needs_prioritized_sample',
-  note:'As contagens mostram as primeiras 200 necessidades priorizadas, não o universo quando há truncamento. Diário e extrato são conferidos diretamente no PostgreSQL.',
+  note:'As verificações de integridade avaliam até 200 necessidades priorizadas. Quando a amostra for limitada, os totais de lacunas não representam toda a empresa. Diário e extrato são conferidos no PostgreSQL.',
  };
  const exceptions:Exception[]=entries.rows.map(row=>{
   const label=statusReason(row);

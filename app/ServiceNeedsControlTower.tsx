@@ -18,7 +18,7 @@ export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:
    const d=await r.json() as Board&{error?:string};
    if(!r.ok)throw Error(d.error??'Indicadores indisponíveis.');
    if(!ac.signal.aborted){setBoard(d);setError('');}
-  }).catch(e=>{if(!ac.signal.aborted)setError(e instanceof Error?e.message:'Consulta indisponível.');});
+  }).catch(e=>{if(!ac.signal.aborted){setBoard(null);setError(e instanceof Error?e.message:'Consulta indisponível.');}});
   return()=>ac.abort();
  },[tenantId,reload,revision]);
  return <section className="enterprise-governance-panel" aria-label="Centro de controle operacional e financeiro">
@@ -28,6 +28,7 @@ export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:
   {error&&<p role="alert" className="form-error">{error}</p>}
   {!board&&!error&&<p>Consultando indicadores da empresa…</p>}
   {board&&<>
+   {board.kpis.total===0&&<p role="status"><strong>Nenhuma necessidade foi cadastrada nesta empresa.</strong> Os indicadores zerados são ausência de registros, não prova de execução ou integração ponta a ponta. Registre uma solicitação real para iniciar a homologação supervisionada.</p>}
    <div className="enterprise-governance-layout">
     {([
      ['Necessidades abertas',board.kpis.open],['OS em execução',board.kpis.executing],
@@ -45,7 +46,7 @@ export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:
     {board.financialIntegrity.sampleLimited&&<strong> Amostra limitada a {board.financialIntegrity.sampleLimit} necessidades; não certificar toda a empresa com estes números.</strong>}</p>
    <p><strong>Faturas geradas:</strong> {board.finance.billed} · valor faturado: {format(board.finance.billed_cents)} · recebido: {format(board.finance.received_cents)} · saldo contábil não liquidado: {format(Math.max(0,Number(board.finance.billed_cents)-Number(board.finance.received_cents)))}.</p>
    <details open><summary>Fila de exceções para atuação administrativa · {board.exceptions.length}</summary>
-    {!board.exceptions.length&&<p>Sem exceções ativas na amostra consultada.</p>}
+    {!board.exceptions.length&&<p>Sem exceções identificadas {board.financialIntegrity.sampleLimited?'nas 200 necessidades consultadas':'na consulta atual'}. A ausência de exceções não substitui as provas de execução.</p>}
     <div role="list" className="enterprise-governance-layout">
      {board.exceptions.map(item=><button type="button" role="listitem" className="secondary" key={item.needId}
       onClick={()=>onSelect(item.needId)}>

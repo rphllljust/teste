@@ -50,7 +50,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [reason,setReason]=useState('');
  const [orderCategory,setOrderCategory]=useState('Serviços');
  const [employeeId,setEmployeeId]=useState('');
- const [professionalId,setProfessionalId]=useState('');
+ const [assignmentCandidates,setAssignmentCandidates]=useState<{employees:{actorId:string;loginHandle:string;professionalId:string|null}[]}|null>(null);
  const [proposalRef,setProposalRef]=useState('');
  const [rcRef,setRcRef]=useState('');
  const [otherRefs,setOtherRefs]=useState('');
@@ -105,9 +105,19 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   if(!selected||!tenantId){return;}
   let live=true;
   void api<Detail>('/api/enterprise/tenants/'+encodeURIComponent(tenantId)+'/service-needs/'+encodeURIComponent(selected))
-   .then(x=>{if(live)setDetail(x);}).catch(e=>{if(live)setError((e as Error).message);});
+   .then(async x=>{
+    if(!live)return;
+    setDetail(x);
+    if(x.need.status==='released'&&mode==='needs'){
+     try{
+      const candidates=await api<{employees:{actorId:string;loginHandle:string;professionalId:string|null}[]}>(
+       '/api/enterprise/tenants/'+encodeURIComponent(tenantId)+'/employee-links');
+      if(live)setAssignmentCandidates(candidates);
+     }catch(e){if(live)setError(e instanceof Error?e.message:'Candidatos indisponíveis.');}
+    }
+   }).catch(e=>{if(live)setError((e as Error).message);});
   return()=>{live=false;};
- },[tenantId,selected,revision]);
+ },[tenantId,selected,revision,mode]);
  const submit=async(url:string,body:object,success:string)=>{
   setPending(true);setError('');setNotice('');
   try{await api(url,body);setNotice(success);refresh();}
@@ -138,7 +148,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    actions={<button type="button" className="secondary" onClick={refresh} disabled={pending}>Atualizar</button>}/>
   <div className="enterprise-governance-panel">
    <label>Empresa ativa
-    <select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
+    <select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
      {tenants.length===0&&<option value="">Nenhuma empresa vinculada</option>}
      {tenants.map(t=><option value={t.id} key={t.id}>{t.name} · {t.role}</option>)}
     </select>
@@ -149,7 +159,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   </div>
   {tenantId&&mode==='inbox'&&<div className="enterprise-governance-panel">
    <h2>Ordens atribuídas a esta identidade</h2>
-   {!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta.</p>}
+   {!loading&&!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta. {tenant?.role!=='operator'?'A sessão atual é de controlador: para executar, encerre-a e entre com a conta individual do operador.':'Esta conta de operador ainda não recebeu nenhuma OS liberada.'}</p>}
    {inbox.map(x=><article key={x.assignmentId} className="enterprise-governance-panel">
     <strong>{x.clientName}</strong><p>{x.serviceDescription}</p>
     <p>{x.location} · {x.requestedDate} · {x.status} · {x.events.join(' → ')}</p>
@@ -208,7 +218,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
     {!loading&&!items.length&&<p role="status">{appliedSearch?'Nenhuma necessidade corresponde à pesquisa. Limpe o filtro para consultar todas as necessidades.':'Nenhuma necessidade disponível para esta identidade nesta empresa. '+(tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.')}</p>}
     <div role="list" className="enterprise-governance-layout">
      {items.map(n=><button type="button" role="listitem" key={n.id} disabled={pending} aria-pressed={selected===n.id} className={selected===n.id?'primary':'secondary'}
-      onClick={()=>{setSelected(n.id);setDetail(null);setNotice('');}}>
+      onClick={()=>{setSelected(n.id);setDetail(null);setAssignmentCandidates(null);setEmployeeId('');setNotice('');}}>
       {n.clientName} · {n.priority} · {n.status} · {n.requestedDate}
      </button>)}
     </div>
@@ -249,11 +259,19 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
          finally{setPending(false);}
         })()}>Autorizar OS antes da liberação</button>}
      {detail.need.status==='converted'&&<button type="button" disabled={pending||detail.planned.length===0} onClick={()=>void command(selected,'release')}>Liberar OS preparada</button>}
-     {detail.need.status==='released'&&<label>Identidade do empregado<input value={employeeId} onChange={e=>setEmployeeId(e.target.value)}/></label>}
-     {detail.need.status==='released'&&<label>ID do profissional cadastrado<input value={professionalId} onChange={e=>setProfessionalId(e.target.value)}/></label>}
-     {detail.need.status==='released'&&<button type="button" disabled={pending||employeeId.trim().length<8||professionalId.trim().length<8}
-      onClick={()=>void submit(root+'/employee-links',{commandKey:uuid(),employeeActorId:employeeId,professionalId},'Empregado vinculado ao profissional no contexto autorizado.')}>Vincular empregado</button>}
-     {detail.need.status==='released'&&<button type="button" disabled={pending||employeeId.trim().length<8} onClick={()=>void command(selected,'assign',{employeeActorId:employeeId})}>Atribuir OS ao empregado</button>}
+     {detail.need.status==='released'&&<>
+      <label>Operador apto a receber a OS
+       <select value={employeeId} onChange={e=>setEmployeeId(e.target.value)} disabled={pending}>
+        <option value="">Selecione um operador vinculado</option>
+        {assignmentCandidates?.employees.filter(x=>Boolean(x.professionalId)).map(x=>
+         <option key={x.actorId} value={x.actorId}>{x.loginHandle}</option>)}
+       </select>
+      </label>
+      {assignmentCandidates&&assignmentCandidates.employees.filter(x=>Boolean(x.professionalId)).length===0&&
+       <p role="status">Nenhum operador vinculado está disponível. Em Prontidão para GO funcional, vincule a identidade individual a um profissional ativo antes da atribuição.</p>}
+      <button type="button" disabled={pending||!employeeId||!assignmentCandidates?.employees.some(x=>x.actorId===employeeId&&Boolean(x.professionalId))}
+       onClick={()=>void command(selected,'assign',{employeeActorId:employeeId})}>Atribuir OS ao operador selecionado</button>
+     </>}
     </div>
     {detail.need.status==='converted'&&detail.planHistory&&
       <ServiceNeedsPlanBuilder key={detail.need.id+'-plan-'+(detail.planHistory[0]?.revision??0)} tenantId={tenantId} needId={selected} current={detail.planned} history={detail.planHistory} onRefresh={refresh}/>}

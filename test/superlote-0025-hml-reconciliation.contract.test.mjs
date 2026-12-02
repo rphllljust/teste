@@ -59,3 +59,29 @@ test('0026 HML requires personally credentialed operators, tenant-scoped profess
  assert.match(readinessUi,/Vincular empregado e registrar auditoria/);
  assert.match(readinessUi,/cada controlador deve entrar com seu próprio login/);
 });
+
+test('0027 HML has real professional and GL setup, page-scoped search, guarded assignment and honest empty states',async()=>{
+ const [domain,route,setup,financial,work,board,readiness]=await Promise.all([
+  read('lib/application/service-needs.ts'),
+  read('app/api/enterprise/tenants/[id]/service-needs/route.ts'),
+  read('app/ServiceNeedsReadinessPanel.tsx'),
+  read('app/ServiceHmlFinancialSetup.tsx'),
+  read('app/ServiceNeedsWorkspace.tsx'),
+  read('app/ServiceNeedsControlTower.tsx'),
+  read('lib/application/service-go-readiness.ts'),
+ ]);
+ assert.match(domain,/export async function listNeedsPage/);
+ assert.match(domain,/LIMIT \$\$\{args\.length\+1\} OFFSET \$\$\{args\.length\+2\}/);
+ assert.match(domain,/FROM svc_needs WHERE \$\{filter\}/);
+ assert.match(domain,/JOIN professionals p ON p.id=l.professional_id AND p.status='active'/);
+ assert.match(route,/listNeedsPage\(q,c,/);
+ assert.match(setup,/Cadastrar profissional e atualizar vínculos/);
+ assert.match(setup,/ServiceHmlFinancialSetup/);
+ assert.match(financial,/\/api\/accounting\/posting-rules/);
+ assert.match(financial,/expectedVersion:rules\[type\]\?\.rowVersion/);
+ assert.match(financial,/Nenhuma regra será criada automaticamente/);
+ assert.match(work,/Atribuir OS ao operador selecionado/);
+ assert.match(work,/pageInfo\.total/);
+ assert.match(board,/não prova de execução ou integração/);
+ assert.match(readiness,/JOIN professionals p ON p.id=l.professional_id AND p.status='active'/);
+});

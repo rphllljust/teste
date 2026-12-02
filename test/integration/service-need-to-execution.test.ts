@@ -350,6 +350,12 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const readiness=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
  assert.equal(readiness.status,'READY_FOR_PERSONAL_UAT','all three synthetic actors are configured and linked');
  assert.equal(readiness.findings.every(x=>x.ok),true);
+ await pool.query("UPDATE professionals SET status='inactive' WHERE id=$1",[professional]);
+ const professionalInactive=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
+ assert.equal(professionalInactive.status,'NO_GO','inactive professionals cannot certify field readiness');
+ assert.equal((await cmd(rafael,tenantA,needId,{command:'assign',employeeActorId:employee})).status,409,
+  'released OS must reject inactive professional assignment');
+ await pool.query("UPDATE professionals SET status='active' WHERE id=$1",[professional]);
  const disabledMode=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'shared'));
  assert.equal(disabledMode.status,'NO_GO','shared actor mode must fail an integral GO');
  assert.equal((await database().transaction(q=>serviceGoReadiness(q,tenantA,admin,'individual')).catch(()=>null)),null,'admins cannot self-approve GO');
@@ -890,6 +896,36 @@ test('tenant isolation: tenant B cannot read, list, or command tenant A needs; o
  await assert.rejects(()=>pool.query("INSERT INTO svc_needs(id,tenant_id,channel,origin_ref,client_name,contact_name,service_description,location,requested_date,priority,created_by_actor_id) VALUES(gen_random_uuid(),$1,'phone','x','Cli','Con','desc','loc','2026-12-01','low','')",[tenantA]),/check/);
  // unauthenticated
  assert.equal((await listNeeds(new Request('http://localhost/x'),tp(tenantA))).status,401);
+});
+
+test('paged service-need discovery searches the entire tenant and fails closed to cross-tenant actors',async()=>{
+ const marker='HML27-'+randomUUID().slice(0,12);
+ for(let i=0;i<3;i++){
+  const create=await postNeed(post(abrahim,{...needBody(randomUUID()),clientName:marker+'-'+i}),tp(tenantA));
+  assert.equal(create.status,201);
+ }
+ const search=(who:string,tenant:string,page:number,size:number,q:string)=>{
+  const request=setTestIdentity(new Request('http://localhost/api/enterprise/tenants/'+tenant+'/service-needs?page='+page+
+    '&pageSize='+size+'&q='+encodeURIComponent(q)),who);
+  return listNeeds(request,tp(tenant));
+ };
+ const first=await search(abrahim,tenantA,1,2,marker);
+ assert.equal(first.status,200);
+ const a=await first.json() as any;
+ assert.equal(a.pageInfo.total,3);
+ assert.equal(a.pageInfo.hasMore,true);
+ assert.equal(a.items.length,2);
+ const second=await search(abrahim,tenantA,2,2,marker);
+ assert.equal(second.status,200);
+ const b=await second.json() as any;
+ assert.equal(b.items.length,1);
+ assert.equal(b.pageInfo.hasMore,false);
+ const adminPage=await search(admin,tenantA,1,2,marker);
+ assert.equal(adminPage.status,200);
+ const adminBody=await adminPage.json() as any;
+ assert.ok(!('commercialTerms' in adminBody.items[0]),'sensitive data redacted from admin');
+ assert.equal((await search(otherOwner,tenantA,1,2,marker)).status,404,'other tenant cannot enumerate');
+ assert.equal((await search(abrahim,tenantA,1,0,marker)).status,400,'unsafe page size rejected');
 });
 
 test('unverified owner declarations grant nothing (fail closed)',async()=>{
