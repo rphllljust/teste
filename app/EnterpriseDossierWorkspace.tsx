@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, BookOpenText, ChevronLeft, ChevronRight, CircleAlert, ClipboardList, DatabaseZap, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { EnterpriseObjectSectionNavigation, EnterprisePageHeader } from './components/enterprise/EnterprisePrimitives';
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from './components/enterprise/EnterpriseSmartGrid';
+import EnterpriseOrderAuditTimeline from './components/enterprise/EnterpriseOrderAuditTimeline';
 
 type DossierListItem = {
   id: string; title: string; client: string; state: string; createdAt: string;
@@ -30,12 +31,23 @@ type Dossier = {
     createdAt: string; dueDate: string | null;
   };
   financials: { billedScaled: string; settledScaled: string; outstandingScaled: string; note: string };
+  assurance: {
+    invoicePostings: {total:number;verified:number};
+    settlementPostings: {total:number;verified:number};
+    scope:'limited_to_displayed_documents';truncated:boolean;
+  };
+  integrity:{
+   source:string;readOnly:true;goDecision:'PENDING_HUMAN_ACCEPTANCE';
+   summary:{verified:number;pending:number;blocked:number;notApplicable:number};
+   dimensions:Array<{code:string;domain:string;label:string;state:'VERIFIED'|'PENDING'|'BLOCKED'|'NOT_APPLICABLE';detail:string;sourceCount:number;exceptions:number}>;
+   caution:string;
+  };
   stages: Stage[];
   alerts: Array<{ code: string; severity: 'info'|'warning'; message: string }>;
   history: Array<{ id: string; command: string; createdAt: string }>;
   provenance: { source: string; ownerScoped: boolean; consistency: string; warning: string };
 };
-type Props = { navigate: (module: string) => void; onOpenOrder: (id: string) => void };
+type Props = { navigate: (module: string,orderId?:string) => void; onOpenOrder: (id: string) => void; initialOrderId?:string|null };
 type ApiFailure = { error?: string; code?: string };
 const labels: Record<string,string> = {
   draft:'Rascunho',authorized:'Autorizada',executing:'Em execução',
@@ -74,7 +86,7 @@ async function json<T>(response:Response):Promise<T>{
   return value;
 }
 
-export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props){
+export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initialOrderId=null}:Props){
   const [search,setSearch] = useState('');
   const [query,setQuery] = useState('');
   const [status,setStatus] = useState('all');
@@ -85,7 +97,8 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props)
   const [error,setError] = useState('');
   const [needsAuth,setNeedsAuth] = useState(false);
   const [loginBusy,setLoginBusy] = useState(false);
-  const [selectedId,setSelectedId] = useState<string|null>(null);
+  const [hmlMode,setHmlMode]=useState<'shared'|'individual'|null>(null);
+  const [selectedId,setSelectedId] = useState<string|null>(initialOrderId);
   const [detail,setDetail] = useState<Dossier|null>(null);
   const [detailLoading,setDetailLoading] = useState(false);
   const [detailError,setDetailError] = useState('');
@@ -160,17 +173,30 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props)
     document.addEventListener('keydown',listener);
     return ()=>{document.removeEventListener('keydown',listener);previous?.focus();};
   },[selectedId]);
+  useEffect(()=>{
+    if(!needsAuth)return;
+    const abort=new AbortController();
+    void fetch('/api/auth/staging-login',{cache:'no-store',credentials:'same-origin',signal:abort.signal})
+      .then(async r=>{if(!r.ok)throw Error('Não foi possível consultar a política de acesso HML.');
+       return r.json() as Promise<{authMode?:string}>;})
+      .then(data=>{if(!abort.signal.aborted)setHmlMode(data.authMode==='individual'?'individual':'shared');})
+      .catch(()=>{if(!abort.signal.aborted){setHmlMode(null);setError('Política de autenticação da homologação indisponível.');}});
+    return ()=>abort.abort();
+  },[needsAuth]);
   async function loginHml(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(loginBusy)return;
     const form=event.currentTarget;
-    const passphrase=String(new FormData(form).get('passphrase')??'');
+    const values=new FormData(form);
+    const passphrase=String(values.get('passphrase')??'');
+    const login=String(values.get('login')??'').trim();
+    if(hmlMode===null)return;
     setLoginBusy(true);
     try{
       const response=await fetch('/api/auth/staging-login',{
         method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({passphrase}),
+        body:JSON.stringify(hmlMode==='individual'?{login,passphrase}:{passphrase}),
       });
       const result=await response.json() as {authenticated?:boolean;error?:string};
       if(!response.ok||result.authenticated!==true)
@@ -245,14 +271,18 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props)
     {needsAuth&&<section className="enterprise-dossier-auth" aria-labelledby="enterprise-dossier-auth-title">
       <div><span className="eyebrow">ACESSO CONTROLADO · SOMENTE HOMOLOGAÇÃO</span>
         <h2 id="enterprise-dossier-auth-title">Entrar no CISNE HML</h2>
-        <p>Os dossiês exigem sessão assinada. A credencial não é gravada no navegador e libera somente os documentos autorizados ao operador de homologação.</p>
+        <p>Os dossiês exigem sessão assinada. O modo individual diferencia controladores e empregados por permissões reais do servidor.</p>
       </div>
       <form onSubmit={event=>{void loginHml(event);}}>
+        {hmlMode==='individual'&&<label>Conta individual
+          <input name="login" type="text" minLength={3} maxLength={80}
+            autoComplete="username" placeholder="Identificador pessoal" required/>
+        </label>}
         <label>Credencial de homologação
-          <input name="passphrase" type="password" minLength={24} maxLength={160}
-            autoComplete="off" placeholder="Insira sua credencial de homologação" required/>
+          <input name="passphrase" type="password" minLength={hmlMode==='individual'?32:24} maxLength={160}
+            autoComplete="current-password" placeholder="Credencial de homologação" required/>
         </label>
-        <button type="submit" className="primary" disabled={loginBusy}>
+        <button type="submit" className="primary" disabled={loginBusy||!hmlMode}>
           {loginBusy?'Autenticando…':'Entrar nos Dossiês'}
         </button>
       </form>
@@ -314,6 +344,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props)
             label="Navegação pelas seções da cadeia empresarial"
             sections={[
               {id:'dossier-financials',label:'Valores'},
+              {id:'dossier-integrity',label:'Integridade transversal'},
               ...detail.stages.map(stage=>({id:'dossier-'+stage.key,label:stage.title})),
               {id:'dossier-history',label:'Auditoria'},
             ]}/>
@@ -322,7 +353,24 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props)
             <div><span>Recebimentos líquidos</span><strong>{scaledMoney(detail.financials.settledScaled)}</strong></div>
             <div><span>Diferença documental</span><strong>{scaledMoney(detail.financials.outstandingScaled)}</strong></div>
             <p>{detail.financials.note} Não equivale ao saldo contábil global do cliente.</p>
+            <p role="note"><strong>Evidências de integração contábil:</strong> faturas verificadas
+              {' '+detail.assurance.invoicePostings.verified+' de '+detail.assurance.invoicePostings.total}
+              {' · '}baixas/estornos verificados
+              {' '+detail.assurance.settlementPostings.verified+' de '+detail.assurance.settlementPostings.total}.
+              {' '}Os números comprovam apenas os documentos exibidos neste dossiê.
+              {detail.assurance.truncated&&' A lista foi truncada; esta proporção não representa a jornada completa.'}
+            </p>
           </div>
+          <section id="dossier-integrity" className="enterprise-dossier-stages" aria-label="Integridade transacional entre módulos">
+            <div className="enterprise-dossier-section-head"><h3>Integridade empresarial transversal</h3>
+              <span>{detail.integrity.summary.verified} comprovadas · {detail.integrity.summary.blocked} bloqueadas · {detail.integrity.summary.pending} pendentes</span></div>
+            <p className="enterprise-dossier-legend">{detail.integrity.caution}</p>
+            {detail.integrity.dimensions.map(fact=><div key={fact.code} className="enterprise-dossier-stage">
+              <div className="enterprise-dossier-stage-heading"><div><strong>{fact.domain} · {fact.label}</strong>
+                <small>{fact.state==='VERIFIED'?'Evidência verificada':fact.state==='BLOCKED'?'Bloqueio crítico':fact.state==='PENDING'?'Pendência operacional':'Não aplicável aos fatos atuais'}</small></div>
+                <span>{fact.sourceCount} evidências · {fact.exceptions} exceções</span></div>
+              <p>{fact.detail}</p></div>)}
+          </section>
           {detail.alerts.length>0&&<section className="enterprise-dossier-alerts" aria-label="Pontos de atenção da rastreabilidade">
             <h3>Pontos de atenção</h3>
             {detail.alerts.map(alert=><p key={alert.code} className={'enterprise-dossier-alert severity-'+alert.severity}>
@@ -341,7 +389,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props)
                 <span className="enterprise-dossier-stage-number">{String(index+1).padStart(2,'0')}</span>
                 <div><h4>{stage.title}</h4>
                   <small>{stage.state==='linked'?'Vínculos recuperados':'Sem vínculo confirmado'}</small></div>
-                <button type="button" className="secondary" onClick={()=>{close();navigate(stage.module);}}
+                <button type="button" className="secondary" onClick={()=>{close();navigate(stage.module,['Execução','Medições','Faturamento','Financeiro'].includes(stage.module)?detail.order.id:undefined);}}
                   aria-label={'Abrir módulo '+stage.module}>Abrir módulo <ArrowRight size={14}/></button>
               </div>
               {stage.items.length>0?<ul className="enterprise-dossier-evidence">
@@ -360,6 +408,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder}:Props)
               <strong>{event.command}</strong><span>{dateLabel(event.createdAt)}</span>
             </li>)}</ol>:<p>Nenhum evento de OS disponível.</p>}
           </section>
+          <EnterpriseOrderAuditTimeline key={detail.order.id+'-'+revision} orderId={detail.order.id}/>
           <footer className="enterprise-dossier-provenance">
             <DatabaseZap size={16} aria-hidden="true"/>
             <p>Consulta autenticada com leitura consistente no banco de dados.

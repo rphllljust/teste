@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
-import {moneyScaled} from '../lib/domain/orders';
+import {moneyScaled,parseAmount} from '../lib/domain/orders';
 import {EnterprisePageHeader,EnterpriseObjectSummary, EnterpriseObjectSectionNavigation} from './components/enterprise/EnterprisePrimitives';
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from './components/enterprise/EnterpriseSmartGrid';
 type Account={id:string;code:string;name:string;type:string;active:number};
@@ -170,7 +170,7 @@ export default function AccountingWorkspace(){
  }
  async function open(id:string){try{const r=await fetch('/api/accounting/journals/'+encodeURIComponent(id));const d=await r.json() as {entry:Entry;lines:JournalLine[];error?:string};if(!r.ok)throw new Error(d.error);setDetail(d);}catch(e){setNotice(e instanceof Error?e.message:'Lançamento indisponível.');}}
  async function saveAccount(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const r=await fetch('/api/accounting/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:accountKey,code:f.get('code'),name:f.get('name'),type:f.get('type')})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setCreatingAccount(false);await load();setNotice('Conta registrada.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao registrar conta.');}finally{setSaving(false);}}
- async function saveEntry(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const r=await fetch('/api/accounting/journals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:entryKey,effectiveDate:f.get('effectiveDate'),sourceReference:f.get('sourceReference'),description:f.get('description'),lines:lines.map(line=>({id:line.id,accountId:line.accountId,debit:line.side==='debit'?line.amount:'0',credit:line.side==='credit'?line.amount:'0'}))})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setCreatingEntry(false);await load();setNotice('Lançamento postado com partidas equilibradas.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao postar lançamento.');}finally{setSaving(false);}}
+ async function saveEntry(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const parsedLines=lines.map(line=>{const scaled=parseAmount(line.amount);if(!line.accountId||scaled===null)throw new Error('Informe uma conta e um valor válido para cada partida.');return{id:line.id,accountId:line.accountId,debit:line.side==='debit'?String(scaled):'0',credit:line.side==='credit'?String(scaled):'0'};});const r=await fetch('/api/accounting/journals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:entryKey,effectiveDate:f.get('effectiveDate'),sourceReference:f.get('sourceReference'),description:f.get('description'),lines:parsedLines})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setCreatingEntry(false);await load();setNotice('Lançamento postado com partidas equilibradas.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao postar lançamento.');}finally{setSaving(false);}}
  async function reverseEntry(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(!reversing)return;setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const r=await fetch('/api/accounting/journals/'+encodeURIComponent(reversing.originalId)+'/reverse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({commandKey:reversing.key,effectiveDate:f.get('effectiveDate'),sourceReference:f.get('sourceReference'),description:f.get('description')})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setReversing(null);setDetail(null);await load();try{const r=await fetch('/api/accounting/reconciliation');if(r.ok)setReconciliation(await r.json() as Reconciliation);}catch{/* journal reversal remains posted */}setNotice('Estorno postado como lançamento inverso.');}catch(e){setNotice(e instanceof Error?e.message:'Falha no estorno.');}finally{setSaving(false);}}
  const updateLine=(id:string,key:keyof Row,value:string)=>setLines(prev=>prev.map(l=>l.id===id?{...l,[key]:value}:l));
  return <section className="worklist" aria-busy={loading}><EnterprisePageHeader eyebrow="FINANCEIRO / OPERAÇÕES" title="Workspace financeiro" description="Dados transacionais, indicadores e pendências com origem persistida."/><div className="list-title"><div><h2>Diário contábil</h2><p>Plano de contas e partidas dobradas com origem documentada e histórico imutável.</p></div><div className="worklist-tools"><button className="secondary" onClick={()=>{setAccountKey(crypto.randomUUID());setCreatingAccount(true);setNotice('');}}>Nova conta</button><button className="primary" disabled={accounts.filter(a=>a.active).length<2} onClick={()=>{setEntryKey(crypto.randomUUID());setLines([{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''},{id:crypto.randomUUID(),accountId:'',side:'credit',amount:''}]);setCreatingEntry(true);setNotice('');}}>Novo lançamento</button></div></div>
@@ -178,7 +178,7 @@ export default function AccountingWorkspace(){
  <section className="linked-info" aria-label="Regra de contabilização automática de faturas">
   <strong>Reconhecimento automático de receita</strong>
   <p>Configuração explícita por proprietário. Ao faturar uma medição aprovada, o ERP registra débito em ativo a receber e crédito em receita na mesma transação da fatura. Nenhuma regra ou conta é presumida.</p>
-  {ruleLoading?<p role="status">Consultando regra contábil…</p>:<form onSubmit={savePostingRule} key={postingRule?.rowVersion??0}>
+  {ruleLoading||loading?<p role="status">Consultando regra contábil…</p>:<form onSubmit={savePostingRule} key={`${postingRule?.rowVersion??0}:${accounts.length}`}>
     <div className="form-row">
       <label>Conta de débito · ativo a receber
         <select name="debitAccountId" defaultValue={postingRule?.debitAccountId??''} required>
@@ -202,7 +202,7 @@ export default function AccountingWorkspace(){
  <section className="linked-info" aria-label="Regra de contabilização automática de recebimentos">
   <strong>Liquidação de clientes · caixa e bancos</strong>
   <p>Regra independente e opcional para novas baixas: débito na conta escolhida de caixa/banco e crédito na conta de clientes a receber. Ambas devem ser contas ativas de ativo. A conta creditada deve coincidir com o débito de reconhecimento da fatura; caso contrário, o ERP recusa a baixa quando a regra está ativa.</p>
-  {cashRuleLoading?<p role="status">Consultando política de recebimentos…</p>:<form onSubmit={saveCashPostingRule} key={cashRule?.rowVersion??0}>
+  {cashRuleLoading||loading?<p role="status">Consultando política de recebimentos…</p>:<form onSubmit={saveCashPostingRule} key={`${cashRule?.rowVersion??0}:${accounts.length}`}>
     <div className="form-row">
       <label>Conta de débito · caixa ou banco
         <select name="debitAccountId" defaultValue={cashRule?.debitAccountId??''} required>
@@ -227,12 +227,12 @@ export default function AccountingWorkspace(){
  <section className="linked-info" aria-label="Políticas de reconhecimento e pagamento de fornecedores">
   <strong>Obrigações a pagar · escrituração do passivo</strong>
   <p>Políticas opcionais e independentes por empresa. O reconhecimento de uma nova obrigação gera débito em despesa ou ativo e crédito em fornecedores. O pagamento exige débito no mesmo passivo reconhecido e crédito em caixa/banco, com vínculo de origem imutável. Sem configuração não há contabilização retroativa.</p>
-  {payablePolicyLoading?<p role="status">Consultando políticas de fornecedores…</p>:
+  {payablePolicyLoading||loading?<p role="status">Consultando políticas de fornecedores…</p>:
    (['payable_accrual','payable_payment'] as const).map(type=>{
     const rule=payablePolicies[type];
     const debitAccounts=accounts.filter(a=>a.active===1&&(type==='payable_accrual'?(a.type==='expense'||a.type==='asset'):a.type==='liability'));
     const creditAccounts=accounts.filter(a=>a.active===1&&(type==='payable_accrual'?a.type==='liability':a.type==='asset'));
-    return <form key={type+'-'+(rule?.rowVersion??0)} onSubmit={e=>void savePayablePolicy(type,e)}>
+    return <form key={type+'-'+(rule?.rowVersion??0)+'-'+accounts.length} onSubmit={e=>void savePayablePolicy(type,e)}>
      <h3>{type==='payable_accrual'?'Reconhecimento da obrigação':'Liquidação de fornecedores'}</h3>
      <div className="form-row">
       <label>{type==='payable_accrual'?'Débito · despesa ou ativo':'Débito · fornecedores a pagar'}

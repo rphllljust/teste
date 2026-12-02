@@ -7,14 +7,14 @@ const domains=[
  {label:'Comercial',items:['CRM e Vendas','Clientes e propostas','Propostas e PO']},
  {label:'Contratos',items:['Contratos']},
  {label:'Compras',items:['Compras','Estoque e compras']},
- {label:'Operações',items:['Ordens de serviço','Execução','Field Service Cockpit','Resource Planning Board']},
+ {label:'Operações',items:['Ordens de serviço','Necessidades de serviço','Minha caixa de OS','Execução','Field Service Cockpit','Resource Planning Board']},
  {label:'Recursos',items:['Frota e ativos','Profissionais']},
  {label:'Medições',items:['Medições']},
  {label:'Faturamento',items:['Faturamento']},
- {label:'Financeiro',items:['Visão financeira','Financeiro','Fluxo de caixa','Tesouraria','Contas a pagar','Caixa e conciliação']},
+ {label:'Financeiro',items:['Visão financeira','Financeiro','Fluxo de caixa','Tesouraria','Contas a pagar','Lotes de pagamentos','Cobrança e inadimplência','Caixa e conciliação']},
  {label:'Fiscal',items:['Fiscal e tributos']},
  {label:'Contabilidade',items:['Contabilidade','Razão contábil','Fechamentos']},
- {label:'Administração',items:['Dossiês empresariais']},
+ {label:'Administração',items:['Governança empresarial','Dossiês empresariais']},
 ] as const;
 
 export default function EnterpriseGlobalDomainNav({currentPage,navigate}:{

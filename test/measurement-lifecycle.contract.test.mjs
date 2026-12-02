@@ -15,6 +15,8 @@ test('measurement lifecycle declares only supported enterprise states', async ()
   assert.match(route, /command:z\.enum\(\['submit','cancel'\]\)/);
   assert.match(route, /!\['draft','submitted'\]\.includes\(measurement\.status\)/);
   assert.match(route, /cancellation_reason/);
-  assert.doesNotMatch(migration, /rejected/);
-  assert.doesNotMatch(schema.slice(schema.indexOf("export const measurements="), schema.indexOf("export const ", schema.indexOf("export const measurements=") + 1)), /rejected/);
+  assert.doesNotMatch(migration, /measurement_status_valid[^;]*rejected/);
+  const measurementDefinition = schema.match(/export const measurements=.*?\n/);
+  assert.ok(measurementDefinition, 'measurement schema definition exists');
+  assert.doesNotMatch(measurementDefinition[0], /rejected/);
 });

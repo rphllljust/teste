@@ -24,6 +24,9 @@ test('operational API denies unowned objects and uses a repeatable-read snapshot
  assert.match(api,/EXISTS \(SELECT 1 FROM measurements done/);
  assert.match(api,/COUNT\(\*\)::int AS total/);
  assert.match(api,/to_char\(CURRENT_DATE,'YYYY-MM-DD'\)/);
+ assert.match(api,/pending\.id/);
+ assert.match(api,/done\.status<>'cancelled'/);
+ assert.match(api,/requires_measurement/);
 });
 
 test('center of operations is a real List Report with filtered/total distinction',()=>{
@@ -38,7 +41,7 @@ test('center of operations is a real List Report with filtered/total distinction
  assert.match(workbench,/summary\?\.draft/);
  assert.match(workbench,/onClick=\{\(\)=>selectQueue\(item\.key\)\}/);
  assert.match(workbench,/aria-pressed=\{queue===item\.key\}/);
- assert.match(workbench,/Não existe|Nenhum comando de transição disponível/);
+ assert.match(workbench,/Nenhum comando disponível no estado atual/);
  assert.doesNotMatch(workbench,/faker|mockOrders|Math\.random\(/i);
 });
 
@@ -47,9 +50,10 @@ test('Object Page fetches owner-scoped detail and exposes only real allowed comm
  assert.match(workbench,/<EnterpriseObjectSummary type="Ordem de serviço"/);
  assert.match(workbench,/detail\.order\.availableCommands/);
  assert.match(workbench,/onClick=\{\(\)=>onOpenOrder\(selected\.id\)\}/);
- assert.match(workbench,/navigate\('Dossiês empresariais'\)/);
+ assert.match(workbench,/navigate\('Dossiês empresariais',selected\.id\)/);
  assert.match(workbench,/navigate\('Resource Planning Board'\)/);
- assert.match(workbench,/detail\.order\.sublists\?\.history/);
+ assert.match(workbench,/<EnterpriseOrderAuditTimeline/);
+ assert.match(workbench,/onCommandOrder\?\.\(selected\.id,command\.id\)/);
  assert.doesNotMatch(workbench,/fetch\('\/api\/commands'\)|method:'POST'/);
 });
 
@@ -58,7 +62,9 @@ test('Visão operacional and Field Service share enterprise source, without doub
  assert.match(field,/<EnterpriseOperationsWorkbench mode="field"/);
  assert.match(command,/showMap&&<div className="enterprise-command-navigation-content"/);
  assert.match(command,/<nav className="value-stream" aria-label="Jornada empresarial entre módulos">/);
- assert.match(page,/"Dossiês empresariais",\s*"Visão operacional",\s*\]\.includes\(page\)/);
+ assert.match(page,/"Dossiês empresariais",\s*"Governança empresarial",\s*"Necessidades de serviço",\s*"Minha caixa de OS",\s*"Visão operacional",\s*\]\.includes\(page\)/);
+ assert.match(page,/page === "Necessidades de serviço" \? \(\s*<ServiceNeedsWorkspace/);
+ assert.match(page,/page === "Minha caixa de OS" \? \(\s*<ServiceNeedsWorkspace mode="inbox"/);
  assert.match(page,/\[\s*"Ordens de serviço",\s*"Execução",\s*"Medições"/);
  assert.ok(layout.includes('enterprise-operations-workbench.css'));
  assert.match(css,/\.enterprise-operations-body/);

@@ -10,6 +10,22 @@ import "./components/enterprise/enterprise-resource-planning.css";
 import "./components/enterprise/enterprise-workbench.css";
 import "./components/enterprise/enterprise-execution-workbench.css";
 import "./components/enterprise/enterprise-operations-workbench.css";
+import "./components/enterprise/enterprise-service-order-control.css";
+import "./components/enterprise/enterprise-os-workplan.css";
+import "./components/enterprise/enterprise-os-list-tier1.css";
+import "./components/enterprise/enterprise-os-wizard-tier1.css";
+import "./components/enterprise/enterprise-os-object-page-tier1.css";
+import "./components/enterprise/enterprise-operations-tier1.css";
+import "./components/enterprise/enterprise-finance-tier1.css";
+import "./components/enterprise/enterprise-finance-command.css";
+import "./components/enterprise/enterprise-finance-compact.css";
+import "./components/enterprise/enterprise-finance-report.css";
+import "./components/enterprise/enterprise-project-costs.css";
+import "./components/enterprise/enterprise-procure-dossier.css";
+import "./components/enterprise/enterprise-procure-portfolio.css";
+import "./components/enterprise/enterprise-exceptions.css";
+import "./components/enterprise/enterprise-finance-preflight.css";
+import "./components/enterprise/enterprise-global-sizing-tier1.css";
 
 export const metadata: Metadata = {
   title: "Cisne Rondônia | ERP",

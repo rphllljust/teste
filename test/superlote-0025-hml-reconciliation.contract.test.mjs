@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
+
+test('0025 HML reuses the native service-need to execution source of truth',async()=>{
+ const [migration,sql,domain,measurementSql,measurements]=await Promise.all([
+  read('scripts/migrate-postgres.mjs'),
+  read('drizzle-pg/0034_service_need_to_execution.sql'),
+  read('lib/application/service-needs.ts'),
+  read('drizzle-pg/0038_service_measurement_finance_bridge.sql'),
+  read('lib/application/service-measurements.ts'),
+ ]);
+ for(const migrationId of ['0034_service_need_to_execution','0035_service_ops_enterprise_commercial_field','0037_service_plan_revision_and_acceptance','0038_service_measurement_finance_bridge'])
+  assert.match(migration,new RegExp(migrationId));
+ for(const table of ['svc_needs','svc_need_events','svc_assignments','svc_actual_lines'])
+  assert.match(sql,new RegExp('CREATE TABLE '+table+'\\b'));
+ for(const step of ['convert','release','assign','mark_viewed','mark_received','start_execution','record_actual','review_work_report'])
+  assert.ok(domain.includes("case '"+step+"'"),'missing canonical step '+step);
+ for(const table of ['svc_measurement_links','svc_measurement_approvals'])
+  assert.match(measurementSql,new RegExp('CREATE TABLE '+table+'\\b'));
+ assert.match(measurements,/FOUR_EYES_REQUIRED/);
+ assert.doesNotMatch(migration,/0025_operational_flow|operational_service_needs|operational_order_assignments/);
+});
+
+test('0025 HML retains original routes and segregated employee identity',async()=>{
+ const [page,ui,domain,field]=await Promise.all([
+  read('app/page.tsx'),
+  read('app/ServiceNeedsWorkspace.tsx'),
+  read('lib/application/service-needs.ts'),
+  read('app/ServiceNeedEmployeeFieldPanel.tsx'),
+ ]);
+ for(const route of ['Necessidades de serviço','Minha caixa de OS','Execução','Medições'])
+  assert.ok(page.includes('page === "'+route+'"'),'missing existing native screen '+route);
+ assert.match(page,/ServiceNeedsWorkspace mode="inbox"/);
+ assert.match(ui,/tenant\\?\\.role==='owner'&&<div/);
+ assert.match(ui,/A conta compartilhada do staging não substitui a conta do empregado/);
+ assert.match(ui,/vínculo empresarial ativo, vínculo com profissional/);
+ assert.match(domain,/await requireOwner\\(q,c,'registrar necessidades'\\)/);
+ assert.match(domain,/await ownAssignment\\(q,c,needId,cmd.assignmentId\\)/);
+ assert.match(field,/record_actual/);
+ assert.doesNotMatch(ui,/operational-service-needs|operational-flow/);
+});

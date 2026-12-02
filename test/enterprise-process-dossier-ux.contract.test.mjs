@@ -14,7 +14,8 @@ test('the process dossier is a real globally navigable ERP workspace',()=>{
   assert.match(nav,/item\("enterprise-dossiers","Dossiês empresariais","file"\)/);
   assert.match(shell,/import EnterpriseDossierWorkspace from "\.\/EnterpriseDossierWorkspace"/);
   assert.match(shell,/page === "Dossiês empresariais"/);
-  assert.match(shell,/<EnterpriseDossierWorkspace navigate=\{navigate\}/);
+  assert.match(shell,/<EnterpriseDossierWorkspace key=\{businessOrder\|\|'dossier-list'\} navigate=\{navigate\}/);
+  assert.match(shell,/initialOrderId=\{businessOrder\|\|null\}/);
   assert.match(cockpit,/module:'Dossiês empresariais'/);
   assert.match(layout,/enterprise-dossier\.css/);
 });
@@ -57,7 +58,9 @@ test('dossier provides secure signed-session HML login only when the API require
   assert.match(workspace,/if\(cause instanceof HmlSessionRequired\)setNeedsAuth\(true\)/);
   assert.match(workspace,/needsAuth&&<section className="enterprise-dossier-auth"/);
   assert.match(workspace,/id="enterprise-dossier-auth-title"/);
-  assert.match(workspace,/name="passphrase" type="password" minLength=\{24\} maxLength=\{160\}/);
+  assert.match(workspace,/name="passphrase" type="password" minLength=\{hmlMode==='individual'\?32:24\} maxLength=\{160\}/);
+  assert.match(workspace,/name="login" type="text" minLength=\{3\}/);
+  assert.match(workspace,/hmlMode==='individual'\?\{login,passphrase\}:\{passphrase\}/);
   assert.match(workspace,/fetch\('\/api\/auth\/staging-login',\{/);
   assert.match(workspace,/method:'POST',credentials:'same-origin'/);
   assert.match(workspace,/result\.authenticated!==true/);

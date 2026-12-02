@@ -1,12 +1,15 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import EnterpriseOrderContextRibbon from "./components/enterprise/EnterpriseOrderContextRibbon";
 import PayablesWorkspace from "./PayablesWorkspace";
+import PaymentRunsWorkspace from "./PaymentRunsWorkspace";
+import CollectionsWorkspace from "./CollectionsWorkspace";
 import ClientsWorkspace, { type Client } from "./ClientsWorkspace";
 import ProposalsWorkspace from "./ProposalsWorkspace";
 import ContractsWorkspace, { type Contract } from "./ContractsWorkspace";
 import ExecutionWorkspace from "./ExecutionWorkspace";
-import OperationalFlowWorkspace from "./OperationalFlowWorkspace";
+import EnterpriseServiceOrderControlPanel from "./EnterpriseServiceOrderControlPanel";
 import OrderNextcrmDocuments from "./OrderNextcrmDocuments";
 import OrderPreparation from "./OrderPreparation";
 import MeasurementPreparation from "./MeasurementPreparation";
@@ -24,11 +27,14 @@ import ProcurementWorkspace from "./ProcurementWorkspace";
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import EnterpriseGlobalDomainNav from "./components/enterprise/EnterpriseGlobalDomainNav";
 import EnterpriseDossierWorkspace from "./EnterpriseDossierWorkspace";
+import EnterpriseGovernanceWorkspace from "./EnterpriseGovernanceWorkspace";
 import CRMWorkspace from "./CRMWorkspace";
 import MRPWorkspace from "./MRPWorkspace";
 import ProfessionalsWorkspace from "./ProfessionalsWorkspace";
 import AssetsWorkspace from "./AssetsWorkspace";
 import ServiceOperationsAgenda from "./ServiceOperationsAgenda";
+import ServiceNeedsWorkspace from "./ServiceNeedsWorkspace";
+import EnterpriseServiceOrderExceptionQueue from "./EnterpriseServiceOrderExceptionQueue";
 import FieldServiceCockpit from "./FieldServiceCockpit";
 import ResourcePlanningBoard from "./ResourcePlanningBoard";
 import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader } from "./components/enterprise/EnterprisePrimitives";
@@ -99,7 +105,7 @@ type Order = {
   due_date: string | null;
   created_at: string;
 };
-const iconByKey = { activity: Activity, dashboard: LayoutDashboard, orders: ClipboardList, people: Users, assets: Truck, finance: Wallet, billing: Receipt, accounting: BookOpen, inventory: Package, file: FileText, procurement: Package, field: HardHat, calendar: CalendarDays } as const;
+const iconByKey = { activity: Activity, building: Building2, dashboard: LayoutDashboard, orders: ClipboardList, people: Users, assets: Truck, finance: Wallet, billing: Receipt, accounting: BookOpen, inventory: Package, file: FileText, procurement: Package, field: HardHat, calendar: CalendarDays } as const;
 function normalizeEnterpriseSearch(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
 }
@@ -312,6 +318,7 @@ function HomeView() {
     key: string;
     reversesId?: string;
   } | null>(null);
+  const [osDetailExpanded,setOsDetailExpanded]=useState(true);
   const [docked, setDocked] = useState(false),
     [paletteResult, setPaletteResult] = useState<{
       items: Order[];
@@ -342,6 +349,9 @@ function HomeView() {
     [linkedGeneratedAt, setLinkedGeneratedAt] = useState("");
   const [drillFilters, setDrillFilters] = useState<Record<string, string>>({}),
     [bankAccount, setBankAccount] = useState("");
+  const [payableDrilldown,setPayableDrilldown]=useState<string|null>(null);
+  const [procurementDrilldown,setProcurementDrilldown]=useState<string|null>(null);
+  const [ledgerDrilldown,setLedgerDrilldown]=useState<{id:string;from:string;to:string}|null>(null);
   const [orderClient, setOrderClient] = useState<Client | null>(null),
     [businessClient, setBusinessClient] = useState("");
   const [orderContract, setOrderContract] = useState<Contract | null>(null),
@@ -794,6 +804,9 @@ function HomeView() {
     setCommercialOrigin("");
     setDrillFilters({});
     setBankAccount("");
+    setPayableDrilldown(null);
+    setProcurementDrilldown(null);
+    setLedgerDrilldown(null);
     operationGeneration.current++;
     setLinkedViews([]);
     setLinkedMetrics([]);
@@ -805,6 +818,7 @@ function HomeView() {
     setDueTo("");
     setLinkedLoading(["Medições", "Faturamento", "Financeiro"].includes(name));
     setBusinessOrder(orderId);
+    if(name==='Execução')setExecutionOrder(orderId);
     setLinkedNumber(1);
     setPage(name);
     window.history.pushState(null, "", objectHash(name, orderId || undefined));
@@ -828,6 +842,13 @@ function HomeView() {
       const name = parsed.module;
       if (modules.some((g) => g.items.some(([n]) => n === name))) {
         setPage(name);
+        // A deep link or browser Back/Forward must recover the same scoped
+        // transaction context. Modules without an OS filter do not inherit it.
+        if (["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"].includes(name)) {
+          setBusinessOrder(parsed.objectId ?? "");
+          setLinkedNumber(1);
+        }
+        if (name === "Execução") setExecutionOrder(parsed.objectId ?? "");
         if (parsed.objectId && name === "Ordens de serviço") void openOrigin(parsed.objectId);
       } else if (!window.location.hash) {
         window.history.replaceState(null, "", objectHash(name));
@@ -1133,6 +1154,23 @@ function HomeView() {
       });
     }
   }
+  async function openAuthorizedContextCommand(id:string,commandId:string){
+    if(!['authorize','start','complete','cancel'].includes(commandId))return;
+    try{
+      const response=await fetch('/api/orders/'+encodeURIComponent(id),{cache:'no-store',credentials:'same-origin'});
+      const value=await response.json() as {order?:Order;error?:string};
+      if(!response.ok||!value.order||value.order.id!==id)
+        throw new Error(value.error??'Ordem não autorizada.');
+      const allowed=value.order.availableCommands?.find(item=>item.id===commandId);
+      if(!allowed||allowed.requiredInputs?.length)
+        throw new Error('Comando não liberado no estado atual. Atualize a OS.');
+      navigate('Ordens de serviço',id);
+      command(commandId,value.order);
+    }catch(error){
+      setNoticeTone('error');
+      setNotice(error instanceof Error?error.message:'Comando indisponível.');
+    }
+  }
   async function openOrigin(id: string) {
     try {
       const r = await fetch("/api/orders/" + encodeURIComponent(id));
@@ -1280,7 +1318,10 @@ function HomeView() {
       "Controle de materiais, saldo e retiradas vinculadas às ordens de serviço.",
   };
   return (
-    <div className="app" data-density={density} data-navigation={navigationCollapsed ? "collapsed" : "expanded"}>
+    <div className="app" data-layout-system="tier1" data-density={density} data-navigation={navigationCollapsed ? "collapsed" : "expanded"}
+      data-workspace={page === "Visão operacional" ? "operations" : page === "Field Service Cockpit" ? "field" :
+        ["Visão financeira","Faturamento","Financeiro","Fluxo de caixa","Tesouraria","Contas a pagar","Lotes de pagamentos","Cobrança e inadimplência",
+         "Caixa e conciliação","Razão contábil","Contabilidade","Fiscal e tributos","Fechamentos"].includes(page) ? "finance" : "standard"}>
       {sidebar && (
         <button
           className="sidebar-scrim"
@@ -1329,7 +1370,7 @@ function HomeView() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <Link prefetch={false} href="/enterprise" className="enterprise-structure-link" style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px"}}><Building2 size={17}/> Gestão de empresas</Link>
+          <button type="button" onClick={() => navigate("Governança empresarial")} className="enterprise-structure-link" style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px"}}><Building2 size={17}/> Governança e empresas</button>
           <span className="version">
             <span />
             Cisne · Plataforma empresarial
@@ -1401,7 +1442,7 @@ function HomeView() {
           </div>
           {shortcutsOpen && <nav id="cisne-workbench-shortcuts" className="enterprise-quick-access" aria-label="Atalhos de trabalho">
             <span>Acesso rápido aos módulos</span>
-            {["Visão operacional", "Dossiês empresariais", "CRM e Vendas", "Contratos", "Compras", "Contas a pagar", "Contabilidade"].map((module) => (
+            {["Visão operacional", "Governança empresarial", "Dossiês empresariais", "CRM e Vendas", "Contratos", "Compras", "Contas a pagar", "Contabilidade"].map((module) => (
               <button
                 type="button"
                 key={module}
@@ -1416,7 +1457,18 @@ function HomeView() {
         <EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}/>
         <main
           className={isWork ? "operational-workspace" : "business-workspace"}
+          data-os-mode={page === "Ordens de serviço" ? (creating ? "create" : "list") : undefined}
         >
+          {["Dossiês empresariais","Execução","Medições","Faturamento","Financeiro"].includes(page)&&
+           (page==="Execução"?executionOrder:businessOrder)&&
+            <EnterpriseOrderContextRibbon
+              key={page+"-"+(page==="Execução"?executionOrder:businessOrder)}
+              orderId={page==="Execução"?executionOrder:businessOrder}
+              currentPage={page}
+              navigate={navigate}
+              openOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}
+              clear={()=>navigate(page)}
+            />}
           {!creating &&
             !["measure", "invoice"].includes(action?.command ?? "") &&
             ![
@@ -1433,6 +1485,8 @@ function HomeView() {
               "Fluxo de caixa",
               "Tesouraria",
               "Contas a pagar",
+              "Lotes de pagamentos",
+              "Cobrança e inadimplência",
               "Caixa e conciliação",
               "Razão contábil",
               "Contabilidade",
@@ -1443,6 +1497,9 @@ function HomeView() {
               "Field Service Cockpit",
               "Resource Planning Board",
               "Dossiês empresariais",
+              "Governança empresarial",
+              "Necessidades de serviço",
+              "Minha caixa de OS",
               "Visão operacional",
             ].includes(page) && (
               <>
@@ -1646,32 +1703,19 @@ function HomeView() {
                 void openOrigin(id);
               }}
             />
-           ) : page === "Necessidades de serviço" || page === "Minha caixa de OS" ? (
-             <OperationalFlowWorkspace
-               initialSection={page === "Minha caixa de OS" ? "inbox" : "needs"}
-               onNavigate={navigate}
-               onOrder={(id) => { navigate("Ordens de serviço"); void openOrigin(id); }}
-             />
           ) : page === "Visão operacional" ? (
             <EnterpriseCommandCenter
               summary={summary}
               navigate={navigate}
               onCreate={newOrder}
               onOpenOrder={(id) => {
-                navigate("Ordens de serviço");
+                navigate("Ordens de serviço",id);
                 void openOrigin(id);
               }}
+              onCommandOrder={(id,commandId)=>{void openAuthorizedContextCommand(id,commandId);}}
             />
           ) : isWork ? (
             <>
-              <ServiceOperationsAgenda
-                orders={orders}
-                onSelect={(id) => {
-                  const order = orders.find((item) => item.id === id);
-                  if (order) setSelected(order);
-                }}
-                onShowScheduled={() => applyView("Com data prevista")}
-              />
               <section
                 className="metrics"
                 aria-label="Resumo das ordens; agregados de todas as ordens"
@@ -1751,6 +1795,20 @@ function HomeView() {
                   </small>
                 </button>
               </section>
+              <EnterpriseServiceOrderExceptionQueue
+                sourceVersion={generatedAt ?? ''}
+                onOpenOrder={id => {void openOrigin(id);}}
+                onOpenControlTower={() => navigate("Visão operacional")}
+              />
+              <details className="os-agenda-disclosure">
+                <summary>Agenda operacional <span>Próximos compromissos e datas previstas</span></summary>
+                <ServiceOperationsAgenda
+                  key={generatedAt ?? 'agenda'}
+                  orders={orders}
+                  onSelect={id => {void openOrigin(id);}}
+                  onShowScheduled={() => applyView("Com data prevista")}
+                />
+              </details>
               <div className="work-layout">
                 <section
                   className="worklist"
@@ -2118,13 +2176,20 @@ function HomeView() {
                             : "Registre uma ordem para definir o cliente, a atividade e o escopo da operação.")}
                       </p>
                       {error ? (
-                        <button
-                          className="secondary"
-                          onClick={() => void load()}
-                        >
-                          <RefreshCw size={15} />
-                          Tentar novamente
-                        </button>
+                        <>
+                          {/autentic|sessão|sessao|login|forbidden|proibid/i.test(error) && (
+                            <Link className="secondary" href="/staging-login">
+                              Entrar na homologação
+                            </Link>
+                          )}
+                          <button
+                            className="secondary"
+                            onClick={() => void load()}
+                          >
+                            <RefreshCw size={15} />
+                            Tentar novamente
+                          </button>
+                        </>
                       ) : summary.total ? (
                         <button
                           className="secondary"
@@ -2587,8 +2652,15 @@ function HomeView() {
                 </span>
               </footer>
             </section>
+          ) : page === "Necessidades de serviço" ? (
+            <ServiceNeedsWorkspace onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
+          ) : page === "Minha caixa de OS" ? (
+            <ServiceNeedsWorkspace mode="inbox"/>
+          ) : page === "Governança empresarial" ? (
+            <EnterpriseGovernanceWorkspace />
           ) : page === "Dossiês empresariais" ? (
-            <EnterpriseDossierWorkspace navigate={navigate} onOpenOrder={id=>{navigate("Ordens de serviço");void openOrigin(id);}} />
+            <EnterpriseDossierWorkspace key={businessOrder||'dossier-list'} navigate={navigate} initialOrderId={businessOrder||null}
+             onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}} />
           ) : page === "CRM e Vendas" ? (
             <CRMWorkspace
               onClients={() => navigate("Clientes e propostas")}
@@ -2649,32 +2721,45 @@ function HomeView() {
           ) : page === "Propostas e PO" ? (
             <ProposalsWorkspace initialId={commercialOrigin} />
           ) : page === "Visão financeira" ? (
-            <FinanceOverviewWorkspace onDrilldown={drillFinance} />
+            <FinanceOverviewWorkspace onDrilldown={drillFinance} onNavigate={name=>navigate(name)}
+              onLedgerAccount={(id,from,to)=>{navigate('Razão contábil');setLedgerDrilldown({id,from,to});}}
+              onProjectOrder={id=>navigate('Dossiês empresariais',id)}
+              onProcurementOrder={id=>{navigate('Compras');setProcurementDrilldown(id);}}
+              onProcurementPayable={id=>{navigate('Contas a pagar');setPayableDrilldown(id);}} />
           ) : page === "Fluxo de caixa" ? (
-            <CashFlowWorkspace />
+            <CashFlowWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Tesouraria" ? (
             <TreasuryWorkspace
+              onImport={()=>navigate('Caixa e conciliação')}
               onAccount={(account) => {
                 navigate("Caixa e conciliação");
                 setBankAccount(account);
               }}
             />
           ) : page === "Contas a pagar" ? (
-            <PayablesWorkspace initialFilters={drillFilters} />
+            <PayablesWorkspace initialFilters={drillFilters} initialPayableId={payableDrilldown}
+              onOpenProcurement={id=>{navigate("Compras");setProcurementDrilldown(id);}} />
+          ) : page === "Lotes de pagamentos" ? (
+            <PaymentRunsWorkspace />
+          ) : page === "Cobrança e inadimplência" ? (
+            <CollectionsWorkspace />
           ) : page === "Caixa e conciliação" ? (
             <BankReconciliationWorkspace
               initialAccountReference={bankAccount}
             />
           ) : page === "Razão contábil" ? (
-            <LedgerWorkspace />
+            <LedgerWorkspace onNavigate={name=>navigate(name)}
+              initialAccountId={ledgerDrilldown?.id} initialFrom={ledgerDrilldown?.from} initialTo={ledgerDrilldown?.to} />
           ) : page === "Contabilidade" ? (
             <AccountingWorkspace />
           ) : page === "Fiscal e tributos" ? (
             <FiscalWorkspace />
           ) : page === "Fechamentos" ? (
-            <CloseCenterWorkspace />
+            <CloseCenterWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Compras" ? (
-            <ProcurementWorkspace initialOrderId={mrpOrderId} />
+            <ProcurementWorkspace initialOrderId={procurementDrilldown||mrpOrderId}
+              onOpenPayable={id=>{navigate("Contas a pagar");setPayableDrilldown(id);}}
+              onNavigate={navigate} />
           ) : page === "Estoque e compras" ? (
             <section className="supply-workspace" aria-label="Suprimentos">
               <div
@@ -3170,21 +3255,27 @@ function HomeView() {
       {selected && (
         <div
           className={
-            "overlay context-overlay " + (docked ? "context-docked" : "")
+            "overlay context-overlay " + (docked ? "context-docked " : "") + (osDetailExpanded ? "os-detail-expanded" : "")
           }
           onClick={() => {
             if (!docked) setSelected(null);
           }}
         >
           <aside
-            className="drawer"
+            className="drawer os-tier1-object-page"
             role="dialog"
-            aria-modal={!docked}
-            aria-label="Contexto da ordem"
+            aria-modal={!docked||osDetailExpanded}
+            aria-label="Página de detalhe da ordem de serviço"
             onClick={(e) => e.stopPropagation()}
           >
             <header>
-              <span className="eyebrow">CONTEXTO DA ORDEM</span>
+              <span className="eyebrow">ORDEM DE SERVIÇO · OBJECT PAGE</span>
+              <div className="os-tier1-object-header-actions">
+                <button type="button" className="secondary" aria-pressed={osDetailExpanded}
+                  aria-label={osDetailExpanded?'Recolher página ao inspetor lateral':'Ampliar página da ordem de serviço'}
+                  onClick={()=>setOsDetailExpanded(v=>!v)}>
+                  {osDetailExpanded?'Recolher painel':'Expandir página'}
+                </button>
               <button
                 className="icon-button"
                 aria-label="Fechar contexto"
@@ -3193,6 +3284,7 @@ function HomeView() {
               >
                 <X size={21} />
               </button>
+              </div>
             </header>
             <EnterpriseObjectSummary
                type="Ordem de serviço" reference={selected.id.slice(0,8).toUpperCase()}
@@ -3210,6 +3302,7 @@ function HomeView() {
                  {id:"order-scope",label:"Escopo"},
                  {id:"order-next",label:"Comandos"},
                  {id:"order-commercial",label:"Origem comercial"},
+                 {id:"order-control",label:"Plano, execução e custos"},
                  {id:"order-related",label:"Registros relacionados"},
                  {id:"order-history",label:"Histórico"},
                ]}/>
@@ -3391,6 +3484,10 @@ function HomeView() {
             {(selected.client_id ?? selected.relations?.clientId) && (
               <OrderNextcrmDocuments key={selected.id} orderId={selected.id} />
             )}
+            <div id="order-control" className="order-control-native-object">
+              <EnterpriseServiceOrderControlPanel key={selected.id} orderId={selected.id}
+                onOpenOrder={id=>void openOrigin(id)} navigate={navigate}/>
+            </div>
             <h3 id="order-related" className="drawer-section-title">Registros relacionados</h3>
             <button
               className="related"

@@ -17,6 +17,7 @@ if (base.origin !== 'https://cisne-web-staging-staging.up.railway.app' ||
   throw new Error('HML_TARGET_INVALID: only the fixed CISNE Staging HTTPS origin is allowed');
 
 const secret = process.env.CISNE_HML_LOGIN_PASSPHRASE || '';
+const loginName = process.env.CISNE_HML_LOGIN_NAME || '';
 const requireAuth = process.env.CISNE_HML_REQUIRE_AUTH === '1';
 const artifactDir = process.env.CISNE_HML_ARTIFACT_DIR || 'test-results/hml-public';
 const profiles = [
@@ -79,8 +80,15 @@ try {
         console.warn('HML_VIEWPORT_WARNING '+profile.name+' root overflow '+overflow+'px');
       }
 
-      // Wave 7 release UAT: verify the two NEW document-first command workspaces
-      // on the LIVE Railway deployment, without session or business fixtures.
+      // Anonymous access must be denied; the persisted tenant list is tested only after login.
+      const unauthorizedTenants = await context.request.get(base.origin+'/api/enterprise/tenants',time);
+      assert.equal(unauthorizedTenants.status(),403,profile.name+' deny anonymous tenant list');
+      const externalRouteUnauth=await context.request.get(base.origin+'/api/enterprise/tenants/00000000-0000-4000-8000-000000000000/external-references',time);
+      assert.equal(externalRouteUnauth.status(),403,profile.name+' reference registry denies anonymous access');
+      const externalRouteForged=await context.request.get(base.origin+'/api/enterprise/tenants/00000000-0000-4000-8000-000000000000/external-references',{
+        ...time,headers:{'oai-authenticated-user-id':'forged-actor','x-cisne-dispatch-secret':'forged'},
+      });
+      assert.equal(externalRouteForged.status(),403,profile.name+' reference registry denies forged identity');
       const opsApi = await context.request.get(base.origin +
         '/api/enterprise/operations?queue=attention&page=1&pageSize=5',time);
       assert.equal(opsApi.status(),403,profile.name+' deny anonymous owner-scoped command center');
@@ -103,6 +111,30 @@ try {
           .waitFor({state:'visible',...time});
         const indicators = await page.locator('.enterprise-operations-indicators button').count();
         assert.equal(indicators,5,profile.name+' '+command.key+' factual work queue shortcuts');
+        // Tier 1 workstation: verify the three genuine work surfaces, not just HTML markers.
+        if(command.key==='operations'){
+          const tabs=page.getByRole('tablist',{name:'Espaços da estação de trabalho'});
+          await tabs.waitFor({state:'visible',...time});
+          const work=page.getByRole('tab',{name:'Trabalho',exact:true});
+          const analysis=page.getByRole('tab',{name:'Análise operacional',exact:true});
+          const finance=page.getByRole('tab',{name:'Controladoria',exact:true});
+          assert.equal(await analysis.getAttribute('aria-selected'),'true');
+          await analysis.click();
+          await page.getByRole('heading',{name:'OS por situação',exact:true}).waitFor({state:'visible',...time});
+          assert.equal(await analysis.getAttribute('aria-selected'),'true');
+          await finance.click();
+          await page.getByRole('region',{name:'Integração financeira e contábil'})
+            .waitFor({state:'visible',...time});
+          assert.equal(await finance.getAttribute('aria-selected'),'true');
+          await work.click();
+          await page.getByRole('region',{name:'Sinais de integridade contábil'})
+            .waitFor({state:'visible',...time});
+          assert.equal(await work.getAttribute('aria-selected'),'true');
+          const forbiddenAccounting=await context.request.get(
+            base.origin+'/api/accounting/reconciliation',time);
+          assert.equal(forbiddenAccounting.status(),403,profile.name+' anonymous accounting denied');
+        }
+        // Queue controls are in the Trabalho surface, not the default analytical tab.
         assert.equal(await page.getByRole('combobox',{name:'Fila operacional'}).isVisible(),true);
         await page.screenshot({
           path:join(artifactDir,'unauthenticated-'+command.key+'-'+profile.name+'.png'),
@@ -120,24 +152,104 @@ try {
           anonymousApi:'DENIED',
         }));
       }
+      // Tier 1 finance public acceptance is strictly READ-ONLY. The UI must
+      // render before sign-in without leaking financial records or creating fixtures.
+      const publicFinance=await context.request.get(
+        base.origin+'/api/finance/workspace',time);
+      assert.equal(publicFinance.status(),403,profile.name+' anonymous finance scope denied');
+      // Tier 1 read-only expansion: portfolio and books must stay denied
+      // before an authenticated staging session exists.
+      for(const route of [
+        '/api/finance/aging?asOf=2026-11-26',
+        '/api/finance/cash-flow?from=2026-11-01&to=2026-11-30',
+        '/api/accounting/ledger?accountId=00000000-0000-4000-8000-000000000000',
+      ]){
+        const response=await context.request.get(base.origin+route,time);
+        assert.equal(response.status(),403,profile.name+' denied anonymous financial ledger '+route);
+      }
+      const financePages=[
+        {label:'Visão financeira',heading:'Visão financeira'},
+        {label:'Contas a pagar',heading:'Contas a pagar'},
+        {label:'Caixa e conciliação',heading:'Caixa e conciliação'},
+        {label:'Fiscal e tributos',heading:'Fiscal manual'},
+        {label:'Fechamentos',heading:'Fechamento financeiro'},
+      ];
+      for(const finance of financePages){
+        const live=await page.goto(base.origin+'/#'+encodeURIComponent(finance.label),
+          {waitUntil:'domcontentloaded',...time});
+        if(live)assert.equal(live.status(),200,profile.name+' '+finance.label+' shell');
+        await page.getByRole('heading',{name:finance.heading,exact:true}).first()
+          .waitFor({state:'visible',...time});
+        await page.locator('.app[data-workspace="finance"]')
+          .waitFor({state:'visible',...time});
+        // Overflow is confined to an internal table, never the entire app.
+        const limits=await page.evaluate(()=>({
+          viewport:document.documentElement.clientWidth,
+          root:document.documentElement.scrollWidth,
+        }));
+        assert.ok(limits.root-limits.viewport<=24,
+          profile.name+' '+finance.label+' unexpected page-width overflow');
+        if(finance.label==='Visão financeira'){
+          await page.getByRole('region',{name:'Filas de exceção e encaminhamento'})
+            .waitFor({state:'visible',...time});
+          // Aging is a separate financial workspace, not mounted in Pendências.
+          await page.getByRole('button',{name:/Carteira e liquidez/}).click();
+          await page.getByRole('region',{name:'Análise de vencimentos e liquidez documental'})
+            .waitFor({state:'visible',...time});
+          await page.locator('.finance-tier1-aging-heading')
+            .waitFor({state:'visible',...time});
+          await page.screenshot({
+            path:join(artifactDir,'unauthenticated-finance-'+profile.name+'.png'),
+            fullPage:false,
+          });
+        }
+        if(finance.label==='Fechamentos')
+          assert.equal(await page.getByRole('button',{name:'Fechar período'}).isVisible(),true);
+        console.log('HML_FINANCE_TIER1_PUBLIC '+JSON.stringify({
+          module:finance.label,profile:profile.name,
+          heading:'PASS',scopedLayout:'PASS',anonymousApi:'DENIED',
+          rootOverflowPx:Math.max(0,limits.root-limits.viewport),
+        }));
+      }
       // Return to the dossier before optional signed-session acceptance.
       await page.goto(pageHref,{waitUntil:'domcontentloaded',...time});
+      const modeResponse=await context.request.get(base.origin+'/api/auth/staging-login',time);
+      assert.equal(modeResponse.status(),200,'Staging auth mode endpoint');
+      const mode=(await modeResponse.json()).authMode;
+      assert.ok(mode==='shared'||mode==='individual');
+      if(requireAuth&&mode!=='individual')
+        throw new Error('NO_GO: shared staging identity cannot certify distinct controller/employee UAT');
 
       if (!secret) {
         results.push({profile:profile.name,public:'PASS',authenticated:'NOT_RUN',records:'NOT_RUN',
           navigation:'PASS',horizontalOverflowPx:Math.max(0,overflow)});
         continue;
       }
-      assert.ok(secret.length>=24 && secret.length<=160,'HML secret has invalid length');
+      assert.ok(secret.length>=(mode==='individual'?32:24) && secret.length<=160,
+       'HML secret has invalid length');
+      if(mode==='individual')
+       assert.ok(loginName.length>=3&&loginName.length<=80,'individual HML username required');
       const login = await context.request.post(base.origin + '/api/auth/staging-login',{
         ...time,headers:{ origin:base.origin,'content-type':'application/json' },
-        data:{passphrase:secret},
+        data:mode==='individual'?{login:loginName,passphrase:secret}:{passphrase:secret},
       });
       // Do not print request/response bodies or session cookie under any circumstances.
       assert.equal(login.status(),200,profile.name+' authenticated HML session');
       const auth = await context.request.get(base.origin + '/api/auth/staging-login',time);
       assert.equal(auth.status(),200);
       assert.equal((await auth.json()).authenticated,true,'server must verify HML session');
+      // Authenticated tenant and legal-entity reads use the same verified session.
+      const legalEntitiesApi=await context.request.get(base.origin+'/api/enterprise/tenants',time);
+      assert.equal(legalEntitiesApi.status(),200,profile.name+' authenticated tenant list');
+      const tenantRows=(await legalEntitiesApi.json()).items;
+      assert.ok(Array.isArray(tenantRows),'tenant list must be persisted and scoped');
+      for(const tenant of tenantRows.slice(0,5)){
+        const entities=await context.request.get(base.origin+'/api/enterprise/tenants/'+encodeURIComponent(tenant.id)+'/legal-entities',time);
+        assert.equal(entities.status(),200,profile.name+' tenant legal entities scoped');
+        const references=await context.request.get(base.origin+'/api/enterprise/tenants/'+encodeURIComponent(tenant.id)+'/external-references',time);
+        assert.equal(references.status(),200,profile.name+' tenant external references scoped');
+        assert.ok(Array.isArray((await references.json()).items),'external reference registry must return persisted items');
+      }
 
       const list = await context.request.get(base.origin + publicApi,time);
       assert.equal(list.status(),200,profile.name+' actor-scoped dossier list');
@@ -169,6 +281,73 @@ try {
         assert.match(dossier.financials?.settledScaled||'',/^-?\d+$/);
         recordTest = 'PASS';
       }
+      // Authenticated, READ-ONLY acceptance of the new worklist layout and object inspector.
+      const scopedOrders=await context.request.get(
+        base.origin+'/api/enterprise/operations?queue=all&page=1&pageSize=5',time);
+      assert.equal(scopedOrders.status(),200,profile.name+' owner-scoped worklist API');
+      const scoped=await scopedOrders.json();
+      assert.equal(scoped.source,'postgres_owner_scoped_operations');
+      assert.ok(Array.isArray(scoped.items),'worklist returns persisted, authorized records');
+      // Integration gate: the same authorized OS must resolve to a verified
+      // 14-stage dossier and an owner-scoped, append-only timeline.
+      if(scoped.items.length){
+        const orderId=scoped.items[0].id;
+        const dossierResponse=await context.request.get(
+          base.origin+'/api/enterprise/journeys/'+encodeURIComponent(orderId),time);
+        assert.equal(dossierResponse.status(),200,profile.name+' persisted process dossier');
+        const process=await dossierResponse.json();
+        assert.equal(process.order?.id,orderId);
+        assert.equal(process.provenance?.ownerScoped,true);
+        assert.equal(process.provenance?.consistency,'repeatable_read');
+        assert.equal(process.stages?.length,14);
+        const auditResponse=await context.request.get(
+          base.origin+'/api/orders/'+encodeURIComponent(orderId)+'/audit?pageSize=2',time);
+        assert.equal(auditResponse.status(),200,profile.name+' owned operational timeline');
+        const trace=await auditResponse.json();
+        assert.equal(trace.orderId,orderId);
+        assert.equal(trace.source,'postgres_owned_event_trace');
+        assert.ok(Array.isArray(trace.items));
+        assert.ok(trace.items.every(item=>typeof item.command==='string'));
+        const invalidAudit=await context.request.get(
+          base.origin+'/api/orders/invalid/audit',time);
+        assert.equal(invalidAudit.status(),400,profile.name+' invalid audit path rejected');
+      }
+      await page.goto(base.origin+'/#'+encodeURIComponent('Visão operacional'),
+        {waitUntil:'domcontentloaded',...time});
+      await page.getByRole('tab',{name:'Trabalho',exact:true})
+        .waitFor({state:'visible',...time});
+      await page.getByRole('tab',{name:'Trabalho',exact:true}).click();
+      await page.getByRole('combobox',{name:'Fila operacional'}).selectOption('all');
+      if(scoped.items.length){
+        if(profile.width<=800){
+          const first=page.locator('.cisne-workstation-mobile-order').first();
+          await first.waitFor({state:'visible',...time});
+          await first.click();
+          const dialog=page.getByRole('dialog',{name:'Object Page da ordem selecionada'});
+          await dialog.waitFor({state:'visible',...time});
+          await page.getByRole('button',{name:'Fechar inspeção'}).click();
+          await dialog.waitFor({state:'hidden',...time});
+        }else{
+          const first=page.locator('.enterprise-smart-open').first();
+          await first.waitFor({state:'visible',...time});
+          await first.click();
+          assert.equal(await page.locator('.enterprise-operations-object').isVisible(),true);
+          await page.getByRole('button',{name:'Ocultar inspeção'}).click();
+          await page.getByRole('button',{name:'Mostrar inspeção'}).click();
+          assert.equal(await page.locator('.enterprise-operations-object').isVisible(),true);
+        }
+      }
+      const workstationOverflow=await page.evaluate(()=>({
+        available:document.documentElement.clientWidth,
+        scroll:document.documentElement.scrollWidth,
+      }));
+      assert.ok(workstationOverflow.scroll-workstationOverflow.available<=24,
+        profile.name+' Tier 1 workstation unexpected horizontal overflow');
+      console.log('HML_TIER1_WORKSTATION '+JSON.stringify({
+        profile:profile.name,tabs:'PASS',protectedLedger:'PASS',
+        authenticatedList:'PASS',inspector:scoped.items.length?'PASS':'NO_RECORDS',
+        rootOverflowPx:Math.max(0,workstationOverflow.scroll-workstationOverflow.available),
+      }));
       results.push({profile:profile.name,public:'PASS',authenticated:'PASS',
         records:recordTest,navigation:'PASS',horizontalOverflowPx:Math.max(0,overflow)});
       assert.deepEqual(uncaught,[],profile.name+' unhandled page errors');

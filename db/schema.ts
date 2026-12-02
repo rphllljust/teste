@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, integer, bigint, foreignKey, check, index, uniqueIndex, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, boolean, timestamp, foreignKey, check, index, uniqueIndex, primaryKey } from 'drizzle-orm/pg-core';
 export const orders = pgTable('service_orders', {
  contractId:text('contract_id'),clientId:text('client_id'),ownerId:text('owner_id'),id: text('id').primaryKey(), title: text('title').notNull(), client: text('client').notNull(),
  category: text('category').notNull(), description: text('description').notNull(),
@@ -190,6 +190,7 @@ export const mrpEvents=pgTable('mrp_events',{
  fromStatus:text('from_status').notNull(),
  toStatus:text('to_status').notNull(),
  purchaseOrderId:text('purchase_order_id'),
+ reason:text('reason'),
  correlationId:text('correlation_id').notNull(),
  createdAt:text('created_at').notNull(),
 },t=>[
@@ -302,6 +303,34 @@ export const enterpriseLegalEntities = pgTable('enterprise_legal_entities', {
   uniqueIndex('enterprise_entity_tenant_code_uq').on(t.tenantId,t.code),
   uniqueIndex('enterprise_entity_tenant_id_uq').on(t.tenantId,t.id),
 ]);
+/** Operator-supplied corporate activity reference (not an official Receita lookup). */
+export const enterpriseDeclaredCnaes = pgTable('enterprise_declared_cnaes', {
+  code:text('code').primaryKey(),
+  description:text('description').notNull(),
+  displayOrder:integer('display_order').notNull(),
+  isPrimary:boolean('is_primary').notNull().default(false),
+},t=>[
+  uniqueIndex('enterprise_declared_cnaes_order_uq').on(t.displayOrder),
+  uniqueIndex('enterprise_declared_cnaes_single_primary_idx').on(t.isPrimary).where(sql`${t.isPrimary} = true`),
+  check('enterprise_declared_cnaes_code_format',sql`${t.code} ~ '^[0-9]{2}[.][0-9]{2}-[0-9]-[0-9]{2}$'`),
+]);
+/** Persistent CNAE membership scoped to an authorized legal entity and its tenant. */
+export const enterpriseLegalEntityCnaes = pgTable('enterprise_legal_entity_cnaes', {
+  tenantId:text('tenant_id').notNull(),
+  legalEntityId:text('legal_entity_id').notNull(),
+  cnaeCode:text('cnae_code').notNull().references(()=>enterpriseDeclaredCnaes.code),
+  isPrimary:boolean('is_primary').notNull().default(false),
+  createdBy:text('created_by').notNull(),
+  createdAt:text('created_at').notNull(),
+},t=>[
+  primaryKey({columns:[t.tenantId,t.legalEntityId,t.cnaeCode]}),
+  foreignKey({columns:[t.tenantId,t.legalEntityId],
+    foreignColumns:[enterpriseLegalEntities.tenantId,enterpriseLegalEntities.id],
+    name:'enterprise_entity_cnaes_company_fk'}),
+  uniqueIndex('enterprise_entity_cnaes_single_primary_idx').on(t.legalEntityId).where(sql`${t.isPrimary} = true`),
+  index('enterprise_entity_cnaes_tenant_idx').on(t.tenantId,t.legalEntityId),
+]);
+
 export const enterprisePermissionEvents = pgTable('enterprise_permission_events', {
   id:text('id').primaryKey(),
   tenantId:text('tenant_id').notNull().references(()=>enterpriseTenants.id),
@@ -416,27 +445,35 @@ export const procurementSupplierInvoiceReceipts=pgTable('procurement_supplier_in
  acceptedQuantity:integer('accepted_quantity').notNull(),
 },t=>[index('procurement_supplier_invoice_receipts_invoice_idx').on(t.supplierInvoiceId,t.receiptLineId)]);
 
+export const controllingBudgets=pgTable('controlling_budgets',{id:text('id').primaryKey(),actorId:text('actor_id').notNull(),accountId:text('account_id').notNull().references(()=>chartAccounts.id),periodMonth:text('period_month').notNull(),plannedScaled:bigint('planned_scaled',{mode:'bigint'}).notNull(),state:text('state').notNull().default('draft'),rowVersion:integer('row_version').notNull().default(1),reference:text('reference').notNull(),requestHash:text('request_hash').notNull(),correlationId:text('correlation_id').notNull(),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),approvedAt:text('approved_at')},t=>[uniqueIndex('controlling_budget_owner_account_month').on(t.actorId,t.accountId,t.periodMonth),index('controlling_budgets_actor_month_idx').on(t.actorId,t.periodMonth,t.state,t.accountId)]);
 
-/** Superlote operacional 0025: additive, without changing native order and measurement facts. */
-export const operationalServiceNeeds=pgTable('operational_service_needs',{
- id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),requesterId:text('requester_id').notNull(),
- clientId:text('client_id').notNull().references(()=>clients.id),clientVersion:integer('client_version').notNull(),
- title:text('title').notNull(),description:text('description').notNull(),category:text('category').notNull(),
- dueDate:text('due_date'),status:text('status').notNull().default('draft'),rowVersion:integer('row_version').notNull().default(1),
- orderId:text('order_id').unique().references(()=>orders.id),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
-},t=>[index('operational_needs_owner_status_created_idx').on(t.ownerId,t.status,t.createdAt.desc(),t.id.desc()),index('operational_needs_client_created_idx').on(t.clientId,t.createdAt.desc(),t.id.desc())]);
-export const operationalNeedEvents=pgTable('operational_need_events',{
- id:text('id').primaryKey(),needId:text('need_id').notNull().references(()=>operationalServiceNeeds.id),
- actorId:text('actor_id').notNull(),command:text('command').notNull(),fromStatus:text('from_status'),toStatus:text('to_status').notNull(),
- requestHash:text('request_hash').notNull(),result:text('result').notNull(),correlationId:text('correlation_id').notNull(),createdAt:text('created_at').notNull(),
-},t=>[index('operational_need_events_need_date_idx').on(t.needId,t.createdAt.desc(),t.id.desc())]);
-export const operationalOrderAssignments=pgTable('operational_order_assignments',{
- id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),orderId:text('order_id').notNull().references(()=>orders.id),
- assigneeActorId:text('assignee_actor_id').notNull(),assignedBy:text('assigned_by').notNull(),status:text('status').notNull().default('assigned'),
- rowVersion:integer('row_version').notNull().default(1),assignedAt:text('assigned_at').notNull(),updatedAt:text('updated_at').notNull(),
-},t=>[index('operational_assignments_worker_state_idx').on(t.assigneeActorId,t.status,t.assignedAt.desc(),t.id.desc()),index('operational_assignments_owner_order_idx').on(t.ownerId,t.orderId,t.status)]);
-export const operationalAssignmentEvents=pgTable('operational_assignment_events',{
- id:text('id').primaryKey(),assignmentId:text('assignment_id').notNull().references(()=>operationalOrderAssignments.id),orderId:text('order_id').notNull().references(()=>orders.id),
- actorId:text('actor_id').notNull(),command:text('command').notNull(),fromStatus:text('from_status'),toStatus:text('to_status').notNull(),
- requestHash:text('request_hash').notNull(),result:text('result').notNull(),correlationId:text('correlation_id').notNull(),createdAt:text('created_at').notNull(),
-},t=>[index('operational_assignment_events_assignment_idx').on(t.assignmentId,t.createdAt.desc(),t.id.desc())]);
+export const enterpriseProjectCostAllocations=pgTable('enterprise_project_cost_allocations',{
+ id:text('id').primaryKey(),actorId:text('actor_id').notNull(),
+ serviceOrderId:text('service_order_id').notNull().references(()=>orders.id),
+ payableId:text('payable_id').notNull().references(()=>payables.id),
+ kind:text('kind').notNull(),amount:integer('amount').notNull(),
+ reversesId:text('reverses_id').unique(),reference:text('reference').notNull(),
+ requestHash:text('request_hash').notNull(),correlationId:text('correlation_id').notNull(),
+ createdAt:text('created_at').notNull(),
+},t=>[
+ check('project_cost_kind_reversal',sql`(${t.kind}='allocate' AND ${t.reversesId} IS NULL) OR (${t.kind}='reverse' AND ${t.reversesId} IS NOT NULL)`),
+ index('enterprise_project_costs_order_idx').on(t.actorId,t.serviceOrderId,t.createdAt,t.id),
+ index('enterprise_project_costs_payable_idx').on(t.actorId,t.payableId,t.createdAt,t.id),
+]);
+
+/** Persistent declared owners; not equivalent to authenticated tenant memberships. */
+export const cisneErpOwnerDeclarations = pgTable('cisne_erp_owner_declarations', {
+ ownerKey:text('owner_key').primaryKey(),
+ displayName:text('display_name').notNull().unique(),
+ declaredRole:text('declared_role').notNull().default('owner'),
+ identityActorId:text('identity_actor_id').unique(),
+ identityState:text('identity_state').notNull().default('unlinked'),
+ declaredSource:text('declared_source').notNull().default('user_explicit_declaration_2026_11_27'),
+ recordedAt:timestamp('recorded_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[
+ check('cisne_erp_owner_key_check',sql`${t.ownerKey} IN ('abrahim','rafael')`),
+ check('cisne_erp_owner_role_check',sql`${t.declaredRole} = 'owner'`),
+ check('cisne_erp_owner_state_check',sql`${t.identityState} IN ('unlinked','verified')`),
+ check('cisne_erp_owner_name_matches_key',sql`(${t.ownerKey} = 'abrahim' AND ${t.displayName} = 'Abrahim') OR (${t.ownerKey} = 'rafael' AND ${t.displayName} = 'Rafael')`),
+ check('cisne_erp_owner_verified_identity',sql`(${t.identityState} = 'unlinked' AND ${t.identityActorId} IS NULL) OR (${t.identityState} = 'verified' AND ${t.identityActorId} IS NOT NULL)`),
+]);

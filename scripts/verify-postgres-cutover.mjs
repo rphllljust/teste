@@ -31,8 +31,13 @@ let client;
 let discrepancies = 0;
 let totalRows = 0;
 // Explicitly reviewed additive columns beyond the immutable 36-table D1 baseline.
-// Allowlisted additive fields from versioned measurement migrations 0011 and 0016; all legacy baseline columns remain mandatory.
-const additiveColumns = new Map([['measurements', ['cancelled_at', 'cancelled_by', 'cancellation_reason', 'execution_entry_id', 'submitted_at', 'submitted_by']]]);
+// Allowlisted additive fields from measurement migrations 0011/0016 and the
+// audited MRP approval-revocation migration 0041. Baseline columns remain mandatory.
+// Additive fields containing real rows still block cutover until independently reconciled.
+const additiveColumns = new Map([
+ ['measurements', ['cancelled_at', 'cancelled_by', 'cancellation_reason', 'execution_entry_id', 'submitted_at', 'submitted_by']],
+ ['mrp_events', ['reason']],
+]);
 
 function canonical(row, cols) {
   if (cols.some(c => Buffer.isBuffer(row[c]))) throw new Error('BLOB requires separate review');
