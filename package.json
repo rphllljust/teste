@@ -16,7 +16,7 @@
     "test:integration": "NODE_ENV=test node --import tsx --test test/integration/*.test.ts",
     "test:smoke:staging": "node test/staging-smoke.mjs",
     "test:regression:enterprise": "node test/enterprise-responsive-http-regression.mjs",
-    "test": "pnpm test:security && pnpm test:postgres-adapter && pnpm test:domain && pnpm test:route-inventory && pnpm test:enterprise-contracts && pnpm test:enterprise-quality-contracts && pnpm test:typed-catalog && pnpm test:governed-actions && pnpm test:object-routes && pnpm test:measurement-lifecycle",
+    "test": "pnpm test:security && pnpm test:postgres-adapter && pnpm test:domain && pnpm test:route-inventory && pnpm test:enterprise-contracts && pnpm test:enterprise-quality-contracts && pnpm test:typed-catalog && pnpm test:governed-actions && pnpm test:object-routes && pnpm test:measurement-lifecycle && pnpm test:operational-flow",
     "db:generate": "drizzle-kit generate",
     "test:domain": "node --experimental-strip-types --test lib/domain/purchase-order-pricing.test.mjs lib/domain/finance.test.mjs lib/domain/bank-ofx.test.mjs",
     "db:migrate": "node scripts/migrate-postgres.mjs",
@@ -27,7 +27,8 @@
     "test:typed-catalog": "node --test test/enterprise-typed-catalog.contract.test.mjs",
     "test:governed-actions": "node --experimental-strip-types --test test/enterprise-governed-actions.contract.test.mjs",
     "test:object-routes": "node --experimental-strip-types --test test/enterprise-object-routes.contract.test.mjs",
-    "test:measurement-lifecycle": "node --test test/measurement-lifecycle.contract.test.mjs"
+    "test:measurement-lifecycle": "node --test test/measurement-lifecycle.contract.test.mjs",
+    "test:operational-flow": "node --experimental-strip-types --test test/operational-flow.test.mjs test/operational-flow-safety.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

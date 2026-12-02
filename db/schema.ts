@@ -415,3 +415,28 @@ export const procurementSupplierInvoiceReceipts=pgTable('procurement_supplier_in
  receiptLineId:text('receipt_line_id').notNull().unique().references(()=>procurementReceiptLines.id),
  acceptedQuantity:integer('accepted_quantity').notNull(),
 },t=>[index('procurement_supplier_invoice_receipts_invoice_idx').on(t.supplierInvoiceId,t.receiptLineId)]);
+
+
+/** Superlote operacional 0025: additive, without changing native order and measurement facts. */
+export const operationalServiceNeeds=pgTable('operational_service_needs',{
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),requesterId:text('requester_id').notNull(),
+ clientId:text('client_id').notNull().references(()=>clients.id),clientVersion:integer('client_version').notNull(),
+ title:text('title').notNull(),description:text('description').notNull(),category:text('category').notNull(),
+ dueDate:text('due_date'),status:text('status').notNull().default('draft'),rowVersion:integer('row_version').notNull().default(1),
+ orderId:text('order_id').unique().references(()=>orders.id),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[index('operational_needs_owner_status_created_idx').on(t.ownerId,t.status,t.createdAt.desc(),t.id.desc()),index('operational_needs_client_created_idx').on(t.clientId,t.createdAt.desc(),t.id.desc())]);
+export const operationalNeedEvents=pgTable('operational_need_events',{
+ id:text('id').primaryKey(),needId:text('need_id').notNull().references(()=>operationalServiceNeeds.id),
+ actorId:text('actor_id').notNull(),command:text('command').notNull(),fromStatus:text('from_status'),toStatus:text('to_status').notNull(),
+ requestHash:text('request_hash').notNull(),result:text('result').notNull(),correlationId:text('correlation_id').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('operational_need_events_need_date_idx').on(t.needId,t.createdAt.desc(),t.id.desc())]);
+export const operationalOrderAssignments=pgTable('operational_order_assignments',{
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),orderId:text('order_id').notNull().references(()=>orders.id),
+ assigneeActorId:text('assignee_actor_id').notNull(),assignedBy:text('assigned_by').notNull(),status:text('status').notNull().default('assigned'),
+ rowVersion:integer('row_version').notNull().default(1),assignedAt:text('assigned_at').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[index('operational_assignments_worker_state_idx').on(t.assigneeActorId,t.status,t.assignedAt.desc(),t.id.desc()),index('operational_assignments_owner_order_idx').on(t.ownerId,t.orderId,t.status)]);
+export const operationalAssignmentEvents=pgTable('operational_assignment_events',{
+ id:text('id').primaryKey(),assignmentId:text('assignment_id').notNull().references(()=>operationalOrderAssignments.id),orderId:text('order_id').notNull().references(()=>orders.id),
+ actorId:text('actor_id').notNull(),command:text('command').notNull(),fromStatus:text('from_status'),toStatus:text('to_status').notNull(),
+ requestHash:text('request_hash').notNull(),result:text('result').notNull(),correlationId:text('correlation_id').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('operational_assignment_events_assignment_idx').on(t.assignmentId,t.createdAt.desc(),t.id.desc())]);

@@ -6,6 +6,7 @@ import ClientsWorkspace, { type Client } from "./ClientsWorkspace";
 import ProposalsWorkspace from "./ProposalsWorkspace";
 import ContractsWorkspace, { type Contract } from "./ContractsWorkspace";
 import ExecutionWorkspace from "./ExecutionWorkspace";
+import OperationalFlowWorkspace from "./OperationalFlowWorkspace";
 import OrderNextcrmDocuments from "./OrderNextcrmDocuments";
 import OrderPreparation from "./OrderPreparation";
 import MeasurementPreparation from "./MeasurementPreparation";
@@ -1645,6 +1646,12 @@ function HomeView() {
                 void openOrigin(id);
               }}
             />
+           ) : page === "Necessidades de serviço" || page === "Minha caixa de OS" ? (
+             <OperationalFlowWorkspace
+               initialSection={page === "Minha caixa de OS" ? "inbox" : "needs"}
+               onNavigate={navigate}
+               onOrder={(id) => { navigate("Ordens de serviço"); void openOrigin(id); }}
+             />
           ) : page === "Visão operacional" ? (
             <EnterpriseCommandCenter
               summary={summary}
