@@ -116,6 +116,33 @@ export async function createServiceNeed(q:Query,c:Ctx,d:z.infer<typeof createNee
  return {ok:true,needId:d.id,status:'received'};
 }
 
+
+/** Server-side tenant-scoped discovery; all page counts describe the matching universe, never a 200-row sample. */
+export async function listNeedsPage(q:Query,c:Ctx,options:{page:number;pageSize:number;search:string}){
+ const role=await memberRole(q,c.tenantId,c.actorId);
+ if(!['owner','admin','auditor'].includes(role))throw forbidden('Sua função não permite consultar a fila.');
+ const term=options.search.trim();
+ const args:unknown[]=[c.tenantId];
+ let filter='tenant_id=$1';
+ if(term){
+  args.push(term);
+  filter+=` AND (POSITION(LOWER($2) IN LOWER(client_name))>0 OR POSITION(LOWER($2) IN LOWER(origin_ref))>0 OR POSITION(LOWER($2) IN LOWER(service_description))>0)`;
+ }
+ const [count,rows]=await Promise.all([
+  q(`SELECT count(*)::int AS total FROM svc_needs WHERE ${filter}`,args),
+  q(`SELECT ${NEED_COLS} FROM svc_needs WHERE ${filter}
+   ORDER BY CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END,requested_date,id
+   LIMIT ${args.length+1} OFFSET ${args.length+2}`,[...args,options.pageSize,(options.page-1)*options.pageSize]),
+ ]);
+ const verified=await isVerifiedOwner(q,c.tenantId,c.actorId);
+ const items=verified?rows.rows:rows.rows.map(row=>{
+  const safe={...row};delete safe.commercialLimitCents;delete safe.commercialTerms;return safe;
+ });
+ const total=Number(count.rows[0]?.total??0);
+ return {items,pageInfo:{page:options.page,pageSize:options.pageSize,total,
+  hasMore:options.page*options.pageSize<total},source:'service_need_queue'};
+}
+
 export async function listNeeds(q:Query,c:Ctx){
  const role=await memberRole(q,c.tenantId,c.actorId);
  if(!['owner','admin','auditor'].includes(role))throw forbidden('Sua função não permite consultar a fila.');
@@ -196,7 +223,11 @@ export async function needDetail(q:Query,c:Ctx,needId:string){
 /** Employee inbox: only this actor's own assignments, no commercial limits/terms/costs. */
 export async function employeeInbox(q:Query,c:Ctx){
  await memberRole(q,c.tenantId,c.actorId);
- const link=await q('SELECT professional_id FROM svc_employee_links WHERE tenant_id=$1 AND employee_actor_id=$2',[c.tenantId,c.actorId]);
+ const link=await q(`SELECT l.professional_id FROM svc_employee_links l
+  JOIN enterprise_tenant_memberships m ON m.tenant_id=l.tenant_id AND m.actor_id=l.employee_actor_id AND m.role='operator' AND m.status='active'
+  JOIN cisne_login_accounts a ON a.actor_id=l.employee_actor_id AND a.enabled=true
+  JOIN professionals p ON p.id=l.professional_id AND p.status='active'
+  WHERE l.tenant_id=$1 AND l.employee_actor_id=$2`,[c.tenantId,c.actorId]);
  if(!link.rows.length)return [];
  const r=await q(`SELECT a.id AS "assignmentId",n.id AS "needId",n.status,n.client_name AS "clientName",n.service_description AS "serviceDescription",
    n.location,n.requested_date AS "requestedDate",n.priority,n.order_id AS "orderId",
@@ -397,6 +428,10 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
     JOIN enterprise_tenant_memberships m ON m.tenant_id=l.tenant_id AND m.actor_id=l.employee_actor_id
       AND m.role='operator' AND m.status='active'
     JOIN cisne_login_accounts a ON a.actor_id=l.employee_actor_id AND a.enabled=true
+    JOIN professionals p ON p.id=l.professional_id AND p.status='active'
+    JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=p.owner_id AND d.identity_state='verified'
+    JOIN enterprise_tenant_memberships owner_m ON owner_m.tenant_id=l.tenant_id AND owner_m.actor_id=p.owner_id
+      AND owner_m.role='owner' AND owner_m.status='active'
     WHERE l.tenant_id=$1 AND l.employee_actor_id=$2`,[c.tenantId,cmd.employeeActorId]);
    if(!l.rows.length)throw new ApiError(409,'INVALID_STATE','Empregado sem vínculo autenticado com profissional.');
    const id=crypto.randomUUID();

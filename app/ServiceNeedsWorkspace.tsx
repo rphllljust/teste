@@ -39,7 +39,11 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [selected,setSelected]=useState('');
  const [detail,setDetail]=useState<Detail|null>(null);
  const [pending,setPending]=useState(false);
- const [loading,setLoading]=useState(false);
+ const [loading,setLoading]=useState(true);
+ const [page,setPage]=useState(1);
+ const [search,setSearch]=useState('');
+ const [appliedSearch,setAppliedSearch]=useState('');
+ const [pageInfo,setPageInfo]=useState<{page:number;pageSize:number;total:number;hasMore:boolean}|null>(null);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const [revision,setRevision]=useState(0);
@@ -82,18 +86,21 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   const run=async()=>{
    try{
     const [queue,assigned]=await Promise.all([
-     mode==='needs'?api<{items:Need[]}>(base+'/service-needs'):Promise.resolve({items:[] as Need[]}),
+     mode==='needs'?api<{items:Need[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}}>(
+      base+'/service-needs?page='+page+'&pageSize=50&q='+encodeURIComponent(appliedSearch)
+     ):Promise.resolve({items:[] as Need[],pageInfo:null}),
      mode==='inbox'?api<{items:InboxItem[]}>(base+'/employee-inbox'):Promise.resolve({items:[] as InboxItem[]})
     ]);
     if(!live)return;
     setItems(queue.items);setInbox(assigned.items);
-    setSelected(prev=>queue.items.some(x=>x.id===prev)?prev:'');
+    setPageInfo(queue.pageInfo);
     setError('');
-   }catch(e){if(live){setError((e as Error).message);setItems([]);setInbox([]);}}
+   }catch(e){if(live){setError((e as Error).message);setItems([]);setInbox([]);setPageInfo(null);}}
+   finally{if(live)setLoading(false);}
   };
   void run();
   return()=>{live=false;};
- },[tenantId,mode,revision]);
+ },[tenantId,mode,revision,page,appliedSearch]);
  useEffect(()=>{
   if(!selected||!tenantId){return;}
   let live=true;
@@ -110,8 +117,19 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const command=(needId:string,commandName:string,data:Record<string,unknown>={})=>
   submit(root+'/service-needs/'+encodeURIComponent(needId)+'/commands',{commandKey:uuid(),command:commandName,...data},'Comando registrado e auditado.');
  async function createNeed(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();
-  await submit(root+'/service-needs',{id:uuid(),commandKey:uuid(),channel,priority,originRef,clientName,contactName,contactPhone:contactPhone||null,contactEmail:contactEmail||null,serviceDescription:description,location,requestedDate,proposalRef:proposalRef||null,contractRef:contractRef||null,poRef:poRef||null,rcRef:rcRef||null,otherRefs:otherRefs||null,commercialTerms:commercialTerms||null},'Necessidade recebida e registrada.');
+  e.preventDefault();setPending(true);setError('');setNotice('');
+  try{
+   const result=await api<{needId:string}>(root+'/service-needs',{
+    id:uuid(),commandKey:uuid(),channel,priority,originRef,clientName,contactName,
+    contactPhone:contactPhone||null,contactEmail:contactEmail||null,serviceDescription:description,
+    location,requestedDate,proposalRef:proposalRef||null,contractRef:contractRef||null,
+    poRef:poRef||null,rcRef:rcRef||null,otherRefs:otherRefs||null,commercialTerms:commercialTerms||null,
+   });
+   setSelected(result.needId);setDetail(null);setPage(1);setSearch('');setAppliedSearch('');
+   setNotice('Necessidade registrada com sucesso. Dossiê selecionado para análise e aprovação.');
+   refresh();
+  }catch(err){setError(err instanceof Error?err.message:'Não foi possível registrar a necessidade.');}
+  finally{setPending(false);}
  }
  return <section className="enterprise-governance enterprise-governance-embedded" aria-label={mode==='needs'?'Necessidades de serviço':'Caixa do empregado'}>
   <EnterprisePageHeader eyebrow="OPERAÇÕES · FLUXO TRANSACIONAL"
@@ -120,7 +138,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    actions={<button type="button" className="secondary" onClick={refresh} disabled={pending}>Atualizar</button>}/>
   <div className="enterprise-governance-panel">
    <label>Empresa ativa
-    <select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelected('');setDetail(null);setError('');}}>
+    <select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
      {tenants.length===0&&<option value="">Nenhuma empresa vinculada</option>}
      {tenants.map(t=><option value={t.id} key={t.id}>{t.name} · {t.role}</option>)}
     </select>
@@ -179,14 +197,25 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    </div>}
    {tenant?.role!=='owner'&&<p role="status">Consulta operacional disponível conforme suas permissões. O registro e a aprovação de necessidades exigem identidade de controlador autorizada.</p>}
    <div className="enterprise-governance-panel">
-    <h2>Fila de necessidades · {items.length}</h2>
-    {!items.length&&<p role="status">Nenhuma necessidade disponível para esta identidade nesta empresa. {tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.'}</p>}
+    <h2>Fila de necessidades · {pageInfo?.total??items.length} encontradas</h2>
+    <form className="form-row" onSubmit={e=>{e.preventDefault();setPage(1);setAppliedSearch(search.trim());setLoading(true);}}>
+     <label>Buscar cliente, origem ou serviço<input value={search} onChange={e=>setSearch(e.target.value)} maxLength={120} placeholder="Buscar necessidade existente"/></label>
+     <button type="submit" disabled={pending}>Pesquisar</button>
+     <button type="button" disabled={pending} onClick={()=>{setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>Limpar busca</button>
+    </form>
+    {loading&&<p role="status">Consultando necessidades da empresa…</p>}
+    {pageInfo&&<p>Mostrando página {pageInfo.page} de {Math.max(1,Math.ceil(pageInfo.total/pageInfo.pageSize))} · {items.length} registros nesta página · {pageInfo.total} registros no filtro.</p>}
+    {!loading&&!items.length&&<p role="status">{appliedSearch?'Nenhuma necessidade corresponde à pesquisa. Limpe o filtro para consultar todas as necessidades.':'Nenhuma necessidade disponível para esta identidade nesta empresa. '+(tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.')}</p>}
     <div role="list" className="enterprise-governance-layout">
      {items.map(n=><button type="button" role="listitem" key={n.id} disabled={pending} aria-pressed={selected===n.id} className={selected===n.id?'primary':'secondary'}
       onClick={()=>{setSelected(n.id);setDetail(null);setNotice('');}}>
       {n.clientName} · {n.priority} · {n.status} · {n.requestedDate}
      </button>)}
     </div>
+    {pageInfo&&<div className="form-row">
+     <button type="button" disabled={pending||loading||page<=1} onClick={()=>{setPage(p=>Math.max(1,p-1));setLoading(true);}}>Anterior</button>
+     <button type="button" disabled={pending||loading||!pageInfo.hasMore} onClick={()=>{setPage(p=>p+1);setLoading(true);}}>Próxima página</button>
+    </div>}
    </div>
    {selected&&detail?.need.id===selected&&<article className="enterprise-governance-panel">
     <h2>{detail.need.clientName} · {detail.need.status}</h2>

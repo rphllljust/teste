@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState,type FormEvent} from 'react';
+import ServiceHmlFinancialSetup from './ServiceHmlFinancialSetup';
 
 type Finding={code:string;ok:boolean;detail:string};
 type Result={status:'NO_GO'|'READY_FOR_PERSONAL_UAT';findings:Finding[];caution:string;checkedAt:string;error?:string};
@@ -12,6 +13,7 @@ export default function ServiceNeedsReadinessPanel({tenantId}:{tenantId:string})
  const [choices,setChoices]=useState<Choices|null>(null),[choicesError,setChoicesError]=useState('');
  const [employee,setEmployee]=useState(''),[professional,setProfessional]=useState('');
  const [saving,setSaving]=useState(false),[saveError,setSaveError]=useState(''),[notice,setNotice]=useState('');
+ const [professionalSaving,setProfessionalSaving]=useState(false),[professionalError,setProfessionalError]=useState(''),[professionalNotice,setProfessionalNotice]=useState('');
  useEffect(()=>{
   if(!tenantId)return;
   const controller=new AbortController();
@@ -51,6 +53,30 @@ export default function ServiceNeedsReadinessPanel({tenantId}:{tenantId:string})
    setEmployee('');setProfessional('');setRevision(n=>n+1);
   }catch(err){setSaveError(err instanceof Error?err.message:'Falha ao vincular.');}
   finally{setSaving(false);}
+ }
+ async function createProfessional(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  const form=e.currentTarget;
+  const data=new FormData(form);
+  setProfessionalSaving(true);setProfessionalError('');setProfessionalNotice('');
+  try{
+   const response=await fetch('/api/professionals',{
+    method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:crypto.randomUUID(),data:{
+     name:String(data.get('name')??'').trim(),
+     registration:String(data.get('registration')??'').trim(),
+     specialty:String(data.get('specialty')??'').trim(),
+     department:String(data.get('department')??'').trim(),
+     phone:null,hourlyCost:null,
+    }}),
+   });
+   const payload=await response.json() as {error?:string};
+   if(!response.ok)throw Error(payload.error??'Cadastro de profissional recusado.');
+   form.reset();
+   setProfessionalNotice('Profissional cadastrado com rastreabilidade na sua identidade. Revalidando vínculos.');
+   setRevision(x=>x+1);
+  }catch(err){setProfessionalError(err instanceof Error?err.message:'Não foi possível cadastrar.');}
+  finally{setProfessionalSaving(false);}
  }
  const availableEmployees=(choices?.employees??[]).filter(x=>!x.professionalId);
  return <details className="enterprise-governance-panel">
@@ -93,8 +119,24 @@ export default function ServiceNeedsReadinessPanel({tenantId}:{tenantId:string})
    </>}
    {saveError&&<p role="alert">{saveError}</p>}
    {notice&&<p role="status">{notice}</p>}
+   <details>
+    <summary>Cadastrar profissional real para vincular ao operador</summary>
+    <p>Este comando grava um cadastro efetivo da pessoa informada no módulo Profissionais; não cria profissional fictício automaticamente.</p>
+    <form onSubmit={e=>void createProfessional(e)}>
+     <div className="form-row">
+      <label>Nome completo<input required name="name" minLength={2} maxLength={160}/></label>
+      <label>Matrícula ou registro<input required name="registration" minLength={1} maxLength={80}/></label>
+      <label>Especialidade<input required name="specialty" minLength={2} maxLength={120}/></label>
+      <label>Departamento<input required name="department" minLength={2} maxLength={120}/></label>
+     </div>
+     <button type="submit" className="primary" disabled={professionalSaving}>Cadastrar profissional e atualizar vínculos</button>
+    </form>
+    {professionalError&&<p role="alert">{professionalError}</p>}
+    {professionalNotice&&<p role="status">{professionalNotice}</p>}
+   </details>
   </div>
   <p>Para resolver a pendência contábil, cada controlador deve entrar com seu próprio login em Contabilidade, cadastrar contas reais ativas quando necessário e ativar as regras <strong>Faturamento (ativo/receita)</strong> e <strong>Recebimento (ativo/ativo)</strong>. A configuração de apenas um controlador não libera a homologação.</p>
-  <button type="button" disabled={saving} onClick={()=>setRevision(v=>v+1)}>Revalidar prontidão</button>
+  <ServiceHmlFinancialSetup onSaved={()=>setRevision(v=>v+1)}/>
+  <button type="button" disabled={saving||professionalSaving} onClick={()=>setRevision(v=>v+1)}>Revalidar prontidão</button>
  </details>;
 }

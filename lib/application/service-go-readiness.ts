@@ -24,6 +24,10 @@ export async function serviceGoReadiness(q:Query,tenantId:string,actorId:string,
   FROM svc_employee_links l
   JOIN enterprise_tenant_memberships m ON m.tenant_id=l.tenant_id AND m.actor_id=l.employee_actor_id
   JOIN cisne_login_accounts a ON a.actor_id=l.employee_actor_id AND a.enabled
+  JOIN professionals p ON p.id=l.professional_id AND p.status='active'
+  JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=p.owner_id AND d.identity_state='verified'
+  JOIN enterprise_tenant_memberships owner_m ON owner_m.tenant_id=l.tenant_id AND owner_m.actor_id=p.owner_id
+   AND owner_m.role='owner' AND owner_m.status='active'
   WHERE l.tenant_id=$1 AND m.status='active' AND m.role='operator'`,[tenantId]);
  const migrations=await q("SELECT id FROM _cisne_schema_migrations WHERE id IN ('0034_service_need_to_execution','0035_service_ops_enterprise_commercial_field','0036_cisne_individual_auth_and_evidence' ,'0037_service_plan_revision_and_acceptance','0038_service_measurement_finance_bridge')",[ ]);
  const ledger=new Set(migrations.rows.map(x=>String(x.id)));
