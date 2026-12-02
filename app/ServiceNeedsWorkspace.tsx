@@ -149,7 +149,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   {tenantId&&mode==='needs'&&<>
    {tenant?.role==='owner'&&<>
     <ServiceNeedsControlTower tenantId={tenantId} revision={revision} onSelect={needId=>{setSelected(needId);setDetail(null);setNotice('');}}/>
-    <ServiceNeedsReadinessPanel tenantId={tenantId}/>
+    <ServiceNeedsReadinessPanel key={tenantId} tenantId={tenantId}/>
    </>}
    {tenant?.role==='owner'&&<div className="enterprise-governance-panel">
     <details>

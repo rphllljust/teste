@@ -15,7 +15,6 @@ export default function ServiceNeedsReadinessPanel({tenantId}:{tenantId:string})
  useEffect(()=>{
   if(!tenantId)return;
   const controller=new AbortController();
-  setResult(null);
   void fetch('/api/enterprise/tenants/'+encodeURIComponent(tenantId)+'/service-needs/readiness',{
    credentials:'same-origin',cache:'no-store',signal:controller.signal,
   }).then(async r=>{
@@ -28,7 +27,6 @@ export default function ServiceNeedsReadinessPanel({tenantId}:{tenantId:string})
  useEffect(()=>{
   if(!tenantId)return;
   const controller=new AbortController();
-  setChoices(null);
   void fetch('/api/enterprise/tenants/'+encodeURIComponent(tenantId)+'/employee-links',{
    credentials:'same-origin',cache:'no-store',signal:controller.signal,
   }).then(async r=>{
@@ -38,7 +36,6 @@ export default function ServiceNeedsReadinessPanel({tenantId}:{tenantId:string})
   }).catch(e=>{if(!controller.signal.aborted){setChoicesError(e instanceof Error?e.message:'Vínculos indisponíveis.');setChoices(null);}});
   return()=>controller.abort();
  },[tenantId,revision]);
- useEffect(()=>{setEmployee('');setProfessional('');setNotice('');setSaveError('');},[tenantId]);
  async function link(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
   if(!tenantId||!employee||!professional)return;
