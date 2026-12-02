@@ -71,7 +71,37 @@ test('0027 HML has real professional and GL setup, page-scoped search, guarded a
   read('lib/application/service-go-readiness.ts'),
  ]);
  assert.match(domain,/export async function listNeedsPage/);
- assert.match(domain,/LIMIT \$\$\{args\.length\+1\} OFFSET \$\$\{args\.length\+2\}/);
+ assert.ok(domain.includes("const limitMarker='
+ assert.match(domain,/FROM svc_needs WHERE \$\{filter\}/);
+ assert.match(domain,/JOIN professionals p ON p.id=l.professional_id AND p.status='active'/);
+ assert.match(route,/listNeedsPage\(q,c,/);
+ assert.match(setup,/Cadastrar profissional e atualizar vínculos/);
+ assert.match(setup,/ServiceHmlFinancialSetup/);
+ assert.match(financial,/\/api\/accounting\/posting-rules/);
+ assert.match(financial,/expectedVersion:rules\[type\]\?\.rowVersion/);
+ assert.match(financial,/Nenhuma regra será criada automaticamente/);
+ assert.match(work,/Atribuir OS ao operador selecionado/);
+ assert.match(work,/pageInfo\.total/);
+ assert.match(board,/não prova de execução ou integração/);
+ assert.match(readiness,/JOIN professionals p ON p.id=l.professional_id AND p.status='active'/);
+});
++String(args.length+1)"));
+ assert.ok(domain.includes("const offsetMarker='
+ assert.match(domain,/FROM svc_needs WHERE \$\{filter\}/);
+ assert.match(domain,/JOIN professionals p ON p.id=l.professional_id AND p.status='active'/);
+ assert.match(route,/listNeedsPage\(q,c,/);
+ assert.match(setup,/Cadastrar profissional e atualizar vínculos/);
+ assert.match(setup,/ServiceHmlFinancialSetup/);
+ assert.match(financial,/\/api\/accounting\/posting-rules/);
+ assert.match(financial,/expectedVersion:rules\[type\]\?\.rowVersion/);
+ assert.match(financial,/Nenhuma regra será criada automaticamente/);
+ assert.match(work,/Atribuir OS ao operador selecionado/);
+ assert.match(work,/pageInfo\.total/);
+ assert.match(board,/não prova de execução ou integração/);
+ assert.match(readiness,/JOIN professionals p ON p.id=l.professional_id AND p.status='active'/);
+});
++String(args.length+2)"));
+ assert.ok(domain.includes('LIMIT ${limitMarker} OFFSET ${offsetMarker}'));
  assert.match(domain,/FROM svc_needs WHERE \$\{filter\}/);
  assert.match(domain,/JOIN professionals p ON p.id=l.professional_id AND p.status='active'/);
  assert.match(route,/listNeedsPage\(q,c,/);
