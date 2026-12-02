@@ -61,6 +61,19 @@ jobs:
           doc=doc.replace(old,'Ordens de serviço; Necessidades de serviço; Minha caixa de OS; Execução; Medições').replace('as 26 entradas','as 28 entradas');
           fs.writeFileSync(docPath,doc);
           NODE
+      - name: Fix stale measurement migration contract reference
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file='test/measurement-lifecycle.contract.test.mjs';
+          let s=fs.readFileSync(file,'utf8');
+          const from='drizzle-pg/0013_field_service_measurement_lifecycle.sql';
+          const to='drizzle-pg/0016_field_service_measurement_lifecycle.sql';
+          if (!s.includes(from) || !fs.existsSync(to)) throw Error('Migration contract baseline changed');
+          s=s.replace(from,to);
+          fs.writeFileSync(file,s);
+          NODE
       - name: Repository tests
         run: pnpm test
       - name: Production build
@@ -77,6 +90,7 @@ jobs:
           git add -- app/api/operational-flow/route.ts app/OperationalFlowWorkspace.tsx app/operational-flow.css
           git add -- test/operational-flow.test.mjs test/operational-flow-safety.test.mjs
           git add -- test/enterprise-route-inventory.contract.test.mjs docs/enterprise-route-inventory.md
+          git add -- test/measurement-lifecycle.contract.test.mjs
           if git diff --cached --quiet; then echo 'No application change'; exit 0; fi
           git commit -m 'feat(operations): integrate superlote 0025 [skip superlote apply]'
           git push origin HEAD:feat/cisne-superlote-operacional-0025
