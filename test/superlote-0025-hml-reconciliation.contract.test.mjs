@@ -34,11 +34,11 @@ test('0025 HML retains original routes and segregated employee identity',async()
  for(const route of ['Necessidades de serviço','Minha caixa de OS','Execução','Medições'])
   assert.ok(page.includes('page === "'+route+'"'),'missing existing native screen '+route);
  assert.match(page,/ServiceNeedsWorkspace mode="inbox"/);
- assert.match(ui,/tenant\\?\\.role==='owner'&&<div/);
+ assert.ok(ui.includes("tenant?.role==='owner'&&<div"));
  assert.match(ui,/A conta compartilhada do staging não substitui a conta do empregado/);
  assert.match(ui,/vínculo empresarial ativo, vínculo com profissional/);
- assert.match(domain,/await requireOwner\\(q,c,'registrar necessidades'\\)/);
- assert.match(domain,/await ownAssignment\\(q,c,needId,cmd.assignmentId\\)/);
+ assert.ok(domain.includes("await requireOwner(q,c,'registrar necessidades')"));
+ assert.ok(domain.includes("await ownAssignment(q,c,needId,cmd.assignmentId)"));
  assert.match(field,/record_actual/);
  assert.doesNotMatch(ui,/operational-service-needs|operational-flow/);
 });
