@@ -1,0 +1,60 @@
+name: CISNE 0025 - integrate after gates
+on:
+  push:
+    branches:
+      - feat/cisne-superlote-operacional-0025
+permissions:
+  contents: write
+concurrency:
+  group: cisne-superlote-0025
+  cancel-in-progress: false
+jobs:
+  integrate:
+    if: ${{ !contains(github.event.head_commit.message, '[skip superlote apply]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source archive and apply guarded patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat ci/superlote-0025/part-*.b64 > /tmp/cisne-0025.b64
+          node -e "const fs=require('fs'),zlib=require('zlib');fs.writeFileSync('/tmp/cisne-0025.tar.br',Buffer.from(fs.readFileSync('/tmp/cisne-0025.b64','utf8'),'base64'));fs.writeFileSync('/tmp/cisne-0025.tar',zlib.brotliDecompressSync(fs.readFileSync('/tmp/cisne-0025.tar.br')))"
+          echo '09cb034e5f10178599c5a504a2bdfc58effe512fb3e2b203f7e65ab3cf187fa1  /tmp/cisne-0025.tar.br' | sha256sum --check
+          mkdir -p /tmp/cisne-0025
+          tar -xf /tmp/cisne-0025.tar -C /tmp/cisne-0025
+          node /tmp/cisne-0025/cisne-superlote-operacional/scripts/apply-superlote.mjs --check "$GITHUB_WORKSPACE"
+          node /tmp/cisne-0025/cisne-superlote-operacional/scripts/apply-superlote.mjs "$GITHUB_WORKSPACE"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.25.0'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+      - name: Operational domain and safety
+        run: pnpm test:operational-flow
+      - name: Repository tests
+        run: pnpm test
+      - name: Production build
+        run: pnpm build
+      - name: Commit integrated source only after all gates pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- scripts/migrate-postgres.mjs lib/navigation/catalog.ts app/page.tsx package.json db/schema.ts
+          git add -- drizzle-pg/0025_operational_flow.sql lib/domain/operational-flow.ts
+          git add -- app/api/operational-flow/route.ts app/OperationalFlowWorkspace.tsx app/operational-flow.css
+          git add -- test/operational-flow.test.mjs test/operational-flow-safety.test.mjs
+          if git diff --cached --quiet; then echo 'No application change'; exit 0; fi
+          git commit -m 'feat(operations): integrate superlote 0025 [skip superlote apply]'
+          git push origin HEAD:feat/cisne-superlote-operacional-0025
