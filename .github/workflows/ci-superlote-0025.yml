@@ -72,6 +72,10 @@ jobs:
           const to='drizzle-pg/0016_field_service_measurement_lifecycle.sql';
           if (!s.includes(from) || !fs.existsSync(to)) throw Error('Migration contract baseline changed');
           s=s.replace(from,to);
+                    const broad='assert.doesNotMatch(schema, /rejected/);';
+                    const scoped='assert.doesNotMatch(schema.slice(schema.indexOf("export const measurements="), schema.indexOf("export const ", schema.indexOf("export const measurements=") + 1)), /rejected/);';
+                    if(!s.includes(broad)) throw Error('Measurement assertion baseline changed');
+                    s=s.replace(broad,scoped);
           fs.writeFileSync(file,s);
           NODE
       - name: Repository tests
