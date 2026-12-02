@@ -42,6 +42,25 @@ jobs:
         run: pnpm exec tsc --noEmit
       - name: Operational domain and safety
         run: pnpm test:operational-flow
+      - name: Sync navigation contract with the two new real screens
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'test/enterprise-route-inventory.contract.test.mjs';
+          let contract = fs.readFileSync(file, 'utf8');
+          const from = 'Ordens de serviço","Execução","Medições';
+          const to = 'Ordens de serviço","Necessidades de serviço","Minha caixa de OS","Execução","Medições';
+          if (!contract.includes(from) || !contract.includes('labels.length,26')) throw Error('Inventory baseline changed; review manually');
+          contract=contract.replace(from,to).replace('labels.length,26','labels.length,28').replace('new Set(labels).size,26','new Set(labels).size,28');
+          fs.writeFileSync(file,contract);
+          const docPath='docs/enterprise-route-inventory.md';
+          let doc=fs.readFileSync(docPath,'utf8');
+          const old='Ordens de serviço; Execução; Medições';
+          if (!doc.includes(old) || !doc.includes('as 26 entradas')) throw Error('Navigation doc baseline changed');
+          doc=doc.replace(old,'Ordens de serviço; Necessidades de serviço; Minha caixa de OS; Execução; Medições').replace('as 26 entradas','as 28 entradas');
+          fs.writeFileSync(docPath,doc);
+          NODE
       - name: Repository tests
         run: pnpm test
       - name: Production build
@@ -57,6 +76,7 @@ jobs:
           git add -- drizzle-pg/0025_operational_flow.sql lib/domain/operational-flow.ts
           git add -- app/api/operational-flow/route.ts app/OperationalFlowWorkspace.tsx app/operational-flow.css
           git add -- test/operational-flow.test.mjs test/operational-flow-safety.test.mjs
+          git add -- test/enterprise-route-inventory.contract.test.mjs docs/enterprise-route-inventory.md
           if git diff --cached --quiet; then echo 'No application change'; exit 0; fi
           git commit -m 'feat(operations): integrate superlote 0025 [skip superlote apply]'
           git push origin HEAD:feat/cisne-superlote-operacional-0025
