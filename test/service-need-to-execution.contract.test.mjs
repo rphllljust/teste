@@ -126,8 +126,8 @@ test('GO readiness rejects invalid or unlinked receivable posting rules',async()
  assert.match(integration,/invalid ledger rules must not be certified as READY/);
  for(const invariant of [
   /invoice debit must be asset\/receivables/,
+  /invoice credit must be revenue/,
   /receipt debit must be cash\/bank asset/,
-  /receipt debit and credit must be distinct/,
   /receipt credit must match invoice receivables debit/,
  ])assert.match(integration,invariant);
 });

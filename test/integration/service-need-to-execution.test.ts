@@ -370,12 +370,12 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  await pool.query("UPDATE chart_accounts SET type='liability' WHERE id=$1",[billingRule.debit_account_id]);
  try{await expectFinancialNoGo('invoice debit must be asset/receivables');}
  finally{await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[billingRule.debit_account_id]);}
+ await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[billingRule.credit_account_id]);
+ try{await expectFinancialNoGo('invoice credit must be revenue');}
+ finally{await pool.query("UPDATE chart_accounts SET type='revenue' WHERE id=$1",[billingRule.credit_account_id]);}
  await pool.query("UPDATE chart_accounts SET type='liability' WHERE id=$1",[receiptRule.debit_account_id]);
  try{await expectFinancialNoGo('receipt debit must be cash/bank asset');}
  finally{await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[receiptRule.debit_account_id]);}
- await pool.query('UPDATE accounting_posting_rules SET debit_account_id=credit_account_id WHERE id=$1',[receiptRule.id]);
- try{await expectFinancialNoGo('receipt debit and credit must be distinct');}
- finally{await pool.query('UPDATE accounting_posting_rules SET debit_account_id=$2 WHERE id=$1',[receiptRule.id,receiptRule.debit_account_id]);}
  await pool.query('UPDATE accounting_posting_rules SET credit_account_id=$2 WHERE id=$1',[receiptRule.id,unrelatedAsset]);
  try{await expectFinancialNoGo('receipt credit must match invoice receivables debit');}
  finally{await pool.query('UPDATE accounting_posting_rules SET credit_account_id=$2 WHERE id=$1',[receiptRule.id,receiptRule.credit_account_id]);}
