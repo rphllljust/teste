@@ -7,6 +7,8 @@ import {outstandingExpression} from '../../../../lib/projections/operation';
 export const dynamic='force-dynamic';
 const category=z.enum(['all','procurement','inventory','capacity','operations','measurements','billing','accounting','receivables','payables','treasury']);
 const filters=z.object({category:category.default('all'),
+ severity:z.enum(['all','critical','warning']).default('all'),
+ q:z.string().trim().max(120).default(''),
  page:z.coerce.number().int().min(1).max(10000).default(1),
  asOf:z.string().refine(validDate).optional()}).strict();
 /** Every exception has a persisted owner-scoped source and a destination.
@@ -199,21 +201,29 @@ export async function GET(request:Request){
   const f=parsed.data,asOf=f.asOf??new Date().toISOString().slice(0,10);
   const data=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const counts=await q(source+' SELECT category,COUNT(*)::int AS total FROM events GROUP BY category ORDER BY category',
-    [ctx!.actorId,asOf]);
+   const searchFilter=" WHERE ($3='all' OR severity=$3) AND "+
+    "($4='' OR title ILIKE '%'||$4||'%' OR code ILIKE '%'||$4||'%' "+
+    "OR entity_id ILIKE '%'||$4||'%')";
+   const counts=await q(source+' SELECT category,COUNT(*)::int AS total FROM events'+
+    searchFilter+' GROUP BY category ORDER BY category',
+    [ctx!.actorId,asOf,f.severity,f.q]);
    const page=await q(source+' SELECT category,code,severity,entity_id,order_id,title,module,'+
     'reference_date,amount_scaled FROM events WHERE ($3=\'all\' OR category=$3) '+
+    "AND ($4='all' OR severity=$4) AND "+
+    "($5='' OR title ILIKE '%'||$5||'%' OR code ILIKE '%'||$5||'%' "+
+    "OR entity_id ILIKE '%'||$5||'%') "+
     "ORDER BY CASE severity WHEN 'critical' THEN 0 ELSE 1 END,reference_date ASC NULLS LAST,"+
-    'category,entity_id LIMIT $4 OFFSET $5',
-    [ctx!.actorId,asOf,f.category,26,(f.page-1)*25]);
+    'category,entity_id LIMIT $6 OFFSET $7',
+    [ctx!.actorId,asOf,f.category,f.severity,f.q,26,(f.page-1)*25]);
    return {counts:counts.rows as CategoryRow[],rows:page.rows as ExceptionRow[]};
   });
   const counts=data.counts.map(row=>({category:row.category,total:Number(row.total)}));
   const total=f.category==='all'?counts.reduce((n,r)=>n+r.total,0):
    counts.find(r=>r.category===f.category)?.total??0;
   return respond({
-   asOf,items:data.rows.slice(0,25).map(row=>({
+   asOf,filters:{category:f.category,severity:f.severity,q:f.q},items:data.rows.slice(0,25).map(row=>({
     category:row.category,code:row.code,severity:row.severity,id:row.entity_id,
+    exceptionKey:[row.category,row.code,row.entity_id].join(':'),
     orderId:row.order_id,title:row.title,module:row.module,date:row.reference_date,
     amountScaled:row.amount_scaled,
    })),

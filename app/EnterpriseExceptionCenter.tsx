@@ -3,8 +3,9 @@ import {useEffect,useState} from 'react';
 import {ArrowRight,AlertTriangle,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import EnterpriseTransactionIntegrity from './EnterpriseTransactionIntegrity';
+type Severity='all'|'critical'|'warning';
 type Category='all'|'procurement'|'inventory'|'capacity'|'operations'|'measurements'|'billing'|'accounting'|'receivables'|'payables'|'treasury';
-type Finding={id:string;category:Category;code:string;severity:'warning'|'critical';
+type Finding={id:string;exceptionKey?:string;category:Category;code:string;severity:'warning'|'critical';
  title:string;orderId:string|null;module:string;date:string;amountScaled:string};
 type ResponseData={asOf:string;items:Finding[];
  summary:{total:number;allOpen:number;byCategory:{category:Category;total:number}[]};
@@ -38,15 +39,33 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
 }){
  const [open,setOpen]=useState(false);
  const [category,setCategory]=useState<Category>('all'),[page,setPage]=useState(1);
+ const [severity,setSeverity]=useState<Severity>('all'),[query,setQuery]=useState('');
  const [revision,setRevision]=useState(0),[asOf,setAsOf]=useState('');
  const [data,setData]=useState<ResponseData|null>(null),[error,setError]=useState('');
  const [loading,setLoading]=useState(true);
+ function exportVisiblePage(){
+  if(!data?.items.length)return;
+  const cell=(value:unknown)=>{
+   let text=String(value??'');
+   // Prefix spreadsheet formula triggers so opening a CSV cannot execute formulas.
+   if(/^[=+@\-\t\r]/.test(text))text="'"+text;
+   return '"'+text.replace(/"/g,'""')+'"';
+  };
+  const heading=['ID','Regra','Gravidade','Domínio','Documento','Data','Valor escalado'];
+  const values=data.items.map(item=>[item.exceptionKey??item.id,item.code,item.severity,item.category,
+   item.title,item.date,item.amountScaled]);
+  const csv=[heading,...values].map(line=>line.map(cell).join(';')).join('\r\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob),anchor=document.createElement('a');
+  anchor.href=url;anchor.download='cisne-pendencias-pagina-'+page+'.csv';
+  document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+ }
  useEffect(()=>{
   const controller=new AbortController();
   const timer=setTimeout(async()=>{
    setLoading(true);setError('');
    try{
-    const params=new URLSearchParams({category,page:String(page),...(asOf?{asOf}:{})});
+    const params=new URLSearchParams({category,severity,q:query.trim(),page:String(page),...(asOf?{asOf}:{})});
     const response=await fetch('/api/enterprise/exceptions?'+params,
      {credentials:'same-origin',cache:'no-store',signal:controller.signal});
     const body=await response.json() as ResponseData;
@@ -56,7 +75,7 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
    finally{if(!controller.signal.aborted)setLoading(false);}
   },0);
   return()=>{clearTimeout(timer);controller.abort();};
- },[category,page,asOf,revision]);
+ },[category,severity,query,page,asOf,revision]);
  return <div><EnterpriseTransactionIntegrity/><section className="enterprise-exception-center" aria-label="Fila transversal de exceções empresariais">
   <header className="enterprise-exception-heading">
    <div><span className="eyebrow">CONTROLE TRANSVERSAL</span><h2>
@@ -75,8 +94,15 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
     <label>Área<select value={category} onChange={e=>{setCategory(e.target.value as Category);setPage(1);}}>
      {Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
     </select></label>
+    <label>Gravidade<select aria-label="Filtrar gravidade" value={severity} onChange={e=>{setSeverity(e.target.value as Severity);setPage(1);}}>
+      <option value="all">Todas</option><option value="critical">Críticas</option><option value="warning">Alertas</option>
+    </select></label>
+    <label>Buscar<input aria-label="Buscar ocorrência, regra ou documento" value={query} maxLength={120}
+      placeholder="Documento ou regra" onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label>
     <label>Vencimento de referência<input type="date" value={asOf} onChange={e=>{setAsOf(e.target.value);setPage(1);}}/></label>
     <span>{data?.summary.total??0} ocorrência(s) neste filtro</span>
+    <button type="button" className="secondary" disabled={!data?.items.length}
+      onClick={exportVisiblePage}>Exportar página CSV</button>
    </div>
    {loading?<p role="status" className="finance-tier1-loading">Auditando documentos e vínculos autorizados…</p>:
     data&&<>
@@ -88,7 +114,8 @@ export default function EnterpriseExceptionCenter({navigate,onOpenOrder}:{
      {data.items.length?<div className="table-wrap"><table>
       <thead><tr><th>Documento e ocorrência</th><th>Área</th><th>Referência</th><th>Valor documental</th><th>Ação contextual</th></tr></thead>
       <tbody>{data.items.map(x=><tr key={x.category+'-'+x.code+'-'+x.id}>
-       <td><strong>{x.title}</strong><small>{descriptions[x.code]??x.code}</small></td>
+       <td><strong>{x.title}</strong><small>{descriptions[x.code]??x.code}</small>
+        <small>Regra: {x.code} · {x.severity==='critical'?'Crítica':'Alerta'}</small></td>
        <td>{labels[x.category]??x.category}</td>
        <td>{x.date??'—'}</td><td className="amount">{money(x.amountScaled)}</td>
        <td><button type="button" className="row-link"

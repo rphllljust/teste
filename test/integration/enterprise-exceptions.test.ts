@@ -119,3 +119,28 @@ test('filtering and validation are consistent without creating financial facts',
  const afterRead=await pool.query("SELECT COUNT(*)::int AS n FROM finance_audit_events WHERE actor_id=$1",[owner]);
  assert.equal(before.rows[0].n,afterRead.rows[0].n,'read-only cross-domain queue emitted business events');
 });
+
+test('severity and text search filter persisted exceptions without leaking owners',async()=>{
+ const url=(query:string)=>'http://localhost/api/enterprise/exceptions?'+new URLSearchParams({page:'1',asOf:'2028-01-01',...Object.fromEntries(new URLSearchParams(query))});
+ const get=(who:string,query:string)=>GET(setTestIdentity(new Request(url(query)),who));
+ const critical=await get(owner,'severity=critical');
+ assert.equal(critical.status,200,JSON.stringify(await critical.clone().json()));
+ const first=await critical.json() as {items:Array<{severity:string;exceptionKey:string;category:string;code:string;id:string}>;summary:{allOpen:number}};
+ assert.ok(first.items.every(row=>row.severity==='critical'));
+ assert.ok(first.items.every(row=>row.exceptionKey===[row.category,row.code,row.id].join(':')));
+ const warnings=await get(owner,'severity=warning');
+ assert.equal(warnings.status,200);
+ const onlyWarnings=await warnings.json() as {items:Array<{severity:string}>};
+ assert.ok(onlyWarnings.items.every(row=>row.severity==='warning'));
+ const search=await get(owner,'q=RECEIPT_GL_UNVERIFIED');
+ assert.equal(search.status,200);
+ const matches=await search.json() as {items:Array<{code:string}>};
+ assert.ok(matches.items.length>0);
+ assert.ok(matches.items.every(row=>row.code==='RECEIPT_GL_UNVERIFIED'));
+ const alien=await get(outsider,'q=RECEIPT_GL_UNVERIFIED');
+ const foreign=await alien.json() as {items:Array<{id:string}>};
+ assert.ok(!foreign.items.some(row=>row.id===ids.cash));
+ for(const params of ['severity=very-critical','q='+('x'.repeat(121))]){
+  assert.equal((await get(owner,params)).status,400);
+ }
+});
