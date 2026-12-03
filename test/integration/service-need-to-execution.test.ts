@@ -350,6 +350,42 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const readiness=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
  assert.equal(readiness.status,'READY_FOR_PERSONAL_UAT','all three synthetic actors are configured and linked');
  assert.equal(readiness.findings.every(x=>x.ok),true);
+ // GO must use the same accounting invariants as the posting handlers. Legacy
+ // or manually corrupted rules must never make the readiness check say READY.
+ const billingRule=(await pool.query(
+  "SELECT id,debit_account_id,credit_account_id FROM accounting_posting_rules WHERE actor_id=$1 AND source_type='invoice_billing'",
+  [abrahim])).rows[0];
+ const receiptRule=(await pool.query(
+  "SELECT id,debit_account_id,credit_account_id FROM accounting_posting_rules WHERE actor_id=$1 AND source_type='receivable_receipt'",
+  [abrahim])).rows[0];
+ const unrelatedAsset=randomUUID();
+ await pool.query("INSERT INTO chart_accounts(id,code,name,type,active,created_at,actor_id,request_hash) VALUES($1,$2,'Unrelated asset','asset',1,$3,$4,$5)",
+  [unrelatedAsset,'OTHER-'+abrahim.slice(0,8),now,abrahim,'synthetic-go-invariant']);
+ const expectFinancialNoGo=async(label:string)=>{
+  const result=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
+  assert.equal(result.status,'NO_GO',`${label}: invalid ledger rules must not be certified as READY`);
+  assert.equal(result.findings.find(x=>x.code==='dual_owner_financial_posting')?.ok,false,
+   `${label}: financial posting finding must identify the incomplete owner configuration`);
+ };
+ await pool.query("UPDATE chart_accounts SET type='liability' WHERE id=$1",[billingRule.debit_account_id]);
+ try{await expectFinancialNoGo('invoice debit must be asset/receivables');}
+ finally{await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[billingRule.debit_account_id]);}
+ await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[billingRule.credit_account_id]);
+ try{await expectFinancialNoGo('invoice credit must be revenue');}
+ finally{await pool.query("UPDATE chart_accounts SET type='revenue' WHERE id=$1",[billingRule.credit_account_id]);}
+ await pool.query("UPDATE chart_accounts SET type='liability' WHERE id=$1",[receiptRule.debit_account_id]);
+ try{await expectFinancialNoGo('receipt debit must be cash/bank asset');}
+ finally{await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[receiptRule.debit_account_id]);}
+ await pool.query('UPDATE accounting_posting_rules SET credit_account_id=$2 WHERE id=$1',[receiptRule.id,unrelatedAsset]);
+ try{await expectFinancialNoGo('receipt credit must match invoice receivables debit');}
+ finally{await pool.query('UPDATE accounting_posting_rules SET credit_account_id=$2 WHERE id=$1',[receiptRule.id,receiptRule.credit_account_id]);}
+ assert.equal((await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'))).status,
+  'READY_FOR_PERSONAL_UAT','restoring valid same-owner AR/revenue and cash/AR rules restores GO');
+ await assert.rejects(
+  ()=>database().transaction(q=>serviceGoReadiness(q,tenantA,otherOwner,'individual')),
+  (error:any)=>error?.status===404,
+  'an owner belonging only to another tenant must not probe tenant A readiness or learn its ledger state',
+ );
  await pool.query("UPDATE professionals SET status='inactive' WHERE id=$1",[professional]);
  const professionalInactive=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
  assert.equal(professionalInactive.status,'NO_GO','inactive professionals cannot certify field readiness');
