@@ -7,6 +7,7 @@ import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 import { GET, POST } from '../../app/api/crm/route';
 import { GET as proposalDetail } from '../../app/api/proposals/[id]/route';
 import { GET as opportunityDetail } from '../../app/api/crm/opportunities/[id]/route';
+import { GET as consistency } from '../../app/api/crm/opportunities/consistency/route';
 
 if (process.env.NODE_ENV !== 'test' || !process.env.DATABASE_URL)
   throw new Error('CRM integration tests require NODE_ENV=test and disposable DATABASE_URL');
@@ -331,4 +332,32 @@ test('CRM opportunity creates exactly one tenant-owned ERP proposal draft with t
      VALUES($1,$2,$3,$4,$5)`,
     [other,draftOpportunity,randomUUID(),randomUUID(),now],
   ));
+});
+
+test('real PostgreSQL denies loss of accepted commercial commitment and exposes review-only inconsistency',async()=>{
+ await cleanup();
+ const dealId=randomUUID(), lead=randomUUID(), proposal=randomUUID();
+ await pool.query('INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$4,$4)',[clientId,owner,'Compromisso de teste',now]);
+ await pool.query(`INSERT INTO crm_leads(id,owner_id,contact_name,company_name,source,status,client_id,created_at,updated_at)
+ VALUES($1,$2,'Responsável UAT','Empresa UAT','manual','qualified',$3,$4,$4)`,[lead,owner,clientId,now]);
+ await pool.query(`INSERT INTO crm_opportunities(id,owner_id,lead_id,client_id,title,amount_cents,stage,created_at,updated_at)
+ VALUES($1,$2,$3,$4,'Oportunidade comprometida',250000,'negotiation',$5,$5)`,[dealId,owner,lead,clientId,now]);
+ await pool.query(`INSERT INTO proposals(id,owner_id,client_id,title,scope,valid_until,status,total,created_at,updated_at)
+ VALUES($1,$2,$3,'Proposta UAT','Serviços','2027-12-31','accepted',25000000,$4,$4)`,[proposal,owner,clientId,now]);
+ await pool.query(`INSERT INTO crm_opportunity_proposals(owner_id,opportunity_id,proposal_id,command_key,created_at)
+ VALUES($1,$2,$3,$4,$5)`,[owner,dealId,proposal,randomUUID(),now]);
+ const denied=await send({action:'changeStage',key:randomUUID(),opportunityId:dealId,expectedVersion:1,stage:'lost'});
+ assert.equal(denied.status,409,JSON.stringify(await denied.clone().json()));
+ assert.equal((await denied.json() as {code:string}).code,'CRM_COMMITMENT_CONFLICT');
+ const state=(await pool.query('SELECT stage,row_version FROM crm_opportunities WHERE id=$1',[dealId])).rows[0];
+ assert.equal(state.stage,'negotiation');
+ assert.equal(state.row_version,1);
+ const readOwner=await consistency(req('GET',undefined,owner));
+ assert.equal(readOwner.status,200);
+ const body=await readOwner.json() as {items:Array<{id:string;needsReview:boolean;findings:string[]}>};
+ assert.ok(body.items.some(x=>x.id===dealId));
+ const foreign=await consistency(req('GET',undefined,other));
+ assert.equal(foreign.status,200);
+ const foreignData=await foreign.json() as {items:Array<{id:string}>};
+ assert.ok(!foreignData.items.some(x=>x.id===dealId));
 });
