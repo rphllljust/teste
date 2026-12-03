@@ -7,7 +7,7 @@ type Account={id:string;code:string;name:string;type:string;active:number};
 type PostingRule={id:string;sourceType:string;debitAccountId:string;creditAccountId:string;active:number;rowVersion:number};
 type PayablePolicyType='payable_accrual'|'payable_payment';
 type ReceiptReconciliation={summary:{eventCount:number;postedEvents:number;unpostedEvents:number;reversals:number;netSettlementAmountScaled:string;netLedgerAmountScaled:string}};
-type Reconciliation={accountingLinkage:{status:string;reason:string};summary:{invoiceCount:number;verifiedPostingCount:number;withoutVerifiedPostingCount:number;withoutVerifiedPostingAmountScaled:string;missingReceivableCount:number;standaloneJournalCount:number;automaticPostingCount:number;manualVerifiedCount:number};items:Array<{invoiceId:string;amountScaled:string;verifiedPosting:boolean;journalId:string|null}>};
+type Reconciliation={pageInfo?:{page:number;pageSize:number;total:number;hasMore:boolean};accountingLinkage:{status:string;reason:string};summary:{invoiceCount:number;verifiedPostingCount:number;withoutVerifiedPostingCount:number;withoutVerifiedPostingAmountScaled:string;missingReceivableCount:number;standaloneJournalCount:number;automaticPostingCount:number;manualVerifiedCount:number};items:Array<{invoiceId:string;amountScaled:string;verifiedPosting:boolean;journalId:string|null}>};
 type Entry={id:string;effectiveDate:string;sourceReference:string;description:string;status:string;debitScaled:string;creditScaled:string;reversalOf?:string|null;reversalId?:string|null};
 type JournalLine={id:string;code:string;name:string;debitScaled:string;creditScaled:string};
 type Row={id:string;accountId:string;side:'debit'|'credit';amount:string};
@@ -23,19 +23,20 @@ export default function AccountingWorkspace(){
  const [payablePolicies,setPayablePolicies]=useState<Record<PayablePolicyType,PostingRule|null>>({payable_accrual:null,payable_payment:null});
  const [payablePolicyLoading,setPayablePolicyLoading]=useState(true);
  const [payablePolicyErrors,setPayablePolicyErrors]=useState<Record<PayablePolicyType,string>>({payable_accrual:'',payable_payment:''});
+ const [reconStatus,setReconStatus]=useState<'all'|'verified'|'unverified'|'reversed'>('all'),[reconPage,setReconPage]=useState(1);
  const [reconciliation,setReconciliation]=useState<Reconciliation|null>(null),[reconciliationError,setReconciliationError]=useState(''),[linking,setLinking]=useState<{key:string;id:string;journalId:string}|null>(null);
  const [accounts,setAccounts]=useState<Account[]>([]),[entries,setEntries]=useState<Entry[]>([]),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[creatingAccount,setCreatingAccount]=useState(false),[creatingEntry,setCreatingEntry]=useState(false),[saving,setSaving]=useState(false),[accountKey,setAccountKey]=useState(''),[entryKey,setEntryKey]=useState(''),[lines,setLines]=useState<Row[]>([]),[detail,setDetail]=useState<{entry:Entry;lines:JournalLine[]}|null>(null),[reversing,setReversing]=useState<{key:string;originalId:string}|null>(null);
  const load=useCallback(async()=>{setLoading(true);setError('');try{const [ar,jr]=await Promise.all([fetch('/api/accounting/accounts'),fetch('/api/accounting/journals?page='+page)]);const a=await readAccountingJson<{items:Account[];error?:string}>(ar),j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);if(!ar.ok||!jr.ok)throw new Error(a.error??j.error);setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);}catch(e){setError(e instanceof Error?e.message:'Contabilidade indisponível.');}finally{setLoading(false);}},[page]);
  useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>clearTimeout(t);},[load]);
  useEffect(()=>{
    const controller=new AbortController();
-   fetch('/api/accounting/reconciliation',{signal:controller.signal}).then(async response=>{
+   fetch('/api/accounting/reconciliation?'+new URLSearchParams({status:reconStatus,page:String(reconPage),pageSize:'20'}),{signal:controller.signal}).then(async response=>{
      const result=await readAccountingJson<Reconciliation&{error?:string}>(response);
      if(!response.ok)throw new Error(result.error??'Conciliação não disponível.');
      if(!controller.signal.aborted)setReconciliation(result);
    }).catch(error=>{if(!controller.signal.aborted)setReconciliationError(error instanceof Error?error.message:'Conciliação não disponível.');});
    return()=>controller.abort();
- },[]);
+ },[reconStatus,reconPage]);
  useEffect(()=>{
   const controller=new AbortController();
   fetch('/api/accounting/posting-rules',{signal:controller.signal}).then(async response=>{
@@ -258,6 +259,30 @@ export default function AccountingWorkspace(){
  <section className="linked-info" aria-label="Conciliação contábil de faturamento">
    <strong>Conciliação de origem</strong>
    {reconciliation?<p>{reconciliation.summary.automaticPostingCount} fatura(s) contabilizada(s) automaticamente; {reconciliation.summary.manualVerifiedCount} vinculada(s) manualmente. Total de {reconciliation.summary.verifiedPostingCount} fatura(s) com vínculo válido; {reconciliation.summary.withoutVerifiedPostingCount} ainda sem vínculo válido, total de {moneyScaled(reconciliation.summary.withoutVerifiedPostingAmountScaled)}. {reconciliation.summary.missingReceivableCount} sem título a receber. Regras ativas geram partidas somente em novos faturamentos; estornos voltam a aparecer como pendência.</p>:reconciliationError?<p role="alert">Conciliação indisponível: {reconciliationError}</p>:<p role="status">Conferindo vínculos de faturamento…</p>}
+  {reconciliation&&<div className="enterprise-exception-body">
+   <div className="filters" role="group" aria-label="Filtros de reconciliação de faturamento">
+    <label>Condição contábil <select aria-label="Condição da escrituração" value={reconStatus}
+      onChange={e=>{setReconStatus(e.target.value as typeof reconStatus);setReconPage(1);}}>
+      <option value="all">Todas as faturas</option>
+      <option value="verified">Contabilização verificada</option>
+      <option value="unverified">Sem contabilização verificada</option>
+      <option value="reversed">Diário estornado</option>
+    </select></label>
+    <span>{reconciliation.pageInfo?.total??reconciliation.items.length} registro(s) neste filtro</span>
+   </div>
+   <div className="table-wrap"><table aria-label="Faturas e comprovação contábil">
+    <thead><tr><th>Fatura</th><th>Valor</th><th>Reconhecimento</th><th>Diário</th></tr></thead>
+    <tbody>{reconciliation.items.map(row=><tr key={row.invoiceId}>
+      <td><code>{row.invoiceId.slice(0,12)}</code></td><td>{moneyScaled(row.amountScaled)}</td>
+      <td>{row.verifiedPosting?'Validado':'Sem diário válido'}</td>
+      <td>{row.journalId?.slice(0,12)??'Não vinculado'}</td>
+    </tr>)}</tbody>
+   </table></div>
+   <footer className="table-footer"><span>Página {reconPage}</span><div className="pagination">
+    <button type="button" disabled={reconPage===1} onClick={()=>setReconPage(n=>n-1)}>Anterior</button>
+    <button type="button" disabled={!reconciliation.pageInfo?.hasMore} onClick={()=>setReconPage(n=>n+1)}>Próxima</button>
+   </div></footer>
+  </div>}
  </section>
  {error?<div className="empty" role="alert">{error}<button onClick={()=>void load()} className="secondary">Tentar novamente</button></div>:loading?<div className="empty" role="status">Consultando diário…</div>:entries.length?<EnterpriseSmartGrid<Entry> viewId="enterprise-accounting-journals"
   caption="Diário contábil publicado" rows={entries} getRowKey={e=>e.id}

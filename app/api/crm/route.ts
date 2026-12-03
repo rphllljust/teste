@@ -246,6 +246,23 @@ export async function POST(request:Request) {
           if(!row)throw new ApiError(404,'NOT_FOUND','Oportunidade não encontrada.');
           if(row.row_version!==command.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','Oportunidade alterada. Atualize o funil.');
           if(!allowedNext[row.stage]?.includes(command.stage))throw new ApiError(409,'INVALID_STATE','Transição comercial não permitida.');
+          // A lost opportunity cannot coexist with an accepted commercial
+          // commitment. Locking the opportunity row serializes CRM commands.
+          if(command.stage==='lost'){
+            const commitments=await query(`
+              SELECT p.id AS proposal_id, c.id AS contract_id
+              FROM crm_opportunity_proposals link
+              JOIN proposals p ON p.id=link.proposal_id AND p.owner_id=link.owner_id
+              LEFT JOIN contracts c ON c.proposal_id=p.id AND c.owner_id=link.owner_id
+                AND c.status IN ('active','closed')
+              WHERE link.owner_id=$1 AND link.opportunity_id=$2
+                AND (p.status='accepted' OR c.id IS NOT NULL)
+              LIMIT 1`,
+              [context!.actorId,command.opportunityId],
+            );
+            if(commitments.rowCount)throw new ApiError(409,'CRM_COMMITMENT_CONFLICT',
+              'Existe proposta aceita ou contrato comprometido. Revise o compromisso antes de marcar a oportunidade como perdida.');
+          }
           const updated=await query(
             `UPDATE crm_opportunities SET stage=$1,row_version=row_version+1,updated_at=$2
              WHERE id=$3 AND owner_id=$4 RETURNING row_version`,
