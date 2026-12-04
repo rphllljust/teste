@@ -16,6 +16,7 @@ const verdicts=[];
 const evidence=[];
 const sqlEvidence=[];
 let pg=null;
+let pool=null;
 const stop=(code)=>{throw Error('NO_GO:'+code);};
 const step=(name,status,detail='')=>{
   verdicts.push({step:name,status,detail});
@@ -56,7 +57,7 @@ try {
     && String(env[a.actor]||'').length>=8))
     stop('THREE_PROTECTED_PERSONAS_UNAVAILABLE');
   if(new Set(actors.map(a=>env[a.actor])).size!==3)stop('PERSONAS_NOT_INDEPENDENT');
-  const pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});
   pg=await pool.connect();
   await pg.query('SET default_transaction_read_only = on');
   const db=await sql('SELECT current_database() AS db_name, current_setting($1) AS read_only',
@@ -123,5 +124,5 @@ try {
   process.exitCode=1;
 }finally{
   if(pg){await pg.query('RESET default_transaction_read_only').catch(()=>{});pg.release();}
-  // Pool is process-owned; one-shot cron exits after this command.
+  if(pool)await pool.end().catch(()=>{});
 }
