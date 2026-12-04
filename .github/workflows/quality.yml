@@ -17,6 +17,7 @@ jobs:
           node-version: 22.13.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test:security
       - run: pnpm exec tsc --noEmit
       - run: pnpm lint
       - run: pnpm test:domain

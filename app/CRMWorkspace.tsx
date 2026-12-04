@@ -125,13 +125,21 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     setAttempt({key:id,encoded});
     try{
       const response=await fetch('/api/crm',{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
-      const result=await response.json() as {error?:string;retryable?:boolean};
+      const result=await response.json() as {error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string}};
       if(!response.ok){
         // Keep the exact idempotent payload only when the server says the
         // outcome may be unknown. Definitive validation/conflict responses
         // must let the user correct the form and issue a fresh command.
         if(!result.retryable)setAttempt(null);
-        throw new Error(result.error||'O comando não foi confirmado.');
+        const diagnostic=result.diagnostic;
+        const diagnosticDetails=diagnostic?[
+          result.correlationId?`ref ${result.correlationId}`:undefined,
+          diagnostic.type&&diagnostic.type!=='Error'?`tipo ${diagnostic.type}`:undefined,
+          diagnostic.sqlState?`SQLSTATE ${diagnostic.sqlState}`:undefined,
+          diagnostic.constraint?`restrição ${diagnostic.constraint}`:undefined,
+        ].filter(Boolean).join(' · '):'';
+        const message=result.error||'O comando não foi confirmado.';
+        throw new Error(diagnosticDetails?`${message} (Diagnóstico HML: ${diagnosticDetails}).`:message);
       }
       setAttempt(null);setNotice({message:'Alteração registrada e confirmada no PostgreSQL do Field.',error:false});
       await load();
