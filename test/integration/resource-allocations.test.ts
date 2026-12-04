@@ -120,6 +120,29 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
  const afterReleaseAsset=await pool.query('SELECT status,row_version FROM assets WHERE id=$1',[asset2]);
  assert.equal(afterReleaseAsset.rows[0].status,'maintenance');
  assert.equal(Number(afterReleaseAsset.rows[0].row_version),2);
+ // Direct API callers cannot skip the explicit maintenance completion event.
+ const bypass=await commandAsset(
+  setTestIdentity(new Request('http://localhost/api/assets/'+asset2+'/commands',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({key:randomUUID(),version:2,command:'activate'}),
+  }),actor),{params:Promise.resolve({id:asset2})});
+ assert.equal(bypass.status,409,'activate cannot bypass finish_maintenance');
+ assert.equal((await bypass.json() as {code:string}).code,'INVALID_STATE');
+ assert.equal((await pool.query('SELECT status FROM assets WHERE id=$1',[asset2])).rows[0].status,'maintenance');
+ const finish=await commandAsset(
+  setTestIdentity(new Request('http://localhost/api/assets/'+asset2+'/commands',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({key:randomUUID(),version:2,command:'finish_maintenance'}),
+  }),actor),{params:Promise.resolve({id:asset2})});
+ assert.equal(finish.status,200,'the proper maintenance completion restores availability');
+ assert.equal((await pool.query('SELECT status,row_version FROM assets WHERE id=$1',[asset2])).rows[0].row_version,3);
+ const fromActive=await commandAsset(
+  setTestIdentity(new Request('http://localhost/api/assets/'+asset2+'/commands',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({key:randomUUID(),version:3,command:'activate'}),
+  }),actor),{params:Promise.resolve({id:asset2})});
+ assert.equal(fromActive.status,409,'active asset cannot be activated twice');
+
 
  await pool.query("INSERT INTO service_orders(id,owner_id,title,client,category,description,status,created_at) VALUES($1,$2,'UAT cancel OS','UAT','Serviços','UAT','authorized',$3)",[cancelledOrder,actor,now]);
  const cancelPayload={id:randomUUID(),orderId:cancelledOrder,resourceType:'professional' as const,resourceId:professional,startsAt:now,endsAt:later};
