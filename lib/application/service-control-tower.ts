@@ -22,7 +22,7 @@ function statusReason(r:Record<string,unknown>):{code:string;reason:string}|null
  return null;
 }
 export async function getServiceControlTower(q:Query,c:Context){
- await memberRole(q,c.tenantId,c.actorId);
+ await memberRole(q,c.tenantId,c.actorId,false);
  if(!await isVerifiedOwner(q,c.tenantId,c.actorId))
   throw new ApiError(403,'FORBIDDEN','Indicadores integrados são restritos aos controladores verificados.');
  const kpi=await q(`SELECT

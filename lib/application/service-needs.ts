@@ -56,9 +56,13 @@ const notFound=()=>new ApiError(404,'NOT_FOUND','Registro não encontrado no con
 const forbidden=(m:string)=>new ApiError(403,'FORBIDDEN',m);
 
 /** Active member of an active tenant; unknown tenant and non-member are indistinguishable (404). */
-export async function memberRole(q:Query,tenantId:string,actorId:string){
- const r=await q(`SELECT m.role FROM enterprise_tenant_memberships m JOIN enterprise_tenants t ON t.id=m.tenant_id
-  WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active' FOR SHARE OF m,t`,[tenantId,actorId]);
+export async function memberRole(q:Query,tenantId:string,actorId:string,lockRows=true){
+ // Retain row locks for business commands, but skip them in read-only reports.
+ // PostgreSQL disallows SELECT FOR SHARE inside READ ONLY transactions.
+ const sql=`SELECT m.role FROM enterprise_tenant_memberships m JOIN enterprise_tenants t ON t.id=m.tenant_id
+  WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active'`+
+  (lockRows?' FOR SHARE OF m,t':'');
+ const r=await q(sql,[tenantId,actorId]);
  if(!r.rows.length)throw notFound();
  return String(r.rows[0].role);
 }

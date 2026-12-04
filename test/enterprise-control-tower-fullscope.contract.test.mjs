@@ -15,6 +15,10 @@ test('tenant KPIs are complete while the human exception queue stays deliberatel
  assert.match(svc,/n\.requested_date,n\.created_at,n\.id LIMIT 200/);
  assert.doesNotMatch(svc,/bankUnmatchedReceipts:entries\.rows\.reduce/);
  assert.match(route,/SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
+ assert.match(svc,/memberRole\(q,c\.tenantId,c\.actorId,false\)/);
+ const authorization=read('lib/application/service-needs.ts');
+ assert.match(authorization,/lockRows\?' FOR SHARE OF m,t':''/);
+ assert.match(authorization,/lockRows=true/);
  assert.match(ui,/os três contadores financeiros abrangem toda a empresa/);
 });
 test('audit UI remounts on order switch to prevent cross-order cursor contamination',()=>{
