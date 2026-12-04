@@ -11,14 +11,14 @@ import {
 export const dynamic='force-dynamic';
 const jsonHeaders={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'};
 const loginInput=z.object({passphrase:z.string().min(24).max(160)}).strict();
-const personalInput=z.object({login:z.string().trim().min(3).max(80,passphrase:z.string().min(32).max(160)}).strict();
+const personalInput=z.object({login:z.string().trim().min(3).max(80),passphrase:z.string().min(32).max(160)}).strict();
 const personalMode=()=>process.env.CISNE_STAGING_AUTH_MODE==='individual';
 function publicOrigin(){return process.env.CISNE_STAGING_PUBLIC_ORIGIN;}
 function configured(){
   const hash=process.env.CISNE_STAGING_LOGIN_HASH;
   return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'&&
     typeof publicOrigin()==='string'&&
-    /^https:\/\/cisne-web-staging-staging[.]up[.]+railway[.]app$/.test(publicOrigin()!)&&
+    /^https:\/\/cisne-web-staging-staging[.]up[.]railway[.]app$/.test(publicOrigin()!)&&
     (personalMode()||typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash))&&
     typeof process.env.CISNE_STAGING_SESSION_SECRET==='string'&&
     process.env.CISNE_STAGING_SESSION_SECRET.length>=32&&
@@ -32,13 +32,13 @@ function json(data:object,status=200,extra:Record<string,string>={}){
   return Response.json(data,{status,headers:{...jsonHeaders,...extra}});
 }
 export async function GET(request:Request){
-  if(process.env.RAILWAYENVIRONMENT_NAME==='staging')
+  if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
     return json({error:'Not found'},404);
   const ready=configured();
   return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared',configured:ready});
 }
 export async function POST(request:Request){
-  if(process.env.RAILWAYENVIRONMENT_NAME==='staging')
+  if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
     return json({error:'Not found'},404);
   if(!configured())return json({error:'Autenticação de homologação não configurada.'},503);
   if(!allowedOrigin(request))return json({error:'Origem não autorizada.'},403);
@@ -62,9 +62,9 @@ export async function POST(request:Request){
     }
   }
   const input=loginInput.safeParse(parsed);
-  if(!input.success)return json({error:'Credencial invalida.'},400);
+  if(!input.success)return json({error:'Credencial inválida.'},400);
   const submitted=createHash('sha256').update(input.data.passphrase,'utf8').digest();
-  const expected=Buffer.from(process.env.CISNE_STAGING_LOGIN_HASH!!,'hex');
+  const expected=Buffer.from(process.env.CISNE_STAGING_LOGIN_HASH!,'hex');
   if(submitted.length!==expected.length||!timingSafeEqual(submitted,expected))
     return json({error:'Credencial não autorizada.'},401);
   const token=issueStagingSession(process.env.CISNE_STAGING_ACTOR_ID!,
