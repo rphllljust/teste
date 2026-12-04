@@ -3,6 +3,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 
 export default function StagingLogin(){
  const [mode,setMode]=useState<'shared'|'individual'>('shared');
+ const [configured,setConfigured]=useState<boolean|null>(null);
  const [login,setLogin]=useState(''),[passphrase,setPassphrase]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{
@@ -10,11 +11,12 @@ export default function StagingLogin(){
   void fetch('/api/auth/staging-login',{cache:'no-store',credentials:'same-origin'})
    .then(r=>r.json())
    .then((data:unknown)=>{
-    const x=data as {authenticated?:boolean;authMode?:string};
+    const x=data as {authenticated?:boolean;authMode?:string;configured?:boolean};
     if(!mounted)return;
     setMode(x.authMode==='individual'?'individual':'shared');
+    setConfigured(x.configured===true);
     if(x.authenticated)window.location.replace('/');
-   }).catch(()=>{if(mounted)setError('Autentica√ß√£o de homologa√ß√£o indispon√≠vel.');});
+  }).catch(()=>{if(mounted){setConfigured(false);setError('Autentica√ß√£o de homologa√ß√£o indispon√≠vel.');}});
   return()=>{mounted=false;};
  },[]);
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -33,21 +35,5 @@ export default function StagingLogin(){
   finally{setBusy(false);}
  }
  return <main style={{minHeight:'100dvh',display:'grid',placeItems:'center',background:'#f1f5f9',padding:20}}>
-  <section style={{background:'#fff',maxWidth:450,width:'100%',padding:30,borderRadius:12,border:'1px solid #d3dfea'}} aria-label="Login homologa√ß√£o">
-   <strong style={{letterSpacing:2,color:'#24526c'}}>CISNE ERP ¬∑ HOMOLOGA√á√ÉO</strong>
-   <h1>Acesso ao sistema</h1>
-   <p>{mode==='individual'?'Entre com sua conta individual. Propriet√°rios e empregados recebem apenas as permiss√µes atribu√≠das.':'Acesso legado de homologa√ß√£o; modo individual depende de provisionamento administrativo.'}</p>
-   <form onSubmit={e=>void submit(e)}>
-    {mode==='individual'&&<label style={{display:'block',marginBottom:12}}>Identificador pessoal
-     <input required autoComplete="username" value={login} onChange={e=>setLogin(e.target.value)} minLength={3} maxLength={80} style={{width:'100%'}}/>
-    </label>}
-    <label style={{display:'block',marginBottom:12}}>Credencial de acesso
-     <input required autoComplete="current-password" type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} minLength={mode==='individual'?32:24} maxLength={160} style={{width:'100%'}}/>
-    </label>
-    {error&&<p role="alert" style={{color:'#a32627'}}>{error}</p>}
-    <button disabled={busy} type="submit">{busy?'Autenticando‚Ä¶':'Entrar'}</button>
-   </form>
-   <p style={{fontSize:12,color:'#6b7280'}}>As permiss√µes s√£o validadas no servidor. Acesso de homologa√ß√£o n√£o equivale √† produ√ß√£o.</p>
-  </section>
- </main>;
-}
+  <section style={{background:'#fff',fkvñGFÉ£CS«vñGFÉ¢sRr«FFñÊs£3∆&˜&FW%&FóW3£"∆&˜&FW#¢sÇ6ˆ∆ñB6C6FfVw◊“&ñ÷∆&V√“$∆ˆvñ‚Üˆ÷ˆ∆ˆv:|:6Ú#‡¢«7G&ˆÊr7Gñ∆S◊∑∂∆WGFW%76ñÊs£"∆6ˆ∆˜#¢r3#CS#f2w◊”‰4ï4‰RU%+rÑÙ‘ÙƒÙt8|84Û¬˜7G&ˆÊs‡¢∆É‰6W76ÚÚ6ó7FV÷¬ˆÉ‡¢«Á∂6ˆÊfñwW&VC””÷f«6SÚtWFVÁFñ6:|:6ÚFRÜˆ÷ˆ∆ˆv:|:6ÚÏ:6ÚW7L:6ˆÊfñwW&F‚6ˆ∆ñ6óFRÚF÷ñÊó7G&F˜"Fóf:|:6ÚFÚ÷ˆFÚñÊFófñGV¬RÚ&˜fó6ñˆÊ÷VÁFÚF7V6ˆÁF‚s¶÷ˆFS””“vñÊFófñGV¬sÚtVÁG&R6ˆ“7V6ˆÁFñÊFófñGV¬‚&˜&ñWL:&ñ˜2RV◊&VvF˜2&V6V&V“VÊ22W&÷ó7<;VW2G&ñ'\:÷F2‚s¢t6W76Ú∆VvFÚFRÜˆ÷ˆ∆ˆv:|:6Û≤÷ˆFÚñÊFófñGV¬FWVÊFRFR&˜fó6ñˆÊ÷ÚF÷ñÊó7G&FófÚ‚w”¬˜‡¢∂6ˆÊfñwW&VB”÷f«6Rbc∆f˜&“ˆÂ7V&÷óC◊∂S”ÁfˆñB7V&÷óBÜRó”‡¢∂÷ˆFS””“vñÊFófñGV¬rbc∆∆&V¬7Gñ∆S◊∑∂Fó7∆ì¢v&∆ˆ6≤r∆÷&vñ‰&˜GFˆ”£'◊”‰ñFVÁFñfñ6F˜"W76ˆ¿¢∆ñÁWB&WVó&VBWFÙ6ˆ◊∆WFS“'W6W&Ê÷R"f«VS◊∂∆ˆvñÁ“ˆ‰6ÜÊvS◊∂S”Á6WD∆ˆvñ‚ÜRÁF&vWBÁf«VRó“÷ñ‰∆VÊwFÉ◊≥7“÷Ñ∆VÊwFÉ◊≥É“7Gñ∆S◊∑∑vñGFÉ¢sRw◊“Û‡¢¬ˆ∆&V√Á–¢∆∆&V¬7Gñ∆S◊∑∂Fó7∆ì¢v&∆ˆ6≤r∆÷&vñ‰&˜GFˆ”£'◊”‰7&VFVÊ6ñ¬FR6W76¢∆ñÁWB&WVó&VBWFÙ6ˆ◊∆WFS“&7W'&VÁB◊77v˜&B"GóS“'77v˜&B"f«VS◊∑77á&6W“ˆ‰6ÜÊvS◊∂S”Á6WE77á&6RÜRÁF&vWBÁf«VRó“÷ñ‰∆VÊwFÉ◊∂÷ˆFS””“vñÊFófñGV¬sÛ3#£#G“÷Ñ∆VÊwFÉ◊≥c“7Gñ∆S◊∑∑vñGFÉ¢sRw◊“Û‡¢¬ˆ∆&V√‡¢∂W'&˜"bc«&ˆ∆S“&∆W'B"7Gñ∆S◊∑∂6ˆ∆˜#¢r63#c#rw◊”Á∂W'&˜'”¬˜Á–¢∆'WGFˆ‚Fó6&∆VC◊∂'W7ó“GóS“'7V&÷óB#Á∂'W7ìÚtWFVÁFñ6ÊF˛(
+bs¢tVÁG&"w”¬ˆ'WGFˆ„‡¢¬ˆf˜&”Á–¢«7Gñ∆S◊∑∂fˆÁE6ó¶S£"∆6ˆ∆˜#¢r3f#s#Éw◊”‰2W&÷ó7<;VW2<:6Úf∆ñFF2ÊÚ6W'fñF˜"‚6W76ÚFRÜˆ÷ˆ∆ˆv:|:6ÚÏ:6ÚWVóf∆R:&ˆG\:|:6Ú„¬˜‡¢¬˜6V7Fñˆ„‡¢¬ˆ÷ñ„„∞ß–
