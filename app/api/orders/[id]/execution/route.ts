@@ -76,13 +76,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const order = await query('SELECT id,status,version FROM service_orders WHERE id=$1 AND owner_id=$2 FOR UPDATE', [id, context!.actorId]);
       if (!order.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Ordem não encontrada.');
       const row = order.rows[0] as { id: string; status: string; version: number };
-      if (row.status !== 'executing') throw new ApiError(409, 'INVALID_STATE', 'Apontamentos só podem ser registrados durante a execução.');
-      if (row.version !== p.version) throw new ApiError(409, 'VERSION_CONFLICT', 'A OS foi alterada. Atualize o documento.');
       const prior = await query('SELECT result,request_hash FROM order_events WHERE id=$1', [p.key]);
       if (prior.rows.length) {
         if (prior.rows[0].request_hash !== hash || !prior.rows[0].result) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Chave de execução já utilizada.');
-        return JSON.parse(String(prior.rows[0].result)) as Record<string, unknown>;
+        return {...JSON.parse(String(prior.rows[0].result)) as Record<string, unknown>, replayed:true};
       }
+      if (row.status !== 'executing') throw new ApiError(409, 'INVALID_STATE', 'Apontamentos só podem ser registrados durante a execução.');
+      if (row.version !== p.version) throw new ApiError(409, 'VERSION_CONFLICT', 'A OS foi alterada. Atualize o documento.');
       const now = new Date().toISOString();
       if (p.command === 'report') {
         // The execution entry id is also the audit-event id. Persist the
@@ -111,7 +111,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, id, p.command, row.version, now, context!.actorId, hash, reversalId, JSON.stringify(result), context!.correlationId]);
       return result;
     });
-    return respond(result, context, 201);
+    return respond(result, context, 'replayed' in result&&result.replayed?200:201);
   } catch (error) { return failure(error, context); }
 }
 

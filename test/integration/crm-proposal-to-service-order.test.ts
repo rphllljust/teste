@@ -15,7 +15,7 @@ if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
   throw new Error('CRM-to-service-order integration requires NODE_ENV=test and disposable PostgreSQL');
 
 const db=new Pool({connectionString:process.env.DATABASE_URL,max:4});
-const owner=randomUUID(),leadId=randomUUID(),opportunityId=randomUUID();
+const owner=randomUUID(),leadId=randomUUID(),opportunityId=randomUUID(),unlinkedLeadId=randomUUID(),unlinkedOpportunityId=randomUUID();
 const clientId=randomUUID(),proposalId=randomUUID(),purchaseOrderId=randomUUID();
 const contractId=randomUUID(),serviceOrderId=randomUUID();
 
@@ -141,4 +141,27 @@ test('CRM-origin proposal flows through customer PO, contract activation, and li
       (SELECT count(*)::int FROM service_orders WHERE contract_id=$2) AS service_orders`,
     [proposalId,contractId]);
   assert.deepEqual(counts.rows[0],{origin_links:1,customer_pos:1,contracts:1,service_orders:1});
+});
+
+test('a qualified CRM lead without a client can be linked later without stranding its opportunity',async()=>{
+  const newProposalId=randomUUID();
+  const createLead={action:'createLead',key:randomUUID(),lead:{id:unlinkedLeadId,contactName:'Contato sem cadastro ERP',companyName:'Prospecto CRM CI',contactEmail:null,source:'referral'}};
+  assert.equal((await crmCommand(request('/api/crm',createLead))).status,201);
+  const qualify={action:'qualifyLead',key:randomUUID(),leadId:unlinkedLeadId,expectedVersion:1,outcome:'qualified',clientId:null};
+  assert.equal((await crmCommand(request('/api/crm',qualify))).status,200);
+  assert.equal((await crmCommand(request('/api/crm',{action:'createOpportunity',key:randomUUID(),opportunity:{id:unlinkedOpportunityId,leadId:unlinkedLeadId,title:'Oportunidade prospectada sem cliente',amountCents:125050}}))).status,201);
+  assert.equal((await crmCommand(request('/api/crm',{action:'changeStage',key:randomUUID(),opportunityId:unlinkedOpportunityId,expectedVersion:1,stage:'proposal'}))).status,200);
+  const blocked=await crmCommand(request('/api/crm',{action:'createDraftProposal',key:randomUUID(),opportunityId:unlinkedOpportunityId,proposalId:newProposalId,expectedVersion:2,scope:'Proposta de prospecto ainda sem cliente',validUntil:'2099-12-31'}));
+  assert.equal(blocked.status,409);
+  assert.equal((await body(blocked)).code,'CLIENT_REQUIRED');
+  const linked=await crmCommand(request('/api/crm',{action:'linkLeadClient',key:randomUUID(),leadId:unlinkedLeadId,expectedVersion:2,clientId}));
+  assert.equal(linked.status,200,JSON.stringify(await body(linked)));
+  const repairedDraft=await crmCommand(request('/api/crm',{action:'createDraftProposal',key:randomUUID(),opportunityId:unlinkedOpportunityId,proposalId:newProposalId,expectedVersion:3,scope:'Proposta de prospecto vinculada ao cliente ERP',validUntil:'2099-12-31'}));
+  assert.equal(repairedDraft.status,201,JSON.stringify(await body(repairedDraft)));
+  const persisted=await db.query(`SELECT l.client_id,o.client_id AS opportunity_client_id,p.client_id AS proposal_client_id
+    FROM crm_leads l JOIN crm_opportunities o ON o.lead_id=l.id AND o.owner_id=l.owner_id
+    JOIN crm_opportunity_proposals cp ON cp.opportunity_id=o.id AND cp.owner_id=o.owner_id
+    JOIN proposals p ON p.id=cp.proposal_id AND p.owner_id=cp.owner_id
+    WHERE l.owner_id=$1 AND l.id=$2`,[owner,unlinkedLeadId]);
+  assert.deepEqual(persisted.rows[0],{client_id:clientId,opportunity_client_id:clientId,proposal_client_id:clientId});
 });

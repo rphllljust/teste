@@ -130,3 +130,28 @@ test('POST journals persists balanced double-entry accounting and replays the sa
     await pool.query('DELETE FROM chart_accounts WHERE id IN ($1,$2)',[debitAccount,creditAccount]);
   }
 });
+
+test('POST rejects an impossible calendar date without creating a journal, lines, or command', async () => {
+  const actor=randomUUID(),id=randomUUID(),a=randomUUID(),b=randomUUID(),now=new Date().toISOString();
+  const payload={id,effectiveDate:'2027-02-31',sourceReference:'CI-INVALID-DATE',description:'Invalid date journal',lines:[
+    {id:randomUUID(),accountId:a,debit:'100',credit:'0'},
+    {id:randomUUID(),accountId:b,debit:'0',credit:'100'},
+  ]};
+  try{
+    await pool.query(`INSERT INTO chart_accounts(id,code,name,type,created_at,actor_id,request_hash)
+      VALUES($1,$1,'Invalid date debit','asset',$3,$4,'ci'),($2,$2,'Invalid date credit','revenue',$3,$4,'ci')`,[a,b,now,actor]);
+    const response=await POST(setTestIdentity(new Request(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}),actor));
+    assert.equal(response.status,400);
+    assert.equal((await response.json() as ErrorBody).code,'VALIDATION_FAILED');
+    const persisted=await pool.query(`SELECT
+      (SELECT count(*)::int FROM journal_entries WHERE id=$1) AS journals,
+      (SELECT count(*)::int FROM journal_lines WHERE entry_id=$1) AS lines,
+      (SELECT count(*)::int FROM business_commands WHERE id=$1) AS commands`,[id]);
+    assert.deepEqual(persisted.rows[0],{journals:0,lines:0,commands:0});
+  }finally{
+    await pool.query('DELETE FROM business_commands WHERE id=$1',[id]);
+    await pool.query('DELETE FROM journal_lines WHERE entry_id=$1',[id]);
+    await pool.query('DELETE FROM journal_entries WHERE id=$1',[id]);
+    await pool.query('DELETE FROM chart_accounts WHERE id IN ($1,$2)',[a,b]);
+  }
+});

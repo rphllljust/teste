@@ -35,6 +35,9 @@ const changeStage = z.object({
   expectedVersion: z.number().int().positive(),
   stage: z.enum(['proposal','negotiation','won','lost']),
 }).strict();
+const linkLeadClient = z.object({
+  action:z.literal('linkLeadClient'),key,leadId:id,expectedVersion:z.number().int().positive(),clientId:id,
+}).strict();
 const draftProposal = z.object({
   action: z.literal('createDraftProposal'), key, opportunityId:id, proposalId:id,
   expectedVersion:z.number().int().positive(),
@@ -42,7 +45,7 @@ const draftProposal = z.object({
   validUntil:z.string().refine(validDate),
 }).strict();
 const crmCommand = z.discriminatedUnion('action', [
-  createLead, qualifyLead, createOpportunity, changeStage, draftProposal,
+  createLead, qualifyLead, createOpportunity, changeStage, draftProposal, linkLeadClient,
 ]);
 const allowedNext: Record<string,readonly string[]> = {
   discovery: ['proposal','lost'],
@@ -183,6 +186,24 @@ export async function POST(request:Request) {
           );
           if(!inserted.rowCount)throw new ApiError(409,'ALREADY_EXISTS','Oportunidade já cadastrada.');
           receipt={id:o.id,action:command.action,state:'discovery',rowVersion:1,resourceType:'opportunity'};
+          break;
+        }
+        case 'linkLeadClient':{
+          const current=await query('SELECT row_version,status,client_id FROM crm_leads WHERE id=$1 AND owner_id=$2 FOR UPDATE',
+            [command.leadId,context!.actorId]);
+          const lead=current.rows[0] as {row_version:number;status:string;client_id:string|null}|undefined;
+          if(!lead)throw new ApiError(404,'NOT_FOUND','Lead não encontrado.');
+          if(lead.row_version!==command.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','O lead foi alterado. Atualize a consulta.');
+          if(lead.status!=='qualified')throw new ApiError(409,'INVALID_STATE','Vincule cliente somente a um lead qualificado.');
+          if(lead.client_id)throw new ApiError(409,'CLIENT_ALREADY_LINKED','O lead já está vinculado a um cliente.');
+          const client=await query('SELECT status FROM clients WHERE id=$1 AND owner_id=$2 FOR SHARE',[command.clientId,context!.actorId]);
+          if(!client.rows.length||client.rows[0].status!=='active')throw new ApiError(404,'CLIENT_NOT_AVAILABLE','Cliente não encontrado ou inativo.');
+          await query('UPDATE crm_leads SET client_id=$1,row_version=row_version+1,updated_at=$2 WHERE id=$3 AND owner_id=$4',
+            [command.clientId,now,command.leadId,context!.actorId]);
+          await query('UPDATE crm_opportunities SET client_id=$1,row_version=row_version+1,updated_at=$2 WHERE owner_id=$3 AND lead_id=$4 AND client_id IS NULL',
+            [command.clientId,now,context!.actorId,command.leadId]);
+          const updated=await query('SELECT row_version FROM crm_leads WHERE id=$1 AND owner_id=$2',[command.leadId,context!.actorId]);
+          receipt={id:command.leadId,action:command.action,state:'qualified',rowVersion:Number(updated.rows[0].row_version),resourceType:'lead'};
           break;
         }
         case 'createDraftProposal':{

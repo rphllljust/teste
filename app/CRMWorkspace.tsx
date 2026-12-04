@@ -58,6 +58,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const [sortMode,setSortMode]=useState<'recent'|'value'>('recent');
   const [newLeadOpen,setNewLeadOpen]=useState(false);
   const [qualifyLead,setQualifyLead]=useState<Lead|null>(null);
+  const [linkClientLead,setLinkClientLead]=useState<Lead|null>(null);
   const [opportunityLead,setOpportunityLead]=useState<Lead|null>(null);
   const [proposalOpportunity,setProposalOpportunity]=useState<Opportunity|null>(null);
   const [selectedOpportunity,setSelectedOpportunity]=useState<OpportunityProjection|null>(null);
@@ -150,7 +151,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   },[attempt,load]);
   function resetForms(){
     if(sending)return;
-    setNewLeadOpen(false);setQualifyLead(null);setOpportunityLead(null);setProposalOpportunity(null);setQualifyClient('');
+    setNewLeadOpen(false);setQualifyLead(null);setLinkClientLead(null);setOpportunityLead(null);setProposalOpportunity(null);setQualifyClient('');
     setAttempt(null);
   }
 
@@ -176,6 +177,14 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       outcome:String(new FormData(e.currentTarget).get('outcome')||'qualified'),
       clientId:qualifyClient||null,
     };
+    if(await send(attempt?JSON.parse(attempt.encoded) as Record<string,unknown>:data))resetForms();
+  }
+  async function submitClientLink(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();if(!linkClientLead)return;
+    const clientId=String(new FormData(e.currentTarget).get('clientId')||'');
+    if(!clientId){setNotice({message:'Selecione um cliente ativo do ERP.',error:true});return;}
+    const data={action:'linkLeadClient',key:attempt?.key??crypto.randomUUID(),leadId:linkClientLead.id,
+      expectedVersion:linkClientLead.rowVersion,clientId};
     if(await send(attempt?JSON.parse(attempt.encoded) as Record<string,unknown>:data))resetForms();
   }
   async function submitOpportunity(e:React.FormEvent<HTMLFormElement>){
@@ -297,6 +306,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
               onClick={()=>{resetForms();setQualifyLead(l);}}>Classificar</button>}
             {l.status==='qualified'&&<button className="secondary" disabled={sending}
               onClick={()=>{resetForms();setOpportunityLead(l);}}>Nova oportunidade <ArrowRight size={14}/></button>}
+            {l.status==='qualified'&&!l.clientId&&<button className="text-button" disabled={sending}
+              onClick={()=>{resetForms();setLinkClientLead(l);}}>Vincular cliente ERP</button>}
             {l.clientId&&<span className="cisne-crm-owner">Cliente vinculado</span>}
           </div>
         </div>):<div className="cisne-crm-state">Nenhum lead para o filtro atual.</div>}
@@ -315,6 +326,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
             </small>}
             {stage==='proposal'&&!o.proposalId&&!o.clientId&&<small className="cisne-crm-proposal-warning">
               Vincule um cliente ativo do ERP ao lead antes de gerar a proposta
+              {snapshot.leads.find(l=>l.id===o.leadId)&&<button className="text-button" disabled={sending}
+                onClick={()=>{const lead=snapshot.leads.find(l=>l.id===o.leadId);if(lead){resetForms();setLinkClientLead(lead);}}}>Vincular cliente</button>}
             </small>}
             <div className="cisne-crm-deal-actions">
               <button className="text-button" disabled={opportunityLoading} onClick={()=>void openOpportunity(o.id)}>Abrir ficha</button>
@@ -358,10 +371,10 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       </aside>
     </div>}
 
-    {(newLeadOpen||qualifyLead||opportunityLead||proposalOpportunity)&&<div className="overlay modal-overlay" onClick={resetForms}>
+    {(newLeadOpen||qualifyLead||linkClientLead||opportunityLead||proposalOpportunity)&&<div className="overlay modal-overlay" onClick={resetForms}>
       <section className="modal cisne-crm-modal" role="dialog" aria-modal="true" aria-label="Ação comercial"
         onClick={e=>e.stopPropagation()}>
-        <header><h2>{newLeadOpen?'Novo lead':qualifyLead?'Classificar lead':opportunityLead?'Nova oportunidade':'Rascunho de proposta'}</h2>
+        <header><h2>{newLeadOpen?'Novo lead':qualifyLead?'Classificar lead':linkClientLead?'Vincular cliente ERP':opportunityLead?'Nova oportunidade':'Rascunho de proposta'}</h2>
           <button className="icon-button" aria-label="Fechar" disabled={sending} onClick={resetForms}><X size={19}/></button>
         </header>
         {newLeadOpen&&<form onSubmit={e=>void submitLead(e)}>
@@ -387,6 +400,16 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           <p className="muted">O vínculo é validado pelo servidor e não cria um cliente duplicado.</p>
           <footer><button type="button" className="secondary" onClick={resetForms}>Cancelar</button>
             <button className="primary" disabled={sending}>{sending?'Registrando…':'Confirmar'}</button></footer>
+        </form>}
+        {linkClientLead&&<form onSubmit={e=>void submitClientLink(e)}>
+          <p>{linkClientLead.companyName} · {linkClientLead.contactName}</p>
+          <label>Cliente ativo<select name="clientId" defaultValue="" required>
+            <option value="" disabled>Selecione um cliente</option>
+            {snapshot?.clients.map(c=><option key={c.id} value={c.id}>{c.legalName}</option>)}
+          </select></label>
+          <p className="muted">O vínculo será registrado no lead e nas oportunidades ainda sem cliente, com controle de versão e histórico de comando.</p>
+          <footer><button type="button" className="secondary" onClick={resetForms}>Cancelar</button>
+            <button className="primary" disabled={sending||!snapshot?.clients.length}>{sending?'Registrando…':'Vincular cliente'}</button></footer>
         </form>}
         {proposalOpportunity&&<form onSubmit={e=>void submitDraftProposal(e)}>
           <p><strong>{proposalOpportunity.title}</strong></p>

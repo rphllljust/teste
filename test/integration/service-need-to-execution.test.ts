@@ -494,13 +494,28 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const fieldUpload=await putEvidence(employee,tenantA,needId,'field');
  assert.equal(fieldUpload.status,201,JSON.stringify(await fieldUpload.clone().json()));
  const fieldId=((await fieldUpload.json() as any).file.evidenceRef as string).slice('cisne-file:'.length);
+ const secondAssignmentId=randomUUID();
+ await pool.query('INSERT INTO svc_employee_links(tenant_id,employee_actor_id,professional_id,linked_by_actor_id) VALUES($1,$2,$3,$4)',
+  [tenantA,employee2,professional2,abrahim]);
+ await pool.query('INSERT INTO svc_assignments(id,tenant_id,need_id,employee_actor_id,assigned_by_actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+  [secondAssignmentId,tenantA,needId,employee2,abrahim,now]);
+ await pool.query("INSERT INTO svc_evidence_files(id,tenant_id,need_id,assignment_id,category,filename,mime_type,byte_size,sha256,contents,uploaded_by_actor_id) VALUES($1,$2,$3,$4,'field','colleague.pdf','application/pdf',$5,$6,$7,$8)",
+  [randomUUID(),tenantA,needId,secondAssignmentId,pdfEvidence.length,createHash('sha256').update(pdfEvidence).digest('hex'),pdfEvidence,employee2]);
+ const secondFieldId=(await pool.query("SELECT id FROM svc_evidence_files WHERE tenant_id=$1 AND need_id=$2 AND assignment_id=$3",[tenantA,needId,secondAssignmentId])).rows[0].id as string;
  const bytes=await evidenceFile(get(employee),evidenceParams(tenantA,needId,fieldId));
  assert.equal(bytes.status,200);
  assert.deepEqual(Buffer.from(await bytes.arrayBuffer()),pdfEvidence);
  assert.equal((await evidenceFile(get(employee2),evidenceParams(tenantA,needId,fieldId))).status,404,'unassigned employee cannot access evidence');
+ assert.equal((await evidenceFile(get(employee),evidenceParams(tenantA,needId,secondFieldId))).status,404,'assigned employee cannot download another assignment evidence');
+ const ownFieldList=await evidenceList(setTestIdentity(new Request('http://localhost/list?category=field'),employee),np(tenantA,needId));
+ assert.equal(ownFieldList.status,200);
+ assert.deepEqual(((await ownFieldList.json() as any).items as any[]).map(x=>x.id),[fieldId],'employee listing includes only own assignment evidence');
+ const colleagueFieldList=await evidenceList(setTestIdentity(new Request('http://localhost/list?category=field'),employee2),np(tenantA,needId));
+ assert.equal(colleagueFieldList.status,200);
+ assert.deepEqual(((await colleagueFieldList.json() as any).items as any[]).map(x=>x.id),[secondFieldId]);
  const ownerListing=await evidenceList(setTestIdentity(new Request('http://localhost/list?category=field'),abrahim),np(tenantA,needId));
  assert.equal(ownerListing.status,200);
- assert.equal((await ownerListing.json() as any).items.length,1);
+ assert.equal((await ownerListing.json() as any).items.length,2,'verified owner can list both assignments');
  assert.deepEqual((await pool.query('SELECT status,version FROM service_orders WHERE id=$1',[orderId])).rows[0],{status:'executing',version:3});
  assert.equal((await pool.query("SELECT count(*)::int AS n FROM order_events WHERE order_id=$1 AND command='start'",[orderId])).rows[0].n,1);
  inbox=await (await inboxGet(get(employee),tp(tenantA))).json();
