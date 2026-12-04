@@ -1,0 +1,144 @@
+import test,{after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {Pool} from 'pg';
+import {setTestIdentity} from '../../lib/api/test-identity.mjs';
+import {POST as crmCommand} from '../../app/api/crm/route';
+import {POST as registerClient} from '../../app/api/clients/route';
+import {POST as proposalCommand} from '../../app/api/proposals/[id]/commands/route';
+import {POST as registerPurchaseOrder} from '../../app/api/purchase-orders/route';
+import {POST as registerContract} from '../../app/api/contracts/route';
+import {POST as contractCommand} from '../../app/api/contracts/[id]/commands/route';
+import {POST as registerServiceOrder} from '../../app/api/orders/route';
+
+if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
+  throw new Error('CRM-to-service-order integration requires NODE_ENV=test and disposable PostgreSQL');
+
+const db=new Pool({connectionString:process.env.DATABASE_URL,max:4});
+const owner=randomUUID(),leadId=randomUUID(),opportunityId=randomUUID();
+const clientId=randomUUID(),proposalId=randomUUID(),purchaseOrderId=randomUUID();
+const contractId=randomUUID(),serviceOrderId=randomUUID();
+
+function request(path:string,payload:unknown){
+  return setTestIdentity(new Request('http://localhost'+path,{
+    method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify(payload),
+  }),owner);
+}
+const params=(id:string)=>({params:Promise.resolve({id})});
+const body=async(response:Response)=>response.clone().json() as Promise<Record<string,unknown>>;
+async function cleanup(){
+  await db.query('DELETE FROM order_events WHERE actor_id=$1 OR order_id IN(SELECT id FROM service_orders WHERE owner_id=$1)',[owner]);
+  await db.query('DELETE FROM service_orders WHERE owner_id=$1',[owner]);
+  await db.query('DELETE FROM business_commands WHERE actor_id=$1',[owner]);
+  await db.query('DELETE FROM contracts WHERE owner_id=$1',[owner]);
+  await db.query('DELETE FROM purchase_orders WHERE owner_id=$1',[owner]);
+  await db.query('DELETE FROM crm_opportunity_proposals WHERE owner_id=$1',[owner]);
+  await db.query('DELETE FROM proposal_lines WHERE proposal_id IN(SELECT id FROM proposals WHERE owner_id=$1)',[owner]);
+  await db.query('DELETE FROM proposals WHERE owner_id=$1',[owner]);
+  await db.query('DELETE FROM crm_commands WHERE actor_id=$1',[owner]);
+  await db.query('DELETE FROM crm_opportunities WHERE owner_id=$1',[owner]);
+  await db.query('DELETE FROM crm_leads WHERE owner_id=$1',[owner]);
+  await db.query('DELETE FROM clients WHERE owner_id=$1',[owner]);
+}
+after(async()=>{await cleanup();await db.end();});
+
+test('CRM-origin proposal flows through customer PO, contract activation, and linked service order',async()=>{
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Porto_Velho'});
+  const validUntil='2099-12-31';
+  const mustHaveStatus=async(response:Response,status:number,label:string)=>{
+    const data=await body(response);
+    assert.equal(response.status,status,`${label}: ${JSON.stringify(data)}`);
+    return data;
+  };
+
+  const client=await registerClient(request('/api/clients',{id:clientId,data:{
+    legalName:'Cliente CRM→OS CI',tradeName:null,document:null,email:null,phone:null,
+  }}));
+  await mustHaveStatus(client,201,'cliente ERP');
+
+  const leadPayload={action:'createLead',key:randomUUID(),lead:{
+    id:leadId,contactName:'Contato CRM CI',companyName:'Empresa fictícia CRM CI',
+    contactEmail:null,source:'manual',
+  }};
+  await mustHaveStatus(await crmCommand(request('/api/crm',leadPayload)),201,'lead');
+  const qualification={action:'qualifyLead',key:randomUUID(),leadId,expectedVersion:1,
+    outcome:'qualified',clientId};
+  await mustHaveStatus(await crmCommand(request('/api/crm',qualification)),200,'qualificação');
+
+  const opportunityPayload={action:'createOpportunity',key:randomUUID(),opportunity:{
+    id:opportunityId,leadId,title:'Serviço fictício originado no CRM',amountCents:125050,
+  }};
+  await mustHaveStatus(await crmCommand(request('/api/crm',opportunityPayload)),201,'oportunidade');
+  const move={action:'changeStage',key:randomUUID(),opportunityId,expectedVersion:1,stage:'proposal'};
+  await mustHaveStatus(await crmCommand(request('/api/crm',move)),200,'etapa de proposta');
+
+  const draft={action:'createDraftProposal',key:randomUUID(),opportunityId,proposalId,
+    expectedVersion:2,scope:'Escopo fictício para regressão integrada CRM até OS',validUntil};
+  await mustHaveStatus(await crmCommand(request('/api/crm',draft)),201,'rascunho vindo do CRM');
+  const draftReplay=await mustHaveStatus(await crmCommand(request('/api/crm',draft)),201,'replay do rascunho');
+  assert.equal((draftReplay.result as {id:string}).id,proposalId);
+
+  const issue={key:randomUUID(),version:1,command:'issue'};
+  await mustHaveStatus(await proposalCommand(request('/api/proposals/'+proposalId+'/commands',issue),params(proposalId)),200,'emissão');
+  await mustHaveStatus(await proposalCommand(request('/api/proposals/'+proposalId+'/commands',issue),params(proposalId)),200,'replay da emissão');
+  const accept={key:randomUUID(),version:2,command:'accept',reference:'ACEITE-FICTICIO-CRM-OS-CI'};
+  await mustHaveStatus(await proposalCommand(request('/api/proposals/'+proposalId+'/commands',accept),params(proposalId)),200,'aceite');
+  await mustHaveStatus(await proposalCommand(request('/api/proposals/'+proposalId+'/commands',accept),params(proposalId)),200,'replay do aceite');
+
+  const poPayload={id:purchaseOrderId,proposalId,proposalVersion:3,
+    reference:'PO-FICTICIA-CRM-OS-CI',receivedDate:today};
+  await mustHaveStatus(await registerPurchaseOrder(request('/api/purchase-orders',poPayload)),201,'PO vinculada à proposta CRM');
+  await mustHaveStatus(await registerPurchaseOrder(request('/api/purchase-orders',poPayload)),201,'replay de registro da PO');
+
+  const contractPayload={id:contractId,proposalId,proposalVersion:3,purchaseOrderId,
+    reference:'CONTRATO-FICTICIO-CRM-OS-CI',terms:{
+      scope:'Contrato fictício vinculado à proposta e à PO de teste',
+      startsOn:'2020-01-01',endsOn:'2099-12-31',
+    }};
+  await mustHaveStatus(await registerContract(request('/api/contracts',contractPayload)),201,'contrato com PO');
+  await mustHaveStatus(await registerContract(request('/api/contracts',contractPayload)),201,'replay do contrato');
+  const activation={key:randomUUID(),version:1,command:'activate',
+    signedReference:'ASSINATURA-SINTETICA-CRM-OS-CI'};
+  await mustHaveStatus(await contractCommand(request('/api/contracts/'+contractId+'/commands',activation),params(contractId)),200,'ativação contratual');
+  await mustHaveStatus(await contractCommand(request('/api/contracts/'+contractId+'/commands',activation),params(contractId)),200,'replay da ativação');
+
+  const orderPayload={id:serviceOrderId,title:'OS fictícia originada do fluxo CRM',
+    category:'Serviços',description:'Registro sintético para validar a linhagem comercial até execução.',
+    dueDate:null,clientId,clientVersion:1,contractId,contractVersion:2};
+  await mustHaveStatus(await registerServiceOrder(request('/api/orders',orderPayload)),201,'OS ligada ao contrato');
+  await mustHaveStatus(await registerServiceOrder(request('/api/orders',orderPayload)),201,'replay de criação da OS');
+
+  const lineage=await db.query(`
+    SELECT cp.opportunity_id,cp.proposal_id,p.owner_id,p.client_id,p.status AS proposal_status,
+      p.total,po.id AS purchase_order_id,po.proposal_id AS po_proposal_id,
+      po.client_id AS po_client_id,po.status AS po_status,
+      ct.id AS contract_id,ct.proposal_id AS contract_proposal_id,
+      ct.purchase_order_id AS contract_po_id,ct.status AS contract_status,
+      so.id AS service_order_id,so.client_id AS os_client_id,
+      so.contract_id AS os_contract_id,so.status AS os_status
+    FROM crm_opportunity_proposals cp
+    JOIN proposals p ON p.id=cp.proposal_id AND p.owner_id=cp.owner_id
+    JOIN purchase_orders po ON po.proposal_id=p.id AND po.owner_id=p.owner_id
+    JOIN contracts ct ON ct.purchase_order_id=po.id AND ct.owner_id=po.owner_id
+    JOIN service_orders so ON so.contract_id=ct.id AND so.owner_id=ct.owner_id
+    WHERE cp.owner_id=$1 AND p.id=$2 AND cp.opportunity_id=$3`,
+    [owner,proposalId,opportunityId]);
+  assert.equal(lineage.rowCount,1,'a cadeia completa deve produzir exatamente uma linhagem');
+  assert.deepEqual(lineage.rows[0],{
+    opportunity_id:opportunityId,proposal_id:proposalId,owner_id:owner,client_id:clientId,
+    proposal_status:'accepted',total:12505000,purchase_order_id:purchaseOrderId,
+    po_proposal_id:proposalId,po_client_id:clientId,po_status:'registered',
+    contract_id:contractId,contract_proposal_id:proposalId,contract_po_id:purchaseOrderId,
+    contract_status:'active',service_order_id:serviceOrderId,os_client_id:clientId,
+    os_contract_id:contractId,os_status:'draft',
+  });
+  const counts=await db.query(`
+    SELECT
+      (SELECT count(*)::int FROM crm_opportunity_proposals WHERE proposal_id=$1) AS origin_links,
+      (SELECT count(*)::int FROM purchase_orders WHERE proposal_id=$1) AS customer_pos,
+      (SELECT count(*)::int FROM contracts WHERE proposal_id=$1) AS contracts,
+      (SELECT count(*)::int FROM service_orders WHERE contract_id=$2) AS service_orders`,
+    [proposalId,contractId]);
+  assert.deepEqual(counts.rows[0],{origin_links:1,customer_pos:1,contracts:1,service_orders:1});
+});

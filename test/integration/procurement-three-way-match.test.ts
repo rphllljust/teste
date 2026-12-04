@@ -59,6 +59,34 @@ const receiveOrder=async(id:string,version:number,lines:Array<{lineId:string;acc
 const supplierMatch=(who:string,id:string,input:ReturnType<typeof command>)=>
  matchInvoice(req(who,path(id),input),{params:Promise.resolve({id})});
 
+test('procurement rejects values beyond PostgreSQL int4 before creating orders or lines',async()=>{
+ const invalid:Array<{name:string;lines:Array<{id:string;itemId:string;quantity:string;unitPrice:string}>;freight?:string;additionalCosts?:string}>=[
+  {name:'scaled quantity',lines:[{id:randomUUID(),itemId:itemA,quantity:'2147484',unitPrice:'0.0001'}]},
+  {name:'scaled unit price',lines:[{id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'214748.3648'}]},
+  {name:'computed line subtotal',lines:[{id:randomUUID(),itemId:itemA,quantity:'3',unitPrice:'100000.0000'}]},
+  {name:'computed order total',lines:[
+   {id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'150000.0000'},
+   {id:randomUUID(),itemId:itemB,quantity:'1',unitPrice:'150000.0000'},
+  ]},
+  {name:'scaled freight',lines:[{id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'1.00'}],freight:'214748.3648'},
+  {name:'scaled additional costs',lines:[{id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'1.00'}],additionalCosts:'214748.3648'},
+ ];
+ for(const item of invalid){
+  const id=randomUUID();
+  const payload={
+   type:'order',id,supplierId,reference:'CI-INT4-'+id.slice(0,8),
+   expectedOn:'2027-06-30',freight:item.freight??'0',
+   additionalCosts:item.additionalCosts??'0',lines:item.lines,
+  };
+  await expect(await procure(req(actor,'/api/procurement',payload)),400,
+   'reject '+item.name+' beyond PostgreSQL int4');
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_orders WHERE id=$1',[id])).rows[0].n,0,
+   item.name+' rejection must not persist the purchase order');
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_order_lines WHERE order_id=$1',[id])).rows[0].n,0,
+   item.name+' rejection must not persist purchase order lines');
+ }
+});
+
 test('synthetic three-way: approved PO, two partial deliveries, exact invoice and native AP double-entry',async()=>{
  for(const [id,name] of [[itemA,'CI-MATERIAL-ALPHA'],[itemB,'CI-MATERIAL-BETA']]){
   await expect(await inventory(req(actor,'/api/inventory',{

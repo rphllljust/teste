@@ -101,6 +101,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         [p.reversesId, id],
       );
       if (!original.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Apontamento original não encontrado.');
+      const consumed = await query('SELECT 1 FROM measurements WHERE execution_entry_id=$1 LIMIT 1 FOR SHARE', [p.reversesId]);
+      if (consumed.rows.length) throw new ApiError(409, 'EXECUTION_INVARIANT', 'Um apontamento vinculado a uma medição não pode ser anulado.');
       const reversalId = crypto.randomUUID();
       await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [reversalId, id, p.command, row.version, now, context!.actorId, hash, reversalId, context!.correlationId]);
       await query('INSERT INTO execution_entries(id,order_id,kind,resource_kind,description,quantity,unit,resource_reference,effective_date,reference,reverses_id,actor_id,created_at) SELECT $1,order_id,\'void\',resource_kind,$3,quantity,unit,resource_reference,effective_date,$4,id,$5,$6 FROM execution_entries WHERE id=$2', [reversalId, p.reversesId, p.reason, `Estorno: ${p.reason}`, context!.actorId, now]);
