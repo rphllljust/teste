@@ -83,7 +83,7 @@ async function frontE(){
 }
 function quantile(sorted,p){return Number(sorted[Math.min(sorted.length-1,Math.floor(sorted.length*p))].toFixed(2));}
 async function frontF(){
- const paths=['/api/assets?kind=vehicle&page=1&pageSize=25','/api/enterprise/transaction-integrity','/api/procurement?page=1&pageSize=10','/api/payables?page=1&pageSize=10'];
+ const paths=['/api/assets?kind=vehicle&page=1&pageSize=25','/api/enterprise/transaction-integrity','/api/procurement?page=1','/api/payables?page=1&pageSize=10'];
  // Strictly 3 sequential probes per endpoint; no shared-environment stress.
  for(const path of paths){const times=[];for(let i=0;i<3;i++){const x=await api('ownerA',path);times.push(x.elapsed);}
   times.sort((a,b)=>a-b);samples.push({endpoint:path.split('?')[0],n:3,minMs:quantile(times,0),medianMs:quantile(times,.5),maxMs:quantile(times,1)});}
