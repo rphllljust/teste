@@ -60,21 +60,31 @@ export async function getServiceLogistics(q:Query,c:Context){
   LEFT JOIN inventory_items i ON i.id=e.item_id AND i.owner_id=e.owner_id
   WHERE e.owner_id=$1 AND e.order_id=$2
   ORDER BY e.id DESC LIMIT 101`,[ownerId,orderId]);
+ // Rows below are intentionally a 100-item UI sample. All readiness verdicts
+ // and active counts must aggregate the *whole* owner/order universe, including
+ // active bookings that appear after >100 historical released allocations.
+ const globalCounts=await q(
+  "SELECT (SELECT COUNT(*)::int FROM inventory_reservations r "+
+  "WHERE r.owner_id=$1 AND r.source_document_type='service-order' "+
+  "AND r.source_document_id=$2 AND r.status IN ('reserved','consumed')) AS \"activeReservations\", "+
+  "(SELECT COUNT(*)::int FROM resource_allocations a "+
+  "WHERE a.owner_id=$1 AND a.order_id=$2 AND a.status='active') AS \"activeAllocations\"",
+  [ownerId,orderId]);
+ const activeReservationCount=number(globalCounts.rows[0]?.activeReservations);
+ const activeAllocationCount=number(globalCounts.rows[0]?.activeAllocations);
  const planCounts=Object.fromEntries(planned.rows.map(r=>[text(r.kind),number(r.n)]));
  const materials=number(planCounts.material),resources=number(planCounts.team)+number(planCounts.vehicle)+number(planCounts.equipment);
- const activeReservations=reservations.rows.filter(r=>['reserved','consumed'].includes(text(r.status)));
- const activeAllocations=allocations.rows.filter(a=>text(a.status)==='active');
  const closed=['completed','cancelled'].includes(text(n.orderStatus));
  const broken=consumption.rows.filter(x=>x.sourceVerified!==true);
  const findings:Finding[]=[
   {code:'CANONICAL_ORDER',ok:!!orderId,detail:'Existe OS canônica vinculada à necessidade empresarial.'},
-  {code:'MATERIAL_RESERVATIONS',ok:materials===0||activeReservations.length>0,
+  {code:'MATERIAL_RESERVATIONS',ok:materials===0||activeReservationCount>0,
    detail:materials===0?'Planejamento sem linha de material.':
     'Existem materiais planejados: verifique reserva por item e unidade antes do consumo.'},
-  {code:'RESOURCE_ALLOCATIONS',ok:closed||resources===0||activeAllocations.length>0,
+  {code:'RESOURCE_ALLOCATIONS',ok:closed||resources===0||activeAllocationCount>0,
    detail:resources===0?'Planejamento sem equipe, veículo ou equipamento.':
     'Existem recursos previstos: confirme capacidade, janela de utilização e alocação por recurso.'},
-  {code:'RESOURCE_RELEASE_PENDING',ok:!closed||activeAllocations.length===0,
+  {code:'RESOURCE_RELEASE_PENDING',ok:!closed||activeAllocationCount===0,
    detail:'Ao concluir ou cancelar a OS, libere explicitamente as alocações para devolver capacidade à agenda, mantendo eventos auditáveis.'},
   {code:'STOCK_MOVEMENT_PROVENANCE',ok:broken.length===0&&consumption.rows.length<=100,
    detail:'Todo consumo listado deve referenciar reserva da mesma OS e saída de estoque equivalente.'},
@@ -90,7 +100,7 @@ export async function getServiceLogistics(q:Query,c:Context){
   reservations:reservations.rows.slice(0,100),resources:allocations.rows.slice(0,100),
   consumption:consumption.rows.slice(0,100),
   summary:{plannedMaterialLines:materials,plannedResourceLines:resources,
-   reservationCount:activeReservations.length,activeAllocationCount:activeAllocations.length,
+   reservationCount:activeReservationCount,activeAllocationCount:activeAllocationCount,
    consumptionEvents:consumption.rows.length,brokenConsumptionEvidence:broken.length,
    truncated:reservations.rows.length>100||allocations.rows.length>100||consumption.rows.length>100},
   source:'postgres_tenant_scoped_service_to_inventory_capacity_and_consumption',
