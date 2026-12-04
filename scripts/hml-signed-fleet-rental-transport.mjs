@@ -123,6 +123,36 @@ try{
  assert.ok(invoice);assert.equal(invoice.order_id,id.rental);assert.equal(Number(invoice.amount),500000);
  log('RENTAL_MEASURE_AND_BILL','equipment report -> approved measurement -> R$50 invoice and receivable');
 
+ // The transport OS has the same native measurement/invoice bridge. Explicitly
+ // execute it rather than inferring transport billing from rental-only success.
+ const transportMeasured=await api('ownerA','POST','/api/commands',{
+  id:id.transport,version:4,key:uuid(),command:'measure',
+  description:'Medicao de transporte ficticio '+runId,amount:'75,00',
+  evidenceIds:[id.reportTransport]},201);
+ const transportMeasureId=transportMeasured.json.resource?.id;
+ assert.match(String(transportMeasureId),/^[0-9a-f-]{36}$/i);
+ const transportMeasure=(await sql(
+  'SELECT order_id,execution_entry_id,amount,status,version FROM measurements WHERE id=$1',
+  [transportMeasureId]))[0];
+ assert.equal(transportMeasure.order_id,id.transport);
+ assert.equal(transportMeasure.execution_entry_id,id.reportTransport);
+ assert.equal(Number(transportMeasure.amount),750000);
+ assert.equal(transportMeasure.status,'draft');
+ await api('ownerA','POST','/api/commands',{
+  id:transportMeasureId,version:1,key:uuid(),command:'approve_measurement'},201);
+ const transportBilled=await api('ownerA','POST','/api/commands',{
+  id:transportMeasureId,version:2,key:uuid(),command:'invoice',dueDate:'2027-08-31'},201);
+ const transportInvoiceId=transportBilled.json.resource?.id;
+ assert.match(String(transportInvoiceId),/^[0-9a-f-]{36}$/i);
+ const transportInvoice=(await sql(
+  'SELECT i.amount,i.order_id,r.id AS receivable_id FROM invoices i JOIN receivables r ON r.invoice_id=i.id WHERE i.id=$1',
+  [transportInvoiceId]))[0];
+ assert.ok(transportInvoice);
+ assert.equal(transportInvoice.order_id,id.transport);
+ assert.equal(Number(transportInvoice.amount),750000);
+ log('TRANSPORT_MEASURE_AND_BILL','vehicle report -> approved transport measurement -> R$75 invoice and receivable');
+
+
  const release=await sql("SELECT a.id,a.status,a.row_version,e.command FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.resource_id=ANY($1::text[]) AND a.owner_id=$2 AND e.command='release'",[[id.vehicle,id.equipment],owner]);
  assert.equal(release.length,2);assert.ok(release.every(x=>x.status==='released'&&Number(x.row_version)===2));
  const after=(await api('ownerA','GET',calendar)).json;
