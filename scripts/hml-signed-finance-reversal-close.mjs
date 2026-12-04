@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
+import {inspectHmlWriteGates} from './hml-gate-diagnostics.mjs';
 const env=process.env,base='https://cisne-web-staging-staging.up.railway.app',id=()=>randomUUID(),day='2096-08-17';
 const runId='CISNE-HML-FINREV-'+id().slice(0,8);
 const ids={payable:id(),payment:id(),paymentReversal:id(),transfer:id(),transferReversal:id(),period:id(),blockedTransfer:id()};
@@ -32,13 +33,11 @@ async function signin(role){
  cookies[role]=cookie;assert.equal((await api(role,'GET','/api/auth/staging-login')).value.authenticated,true);
 }
 try{
- if(env.RAILWAY_ENVIRONMENT_NAME!=='staging'||
- env.RAILWAY_ENVIRONMENT_ID!=='c241a855-68b7-4d75-a722-b6a42c8581e9'||
- env.CISNE_STAGING_AUTH_MODE!=='individual'||env.CISNE_HML_JOB_CONFIRM!=='STAGING_ONLY_SIGNED_UAT'||
- env.CISNE_HML_JOB_WRITE!=='EXECUTE'||env.CISNE_HML_FINANCE_WRITE!=='APPROVED'||
- env.CISNE_HML_PROCUREMENT_WRITE!=='DISABLED'||env.CISNE_HML_INVENTORY_WRITE!=='DISABLED'||
- env.CISNE_HML_FLEET_WRITE!=='DISABLED'||!(/^[0-9a-f]{40}$/.test(env.CISNE_HML_EXPECT_SHA||'')))
- throw Error('NO_GO:FINANCE_ISOLATED_WRITE_GATES');
+ const unmet=inspectHmlWriteGates('finance',env);
+ if(unmet.length){
+  console.log('CISNE_HML_WRITE_GATE_REJECT '+JSON.stringify({runId,scope:'finance',unmet}));
+  throw Error('NO_GO:FINANCE_ISOLATED_WRITE_GATES');
+ }
  await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});client=await pool.connect();
  await client.query('SET default_transaction_read_only = on');
