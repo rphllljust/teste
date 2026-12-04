@@ -57,6 +57,31 @@ test('preflight is owner scoped, read only and flags actual state transitions',a
   [closed,owner,now]);
  response=await route(owner);result=await response.json() as Result;
  assert.ok(result.blockers.some(x=>x.code==='FINANCE_PERIOD_CLOSED'));
+
+ // The exact preparation was committed before closing. It must replay with
+ // no new events, even after the period is closed. A different payload using
+ // the same key must still fail deterministically, before any new writes.
+ const saved={id:run,reference:'CI readiness batch',
+  effectiveDate:'2029-02-20',items:[{payableId:payable,amount:'12.0000'}]};
+ const safeReplay=await prepare(on(owner,'/api/finance/payment-runs',saved));
+ assert.equal(safeReplay.status,200,JSON.stringify(await safeReplay.clone().json()));
+ assert.equal((await safeReplay.json() as {replayed:boolean;status:string}).replayed,true);
+ const reused=await prepare(on(owner,'/api/finance/payment-runs',{
+  ...saved,reference:'Different payload / same key',
+ }));
+ assert.equal(reused.status,409);
+ assert.equal((await reused.json() as {code:string}).code,'IDEMPOTENCY_CONFLICT');
+ const crossActor=await prepare(on(other,'/api/finance/payment-runs',saved));
+ assert.equal(crossActor.status,409,'another owner cannot replay or discover the original document');
+ assert.equal((await crossActor.json() as {code:string}).code,'IDEMPOTENCY_CONFLICT');
+ const newKey=randomUUID();
+ const blockedNew=await prepare(on(owner,'/api/finance/payment-runs',{...saved,id:newKey}));
+ assert.equal(blockedNew.status,409);
+ assert.equal((await blockedNew.json() as {code:string}).code,'FINANCE_PERIOD_CLOSED');
+ const afterBlocked=await pool.query('SELECT COUNT(*)::int AS n FROM finance_payment_runs WHERE id=$1',[newKey]);
+ assert.equal(Number(afterBlocked.rows[0].n),0);
+ assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM finance_payment_run_items WHERE run_id=$1',[newKey])).rows[0].n,0);
+ assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM finance_payment_run_events WHERE run_id=$1',[newKey])).rows[0].n,0);
  const afterEvents=await pool.query('SELECT COUNT(*)::int AS n FROM finance_payment_run_events WHERE run_id=$1',[run]);
  assert.equal(Number(afterEvents.rows[0].n),1,'read-only preflight cannot emit financial events');
 });
