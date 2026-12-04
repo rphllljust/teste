@@ -38,6 +38,10 @@ test('execution is auditable and measurement creation/submission is execution-li
  assert.deepEqual((await json(initialList)).availableCommands,[{id:'report',label:'Registrar execução',expectedVersion:3}]);
  const executionKey=randomUUID();const execution=await reportExecution(req(`/api/orders/${orderId}/execution`,{command:'report',key:executionKey,version:3,resourceKind:'labor',description:'Execução concluída em campo',quantity:'2,5',unit:'hora',resourceReference:'PROF-CI-01',effectiveDate:'2026-11-20',reference:'APONT-CI-001'}),orderParams);
  assert.equal(execution.status,201,JSON.stringify(await json(execution.clone())));const executionBody=await json(execution) as unknown as {resource:{id:string}};assert.ok(executionBody.resource.id);
+ const replayAfterClose=await reportExecution(req(`/api/orders/${orderId}/execution`,{command:'report',key:executionKey,version:3,resourceKind:'labor',description:'Execução concluída em campo',quantity:'2,5',unit:'hora',resourceReference:'PROF-CI-01',effectiveDate:'2026-11-20',reference:'APONT-CI-001'}),orderParams);
+ assert.equal(replayAfterClose.status,200,'exact execution retry replays after the OS state changes');
+ assert.equal((await json(replayAfterClose) as {replayed:boolean}).replayed,true);
+ assert.equal((await pool.query('SELECT COUNT(*)::int AS count FROM execution_entries WHERE id=$1',[executionKey])).rows[0].count,1,'retry must not append another execution entry');
  const matching=await listReports('q=prof-ci-01&resourceKind=labor&pageSize=25');
  assert.equal(matching.status,200);
  assert.deepEqual(((await json(matching)).items as {id:string}[]).map(item=>item.id),[executionBody.resource.id]);
