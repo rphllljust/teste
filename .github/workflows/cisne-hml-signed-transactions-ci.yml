@@ -6,6 +6,7 @@ on:
       - 'scripts/hml-signed-transactional-runner.mjs'
       - 'scripts/hml-readonly-domain-coverage.mjs'
       - 'scripts/hml-signed-purchase-to-pay.mjs'
+      - 'scripts/hml-p2p-postrun-proof.mjs'
       - '.github/workflows/cisne-hml-signed-transactions-ci.yml'
   workflow_dispatch:
 
@@ -30,6 +31,7 @@ jobs:
           node --check scripts/hml-signed-postrun-proof.mjs
           node --check scripts/hml-readonly-domain-coverage.mjs
           node --check scripts/hml-signed-purchase-to-pay.mjs
+          node --check scripts/hml-p2p-postrun-proof.mjs
           grep -q 'CISNE_HML_EXTERNAL_EFFECTS_CONFIRMED' scripts/hml-signed-transactional-write.mjs
           grep -q 'STAGING_ONLY_SIGNED_UAT' scripts/hml-signed-transactional-runner.mjs
           grep -q 'SET default_transaction_read_only = on' scripts/hml-signed-transactional-runner.mjs
