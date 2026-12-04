@@ -12,7 +12,7 @@ export const anonymousPaths=[
  '/api/enterprise/procure-to-pay/portfolio',
  '/api/inventory','/api/procurement','/api/purchase-orders',
  '/api/finance/workspace','/api/finance/billing','/api/finance/aging',
- '/api/finance/payment-runs','/api/finance/collections',
+ '/api/finance/payment-runs','/api/finance/collections','/api/workflow/approvals',
  '/api/bank/statements','/api/accounting/journals',
  '/api/accounting/ledger','/api/accounting/reconciliation',
  '/api/fiscal/documents','/api/resources/allocations',

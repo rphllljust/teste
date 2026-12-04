@@ -17,7 +17,8 @@ async function authorize(query:Query,tenantId:string,actorId:string,write:boolea
   const rows=await query(
     "SELECT t.id,m.role FROM enterprise_tenants t "+
     "JOIN enterprise_tenant_memberships m ON m.tenant_id=t.id "+
-    "WHERE t.id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active' FOR SHARE OF t,m",
+    "WHERE t.id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active' "+
+    (write?'FOR UPDATE OF t FOR SHARE OF m':'FOR SHARE OF t,m'),
     [tenantId,actorId],
   );
   if(!rows.rows.length)throw new ApiError(404,'NOT_FOUND','Empresa indisponível no contexto autorizado.');

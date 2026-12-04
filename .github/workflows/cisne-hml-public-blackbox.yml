@@ -1,7 +1,7 @@
 name: CISNE HML — public black-box integration (no credentials, read only)
 on:
   push:
-    branches: ['test/cisne-blackwhite-integration-20261204','feat/cisne-superlote-operacional-0025']
+    branches: ['test/cisne-blackwhite-integration-20261204','feat/cisne-blackwhite-second-round-20261204','feat/cisne-superlote-operacional-0025']
     paths:
       - 'scripts/verify-hml-blackbox-integration.mjs'
       - 'test/hml-public-blackbox.integration.test.mjs'
