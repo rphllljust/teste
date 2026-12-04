@@ -17,11 +17,10 @@ jobs:
           node-version: 22.13.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:security
       - run: pnpm exec tsc --noEmit
       - run: pnpm lint
-      - run: pnpm test:domain
-      - run: pnpm test:route-inventory
-      - run: pnpm test:enterprise-contracts
-      - run: pnpm test:enterprise-quality-contracts
+      # Run every checked-in non-DB regression family, not only a hand-picked
+      # subset: identity, domain, commercial/ops/finance, permissions,
+      # contract integrity, catalog, governance, state transitions and audit.
+      - run: pnpm test
       - run: pnpm build
