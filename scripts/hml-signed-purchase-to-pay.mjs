@@ -148,12 +148,13 @@ try{
   if(!rule?.active){
    await api('ownerA','POST','/api/accounting/accounts',{id:ids.cash,code:'HMLCASH-'+ids.cash.slice(0,8),name:'HML cash '+runId,type:'asset',active:true},201);
   }else{
-   ids.liability=id();ids.cash=id();
-   await api('ownerA','POST','/api/accounting/accounts',{id:ids.liability,code:'HMLLIAB-'+ids.liability.slice(0,8),name:'HML AP liability '+runId,type:'liability',active:true},201);
+   // A cash payment must debit exactly the SAME liability credited by accrual.
+   ids.liability=rule.creditAccountId;
    await api('ownerA','POST','/api/accounting/accounts',{id:ids.cash,code:'HMLCASH-'+ids.cash.slice(0,8),name:'HML cash '+runId,type:'asset',active:true},201);
   }
   await api('ownerA','POST','/api/accounting/posting-rules',{sourceType:'payable_payment',commandKey:id(),expectedVersion:0,debitAccountId:ids.liability,creditAccountId:ids.cash,active:true},201);
  }
+ if(rulePay?.active&&rule?.active)assert.equal(rulePay.debitAccountId,rule.creditAccountId,'AP rule and cash rule use distinct liability accounts');
  step('PAYMENT_POSTING_RULE','APROVADO',rulePay?.active?'existing active rule preserved':'synthetic liability/cash rule configured');
  const runBody={id:ids.paymentRun,reference:'HML PAYMENT RUN '+runId,effectiveDate:today,items:[{payableId:ids.supplierInvoice,amount:'48.00'}]};
  await api('ownerA','POST','/api/finance/payment-runs',runBody,201);
@@ -168,6 +169,15 @@ try{
  assert.equal(payments.length,1);assert.equal(payments[0].id,paymentId);assert.equal(Number(payments[0].amount),480000);
  const due=(await api('ownerA','GET','/api/payables/'+ids.supplierInvoice)).value.projection;
  assert.equal(due.facts?.outstandingScaled,'0');assert.equal(due.facts?.paidScaled,'480000');
+ const paymentLinks=await sql("SELECT l.journal_id FROM accounting_payable_payment_links l WHERE l.payment_id=$1 AND l.actor_id=$2 AND l.kind='payment'",[paymentId,actor]);
+ assert.equal(paymentLinks.length,1,'AP cash GL posting missing');
+ const paymentJournal=await sql('SELECT SUM(debit)::bigint AS debit,SUM(credit)::bigint AS credit FROM journal_lines WHERE entry_id=$1',[paymentLinks[0].journal_id]);
+ assert.equal(Number(paymentJournal[0].debit),480000);assert.equal(Number(paymentJournal[0].credit),480000);
+ const liability=rule?.active?rule.creditAccountId:ids.liability;
+ const liabilityLedger=await sql('SELECT SUM(debit)::bigint AS debit,SUM(credit)::bigint AS credit FROM journal_lines WHERE entry_id=ANY($1::text[]) AND account_id=$2',[[ap[0].journal_id,paymentLinks[0].journal_id],liability]);
+ assert.equal(Number(liabilityLedger[0].debit),480000,'AP liability debit missing');
+ assert.equal(Number(liabilityLedger[0].credit),480000,'AP liability credit missing');
+ step('AP_CLEARED_SAME_GL_LIABILITY','APROVADO','accrual and cash discharge share exact liability account; both journals balanced');
  step('PAYMENT_RUN_SETTLEMENT','APROVADO','1 internal payment, 480000 scaled, no duplicates, AP outstanding=0');
  const monthStart=today.slice(0,8)+'01';
  const statementBody={id:ids.statement,accountReference:'HML ACCOUNT '+runId,sourceReference:'INTERNAL-SYNTHETIC-'+runId,
