@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
+import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
 const env=process.env,host='https://cisne-web-staging-staging.up.railway.app',uuid=()=>randomUUID();
 const runId='CISNE-HML-FLEET-'+uuid().slice(0,8);
 const id={client:uuid(),transport:uuid(),rental:uuid(),vehicle:uuid(),equipment:uuid(),vehicleBooking:uuid(),bookA:uuid(),bookB:uuid(),reportTransport:uuid(),reportRental:uuid(),measurement:uuid()};
@@ -33,6 +34,7 @@ try{
  env.CISNE_HML_PROCUREMENT_WRITE!=='DISABLED'||env.CISNE_HML_INVENTORY_WRITE!=='DISABLED'||
  !/^[0-9a-f]{40}$/.test(env.CISNE_HML_EXPECT_SHA||''))
  throw Error('NO_GO:FLEET_STAGING_GATES');
+ await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});db=await pool.connect();
  await db.query('SET default_transaction_read_only = on');
  assert.equal((await sql('SELECT current_setting($1) AS mode',['default_transaction_read_only']))[0].mode,'on');
