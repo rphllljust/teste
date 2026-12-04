@@ -551,6 +551,8 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const requestId=randomUUID();
  assert.equal((await cmd(employee,tenantA,needId,{command:'request_additional',id:requestId,assignmentId,kind:'hour',description:'Duas horas extras',reason:'Espera técnica',quantityMilli:2000,unit:'h',evidenceRef:'boletim-ficticio-002'})).status,200);
  assert.equal((await cmd(admin,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Sem poderes'})).status,403);
+ assert.equal((await cmd(rafael,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Preço não foi definido',approvedInternalCostCents:2800})).status,400,'a priced operational addition cannot be approved with NULL sale price');
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM svc_additional_decisions WHERE request_id=$1',[requestId])).rows[0].n,0,'rejected unpriced decision must not persist an approval or audit side effect');
  assert.equal((await cmd(rafael,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Autorizado após evidência',approvedInternalCostCents:2800,approvedSalePriceCents:4900})).status,200);
  assert.equal((await cmd(rafael,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Duplica decisão'})).status,409);
  const decision=await pool.query('SELECT decision,approved_internal_cost_cents,approved_sale_price_cents FROM svc_additional_decisions WHERE request_id=$1',[requestId]);
