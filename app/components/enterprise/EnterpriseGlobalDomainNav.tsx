@@ -1,6 +1,7 @@
 'use client';
 
 import { Building2, ChevronDown } from 'lucide-react';
+import Link from 'next/link';
 
 const domains=[
  {label:'Início',items:['Visão operacional']},
@@ -39,7 +40,7 @@ export default function EnterpriseGlobalDomainNav({currentPage,navigate}:{
         </div>
        </details>;
    })}
-   <a href="/approvals" className="cisne-enterprise-approval-direct" aria-label="Fila de aprovações">Aprovações</a>
+   <Link href="/approvals" className="cisne-enterprise-approval-direct" aria-label="Fila de aprovações">Aprovações</Link>
   </div>
  </nav>
 }

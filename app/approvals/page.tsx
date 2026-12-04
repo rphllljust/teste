@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import Link from 'next/link';
 import './approvals.css';
 type FilterBox='inbox'|'outbox'|'all';
 type FilterState='pending'|'approved'|'rejected'|'all';
@@ -18,7 +19,7 @@ export default function ApprovalsPage(){
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const [selected,setSelected]=useState<string|null>(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{
-  const abort=new AbortController();setLoading(true);setError('');setReport(null);
+  const abort=new AbortController();
   const params=new URLSearchParams({box,state,page:String(page),pageSize:'25'});
   void fetch('/api/workflow/approvals?'+params,{
    cache:'no-store',credentials:'same-origin',signal:abort.signal,
@@ -53,13 +54,13 @@ export default function ApprovalsPage(){
    const data=await response.json() as {state?:string;error?:string};
    if(!response.ok)throw Error(data.error??'Falha no registro da decisão.');
    setSelected(null);setReason('');setNotice('Decisão registrada e auditada: '+data.state+'.');
-   setRevision(n=>n+1);
+   setLoading(true);setReport(null);setRevision(n=>n+1);
   }catch(err){setError(err instanceof Error?err.message:'A decisão não foi registrada.');}
   finally{setBusy(false);}
  }
  return <main className="cisne-approvals" aria-label="Caixa empresarial de aprovações">
   <header className="cisne-approvals-hero">
-   <a href="/" className="cisne-approvals-back">CISNE ERP · Voltar ao sistema</a>
+   <Link href="/" className="cisne-approvals-back">CISNE ERP · Voltar ao sistema</Link>
    <p className="cisne-approvals-eyebrow">GOVERNANÇA EMPRESARIAL · WORKLIST</p>
    <h1>Aprovações e decisões</h1>
    <p>Documentos autorizados, segregação de funções e decisões auditáveis. Estado persistido no PostgreSQL.</p>
@@ -67,18 +68,18 @@ export default function ApprovalsPage(){
   <section className="cisne-approvals-main" aria-label="Fila autorizada">
    <div className="cisne-approvals-controls">
     <label>Caixa
-     <select value={box} aria-label="Caixa de solicitações" onChange={e=>{setBox(e.target.value as FilterBox);setPage(1);setSelected(null);}}>
+     <select value={box} aria-label="Caixa de solicitações" onChange={e=>{setBox(e.target.value as FilterBox);setPage(1);setSelected(null);setLoading(true);setReport(null);}}>
       <option value="inbox">Para minha decisão</option><option value="outbox">Solicitadas por mim</option><option value="all">Todas as minhas</option>
      </select>
     </label>
     <label>Estado
-     <select value={state} aria-label="Estado da aprovação" onChange={e=>{setState(e.target.value as FilterState);setPage(1);setSelected(null);}}>
+     <select value={state} aria-label="Estado da aprovação" onChange={e=>{setState(e.target.value as FilterState);setPage(1);setSelected(null);setLoading(true);setReport(null);}}>
       <option value="pending">Pendentes</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="all">Todas</option>
      </select>
     </label>
-    <button type="button" disabled={loading||busy} onClick={()=>setRevision(n=>n+1)}>Atualizar</button>
+    <button type="button" disabled={loading||busy} onClick={()=>{setLoading(true);setReport(null);setRevision(n=>n+1);}}>Atualizar</button>
    </div>
-   {error&&<p role="alert" className="cisne-approvals-error">{error} <a href="/staging-login">Login</a></p>}
+   {error&&<p role="alert" className="cisne-approvals-error">{error} <Link href="/staging-login">Login</Link></p>}
    {notice&&<p role="status" className="cisne-approvals-notice">{notice}</p>}
    {loading&&<p role="status">Consultando a caixa autorizada…</p>}
    {!loading&&report&&<>
@@ -104,8 +105,8 @@ export default function ApprovalsPage(){
      </div>}
     </li>)}</ul>
     <div className="cisne-approvals-pagination">
-     <button type="button" disabled={loading||page<=1} onClick={()=>setPage(n=>Math.max(1,n-1))}>Anterior</button>
-     <button type="button" disabled={loading||!report.pageInfo.hasMore} onClick={()=>setPage(n=>n+1)}>Próxima página</button>
+     <button type="button" disabled={loading||page<=1} onClick={()=>{setLoading(true);setReport(null);setPage(n=>Math.max(1,n-1));}}>Anterior</button>
+     <button type="button" disabled={loading||!report.pageInfo.hasMore} onClick={()=>{setLoading(true);setReport(null);setPage(n=>n+1);}}>Próxima página</button>
     </div>
    </>}
   </section>
