@@ -83,7 +83,7 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
   method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(completeCommand),
  }),actor));
  assert.equal(replay.status,200,'replaying order completion does not fail or create duplicate releases');
- const saved=await pool.query("SELECT a.status,a.row_version,e.command,e.version,e.result->'source' AS source FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.order_id=$1 ORDER BY a.id",[order]);
+ const saved=await pool.query("SELECT a.status,a.row_version,e.command,e.version,e.result->'source' AS source FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.order_id=$1 AND e.command='release' ORDER BY a.id",[order]);
  assert.equal(saved.rows.length,3);
  for(const row of saved.rows){
   assert.equal(row.status,'released','closing the OS frees each active resource without a second command');
@@ -102,7 +102,7 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
   body:JSON.stringify({id:cancelledOrder,version:1,key:randomUUID(),command:'cancel'}),
  }),actor));
  assert.equal(cancelled.status,201,JSON.stringify(await cancelled.clone().json()));
- const cancelledBooking=await pool.query("SELECT a.status,a.row_version,e.result->'source' AS source FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.id=$1",[cancelPayload.id]);
+ const cancelledBooking=await pool.query("SELECT a.status,a.row_version,e.result->'source' AS source FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.id=$1 AND e.command='release'",[cancelPayload.id]);
  assert.equal(cancelledBooking.rows[0].status,'released');
  assert.equal(Number(cancelledBooking.rows[0].row_version),2);
  assert.deepEqual(cancelledBooking.rows[0].source,{type:'serviceOrder',id:cancelledOrder,command:'cancel'});
