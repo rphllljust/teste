@@ -38,13 +38,13 @@ export default function StagingLogin(){
   <section style={{background:'#fff',maxWidth:450,width:'100%',padding:30,borderRadius:12,border:'1px solid #d3dfea'}} aria-label="Login homologação">
    <strong style={{letterSpacing:2,color:'#24526c'}}>CISNE ERP · HOMOLOGAÇÃO</strong>
    <h1>Acesso ao sistema</h1>
-   <p>{configured===false?'A autenticação de homologação não está configurada. Solicite ao administrador a ativação do modo individual e o provisionamento da sua conta.':mode==='individual'?'Entre com sua conta individual. Proprietários e empregados recebem apenas as permissões atribuídas.':'Acesso legado de homologação; modo individual depende de provisionamento administrativo.'}</p>
-   {configured!==false&&<form onSubmit={e=>void submit(e)}>
-    {mode==='individual'&&<label style={{display:'block',marginBottom:12}}>Identificador pessoal
+   <p>{mode!=='individual'?'O modo de conta individual está desativado. Solicite ao administrador a ativação do modo individual e o provisionamento da sua conta.':configured===false?'A autenticação individual de homologação não está configurada. Solicite ao administrador que conclua a configuração e o provisionamento da sua conta.':'Entre com sua conta individual. Proprietários e empregados recebem apenas as permissões atribuídas.'}</p>
+   {configured===true&&mode==='individual'&&<form onSubmit={e=>void submit(e)}>
+    <label style={{display:'block',marginBottom:12}}>Identificador pessoal
      <input required autoComplete="username" value={login} onChange={e=>setLogin(e.target.value)} minLength={3} maxLength={80} style={{width:'100%'}}/>
-    </label>}
+    </label>
     <label style={{display:'block',marginBottom:12}}>Credencial de acesso
-     <input required autoComplete="current-password" type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} minLength={mode==='individual'?32:24} maxLength={160} style={{width:'100%'}}/>
+     <input required autoComplete="current-password" type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} minLength={32} maxLength={160} style={{width:'100%'}}/>
     </label>
     {error&&<p role="alert" style={{color:'#a32627'}}>{error}</p>}
     <button disabled={busy} type="submit">{busy?'Autenticando…':'Entrar'}</button>
