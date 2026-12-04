@@ -196,7 +196,7 @@ test('resource calendar pages beyond 500 bookings without leaking another owner,
  const endsAt='2026-11-21T10:15:00.000Z';
  await pool.query(
   "INSERT INTO resource_allocations(id,owner_id,order_id,resource_type,resource_id,starts_at,ends_at,status,actor_id,request_hash,correlation_id,created_at) "+
-  "SELECT id,$2,$3,'professional',$4,$5,$6,'released',$2,'ci-disposable-page','ci-disposable-page',$7 FROM unnest($1::text[]) AS fixture(id)",
+  "SELECT id,$2,$3,'professional',$4,$5,$6,'released',$2,('ci-disposable-page-' || id),'ci-disposable-page',$7 FROM unnest($1::text[]) AS fixture(id)",
   [ids,actor,order,professional,startsAt,endsAt,startsAt]);
  const range='from=2026-11-21&to=2026-11-22&resourceType=professional&status=released';
  const view=(who:string,query:string)=>
