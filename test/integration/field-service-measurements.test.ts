@@ -49,6 +49,16 @@ test('execution is auditable and measurement creation/submission is execution-li
  assert.equal(excluded.status,200);
  assert.deepEqual((await json(excluded)).pageInfo,{page:1,limit:25,offset:0,total:0,sourceTotal:1,hasMore:false});
  assert.equal((await orderCommand(req('/api/commands',{id:orderId,version:3,key:randomUUID(),command:'complete'}))).status,201);
+ // The generic command route used to allow an unlinked draft with NULL execution_entry_id.
+ // Reject both omitted and empty evidence before touching measurements or audit history.
+ const beforeLegacy=await pool.query('SELECT COUNT(*)::int AS n FROM measurements WHERE order_id=$1',[orderId]);
+ for(const evidenceIds of [undefined,[]] as Array<string[]|undefined>){
+  const key=randomUUID();
+  const rejected=await orderCommand(req('/api/commands',{id:orderId,version:4,key,command:'measure',description:'Medição sem evidência',amount:'25,00',...(evidenceIds===undefined?{}:{evidenceIds})}));
+  assert.equal(rejected.status,400,JSON.stringify(await json(rejected.clone())));
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM measurements WHERE order_id=$1',[orderId])).rows[0].n,beforeLegacy.rows[0].n);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM order_events WHERE id=$1',[key])).rows[0].n,0,'rejection must not append an audit event');
+ }
  const measurementKey=randomUUID();const payload={key:measurementKey,executionId:executionBody.resource.id,description:'Medição da execução CI',amount:'250,00'};
  const created=await createMeasurement(req(`/api/orders/${orderId}/measurements`,payload),orderParams);assert.equal(created.status,201,JSON.stringify(await json(created.clone())));const createdBody=await json(created) as unknown as {resource:{id:string;executionId:string;rowVersion:number}};assert.equal(createdBody.resource.executionId,executionBody.resource.id);
  const replay=await createMeasurement(req(`/api/orders/${orderId}/measurements`,payload),orderParams);assert.equal(replay.status,200);assert.equal((await json(replay)).replayed,true);
