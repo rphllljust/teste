@@ -114,7 +114,12 @@ try {
   if(env.CISNE_HML_JOB_WRITE!=='EXECUTE'){
     step('TRANSACTIONAL_STAGE','BLOQUEADO','safe preflight mode; explicit staging write gate not enabled');
   } else {
-    step('TRANSACTIONAL_STAGE','NÃO VERIFICADO','transactional phase requires approved isolated fixture and integrated API steps');
+    const {runSignedTransactions}=await import('./hml-signed-transactional-write.mjs');
+    const result=await runSignedTransactions({call,sql,step,env,runId,tenant});
+    const complete=Object.values(result).slice(0,6).every(v=>v===true);
+    step('TRANSACTIONAL_STAGE',complete?'APROVADO':'REPROVADO',
+      complete?'signed business chain persisted to cash and matched':'one or more downstream phases did not pass');
+    if(!complete) process.exitCode=1;
   }
   console.log('CISNE_HML_VERDICT '+JSON.stringify({runId,status:env.CISNE_HML_JOB_WRITE==='EXECUTE'?'NÃO VERIFICADO':'BLOQUEADO',
     checked:verdicts.length,sqlReadChecks:sqlEvidence.length,shaExpected:env.CISNE_HML_EXPECT_SHA||'bf17dec6f849594df4fad1462c8db61ffd37e30c'}));
