@@ -106,8 +106,11 @@ try{
  if(env.CISNE_HML_CROSS_TENANT_TEST!=='AUTHORIZED_CREATE')
   log('CROSS_TENANT_ACCESS','NÃO VERIFICADO','explicit authorized second tenant write gate missing');
  else{
-  const tenantId=randomUUID(),slug='cisne-hml-second-'+randomUUID().slice(0,8);
-  await signed('ownerB','POST','/api/enterprise/tenants',{id:tenantId,commandKey:randomUUID(),slug,name:'CISNE HML Segunda Empresa '+runId},201);
+  const existingTenant=env.CISNE_HML_SECOND_TENANT_ID||'';
+  if(existingTenant&&!uuid.test(existingTenant))fail('INVALID_SECOND_TENANT_ID');
+  const tenantId=existingTenant||randomUUID(),slug='cisne-hml-second-'+randomUUID().slice(0,8);
+  if(!existingTenant)
+    await signed('ownerB','POST','/api/enterprise/tenants',{id:tenantId,commandKey:randomUUID(),slug,name:'CISNE HML Segunda Empresa '+runId},201);
   const roleRows=await query('SELECT actor_id,role FROM enterprise_tenant_memberships WHERE tenant_id=$1',[tenantId]);
   assert.equal(roleRows.length,1);assert.equal(roleRows[0].actor_id,env.CISNE_HML_OWNER_B_ACTOR_ID);
   assert.equal(roleRows[0].role,'owner');
@@ -115,7 +118,27 @@ try{
   assert.equal(ownerAccess.json.items.length,1);
   await signed('ownerA','GET','/api/enterprise/tenants/'+tenantId+'/members',undefined,404);
   await signed('employee','GET','/api/enterprise/tenants/'+tenantId+'/service-needs',undefined,404);
-  log('CROSS_TENANT_ACCESS','APROVADO','new second tenant created by authorized ownerB; unrelated owner and employee denied via real API and SQL');
+  const crossNeedId=randomUUID();
+  await signed('ownerA','POST','/api/enterprise/tenants/'+tenantId+'/service-needs',{
+    id:crossNeedId,commandKey:randomUUID(),channel:'contract',originRef:runId,
+    clientName:'Cliente ficticio sem autorizacao',contactName:'Contato ficticio',
+    contactEmail:null,serviceDescription:'Tentativa negada de outro controlador',
+    location:'Homologacao',requestedDate:'2026-12-10',priority:'normal'
+  },404);
+  const deniedNeed=await query('SELECT count(*)::int AS n FROM svc_needs WHERE tenant_id=$1 AND id=$2',[tenantId,crossNeedId]);
+  assert.equal(Number(deniedNeed[0].n),0,'no unauthorized cross-company SQL rows');
+  log('CROSS_TENANT_WRITE_DENIED','APROVADO','signed ownerA POST denied 404; zero rows in tenantB');
+  const receivableId=env.CISNE_HML_RECONCILE_RECEIVABLE_ID;
+  if(!uuid.test(receivableId||''))fail('MISSING_RECEIVABLE_ID');
+  const employeeCash={
+    receivableId,amount:'2990000',effectiveDate:new Date().toISOString().slice(0,10),
+    reference:'TENTATIVA FINANCEIRA NAO AUTORIZADA '+runId,commandKey:randomUUID()
+  };
+  await signed('employee','POST','/api/finance/receivables/settlements',employeeCash,404);
+  const after=await query('SELECT count(*)::int AS n FROM receivable_settlements WHERE receivable_id=$1',[receivableId]);
+  assert.equal(Number(after[0].n),1,'no unauthorized employee cash settlement');
+  log('FINANCE_EMPLOYEE_DENIAL','APROVADO','signed employee receipt denied 404, SQL still one settlement');
+  log('CROSS_TENANT_ACCESS','APROVADO','second tenant owner controls verified; cross-company read/write denied');
   console.log('CISNE_HML_SECOND_TENANT '+JSON.stringify({runId,tenantId,sourceRun:marker}));
  }
  console.log('CISNE_HML_POSTRUN_VERDICT '+JSON.stringify({runId,sourceRun:marker,status:'APROVADO',referenceSha:env.CISNE_HML_EXPECT_SHA||'',sourceInvoice:ids.invoice,sourceSettlement:ids.settlement}));
