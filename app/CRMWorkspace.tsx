@@ -125,7 +125,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     setAttempt({key:id,encoded});
     try{
       const response=await fetch('/api/crm',{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
-      const result=await response.json() as {error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string}};
+      const result=await response.json() as {error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string;parameter?:string}};
       if(!response.ok){
         // Keep the exact idempotent payload only when the server says the
         // outcome may be unknown. Definitive validation/conflict responses
@@ -136,6 +136,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           result.correlationId?`ref ${result.correlationId}`:undefined,
           diagnostic.type&&diagnostic.type!=='Error'?`tipo ${diagnostic.type}`:undefined,
           diagnostic.sqlState?`SQLSTATE ${diagnostic.sqlState}`:undefined,
+          diagnostic.parameter?`parâmetro ${diagnostic.parameter}`:undefined,
           diagnostic.constraint?`restrição ${diagnostic.constraint}`:undefined,
         ].filter(Boolean).join(' · '):'';
         const message=result.error||'O comando não foi confirmado.';
