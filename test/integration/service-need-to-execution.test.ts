@@ -14,6 +14,7 @@ import {POST as linkEmployee} from '../../app/api/enterprise/tenants/[id]/employ
 import {GET as inboxGet} from '../../app/api/enterprise/tenants/[id]/employee-inbox/route';
 import {POST as orderCommand} from '../../app/api/commands/route';
 import {GET as orderDetail} from '../../app/api/orders/[id]/route';
+import {GET as orderAudit} from '../../app/api/orders/[id]/audit/route';
 import {GET as orderList} from '../../app/api/orders/route';
 import {serviceGoReadiness} from '../../lib/application/service-go-readiness';
 import {getPeriodCloseReadiness} from '../../lib/application/finance';
@@ -219,6 +220,13 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal(auth.status,201,JSON.stringify(await auth.clone().json()));
  assert.equal((await orderDetail(get(rafael),{params:Promise.resolve({id:orderId})})).status,200,'co-owner sees order');
  assert.equal((await orderDetail(get(admin),{params:Promise.resolve({id:orderId})})).status,404,'admin not owner of linked OS');
+ const auditRequest=(who:string)=>setTestIdentity(new Request('http://localhost/api/orders/'+orderId+'/audit'),who);
+ assert.equal((await orderAudit(auditRequest(rafael),{params:Promise.resolve({id:orderId})})).status,200,
+  'verified active tenant co-owner can inspect the linked OS append-only audit trace');
+ assert.equal((await orderAudit(auditRequest(admin),{params:Promise.resolve({id:orderId})})).status,404,
+  'unverified admin remains unable to inspect the linked OS audit trace');
+ assert.equal((await orderAudit(auditRequest(otherOwner),{params:Promise.resolve({id:orderId})})).status,404,
+  'owner from another tenant remains unable to inspect the linked OS audit trace');
  const otherOwnerWorklist=await (await orderList(get(rafael))).json() as any;
  assert.ok(otherOwnerWorklist.items.some((x:any)=>x.id===orderId),'verified co-owner sees linked order in canonical worklist');
  assert.equal((await cmd(admin,tenantA,needId,{command:'release'})).status,403,'admin cannot release');
