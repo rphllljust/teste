@@ -99,6 +99,28 @@ try{
   await command(os,3,'complete');
  }
  log('TRANSPORT_RENTAL_EXECUTION','both categories: signed execution report, idempotence, completed OS');
+ // Existing OS measurement chain is reused for the rental category;
+ // no standalone rental contract, delivery or return object is invented.
+ const measured=await api('ownerA','POST','/api/commands',{
+  id:id.rental,version:4,key:uuid(),command:'measure',
+  description:'Medicao de uso equipamento locado '+runId,amount:'50,00',
+  evidenceIds:[id.reportRental]},201);
+ const measurementId=measured.json.resource?.id;
+ assert.match(String(measurementId),/^[0-9a-f-]{36}$/i);
+ const measurementRow=(await sql('SELECT order_id,execution_entry_id,amount,status,version FROM measurements WHERE id=$1',[measurementId]))[0];
+ assert.equal(measurementRow.order_id,id.rental);
+ assert.equal(measurementRow.execution_entry_id,id.reportRental);
+ assert.equal(Number(measurementRow.amount),500000);
+ assert.equal(measurementRow.status,'draft');
+ await api('ownerA','POST','/api/commands',{id:measurementId,version:1,key:uuid(),command:'approve_measurement'},201);
+ const billed=await api('ownerA','POST','/api/commands',{
+  id:measurementId,version:2,key:uuid(),command:'invoice',dueDate:'2027-08-31'},201);
+ const invoiceId=billed.json.resource?.id;
+ assert.match(String(invoiceId),/^[0-9a-f-]{36}$/i);
+ const invoice=(await sql('SELECT i.amount,i.order_id,r.id AS receivable_id FROM invoices i JOIN receivables r ON r.invoice_id=i.id WHERE i.id=$1',[invoiceId]))[0];
+ assert.ok(invoice);assert.equal(invoice.order_id,id.rental);assert.equal(Number(invoice.amount),500000);
+ log('RENTAL_MEASURE_AND_BILL','equipment report -> approved measurement -> R$50 invoice and receivable');
+
  const release=await sql("SELECT a.id,a.status,a.row_version,e.command FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.resource_id=ANY($1::text[]) AND a.owner_id=$2 AND e.command='release'",[[id.vehicle,id.equipment],owner]);
  assert.equal(release.length,2);assert.ok(release.every(x=>x.status==='released'&&Number(x.row_version)===2));
  const after=(await api('ownerA','GET',calendar)).json;
