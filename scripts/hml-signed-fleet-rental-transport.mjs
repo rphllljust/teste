@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
+import {inspectHmlWriteGates} from './hml-gate-diagnostics.mjs';
 const env=process.env,host='https://cisne-web-staging-staging.up.railway.app',uuid=()=>randomUUID();
 const runId='CISNE-HML-FLEET-'+uuid().slice(0,8);
 const id={client:uuid(),transport:uuid(),rental:uuid(),vehicle:uuid(),equipment:uuid(),vehicleBooking:uuid(),bookA:uuid(),bookB:uuid(),reportTransport:uuid(),reportRental:uuid(),measurement:uuid()};
@@ -28,12 +29,11 @@ async function signin(role){
 const command=(order,version,verb)=>api('ownerA','POST','/api/commands',{id:order,version,key:uuid(),command:verb},201);
 const assetCommand=(asset,version,verb)=>api('ownerA','POST','/api/assets/'+asset+'/commands',{key:uuid(),version,command:verb},[200,201]);
 try{
- if(env.RAILWAY_ENVIRONMENT_NAME!=='staging'||env.RAILWAY_ENVIRONMENT_ID!=='c241a855-68b7-4d75-a722-b6a42c8581e9'||
- env.CISNE_STAGING_AUTH_MODE!=='individual'||env.CISNE_HML_JOB_CONFIRM!=='STAGING_ONLY_SIGNED_UAT'||
- env.CISNE_HML_JOB_WRITE!=='EXECUTE'||env.CISNE_HML_FLEET_WRITE!=='APPROVED'||
- env.CISNE_HML_PROCUREMENT_WRITE!=='DISABLED'||env.CISNE_HML_INVENTORY_WRITE!=='DISABLED'||
- !/^[0-9a-f]{40}$/.test(env.CISNE_HML_EXPECT_SHA||''))
- throw Error('NO_GO:FLEET_STAGING_GATES');
+ const unmet=inspectHmlWriteGates('fleet',env);
+ if(unmet.length){
+  console.log('CISNE_HML_WRITE_GATE_REJECT '+JSON.stringify({runId,scope:'fleet',unmet}));
+  throw Error('NO_GO:FLEET_STAGING_GATES');
+ }
  await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});db=await pool.connect();
  await db.query('SET default_transaction_read_only = on');
