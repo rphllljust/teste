@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
+import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
 const env=process.env,origin='https://cisne-web-staging-staging.up.railway.app';
 const id=()=>randomUUID(),runId='CISNE-HML-RESERVE-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+id().slice(0,8);
 const ids={client:id(),order:id(),item:id(),stock:id(),draftReserve:id(),reserve:id(),consumeA:id(),consumeB:id(),lastConsume:id()};
@@ -36,8 +37,9 @@ try{
    env.CISNE_STAGING_AUTH_MODE!=='individual'||env.CISNE_HML_JOB_CONFIRM!=='STAGING_ONLY_SIGNED_UAT'||
    env.CISNE_HML_JOB_WRITE!=='EXECUTE'||env.CISNE_HML_INVENTORY_WRITE!=='APPROVED'||
    env.CISNE_HML_EXTERNAL_EFFECTS_CONFIRMED!=='INTERNAL_ONLY'||
-   env.CISNE_HML_EXPECT_SHA!=='3b599cbd9369a3e2c6886597d64863007b5025c0')
+   !/^[0-9a-f]{40}$/i.test(env.CISNE_HML_EXPECT_SHA||''))
   throw Error('NO_GO:SIGNED_STAGING_INVENTORY_WRITE_GUARD');
+ await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});db=await pool.connect();
  await db.query('SET default_transaction_read_only = on');
  assert.equal((await sql('SELECT current_setting($1) AS mode',['default_transaction_read_only']))[0].mode,'on');
