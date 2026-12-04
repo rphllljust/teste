@@ -212,7 +212,7 @@ export async function runSignedTransactions({call,sql,step,env,runId,tenant}){
     "SELECT i.id AS invoice_id,r.id AS receivable_id,s.id AS settlement_id,l.journal_id AS invoice_journal,sl.journal_id AS cash_journal,j.status AS invoice_status,j2.status AS cash_status FROM invoices i JOIN receivables r ON r.invoice_id=i.id JOIN receivable_settlements s ON s.receivable_id=r.id AND s.kind='receipt' JOIN accounting_invoice_links l ON l.invoice_id=i.id JOIN journal_entries j ON j.id=l.journal_id JOIN accounting_settlement_links sl ON sl.settlement_id=s.id AND sl.kind='receipt' JOIN journal_entries j2 ON j2.id=sl.journal_id WHERE i.id=$1",
     [ids.invoice],r=>r.length===1&&r[0].invoice_id===ids.invoice&&r[0].receivable_id===ids.receivable&&r[0].settlement_id===ids.settlement&&r[0].invoice_status==='posted'&&r[0].cash_status==='posted',
     'invoice and receipt posted GL origins');
-  const balance=await sql('SELECT entry_id,SUM(debit) AS debit,SUM(credit) AS credit FROM journal_lines WHERE entry_id=ANY($1::text[]) GROUP BY entry_id',[led[0].invoice_journal,led[0].cash_journal]);
+  const balance=await sql('SELECT entry_id,SUM(debit) AS debit,SUM(credit) AS credit FROM journal_lines WHERE entry_id=ANY($1::text[]) GROUP BY entry_id',[[led[0].invoice_journal,led[0].cash_journal]]);
   if(balance.length!==2||balance.some(x=>String(x.debit)!==String(x.credit)))
    throw Error('JOURNAL_DEBIT_CREDIT_OUT_OF_BALANCE');
   step('ACCOUNTING_RECONCILED','APROVADO','two posted journals with equal debit/credit and SQL links');
