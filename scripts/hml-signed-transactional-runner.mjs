@@ -48,7 +48,7 @@ const actors=[
  {key:'employee',expectedRole:'operator',login:'CISNE_HML_EMPLOYEE_LOGIN',pass:'CISNE_HML_EMPLOYEE_PASSPHRASE',actor:'CISNE_HML_EMPLOYEE_ACTOR_ID'},
 ];
 try {
-  if(env.RAILWAY_ENVIRONMENT_NAME!=='staging'||env.CISNE_STAGING_AUTH_MODE!=='individual')
+  if(env.RAILWAY_ENVIRONMENT_NAME!=='staging'||env.RAILWAY_ENVIRONMENT_ID!=='c241a855-68b7-4d75-a722-b6a42c8581e9'||env.CISNE_STAGING_AUTH_MODE!=='individual')
     stop('UNSAFE_ENVIRONMENT');
   if(env.CISNE_HML_JOB_CONFIRM!=='STAGING_ONLY_SIGNED_UAT')
     stop('EXPLICIT_JOB_CONFIRMATION_REQUIRED');
@@ -127,7 +127,7 @@ try {
     if(!complete) process.exitCode=1;
   }
   console.log('CISNE_HML_VERDICT '+JSON.stringify({runId,status:verdicts.find(x=>x.step==='TRANSACTIONAL_STAGE')?.status??'NÃO VERIFICADO',
-    checked:verdicts.length,sqlReadChecks:sqlEvidence.length,shaExpected:env.CISNE_HML_EXPECT_SHA||'bf17dec6f849594df4fad1462c8db61ffd37e30c'}));
+    checked:verdicts.length,sqlReadChecks:sqlEvidence.length,shaVerified:env.CISNE_HML_EXPECT_SHA}));
 }catch(error){
   step('FAIL_CLOSED','BLOQUEADO',String(error?.message||error).replaceAll(/https?:\/\/[^ ]+/g,'[endpoint]').slice(0,240));
   console.error('CISNE_HML_VERDICT '+JSON.stringify({runId,status:'BLOQUEADO',checked:verdicts.length,sqlReadChecks:sqlEvidence.length}));
