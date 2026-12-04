@@ -7,6 +7,7 @@ import {GET as listAllocations} from '../../app/api/resources/allocations/route'
 import {POST as preflight} from '../../app/api/resources/allocations/preflight/route';
 import {POST as releaseAllocation} from '../../app/api/resources/allocations/[id]/commands/route';
 import {POST as orderCommand} from '../../app/api/commands/route';
+import {POST as commandAsset} from '../../app/api/assets/[id]/commands/route';
 
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 
@@ -50,6 +51,21 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
  assert.deepEqual(professionalRace.map(response=>response.status).sort((a,b)=>a-b),[201,409]);
  const assetRace=await Promise.all([asset2,asset2].map(resourceId=>allocate(req({id:randomUUID(),orderId:order,resourceType:'asset',resourceId,startsAt:now,endsAt:later},actor))));
  assert.deepEqual(assetRace.map(response=>response.status).sort((a,b)=>a-b),[201,409]);
+ // An allocated vehicle/equipment must not become unavailable while booked.
+ const maintenanceKey=randomUUID();
+ const maintenanceAttempt=await commandAsset(
+  setTestIdentity(new Request('http://localhost/api/assets/'+asset2+'/commands',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({key:maintenanceKey,version:1,command:'start_maintenance'}),
+  }),actor),{params:Promise.resolve({id:asset2})});
+ assert.equal(maintenanceAttempt.status,409,'scheduled asset cannot enter maintenance while allocation is active');
+ const blockedMaintenance=await maintenanceAttempt.json() as {code?:string};
+ assert.equal(blockedMaintenance.code,'RESOURCE_IN_USE');
+ const stateAfterBlock=await pool.query('SELECT status,row_version FROM assets WHERE id=$1',[asset2]);
+ assert.equal(stateAfterBlock.rows[0].status,'active');
+ assert.equal(Number(stateAfterBlock.rows[0].row_version),1);
+ assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM asset_events WHERE asset_id=$1 AND command='start_maintenance'",[asset2])).rows[0].n,0);
+
  const calendar=(who:string,query:string)=>
   setTestIdentity(new Request('http://localhost/api/resources/allocations?'+query),who);
  const week='from=2026-11-20&to=2026-11-27&resourceType=all&status=active';
