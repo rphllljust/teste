@@ -91,7 +91,7 @@ try{
  log('SCHEDULE_BACKEND_SCOPE','calendar and PostgreSQL source; other actors cannot see these two bookings');
  for(const [os,resourceKind,asset,report] of [[id.transport,'vehicle',id.vehicle,id.reportTransport],[id.rental,'equipment',id.equipment,id.reportRental]]){
   await command(os,2,'start');
-  const reportPayload={command:'report',key:report,version:3,resourceKind,description:'Uso operacional de '+resourceKind+' '+runId,quantity:'2',unit:'h',resourceReference:'HML-'+asset.slice(0,8),effectiveDate:'2026-12-04',reference:runId};
+  const reportPayload={command:'report',key:report,version:3,resourceKind,description:'Uso operacional de '+resourceKind+' '+runId,quantity:'2',unit:'h',resourceReference:'HML-'+asset.slice(0,8),effectiveDate:d,reference:runId};
   await api('ownerA','POST','/api/orders/'+os+'/execution',reportPayload,201);
   await api('ownerA','POST','/api/orders/'+os+'/execution',reportPayload,200);
   const entry=await sql('SELECT resource_kind,quantity,resource_reference FROM execution_entries WHERE id=$1 AND order_id=$2',[report,os]);
