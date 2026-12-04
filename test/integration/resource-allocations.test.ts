@@ -187,4 +187,48 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
  const count=await pool.query('SELECT count(*)::int AS n FROM resource_allocations WHERE owner_id=$1',[actor]);
  assert.equal(count.rows[0].n,4);
 });
+test('resource calendar pages beyond 500 bookings without leaking another owner, truncation or duplicate rows',async()=>{
+ // CI disposable PostgreSQL fixture only: release-state historical rows are
+ // prepared directly to test an otherwise impractical 501-item read window.
+ // This is NOT an HML business transaction or evidence of staging writes.
+ const ids=Array.from({length:501},()=>randomUUID());
+ const startsAt='2026-11-21T10:00:00.000Z';
+ const endsAt='2026-11-21T10:15:00.000Z';
+ await pool.query(
+  "INSERT INTO resource_allocations(id,owner_id,order_id,resource_type,resource_id,starts_at,ends_at,status,actor_id,request_hash,correlation_id,created_at) "+
+  "SELECT id,$2,$3,'professional',$4,$5,$6,'released',$2,'ci-disposable-page','ci-disposable-page',$7 FROM unnest($1::text[]) AS fixture(id)",
+  [ids,actor,order,professional,startsAt,endsAt,startsAt]);
+ const range='from=2026-11-21&to=2026-11-22&resourceType=professional&status=released';
+ const view=(who:string,query:string)=>
+  listAllocations(setTestIdentity(new Request('http://localhost/api/resources/allocations?'+query),who));
+ const first=await view(actor,range+'&page=1');
+ assert.equal(first.status,200,JSON.stringify(await first.clone().json()));
+ const a=await first.json() as {items:Array<{id:string}>;limited:boolean;pageInfo:{page:number;pageSize:number;hasMore:boolean}};
+ assert.equal(a.items.length,500);
+ assert.equal(a.limited,true);
+ assert.deepEqual(a.pageInfo,{page:1,pageSize:500,hasMore:true});
+ const second=await view(actor,range+'&page=2');
+ assert.equal(second.status,200);
+ const b=await second.json() as typeof a;
+ assert.equal(b.items.length,1);
+ assert.deepEqual(b.pageInfo,{page:2,pageSize:500,hasMore:false});
+ assert.equal(b.limited,false);
+ assert.equal(new Set([...a.items,...b.items].map(x=>x.id)).size,501);
+ const third=await view(actor,range+'&page=3');
+ assert.equal((await third.json() as {items:unknown[]}).items.length,0);
+ const foreign=await view(other,range+'&page=1');
+ assert.equal(foreign.status,200);
+ assert.equal((await foreign.json() as {items:unknown[]}).items.length,0);
+ for(const param of ['0','-1','1.2','NaN','Infinity','10001','0x2','']){
+  const denied=await view(actor,range+'&page='+param);
+  assert.equal(denied.status,400,'invalid page '+JSON.stringify(param));
+  assert.equal((await denied.json() as {code:string}).code,'VALIDATION_FAILED');
+ }
+ const duplicate=await view(actor,range+'&page=1&page=2');
+ assert.equal(duplicate.status,400);
+ const persisted=await pool.query(
+  "SELECT COUNT(*)::int AS n FROM resource_allocations WHERE owner_id=$1 AND order_id=$2 AND starts_at=$3",
+  [actor,order,startsAt]);
+ assert.equal(persisted.rows[0].n,501,'paginated reads must never alter the durable booking ledger');
+});
 test.after(async()=>{await pool.query('DELETE FROM resource_allocation_events WHERE owner_id=$1',[actor]);await pool.query('DELETE FROM resource_allocations WHERE owner_id=$1',[actor]);await pool.query('DELETE FROM asset_events WHERE asset_id=ANY($1::text[])',[[asset,asset2]]);await pool.query('DELETE FROM assets WHERE id=ANY($1::text[])',[[asset,asset2]]);await pool.query('DELETE FROM professionals WHERE id=ANY($1::text[])',[[professional,professional2]]);await pool.query('DELETE FROM order_events WHERE actor_id=$1',[actor]);await pool.query('DELETE FROM service_orders WHERE id=ANY($1::text[])',[[order,cancelledOrder]]);await pool.end()});
