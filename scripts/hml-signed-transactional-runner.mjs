@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
+import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
 
 const base='https://cisne-web-staging-staging.up.railway.app';
 const env=process.env;
@@ -57,7 +58,8 @@ try {
     && String(env[a.actor]||'').length>=8))
     stop('THREE_PROTECTED_PERSONAS_UNAVAILABLE');
   if(new Set(actors.map(a=>env[a.actor])).size!==3)stop('PERSONAS_NOT_INDEPENDENT');
-  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+  await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
+ pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});
   pg=await pool.connect();
   await pg.query('SET default_transaction_read_only = on');
   const db=await sql('SELECT current_database() AS db_name, current_setting($1) AS read_only',
