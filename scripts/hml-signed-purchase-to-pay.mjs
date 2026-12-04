@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
+import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
 
 const env=process.env;
 const base='https://cisne-web-staging-staging.up.railway.app';
@@ -52,6 +53,7 @@ try{
   env.CISNE_HML_PROCUREMENT_WRITE!=='APPROVED')
   throw Error('NO_GO:P2P_STAGING_EXPLICIT_SAFETY_GATES');
  if(!env.DATABASE_URL)throw Error('NO_GO:DATABASE_URL_NOT_CONFIGURED');
+ await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});
  db=await pool.connect();await db.query('SET default_transaction_read_only = on');
  const mode=await sql('SELECT current_setting($1) AS mode',['default_transaction_read_only']);
