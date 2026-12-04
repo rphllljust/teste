@@ -4,6 +4,8 @@ on:
     branches: [feat/cisne-superlote-operacional-0025]
     paths:
       - 'scripts/hml-gate-diagnostics.mjs'
+      - 'scripts/hml-rbac-positive-controls.mjs'
+      - 'test/hml-rbac-positive-controls.test.mjs'
       - 'test/hml-gate-diagnostics.test.mjs'
       - 'scripts/hml-assert-deployed-sha.mjs'
       - 'test/hml-assert-deployed-sha.test.mjs'
@@ -38,6 +40,8 @@ jobs:
         run: |
           node --check scripts/hml-gate-diagnostics.mjs
           node --test test/hml-gate-diagnostics.test.mjs
+          node --check scripts/hml-rbac-positive-controls.mjs
+          node --test test/hml-rbac-positive-controls.test.mjs
           node --check scripts/hml-assert-deployed-sha.mjs
           node --test test/hml-assert-deployed-sha.test.mjs
           node --check scripts/hml-signed-transactional-runner.mjs
