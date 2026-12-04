@@ -53,8 +53,14 @@ const readinessSql=`SELECT (${conditions.join(' AND ')}) AS ready`;
 export async function GET(){
  try{
   const result=await database().prepare(readinessSql).bind().first<{ready:boolean}>();
-  if(result?.ready===true)
-   return Response.json({ready:true},{status:200,headers});
+  if(result?.ready===true){
+   // Railway injects the immutable Git source SHA for this deployment.
+   // Publishing the public commit identifier is safe, but it must never be
+   // mistaken for a business/UAT readiness assertion.
+   const candidate=process.env.RAILWAY_GIT_COMMIT_SHA||'';
+   const deploymentSha=/^[0-9a-f]{40}$/i.test(candidate)?candidate.toLowerCase():null;
+   return Response.json({ready:true,deploymentSha},{status:200,headers});
+  }
  }catch{
   // A failing dependency is not a healthy app. Never expose internal details.
  }
