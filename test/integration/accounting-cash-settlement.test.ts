@@ -215,9 +215,14 @@ test('native receipt posting enforces recognized A/R, journal reversal chain, id
   "VALUES($1,'2027-04-01','2027-04-30','closed',$2,$3,'ci',$4)",
   [randomUUID(),actor,randomUUID(),new Date().toISOString()],
  );
+ const lockedReversalKey=randomUUID();
  const closed=await reverseSettlement(makeRequest(actor,routeSettle+'/'+lockedKey+'/reverse',{
-  commandKey:randomUUID(),effectiveDate:'2027-05-15',reference:'After period close',
+  commandKey:lockedReversalKey,effectiveDate:'2027-05-15',reference:'After period close',
  }),{params:Promise.resolve({id:lockedKey})});
  assert.equal(closed.status,409);
  assert.equal((await closed.json() as {code:string}).code,'ACCOUNTING_CLOSED_ORIGIN');
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM receivable_settlements WHERE reverses_id=$1',
+  [lockedKey])).rows[0].n,0,'closed source receipt must remain unreversed');
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM accounting_settlement_links WHERE settlement_id=$1',
+  [lockedReversalKey])).rows[0].n,0,'denied reversal must not write GL linkage');
 });
