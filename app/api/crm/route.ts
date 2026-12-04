@@ -99,6 +99,7 @@ export async function GET(request:Request) {
 
 export async function POST(request:Request) {
   let context:RequestContext|undefined;
+  let operation='crm.reserve-command';
   try {
     context=requestContext(request,true);
     const body=await jsonBody(request);
@@ -188,6 +189,7 @@ export async function POST(request:Request) {
           // The row lock and owner filter prevent concurrent conversions and
           // cross-tenant access. A lead must already be linked to a real
           // active ERP client; no CRM-only company name can become a contract.
+          operation='proposal.lock-opportunity';
           const current=await query(
             `SELECT id,title,client_id,stage,row_version,amount_cents::text AS amount_cents
              FROM crm_opportunities WHERE id=$1 AND owner_id=$2 FOR UPDATE`,
@@ -204,12 +206,14 @@ export async function POST(request:Request) {
             throw new ApiError(409,'INVALID_STATE','Mova a oportunidade para Proposta antes de gerar o rascunho.');
           if(!op.client_id)
             throw new ApiError(409,'CLIENT_REQUIRED','Vincule um cliente ativo do ERP ao lead antes de gerar a proposta.');
+          operation='proposal.validate-client';
           const clients=await query(
             'SELECT id FROM clients WHERE id=$1 AND owner_id=$2 AND status=$3 FOR SHARE',
             [op.client_id,context!.actorId,'active'],
           );
           if(!clients.rowCount)
             throw new ApiError(409,'CLIENT_NOT_AVAILABLE','Cliente do ERP inativo ou não autorizado.');
+          operation='proposal.check-existing';
           const existing=await query(
             'SELECT proposal_id FROM crm_opportunity_proposals WHERE owner_id=$1 AND opportunity_id=$2',
             [context!.actorId,op.id],
@@ -223,6 +227,7 @@ export async function POST(request:Request) {
           if(cents<=0n||cents>10000000n)
             throw new ApiError(409,'INVALID_AMOUNT','Valor estimado deve ser maior que zero e até R$ 100.000.');
           const total=Number(cents*100n);
+          operation='proposal.insert-header';
           const proposalInsert=await query(
             `INSERT INTO proposals
              (id,owner_id,client_id,title,scope,valid_until,status,total,created_at,updated_at)
@@ -233,12 +238,14 @@ export async function POST(request:Request) {
           );
           if(!proposalInsert.rowCount)
             throw new ApiError(409,'ALREADY_EXISTS','Identificador da proposta já utilizado.');
+          operation='proposal.insert-line';
           await query(
             `INSERT INTO proposal_lines
              (id,proposal_id,position,description,unit,quantity,unit_price,amount)
-             VALUES($1,$2,1,$3,'serviço',1000000,$4,$4)`,
+             VALUES($1,$2,1,$3,'serviço',1000000,$4::integer,$4::integer)`,
             [crypto.randomUUID(),command.proposalId,op.title,total],
           );
+          operation='proposal.link-origin';
           await query(
             `INSERT INTO crm_opportunity_proposals
              (owner_id,opportunity_id,proposal_id,command_key,created_at)
@@ -264,10 +271,11 @@ export async function POST(request:Request) {
           break;
         }
       }
+      operation='crm.save-receipt';
       await query('UPDATE crm_commands SET result=$1,resource_id=$2 WHERE id=$3 AND actor_id=$4',
         [JSON.stringify(receipt),receipt.id,command.key,context!.actorId]);
       return receipt;
     });
     return respond({result},context,['createLead','createOpportunity','createDraftProposal'].includes(command.action)?201:200);
-  }catch(error){return failure(error,context);}
+  }catch(error){return failure(error,context,operation);}
 }
