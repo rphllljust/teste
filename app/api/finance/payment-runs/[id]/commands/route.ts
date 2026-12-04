@@ -22,6 +22,17 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    const run=fetched.rows[0];
    if(run.status==='posted'&&input.action==='execute'&&run.execution_key===input.key&&run.execution_hash===hash)
     return {id,status:'posted',replayed:true,paymentCount:null};
+   // An already accepted cancellation has its immutable receipt in the
+   // append-only payment-run event stream. Replay only the exact actor-scoped
+   // command hash (including key and expectedVersion), never a new cancel.
+   // The period-close lock above serializes this with concurrent decisions.
+   if(run.status==='cancelled'&&input.action==='cancel'){
+    const priorCancel=await query(
+     "SELECT 1 FROM finance_payment_run_events WHERE run_id=$1 AND actor_id=$2 AND action='cancelled' AND request_hash=$3 LIMIT 1",
+     [id,context!.actorId,hash]);
+    if(priorCancel.rows.length)return {id,status:'cancelled',replayed:true};
+   }
+
    if(run.status!=='prepared')throw new ApiError(409,'RUN_TERMINAL','O lote já foi concluído ou cancelado.');
    if(Number(run.row_version)!==input.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','O lote foi atualizado; recarregue.');
    const now=new Date().toISOString();
