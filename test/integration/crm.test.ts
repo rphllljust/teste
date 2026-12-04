@@ -261,6 +261,17 @@ test('CRM opportunity creates exactly one tenant-owned ERP proposal draft with t
   assert.equal(stale.status,409);
   const expired=await send({...draft,key:randomUUID(),validUntil:'2000-01-01'});
   assert.equal(expired.status,400);
+  const invalidDate=await send({...draft,key:randomUUID(),validUntil:'2027-02-31'});
+  assert.equal(invalidDate.status,400);
+  assert.equal((await read(invalidDate)).error,'Informe uma data válida no campo de validade da proposta.');
+  const invalidScope=await send({...draft,key:randomUUID(),scope:'x'});
+  assert.equal(invalidScope.status,400);
+  assert.equal((await read(invalidScope)).error,'Informe o escopo dos serviços (de 3 a 4.000 caracteres).');
+  const unknownField=await send({...draft,key:randomUUID(),unexpected:'value'});
+  assert.equal(unknownField.status,400);
+  assert.equal((await read(unknownField)).error,'Revise os dados do comando comercial.');
+  // A definitive 400 did not reserve the command key or proposal ID. A new
+  // attempt with corrected form data can complete the same CRM conversion.
   const response=await send(draft);
   assert.equal(response.status,201,JSON.stringify(await read(response)));
   assert.equal((await read(response)).result.state,'draft');

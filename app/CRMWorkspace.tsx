@@ -125,8 +125,14 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     setAttempt({key:id,encoded});
     try{
       const response=await fetch('/api/crm',{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
-      const result=await response.json() as {error?:string};
-      if(!response.ok)throw new Error(result.error||'O comando não foi confirmado.');
+      const result=await response.json() as {error?:string;retryable?:boolean};
+      if(!response.ok){
+        // Keep the exact idempotent payload only when the server says the
+        // outcome may be unknown. Definitive validation/conflict responses
+        // must let the user correct the form and issue a fresh command.
+        if(!result.retryable)setAttempt(null);
+        throw new Error(result.error||'O comando não foi confirmado.');
+      }
       setAttempt(null);setNotice({message:'Alteração registrada e confirmada no PostgreSQL do Field.',error:false});
       await load();
       return true;
@@ -378,7 +384,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           <p className="muted">Valor estimado: {money(proposalOpportunity.amountCents)}. A conversão cria somente um rascunho; não registra aceite nem cria ordem de serviço.</p>
           <label>Escopo dos serviços<textarea name="scope" required minLength={3} maxLength={4000}
             rows={5} placeholder="Descreva os serviços da proposta a revisar."/></label>
-          <label>Validade da proposta<input name="validUntil" type="date" required/></label>
+          <label>Validade da proposta<input name="validUntil" type="date" required aria-describedby="crm-proposal-date-help"/></label>
+          <small id="crm-proposal-date-help" className="muted">Selecione a data no calendário. A validade não pode estar no passado.</small>
           <p className="muted">Requer cliente ativo vinculado. Cada oportunidade admite uma proposta nesta etapa.</p>
           <footer><button type="button" className="secondary" disabled={sending} onClick={resetForms}>Cancelar</button>
             <button className="primary" disabled={sending}>{sending?'Registrando…':'Criar rascunho'}</button></footer>

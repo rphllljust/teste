@@ -101,8 +101,17 @@ export async function POST(request:Request) {
   let context:RequestContext|undefined;
   try {
     context=requestContext(request,true);
-    const parsed=crmCommand.safeParse(await jsonBody(request));
-    if(!parsed.success) throw new ApiError(400,'VALIDATION_FAILED','Revise os dados do comando comercial.');
+    const body=await jsonBody(request);
+    const parsed=crmCommand.safeParse(body);
+    if(!parsed.success) {
+      const action=body&&typeof body==='object'?'action' in body?body.action:undefined:undefined;
+      const paths=parsed.error.issues.map(issue=>issue.path[0]);
+      if(action==='createDraftProposal'&&paths.includes('validUntil'))
+        throw new ApiError(400,'VALIDATION_FAILED','Informe uma data válida no campo de validade da proposta.');
+      if(action==='createDraftProposal'&&paths.includes('scope'))
+        throw new ApiError(400,'VALIDATION_FAILED','Informe o escopo dos serviços (de 3 a 4.000 caracteres).');
+      throw new ApiError(400,'VALIDATION_FAILED','Revise os dados do comando comercial.');
+    }
     const command=parsed.data;
     if(command.action==='qualifyLead' && command.outcome==='disqualified' && command.clientId)
       throw new ApiError(400,'VALIDATION_FAILED','Um lead desqualificado não pode ser vinculado a cliente.');
