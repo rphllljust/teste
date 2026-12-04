@@ -207,6 +207,24 @@ test('synthetic three-way: approved PO, two partial deliveries, exact invoice an
   amountScaled:expectedAmount,realSuppliers:0,externalFiscalTransmission:0}));
 });
 
+test('missing supplier or stock SKU is a business conflict, never a 503, and leaves no partial PO',async()=>{
+ for(const invalid of [
+  {label:'supplier',supplierId:randomUUID(),itemId:itemA,code:'INVALID_SUPPLIER'},
+  {label:'item',supplierId,itemId:randomUUID(),code:'INVALID_ITEM'},
+ ]){
+  const id=randomUUID();
+  const response=await procure(req(actor,'/api/procurement',{
+   type:'order',id,supplierId:invalid.supplierId,reference:'HML-FK-'+id.slice(0,8),
+   expectedOn:'2027-06-30',freight:'0',additionalCosts:'0',
+   lines:[{id:randomUUID(),itemId:invalid.itemId,quantity:'1',unitPrice:'1.00'}],
+  }));
+  const result=await expect(response,409,'invalid '+invalid.label+' must be a domain conflict');
+  assert.equal(result.code,invalid.code);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_orders WHERE id=$1',[id])).rows[0].n,0);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_order_lines WHERE order_id=$1',[id])).rows[0].n,0);
+ }
+});
+
 test('a PO with rejected physical units cannot generate a payable even if status is received',async()=>{
  const rejectedOrderId=randomUUID(),lineId=randomUUID();
  await postOrder(rejectedOrderId,[{id:lineId,itemId:itemA,quantity:'2',unitPrice:'1.00'}]);
