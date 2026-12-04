@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {Pool} from 'pg';
 import {performance} from 'node:perf_hooks';
 import {randomUUID} from 'node:crypto';
+import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
 const env=process.env,origin='https://cisne-web-staging-staging.up.railway.app',runId='CISNE-HML-RBAC-PERF-'+randomUUID().slice(0,8);
 const roleConfig=(n)=>{const k=n==='ownerA'?'OWNER_A':n==='ownerB'?'OWNER_B':'EMPLOYEE';return {login:env['CISNE_HML_'+k+'_LOGIN'],pass:env['CISNE_HML_'+k+'_PASSPHRASE'],id:env['CISNE_HML_'+k+'_ACTOR_ID']};};
 const cookie={},checks={A:[],B:[],C:[],D:[],E:[],F:[]},samples=[];
@@ -98,6 +99,9 @@ try{
   env.CISNE_HML_JOB_WRITE!=='VERIFY_ONLY'||env.CISNE_HML_PROCUREMENT_WRITE!=='DISABLED'||
   env.CISNE_HML_FLEET_WRITE!=='DISABLED'||env.CISNE_HML_INVENTORY_WRITE!=='DISABLED'||
   env.CISNE_HML_FINANCE_WRITE!=='DISABLED')throw Error('NO_GO:READER_IS_NOT_FAIL_CLOSED');
+ // The SHA in a release verdict must be attested by the deployed application,
+ // not merely copied from a runner variable. Reject redirects/mismatch closed.
+ const verifiedSha=await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});db=await pool.connect();
  await db.query('SET default_transaction_read_only=on');assert.equal((await sql('SELECT current_setting($1) AS v',['default_transaction_read_only']))[0].v,'on');
  for(const role of ['ownerA','ownerB','employee'])await signin(role);
@@ -107,7 +111,7 @@ try{
  for(let i=0;i<results.length;i++)if(results[i].status==='rejected'){
   failed=true;console.log('CISNE_HML_RBAC_PERF_FAIL '+JSON.stringify({runId,front:'ABCDEF'[i],error:String(results[i].reason).slice(0,240)}));
  }
- console.log('CISNE_HML_RBAC_PERF_VERDICT '+JSON.stringify({runId,sha:env.CISNE_HML_EXPECT_SHA,mode:'SIGNED_API_AND_PG_READ_ONLY_PARALLEL',
+ console.log('CISNE_HML_RBAC_PERF_VERDICT '+JSON.stringify({runId,verifiedSha,mode:'SIGNED_API_AND_PG_READ_ONLY_PARALLEL',
   fronts:Object.fromEntries(Object.entries(checks).map(([f,c])=>[f,{approved:c.length,failed:results['ABCDEF'.indexOf(f)].status==='rejected'?1:0}])),
   result:failed?'PARCIAL':'APROVADO',samples}));
 }catch(e){failed=true;console.log('CISNE_HML_RBAC_PERF_FAIL '+JSON.stringify({runId,error:String(e).slice(0,250)}));}
