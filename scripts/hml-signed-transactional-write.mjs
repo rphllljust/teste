@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
 
 /** Authorized one-off staging business API operations. No direct SQL mutation. */
 export async function runSignedTransactions({call,sql,step,env,runId,tenant}){
  if(env.CISNE_HML_JOB_WRITE!=='EXECUTE'||env.CISNE_HML_EXTERNAL_EFFECTS_CONFIRMED!=='INTERNAL_ONLY')
   throw Error('NO_GO: signed staging write and internal-only safety attestation required');
+ if(env.RAILWAY_ENVIRONMENT_NAME!=='staging'||
+  env.RAILWAY_ENVIRONMENT_ID!=='c241a855-68b7-4d75-a722-b6a42c8581e9'||
+  env.CISNE_STAGING_AUTH_MODE!=='individual')
+  throw Error('NO_GO: transactional writes permitted only for individual-auth staging');
+ await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  const id=()=>randomUUID();
  const tag=runId.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,55);
  const legalName='CISNE HML FICTICIA '+runId;
