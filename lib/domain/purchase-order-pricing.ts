@@ -26,9 +26,14 @@ export class PurchasePricingError extends Error {
 }
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+// Monetary and quantity columns in the PostgreSQL procurement schema are int4.
+const MAX_POSTGRES_INTEGER = 2_147_483_647n;
 function integer(name: string, value: unknown, positive = false): number {
  if (typeof value !== 'number' || !Number.isSafeInteger(value) || (positive ? value <= 0 : value < 0)) {
   throw new PurchasePricingError(`${name} must be ${positive ? 'a positive' : 'a non-negative'} safe integer`);
+ }
+ if (BigInt(value) > MAX_POSTGRES_INTEGER) {
+  throw new PurchasePricingError(`${name} exceeds PostgreSQL integer range`);
  }
  return value;
 }
@@ -39,6 +44,7 @@ function moneyRoundHalfUp(product: bigint): bigint {
 }
 function safeNumber(name: string, value: bigint): number {
  if (value < 0n || value > MAX_SAFE) throw new PurchasePricingError(`${name} exceeds safe monetary range`);
+ if (value > MAX_POSTGRES_INTEGER) throw new PurchasePricingError(`${name} exceeds PostgreSQL integer range`);
  return Number(value);
 }
 
