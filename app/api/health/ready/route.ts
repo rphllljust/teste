@@ -1,43 +1,62 @@
-import { database } from '../../../../db/raw';
+import {database} from '../../../../db/raw';
 
 export const dynamic='force-dynamic';
 const headers={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'};
 
 /**
- * Deliberately unauthenticated for Railway health probes. No tenant IDs,
- * database version, connection details or operational secrets are returned.
- * This must prove the PostgreSQL business schema, not just an HTTP shell.
+ * Railway readiness: available PostgreSQL plus the deployed schema.
+ * A company may legitimately have 0, 1 or many records. Company-specific
+ * CNAEs, owner identities, invoices and transactions NEVER gate the health
+ * of the HTTP service. Business readiness is separately audited by the
+ * authenticated enterprise endpoints.
+ *
+ * Names are committed literals, not request input. The migration ledger is
+ * queried only on the server; a broken/missing ledger returns HTTP 503.
  */
+const requiredRelations=[
+ 'service_orders',
+ 'journal_entries',
+ 'enterprise_tenants',
+ 'enterprise_external_references',
+ 'enterprise_external_reference_events',
+ 'accounting_settlement_links',
+ 'accounting_payable_links',
+ 'accounting_payable_payment_links',
+ 'procurement_supplier_invoices',
+ 'enterprise_declared_cnaes',
+ 'cisne_erp_owner_declarations',
+ 'cisne_login_accounts',
+ 'svc_needs',
+ 'svc_measurement_links',
+ 'finance_payment_run_items',
+] as const;
+const requiredMigrations=[
+ '0017_enterprise_tenancy_foundation',
+ '0020_receivable_cash_ledger',
+ '0022_native_payable_accounting',
+ '0023_procurement_supplier_three_way_match',
+ '0030_enterprise_external_references',
+ '0031_enterprise_external_reference_review',
+ '0032_enterprise_cnae_activities',
+ '0033_cisne_dual_owner_declarations',
+ '0036_cisne_individual_auth_and_evidence',
+ '0038_service_measurement_finance_bridge',
+ '0040_service_enterprise_execution_and_supply',
+ '0042_cash_transfer_reversal_dates',
+] as const;
+const conditions=[
+ ...requiredRelations.map(name=>`to_regclass('public.${name}') IS NOT NULL`),
+ ...requiredMigrations.map(id=>`EXISTS(SELECT 1 FROM public._cisne_schema_migrations WHERE id='${id}')`),
+];
+const readinessSql=`SELECT (${conditions.join(' AND ')}) AS ready`;
+
 export async function GET(){
  try{
-  const result=await database().prepare(
-   "SELECT (to_regclass('public.service_orders') IS NOT NULL AND "+
-   "to_regclass('public.journal_entries') IS NOT NULL AND "+
-   "to_regclass('public.enterprise_tenants') IS NOT NULL AND to_regclass('public.enterprise_external_references') IS NOT NULL AND to_regclass('public.enterprise_external_reference_events') IS NOT NULL AND "+
-   "to_regclass('public.accounting_settlement_links') IS NOT NULL AND "+
-   "to_regclass('public.accounting_payable_links') IS NOT NULL AND "+
-   "to_regclass('public.accounting_payable_payment_links') IS NOT NULL AND "+
-   "to_regclass('public.procurement_supplier_invoices') IS NOT NULL AND "+
-   "to_regclass('public.enterprise_declared_cnaes') IS NOT NULL AND "+
-   "to_regclass('public.cisne_erp_owner_declarations') IS NOT NULL AND "+
-   "EXISTS(SELECT 1 FROM public.enterprise_declared_cnaes GROUP BY is_primary HAVING is_primary=true AND COUNT(*)=1) AND "+
-   "(SELECT COUNT(*)=49 FROM public.enterprise_declared_cnaes) AND "+
-   "EXISTS(SELECT 1 FROM public.cisne_erp_owner_declarations WHERE owner_key='abrahim' AND declared_role='owner') AND "+
-   "EXISTS(SELECT 1 FROM public.cisne_erp_owner_declarations WHERE owner_key='rafael' AND declared_role='owner') AND "+
-   "EXISTS(SELECT 1 FROM public._cisne_schema_migrations "+
-   "WHERE id='0017_enterprise_tenancy_foundation') AND "+
-   "EXISTS(SELECT 1 FROM public._cisne_schema_migrations "+
-   "WHERE id='0020_receivable_cash_ledger') AND "+
-   "EXISTS(SELECT 1 FROM public._cisne_schema_migrations "+
-   "WHERE id='0022_native_payable_accounting') AND "+
-   "EXISTS(SELECT 1 FROM public._cisne_schema_migrations WHERE id='0032_enterprise_cnae_activities') AND "+
-   "EXISTS(SELECT 1 FROM public._cisne_schema_migrations WHERE id='0033_cisne_dual_owner_declarations') AND "+
-   "EXISTS(SELECT 1 FROM public._cisne_schema_migrations "+
-   "WHERE id='0023_procurement_supplier_three_way_match') AND EXISTS(SELECT 1 FROM public._cisne_schema_migrations WHERE id='0030_enterprise_external_references') AND EXISTS(SELECT 1 FROM public._cisne_schema_migrations WHERE id='0031_enterprise_external_reference_review')) AS ready",
-  ).bind().first<{ready:boolean}>();
-  if(result?.ready===true)return Response.json({ready:true},{status:200,headers});
+  const result=await database().prepare(readinessSql).bind().first<{ready:boolean}>();
+  if(result?.ready===true)
+   return Response.json({ready:true},{status:200,headers});
  }catch{
-  // Fail closed: do not expose SQL error strings, hostnames or credentials.
+  // A failing dependency is not a healthy app. Never expose internal details.
  }
  return Response.json({ready:false},{status:503,headers});
 }

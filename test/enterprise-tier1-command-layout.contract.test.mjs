@@ -83,7 +83,15 @@ test('Tier 1 connects 14-stage PostgreSQL journeys, exact dossier and owner-scop
  assert.match(audit,/\/api\/orders\//);
  assert.match(audit,/correlationId/);
  assert.match(auditRoute,/REPEATABLE READ READ ONLY/);
- assert.match(auditRoute,/WHERE id=\$1 AND owner_id=\$2/);
+ // The canonical service order can belong to the actor directly or be
+ // tenant-shared with an explicitly verified owner. A stale string-only
+ // assertion must not force removing the necessary tenant permission path.
+ assert.match(auditRoute,/FROM service_orders o WHERE o\.id=\$1 AND \(/);
+ assert.match(auditRoute,/o\.owner_id=\$2 OR EXISTS/);
+ assert.match(auditRoute,/d\.identity_actor_id=\$2 AND d\.identity_state='verified'/);
+ assert.match(auditRoute,/m\.tenant_id=n\.tenant_id AND m\.actor_id=\$2/);
+ assert.match(auditRoute,/m\.role='owner' AND m\.status='active'/);
+ assert.match(auditRoute,/t\.status='active'/);
  assert.match(auditRoute,/FROM field_measurement_events/);
  assert.doesNotMatch(workbench,/method:\s*['"]POST['"]/);
 });

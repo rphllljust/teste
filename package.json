@@ -11,7 +11,7 @@
     "build": "node scripts/run-framework.mjs build",
     "start": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config dist/server/wrangler.json --local --persist-to .wrangler/state --ip 0.0.0.0 --port ${PORT:-8787} --inspector-port 0",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "test:security": "node --experimental-strip-types --test lib/api/http-auth.test.mjs lib/api/error-diagnostics.test.mjs lib/api/staging-session.test.mjs lib/api/personal-login.test.mjs lib/api/client-response.test.mjs lib/api/mutation-origin.test.mjs lib/api/production-session.test.mjs test/enterprise-tier1-hml-gate.contract.test.mjs",
+    "test:security": "node --experimental-strip-types --test lib/api/http-auth.test.mjs lib/api/error-diagnostics.test.mjs lib/api/staging-session.test.mjs lib/api/personal-login.test.mjs lib/api/client-response.test.mjs lib/api/mutation-origin.test.mjs lib/api/production-session.test.mjs test/enterprise-tier1-hml-gate.contract.test.mjs test/enterprise-runtime-boundary.contract.test.mjs test/hml-public-release.test.mjs",
     "test:postgres-adapter": "node --test db/raw-sql.test.mjs db/postgres-query.test.mjs",
     "test:integration": "NODE_ENV=test node --import tsx --test test/integration/*.test.ts",
     "test:smoke:staging": "node test/staging-smoke.mjs",
@@ -29,7 +29,8 @@
     "test:object-routes": "node --experimental-strip-types --test test/enterprise-object-routes.contract.test.mjs",
     "test:measurement-lifecycle": "node --test test/measurement-lifecycle.contract.test.mjs",
     "test:external-reference-contract": "node --test test/enterprise-external-reference.contract.test.mjs test/enterprise-external-reference-review.contract.test.mjs",
-    "test:integration:external-references": "NODE_ENV=test node --import tsx --test test/integration/enterprise-external-references.test.ts"
+    "test:integration:external-references": "NODE_ENV=test node --import tsx --test test/integration/enterprise-external-references.test.ts",
+    "test:runtime-boundary": "node --test test/enterprise-runtime-boundary.contract.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
