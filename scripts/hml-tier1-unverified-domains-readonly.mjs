@@ -7,6 +7,7 @@ import {Pool} from 'pg';
 import {performance} from 'node:perf_hooks';
 import {randomUUID} from 'node:crypto';
 import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
+import {certifySignedPayableIsolation} from './hml-rbac-positive-controls.mjs';
 const env=process.env,origin='https://cisne-web-staging-staging.up.railway.app',runId='CISNE-HML-RBAC-PERF-'+randomUUID().slice(0,8);
 const roleConfig=(n)=>{const k=n==='ownerA'?'OWNER_A':n==='ownerB'?'OWNER_B':'EMPLOYEE';return {login:env['CISNE_HML_'+k+'_LOGIN'],pass:env['CISNE_HML_'+k+'_PASSPHRASE'],id:env['CISNE_HML_'+k+'_ACTOR_ID']};};
 const cookie={},checks={A:[],B:[],C:[],D:[],E:[],F:[]},samples=[];
@@ -75,12 +76,22 @@ async function frontE(){
   const members=await api('ownerA','/api/enterprise/tenants/'+tenantIds[0]+'/members',[200,403,404]);
   assert.ok([200,403,404].includes(members.status));
  }
- const ownerPayable=env.CISNE_HML_P2P_PROOF_INVOICE;
- if(ownerPayable){
-  await api('ownerB','/api/payables/'+ownerPayable,404,true);
-  await api('employee','/api/payables/'+ownerPayable,404,true);
- }
- pass('E','ROLE_INVENTORY_AND_BACKEND_SPOOF_DENIAL',{tenantCount:tenantIds.length,activeRoleCounts:countByRole,spoofedOwnerHeaderIgnored:true});
+ // A foreign 404 is NOT evidence of isolation unless the authenticated
+ // owner first proves this is a real payable in PostgreSQL and via HTTP 200.
+ // Never use a customer invoice ID as an AP payable test fixture.
+ const ownerId=roleConfig('ownerA').id;
+ const source=(await sql('SELECT id FROM payables WHERE actor_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[ownerId]))[0];
+ if(!source)throw Error('NO_GO:RBAC_AUTHORITATIVE_SOURCE_MISSING');
+ const knownPayable=String(source.id),path='/api/payables/'+knownPayable;
+ const owned=await api('ownerA',path,200);
+ const foreign=await api('ownerB',path,404,true);
+ const employee=await api('employee',path,404,true);
+ const attestation=certifySignedPayableIsolation({
+  sourceId:knownPayable,owner:owned,otherOwner:foreign,employee,
+ });
+ pass('E','ROLE_INVENTORY_AND_BACKEND_SPOOF_DENIAL',{
+  tenantCount:tenantIds.length,activeRoleCounts:countByRole,...attestation,
+ });
 }
 function quantile(sorted,p){return Number(sorted[Math.min(sorted.length-1,Math.floor(sorted.length*p))].toFixed(2));}
 async function frontF(){
