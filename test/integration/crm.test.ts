@@ -12,7 +12,7 @@ if (process.env.NODE_ENV !== 'test' || !process.env.DATABASE_URL)
   throw new Error('CRM integration tests require NODE_ENV=test and disposable DATABASE_URL');
 
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:3});
-const owner=randomUUID(), other=randomUUID(), leadId=randomUUID(), opportunityId=randomUUID(), clientId=randomUUID();
+const owner=randomUUID(), other=randomUUID(), leadId=randomUUID(), opportunityId=randomUUID(), clientId=randomUUID(), proposalId=randomUUID();
 const now=new Date().toISOString();
 function req(method:'GET'|'POST',data?:unknown,identity?:string,extra:Record<string,string>={}){
   const request=new Request('http://localhost/api/crm',{
@@ -145,13 +145,32 @@ test('real PostgreSQL CRM lifecycle isolates owners and validates every transiti
     action:'changeStage',key:randomUUID(),opportunityId,expectedVersion:1,stage:'won',
   });
   assert.equal(illegalJump.status,409);
-  for(const [stage,version] of [['proposal',1],['negotiation',2],['won',3]] as const){
+  for(const [stage,version] of [['proposal',1],['negotiation',2]] as const){
     const moved=await send({
       action:'changeStage',key:randomUUID(),opportunityId,expectedVersion:version,stage,
     });
     assert.equal(moved.status,200,JSON.stringify(await read(moved)));
     assert.equal((await read(moved)).result.rowVersion,version+1);
   }
+  const prematureWin=await send({
+    action:'changeStage',key:randomUUID(),opportunityId,expectedVersion:3,stage:'won',
+  });
+  assert.equal(prematureWin.status,409);
+  assert.equal((await read(prematureWin)).code,'PROPOSAL_NOT_ACCEPTED');
+  const unchanged=await pool.query('SELECT stage,row_version FROM crm_opportunities WHERE id=$1',[opportunityId]);
+  assert.deepEqual(unchanged.rows[0],{stage:'negotiation',row_version:3});
+
+  // A win must be backed by an accepted, linked proposal with acceptance evidence.
+  await pool.query(`INSERT INTO proposals(id,owner_id,client_id,title,scope,valid_until,status,total,
+    evidence_reference,created_at,updated_at) VALUES($1,$2,$3,$4,$5,'2099-12-31','accepted',10000,$6,$7,$7)`,
+    [proposalId,owner,clientId,'Proposta CRM CI','Escopo fictício','ACEITE-CI',now]);
+  await pool.query(`INSERT INTO crm_opportunity_proposals(owner_id,opportunity_id,proposal_id,command_key,created_at)
+    VALUES($1,$2,$3,$4,$5)`,[owner,opportunityId,proposalId,randomUUID(),now]);
+  const won=await send({
+    action:'changeStage',key:randomUUID(),opportunityId,expectedVersion:3,stage:'won',
+  });
+  assert.equal(won.status,200,JSON.stringify(await read(won)));
+  assert.equal((await read(won)).result.rowVersion,4);
   const closed=await send({
     action:'changeStage',key:randomUUID(),opportunityId,expectedVersion:4,stage:'lost',
   });
