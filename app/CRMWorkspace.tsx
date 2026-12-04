@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import CRMTier1Enterprise from './CRMTier1Enterprise';
 import { ArrowRight, CheckCircle2, CircleAlert, Plus, RefreshCw, Search, Users, X } from 'lucide-react';
 
 type Lead = {
@@ -222,6 +223,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
         <button className="primary" onClick={()=>{resetForms();setNewLeadOpen(true);}} disabled={sending}><Plus size={17}/> Novo lead</button>
       </div>
     </header>
+
+    {snapshot&&<CRMTier1Enterprise opportunities={snapshot.opportunities} leads={snapshot.leads}/>}
 
     {error&&<div role="alert" className="cisne-crm-alert">
       <CircleAlert size={19}/><span><strong>Dados do CRM não disponíveis.</strong> {error}
