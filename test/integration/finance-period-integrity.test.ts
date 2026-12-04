@@ -5,6 +5,7 @@ import {Pool} from 'pg';
 import {closeDatabase} from '../../db/raw';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {GET as preflight} from '../../app/api/finance/periods/preflight/route';
+import {GET as reconciliation} from '../../app/api/accounting/reconciliation/route';
 import {POST as close} from '../../app/api/finance/periods/close/route';
 import {POST as journal} from '../../app/api/accounting/journals/route';
 import {POST as link} from '../../app/api/accounting/invoice-links/route';
@@ -107,4 +108,28 @@ test('pre-close reconciliation blocks unposted invoices, accepts verified period
  assert.equal(noReverse.status,409);
  assert.equal((await noReverse.json() as {code:string}).code,'ACCOUNTING_CLOSED_ORIGIN');
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM journal_entries WHERE reversal_of=$1',[journalId])).rows[0].n,0);
+});
+
+test('reconciliation API offers bounded filtered owner-scoped pages without creating journal entries',async()=>{
+ const make=(who:string,qs:string)=>req(who,'/api/accounting/reconciliation?'+qs);
+ const before=(await pool.query('SELECT count(*)::int AS n FROM journal_entries WHERE actor_id=$1',[actor])).rows[0].n;
+ const first=await reconciliation(make(actor,'page=1&pageSize=1&status=all'));
+ assert.equal(first.status,200,JSON.stringify(await first.clone().json()));
+ const detail=await first.json() as {items:Array<{invoiceId:string}>;pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean};filters:{status:string}};
+ assert.equal(detail.pageInfo.page,1);
+ assert.equal(detail.pageInfo.pageSize,1);
+ assert.ok(detail.pageInfo.total>=1);
+ assert.equal(detail.filters.status,'all');
+ assert.ok(detail.items.length<=1);
+ const missing=await reconciliation(make(stranger,'status=unverified'));
+ assert.equal(missing.status,200);
+ const privateData=await missing.json() as {items:unknown[];pageInfo:{total:number}};
+ assert.deepEqual(privateData.items,[]);
+ assert.equal(privateData.pageInfo.total,0);
+ for(const invalid of ['page=0','pageSize=101','status=unknown','page=NaN']){
+  const result=await reconciliation(make(actor,invalid));
+  assert.equal(result.status,400,invalid);
+ }
+ const afterCount=(await pool.query('SELECT count(*)::int AS n FROM journal_entries WHERE actor_id=$1',[actor])).rows[0].n;
+ assert.equal(afterCount,before,'read-only reconciliation must not manufacture posting');
 });
