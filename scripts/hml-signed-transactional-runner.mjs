@@ -116,12 +116,15 @@ try {
   } else {
     const {runSignedTransactions}=await import('./hml-signed-transactional-write.mjs');
     const result=await runSignedTransactions({call,sql,step,env,runId,tenant});
-    const complete=Object.values(result).slice(0,6).every(v=>v===true);
+    const complete=Object.values(result).slice(0,6).every(v=>v===true) &&
+      verdicts.some(x=>x.step==='ACCOUNTING_RECONCILED'&&x.status==='APROVADO') &&
+      verdicts.some(x=>x.step==='CROSS_TENANT_DENIAL'&&x.status==='APROVADO') &&
+      !verdicts.some(x=>x.status==='REPROVADO');
     step('TRANSACTIONAL_STAGE',complete?'APROVADO':'REPROVADO',
-      complete?'signed business chain persisted to cash and matched':'one or more downstream phases did not pass');
+      complete?'signed enterprise chain, GL and tenant boundary all verified':'one or more mandatory checks did not pass');
     if(!complete) process.exitCode=1;
   }
-  console.log('CISNE_HML_VERDICT '+JSON.stringify({runId,status:env.CISNE_HML_JOB_WRITE==='EXECUTE'?'NÃO VERIFICADO':'BLOQUEADO',
+  console.log('CISNE_HML_VERDICT '+JSON.stringify({runId,status:verdicts.find(x=>x.step==='TRANSACTIONAL_STAGE')?.status??'NÃO VERIFICADO',
     checked:verdicts.length,sqlReadChecks:sqlEvidence.length,shaExpected:env.CISNE_HML_EXPECT_SHA||'bf17dec6f849594df4fad1462c8db61ffd37e30c'}));
 }catch(error){
   step('FAIL_CLOSED','BLOQUEADO',String(error?.message||error).replaceAll(/https?:\/\/[^ ]+/g,'[endpoint]').slice(0,240));
