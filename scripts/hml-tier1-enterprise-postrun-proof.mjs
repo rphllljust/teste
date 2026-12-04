@@ -72,7 +72,7 @@ try{
  assert.equal(reports.find(x=>x.id===ids.reportEquipment).resource_kind,'equipment');
  step('EXECUTION_FACTS','two durable reports 2.000000 hour units each, matched to OS');
  const measure=await sql('SELECT id,order_id,execution_entry_id,amount,status FROM measurements WHERE order_id=$1 AND execution_entry_id=$2',[ids.rental,ids.reportEquipment]);
- assert.equal(measure.length,1);assert.equal(Number(measure[0].amount),500000);assert.equal(measure[0].status,'approved');
+ assert.equal(measure.length,1);assert.equal(Number(measure[0].amount),500000);assert.equal(measure[0].status,'billed','measurement transitions approved -> billed once invoiced');
  const invoices=await sql('SELECT i.id,i.amount,r.id AS receivable_id FROM invoices i JOIN receivables r ON r.invoice_id=i.id WHERE i.order_id=$1',[ids.rental]);
  assert.equal(invoices.length,1);assert.equal(Number(invoices[0].amount),500000);assert.ok(invoices[0].receivable_id);
  step('RENTAL_BILLING_FACTS','rental equipment report -> approved R$50 measurement -> one invoice and receivable');
