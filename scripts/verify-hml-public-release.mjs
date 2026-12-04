@@ -14,7 +14,8 @@ const checks=[
  {path:'/api/finance/workspace',status:403,kind:'denied'},
  {path:'/api/accounting/journals',status:403,kind:'denied'},
 ];
-export async function checkPublicHml(fetcher=fetch,origin=HML_ORIGIN){
+export async function checkPublicHml(fetcher=fetch,origin=HML_ORIGIN,expectedSha=process.env.CISNE_HML_EXPECT_SHA||null){
+ if(expectedSha!==null&&!/^[0-9a-f]{40}$/i.test(expectedSha))throw Error('HML_PROBE_INVALID_EXPECTED_SHA');
  const target=new URL(origin);
  if(target.origin!==HML_ORIGIN||target.pathname!=='/'||target.search||target.hash||
     target.username||target.password)throw Error('HML_PROBE_INVALID_TARGET');
@@ -29,6 +30,8 @@ export async function checkPublicHml(fetcher=fetch,origin=HML_ORIGIN){
   if(item.kind==='ready'){
    const body=await response.json();
    if(body?.ready!==true)throw Error('HML_PROBE_SCHEMA_NOT_READY');
+   if(expectedSha!==null&&body?.deploymentSha!==expectedSha.toLowerCase())
+    throw Error('HML_PROBE_SHA_MISMATCH');
   }
   if(item.kind==='auth'){
    const body=await response.json();
@@ -37,7 +40,7 @@ export async function checkPublicHml(fetcher=fetch,origin=HML_ORIGIN){
   }
   results.push({path:item.path,status:item.status});
  }
- return {ok:true,checks:results};
+ return {ok:true,checks:results,shaVerified:expectedSha!==null};
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  checkPublicHml().then(data=>{
