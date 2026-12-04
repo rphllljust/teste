@@ -4,7 +4,15 @@ import { validateStagingSession } from './staging-session.mjs';
 import { validateProductionSession } from './production-session.mjs';
 import { getTestIdentity } from './test-identity.mjs';
 import { safeErrorDiagnostics } from './error-diagnostics.mjs';
-export class ApiError extends Error{constructor(public status:number,public code:string,message:string){super(message);}}
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
 export type RequestContext={actorId:string;correlationId:string};
 export function requestContext(request:Request,mutation=false):RequestContext{
  const incoming=request.headers.get('x-correlation-id'),correlationId=incoming&&/^[a-zA-Z0-9_-]{8,64}$/.test(incoming)?incoming:crypto.randomUUID();
