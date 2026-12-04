@@ -159,7 +159,7 @@ export async function reverseReceivableSettlement(context: RequestContext, input
       const accounting=await savedReceiptPosting(query,input.commandKey,context.actorId);
       return { ok: true, replayed: true, resource: { type: 'receivableReversal', id: row.id, receivableId: row.receivable_id, amount: String(row.amount),accounting } };
     }
-    const original = await query(`SELECT s.id, s.receivable_id, s.amount, r.id AS title_id
+    const original = await query(`SELECT s.id, s.receivable_id, s.amount, s.effective_date, r.id AS title_id
       FROM receivable_settlements s
       JOIN receivables r ON r.id=s.receivable_id
       JOIN invoices i ON i.id=r.invoice_id
@@ -167,6 +167,13 @@ export async function reverseReceivableSettlement(context: RequestContext, input
       WHERE s.id=$1 AND s.kind='receipt' AND o.owner_id=$2 FOR UPDATE OF s, r`, [input.settlementId, context.actorId]);
     if (!original.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Baixa não encontrada.');
     const row = original.rows[0];
+    // A later-dated reversal cannot silently reopen the source period.
+    const closedOrigin = await query(
+      "SELECT 1 FROM finance_period_closes WHERE actor_id=$1 AND status='closed' AND period_start<=$2 AND period_end>=$2 LIMIT 1",
+      [context.actorId, String(row.effective_date)],
+    );
+    if (closedOrigin.rows.length) throw new ApiError(409, 'ACCOUNTING_CLOSED_ORIGIN',
+      'Não é possível estornar uma baixa originada em competência encerrada.');
     const alreadyReversed = await query("SELECT 1 FROM receivable_settlements WHERE reverses_id=$1", [input.settlementId]);
     if (alreadyReversed.rows.length) throw new ApiError(409, 'SETTLEMENT_ALREADY_REVERSED', 'Esta baixa já foi estornada.');
     await query(`INSERT INTO receivable_settlements
