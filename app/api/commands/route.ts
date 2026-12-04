@@ -29,7 +29,6 @@ export async function POST(request: Request) {
     const p = parsed.data;
     if (p.dueDate && !validDate(p.dueDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'Vencimento inválido.');
     if (p.command === 'measure' && (!p.description || !p.amount)) throw new ApiError(400, 'VALIDATION_FAILED', 'Descrição e valor da medição são obrigatórios.');
-    if (p.command === 'measure' && (!p.evidenceIds || p.evidenceIds.length !== 1)) throw new ApiError(400, 'VALIDATION_FAILED', 'Cada medição deve estar vinculada a exatamente um apontamento de execução.');
     if (p.command === 'invoice' && !p.dueDate) throw new ApiError(400, 'VALIDATION_FAILED', 'Vencimento da cobrança é obrigatório.');
     const amount = p.amount ? parseAmount(p.amount) : null;
     if (p.command === 'measure' && amount === null) throw new ApiError(400, 'VALIDATION_FAILED', 'Valor da medição inválido.');
@@ -87,6 +86,8 @@ export async function POST(request: Request) {
           const measurementId = crypto.randomUUID();
           const now = new Date().toISOString();
           const evidenceIds=[...new Set(p.evidenceIds??[])];
+          if(evidenceIds.length!==1)
+            throw new ApiError(400,'VALIDATION_FAILED','Cada medição deve estar vinculada a exatamente um apontamento de execução.');
           let executionId:string|null=null;
           if(evidenceIds.length){
             const evidence=await query(`SELECT e.id FROM execution_entries e
