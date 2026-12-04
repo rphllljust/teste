@@ -39,6 +39,7 @@ export default function EnterpriseGlobalDomainNav({currentPage,navigate}:{
         </div>
        </details>;
    })}
+   <a href="/approvals" className="cisne-enterprise-approval-direct" aria-label="Fila de aprovações">Aprovações</a>
   </div>
  </nav>
 }

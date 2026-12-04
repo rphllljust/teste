@@ -138,3 +138,7 @@
 @media(max-width:1300px){.cisne-enterprise-global-domains-label{display:none}.cisne-enterprise-global-domains{padding:0 6px}.cisne-enterprise-domain-scroll>button,.cisne-enterprise-domain-scroll>details>summary{font-size:10px;padding:9px 5px}}
 @media(max-width:1050px){.cisne-enterprise-global-domains{display:none}}
 @media(forced-colors:active){.cisne-enterprise-domain-scroll>.is-active{border-bottom:3px solid Highlight}.cisne-enterprise-domain-dropdown{border:1px solid CanvasText}}
+
+.cisne-enterprise-global-domains .cisne-enterprise-approval-direct{display:inline-flex;align-items:center;text-decoration:none;color:inherit;font:inherit;white-space:nowrap;padding:9px 12px;border-radius:8px;border:1px solid transparent}
+.cisne-enterprise-global-domains .cisne-enterprise-approval-direct:hover{background:rgba(110,155,197,.14)}
+.cisne-enterprise-global-domains .cisne-enterprise-approval-direct:focus-visible{outline:3px solid #2380b9;outline-offset:2px}
