@@ -50,6 +50,7 @@ jobs:
           node --check scripts/hml-signed-fleet-rental-transport.mjs
           node --check scripts/hml-signed-finance-reversal-close.mjs
           node --check scripts/hml-tier1-unverified-domains-readonly.mjs
+          grep -q 'assertDeployedRelease(env.CISNE_HML_EXPECT_SHA)' scripts/hml-tier1-unverified-domains-readonly.mjs
           node --check scripts/hml-tier1-enterprise-postrun-proof.mjs
           grep -q 'CISNE_HML_EXTERNAL_EFFECTS_CONFIRMED' scripts/hml-signed-transactional-write.mjs
           grep -q 'STAGING_ONLY_SIGNED_UAT' scripts/hml-signed-transactional-runner.mjs

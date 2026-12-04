@@ -5,6 +5,7 @@ import {Pool} from 'pg';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {closeDatabase} from '../../db/raw';
 import {POST as prepare} from '../../app/api/finance/payment-runs/route';
+import {POST as commandPaymentRun} from '../../app/api/finance/payment-runs/[id]/commands/route';
 import {GET as preflight} from '../../app/api/finance/payment-runs/[id]/preflight/route';
 const conn=process.env.DATABASE_URL;
 if(process.env.NODE_ENV!=='test'||!conn)throw Error('Disposable PostgreSQL required');
@@ -24,6 +25,30 @@ before(async()=>{
     'Disposable obligation',150000,'2029-02-20',now,owner,'ci','preview']);
 });
 after(async()=>{await closeDatabase();await pool.end();});
+test('two simultaneous identical cancellation commands commit one terminal event and one durable receipt',async()=>{
+ // Uses only the disposable CI database; no staging or external bank effects.
+ const id=randomUUID();
+ const prepared=await prepare(on(owner,'/api/finance/payment-runs',{
+  id,reference:'CI parallel cancellation',
+  effectiveDate:'2029-03-10',items:[{payableId:payable,amount:'1.0000'}],
+ }));
+ assert.equal(prepared.status,201,JSON.stringify(await prepared.clone().json()));
+ const cancel={key:randomUUID(),action:'cancel',expectedVersion:1};
+ const post=()=>commandPaymentRun(on(owner,'/api/finance/payment-runs/'+id+'/commands',cancel),{
+  params:Promise.resolve({id}),
+ });
+ const simultaneous=await Promise.all([post(),post()]);
+ assert.deepEqual(simultaneous.map(x=>x.status).sort(),[200,201]);
+ const bodies=await Promise.all(simultaneous.map(x=>x.json() as Promise<{replayed:boolean}>));
+ assert.deepEqual(bodies.map(x=>x.replayed).sort(),[false,true]);
+ const check=await pool.query(
+  "SELECT r.status,r.row_version,(SELECT COUNT(*)::int FROM finance_payment_run_events e WHERE e.run_id=r.id AND e.action='cancelled') AS cancelled_events,"+
+  " (SELECT COUNT(*)::int FROM finance_payment_run_events e WHERE e.run_id=r.id) AS total_events,"+
+  " (SELECT COUNT(*)::int FROM payable_payments p WHERE p.id IN(SELECT i.payment_key FROM finance_payment_run_items i WHERE i.run_id=r.id)) AS run_payments"+
+  " FROM finance_payment_runs r WHERE r.id=$1",[id]);
+ assert.deepEqual(check.rows[0],{status:'cancelled',row_version:2,cancelled_events:1,total_events:2,run_payments:0});
+});
+
 test('preflight is owner scoped, read only and flags actual state transitions',async()=>{
  const prepared=await prepare(on(owner,'/api/finance/payment-runs',{id:run,reference:'CI readiness batch',
   effectiveDate:'2029-02-20',items:[{payableId:payable,amount:'12.0000'}]}));
@@ -84,4 +109,35 @@ test('preflight is owner scoped, read only and flags actual state transitions',a
  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM finance_payment_run_events WHERE run_id=$1',[newKey])).rows[0].n,0);
  const afterEvents=await pool.query('SELECT COUNT(*)::int AS n FROM finance_payment_run_events WHERE run_id=$1',[run]);
  assert.equal(Number(afterEvents.rows[0].n),1,'read-only preflight cannot emit financial events');
+ // Cancelled financial batches are terminal but a byte-identical command
+ // must still replay its original accepted cancellation, including after close.
+ const cancellation={key:randomUUID(),action:'cancel',expectedVersion:1};
+ const cancelRequest=(actor:string,body:unknown)=>commandPaymentRun(
+  on(actor,'/api/finance/payment-runs/'+run+'/commands',body),
+  {params:Promise.resolve({id:run})});
+ const cancelled=await cancelRequest(owner,cancellation);
+ assert.equal(cancelled.status,201,JSON.stringify(await cancelled.clone().json()));
+ const storedRun=await pool.query('SELECT status,row_version FROM finance_payment_runs WHERE id=$1',[run]);
+ assert.deepEqual(storedRun.rows[0],{status:'cancelled',row_version:2});
+ const firstCancellationEvent=await pool.query(
+  "SELECT COUNT(*)::int AS n FROM finance_payment_run_events WHERE run_id=$1 AND action='cancelled'",[run]);
+ assert.equal(firstCancellationEvent.rows[0].n,1);
+ const replayCancellation=await cancelRequest(owner,cancellation);
+ assert.equal(replayCancellation.status,200,JSON.stringify(await replayCancellation.clone().json()));
+ assert.equal((await replayCancellation.json() as {replayed:boolean}).replayed,true);
+ const newCancellation=await cancelRequest(owner,{...cancellation,key:randomUUID()});
+ assert.equal(newCancellation.status,409);
+ assert.equal((await newCancellation.json() as {code:string}).code,'RUN_TERMINAL');
+ const changedVersion=await cancelRequest(owner,{...cancellation,expectedVersion:2});
+ assert.equal(changedVersion.status,409);
+ const unauthorized=await cancelRequest(other,cancellation);
+ assert.equal(unauthorized.status,404);
+ const check=await pool.query(
+  "SELECT (SELECT COUNT(*)::int FROM finance_payment_run_events WHERE run_id=$1 AND action='cancelled') AS cancels,"+
+  " (SELECT COUNT(*)::int FROM payable_payments WHERE payable_id=$2) AS payments,"+
+  " (SELECT COUNT(*)::int FROM finance_payment_run_events WHERE run_id=$1) AS events",
+  [run,payable]);
+ assert.deepEqual(check.rows[0],{cancels:1,payments:1,events:2},
+  'closed-period cancellation replay does not issue extra payments, events or mutate history');
+
 });

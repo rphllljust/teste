@@ -19,6 +19,13 @@ export async function GET(request:Request){
  try{
   context=requestContext(request);
   const query=new URL(request.url).searchParams;
+  // Previously the backend silently truncated the global calendar at 500
+  // records, making older bookings impossible to audit or release.
+  // Preserve first-page semantics and add bounded, owner-scoped SQL paging.
+  const pageToken=query.get('page')??'1';
+  if(query.getAll('page').length>1||!/^(?:[1-9][0-9]{0,3}|10000)$/.test(pageToken))
+   throw new ApiError(400,'VALIDATION_FAILED','Página de alocações inválida.');
+  const page=Number(pageToken);
   const parsed=viewInput.safeParse({
    from:query.get('from')??'',
    to:query.get('to')??'',
@@ -42,8 +49,8 @@ export async function GET(request:Request){
       WHERE a.owner_id=? AND a.starts_at < ? AND a.ends_at > ?
         AND (?='all' OR a.resource_type=?)
         AND (?='all' OR a.status=?)
-      ORDER BY a.starts_at ASC,a.id ASC LIMIT 501`)
-   .bind(context.actorId,end.toISOString(),begin.toISOString(),p.resourceType,p.resourceType,p.status,p.status)
+      ORDER BY a.starts_at ASC,a.id ASC LIMIT 501 OFFSET ?`)
+   .bind(context.actorId,end.toISOString(),begin.toISOString(),p.resourceType,p.resourceType,p.status,p.status,(page-1)*500)
    .all<Record<string,unknown>>();
   const items=rows.results.slice(0,500).map(row=>({
    id:String(row.id),orderId:String(row.order_id),resourceType:String(row.resource_type),
@@ -53,7 +60,8 @@ export async function GET(request:Request){
    resourceName:row.resource_name?String(row.resource_name):'Recurso cadastral indisponível',
    resourceReference:row.resource_reference?String(row.resource_reference):null,
   }));
-  return respond({items,limited:rows.results.length>500,
+  const hasMore=rows.results.length>500;
+  return respond({items,limited:hasMore,pageInfo:{page,pageSize:500,hasMore},
    range:{from:p.from,to:p.to},source:'postgres_owner_scoped_allocations'},context);
  }catch(err){return failure(err,context);}
 }
