@@ -46,7 +46,9 @@ export async function verifyBlackBox(fetcher=fetch,origin=HML_ORIGIN){
  for(const item of basic){
   const response=await safeFetch(fetcher,origin+item.path,{method:'GET'});
   assert.equal(response.status,200,item.path+' must be reachable');
-  noCache(response,item.path);
+  // Public HTML shells have no private data and may use normal CDN caching.
+  // All sensitive JSON endpoints must remain explicitly non-cacheable.
+  if(item.kind==='health'||item.kind==='auth')noCache(response,item.path);
   if(item.kind==='health'){
    const data=await response.json();
    assert.equal(data.ready,true,'schema readiness must be real');
