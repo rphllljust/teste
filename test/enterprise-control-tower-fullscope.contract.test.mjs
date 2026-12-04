@@ -20,6 +20,10 @@ test('tenant KPIs are complete while the human exception queue stays deliberatel
  assert.match(authorization,/lockRows\?' FOR SHARE OF m,t':''/);
  assert.match(authorization,/lockRows=true/);
  assert.match(ui,/os três contadores financeiros abrangem toda a empresa/);
+ assert.match(ui,/formatEnterpriseCents\(board\.finance\.billed_cents\)/);
+ assert.match(ui,/enterpriseCentsDifference\(board\.finance\.billed_cents,board\.finance\.received_cents\)/);
+ assert.doesNotMatch(ui,/Math\.max\(0,Number\(board\.finance\.billed_cents/);
+ assert.match(ui,/não substitui o saldo do razão contábil conciliado/);
 });
 test('audit UI remounts on order switch to prevent cross-order cursor contamination',()=>{
  const s=read('app/components/enterprise/EnterpriseOrderAuditTimeline.tsx');
