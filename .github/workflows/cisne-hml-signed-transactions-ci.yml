@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [feat/cisne-superlote-operacional-0025]
     paths:
+      - 'scripts/hml-gate-diagnostics.mjs'
+      - 'test/hml-gate-diagnostics.test.mjs'
       - 'scripts/hml-assert-deployed-sha.mjs'
       - 'test/hml-assert-deployed-sha.test.mjs'
       - 'scripts/hml-signed-transactional-runner.mjs'
@@ -34,6 +36,8 @@ jobs:
       - name: Syntax and staging fail-closed gate
         shell: bash
         run: |
+          node --check scripts/hml-gate-diagnostics.mjs
+          node --test test/hml-gate-diagnostics.test.mjs
           node --check scripts/hml-assert-deployed-sha.mjs
           node --test test/hml-assert-deployed-sha.test.mjs
           node --check scripts/hml-signed-transactional-runner.mjs
