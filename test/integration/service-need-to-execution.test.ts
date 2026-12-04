@@ -744,7 +744,18 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const secondaryDossier=await (await measurementGet(get(rafael),np(tenantA,needId))).json() as any;
  assert.equal(secondaryDossier.canSettleReceivable,false,'secondary controller sees amounts but cannot book cash in wrong ledger');
  assert.equal(secondaryDossier.settlements.length,0);
+ // The already existing un-reconciled bank receipt now falls outside the first
+ // 200 prioritized needs. Only the global financial total must still flag it.
+ await pool.query(`INSERT INTO svc_needs
+   (id,tenant_id,channel,origin_ref,client_name,contact_name,service_description,
+    location,requested_date,priority,created_by_actor_id)
+   SELECT gen_random_uuid(),$1,'email','CI-OVER-200','Synthetic enterprise client',
+    'Synthetic contact','Large tenant enterprise control test',
+    'Test address','2026-01-01','urgent',$2
+   FROM generate_series(1,205)`,[tenantA,abrahim]);
  const afterCashTower=await (await controlTowerGet(get(rafael),tp(tenantA))).json() as any;
+ assert.equal(afterCashTower.financialIntegrity.sampleLimited,true);
+ assert.equal(afterCashTower.financialIntegrity.scope,'tenant_owned_service_needs_full_scope');
  assert.equal(afterCashTower.finance.billed_cents,'450000','cash settlement does not rewrite original revenue');
  assert.equal(afterCashTower.finance.received_cents,'100000');
  assert.equal(afterCashTower.financialIntegrity.invoiceJournalGaps,0,
@@ -753,8 +764,10 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
   'posted receipt with matching journal must not be flagged');
  assert.equal(afterCashTower.financialIntegrity.bankUnmatchedReceipts,1,
   'a receipt without an imported statement remains visible in the operational control tower');
- assert.ok(afterCashTower.exceptions.some((x:any)=>x.code==='BANK_RECONCILIATION_PENDING'),
-  'controller action queue must include bank reconciliation before GO');
+ assert.ok(!afterCashTower.exceptions.some((x:any)=>x.code==='BANK_RECONCILIATION_PENDING'),
+  'visual 200-row sample must not claim coverage of this lower-priority receipt');
+ assert.equal(afterCashTower.financialIntegrity.bankUnmatchedReceipts,1,
+  'full-scope bank integrity must keep the real missing match after row 200');
  assert.equal(afterCashTower.finance.open_receivables,1);
  assert.equal(afterCashTower.finance.overdue_receivables,0);
  const closeAfterCash=await database().transaction(q=>getPeriodCloseReadiness(q,abrahim,currentMonthStart,nextMonthStart));

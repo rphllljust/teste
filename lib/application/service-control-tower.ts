@@ -57,7 +57,7 @@ export async function getServiceControlTower(q:Query,c:Context){
  WHERE n.tenant_id=$1`,[c.tenantId]);
  const pending=await q(`SELECT count(*)::int AS n FROM svc_additional_requests r
  WHERE r.tenant_id=$1 AND NOT EXISTS(SELECT 1 FROM svc_additional_decisions d WHERE d.request_id=r.id)`,[c.tenantId]);
- const entries=await q(`SELECT n.id,n.client_name,n.status,n.priority,n.requested_date,
+ const entrySql=`SELECT n.id,n.client_name,n.status,n.priority,n.requested_date,
   (SELECT count(*)::int FROM svc_additional_requests a WHERE a.tenant_id=n.tenant_id AND a.need_id=n.id
    AND NOT EXISTS(SELECT 1 FROM svc_additional_decisions d WHERE d.request_id=a.id)) AS pending_additions,
   (SELECT count(*)::int FROM svc_assignments a WHERE a.tenant_id=n.tenant_id AND a.need_id=n.id) AS assignments,
@@ -111,18 +111,27 @@ export async function getServiceControlTower(q:Query,c:Context){
       WHERE e.receipt_id=s.id AND e.actor_id=o.owner_id AND e.kind='match'
        AND NOT EXISTS(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=e.id))
   ) AS bank_match_gaps
- FROM svc_needs n WHERE n.tenant_id=$1 AND n.status<>'rejected'
+ FROM svc_needs n WHERE n.tenant_id=$1 AND n.status<>'rejected'`;
+ // The top 200 support the human action queue only; accounting and cash
+ // assurance must inspect all non-rejected needs in this same tenant.
+ const entries=await q(`${entrySql}
  ORDER BY CASE n.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
  n.requested_date,n.created_at,n.id LIMIT 200`,[c.tenantId]);
+ const aggregates=await q(`SELECT
+  COALESCE(SUM(invoice_posting_gaps),0)::int AS invoice_posting_gaps,
+  COALESCE(SUM(receipt_posting_gaps),0)::int AS receipt_posting_gaps,
+  COALESCE(SUM(bank_match_gaps),0)::int AS bank_match_gaps
+  FROM (${entrySql}) complete_scope`,[c.tenantId]);
  const countNonRejected=await q("SELECT count(*)::int AS n FROM svc_needs WHERE tenant_id=$1 AND status<>'rejected'",[c.tenantId]);
+ const totals=aggregates.rows[0]??{};
  const financialIntegrity={
-  invoiceJournalGaps:entries.rows.reduce((total,row)=>total+Number(row.invoice_posting_gaps??0),0),
-  receiptJournalGaps:entries.rows.reduce((total,row)=>total+Number(row.receipt_posting_gaps??0),0),
-  bankUnmatchedReceipts:entries.rows.reduce((total,row)=>total+Number(row.bank_match_gaps??0),0),
+  invoiceJournalGaps:Number(totals.invoice_posting_gaps??0),
+  receiptJournalGaps:Number(totals.receipt_posting_gaps??0),
+  bankUnmatchedReceipts:Number(totals.bank_match_gaps??0),
   sampleLimit:200,
   sampleLimited:Number(countNonRejected.rows[0]?.n??0)>entries.rows.length,
-  scope:'tenant_owned_service_needs_prioritized_sample',
-  note:'As verificações de integridade avaliam até 200 necessidades priorizadas. Quando a amostra for limitada, os totais de lacunas não representam toda a empresa. Diário e extrato são conferidos no PostgreSQL.',
+  scope:'tenant_owned_service_needs_full_scope',
+  note:'Integridade contábil e conciliação de todas as necessidades não rejeitadas da empresa em um único snapshot PostgreSQL. Somente a lista visual consulta 200 necessidades prioritárias e exibe até 50 cartões.',
  };
  const exceptions:Exception[]=entries.rows.map(row=>{
   const label=statusReason(row);

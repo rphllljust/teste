@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+
+test('tenant KPIs are complete while the human exception queue stays deliberately capped',()=>{
+ const svc=read('lib/application/service-control-tower.ts');
+ const route=read('app/api/enterprise/tenants/[id]/service-needs/control-tower/route.ts');
+ const ui=read('app/ServiceNeedsControlTower.tsx');
+ assert.match(svc,/FROM \(\$\{entrySql\}\) complete_scope/);
+ assert.match(svc,/SUM\(invoice_posting_gaps\)/);
+ assert.match(svc,/SUM\(receipt_posting_gaps\)/);
+ assert.match(svc,/SUM\(bank_match_gaps\)/);
+ assert.match(svc,/scope:'tenant_owned_service_needs_full_scope'/);
+ assert.match(svc,/n\.requested_date,n\.created_at,n\.id LIMIT 200/);
+ assert.doesNotMatch(svc,/bankUnmatchedReceipts:entries\.rows\.reduce/);
+ assert.match(route,/SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
+ assert.match(ui,/os três contadores financeiros abrangem toda a empresa/);
+});
+test('audit UI remounts on order switch to prevent cross-order cursor contamination',()=>{
+ const s=read('app/components/enterprise/EnterpriseOrderAuditTimeline.tsx');
+ assert.match(s,/return <OrderAuditTimeline key=\{orderId\} orderId=\{orderId\}\/\>/);
+ assert.match(s,/function OrderAuditTimeline\(\{orderId\}/);
+ assert.match(s,/abort\.abort\(\)/);
+ assert.match(s,/data\.orderId!==orderId/);
+});

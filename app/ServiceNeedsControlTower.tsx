@@ -43,9 +43,9 @@ export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:
     </div>)}
    </div>
    <p>{board.financialIntegrity.note}
-    {board.financialIntegrity.sampleLimited&&<strong> Amostra limitada a {board.financialIntegrity.sampleLimit} necessidades; não certificar toda a empresa com estes números.</strong>}</p>
+    {board.financialIntegrity.sampleLimited&&<strong> A lista visual é limitada às {board.financialIntegrity.sampleLimit} necessidades priorizadas; os três contadores financeiros abrangem toda a empresa.</strong>}</p>
    <p><strong>Faturas geradas:</strong> {board.finance.billed} · valor faturado: {format(board.finance.billed_cents)} · recebido: {format(board.finance.received_cents)} · saldo contábil não liquidado: {format(Math.max(0,Number(board.finance.billed_cents)-Number(board.finance.received_cents)))}.</p>
-   <details open><summary>Fila de exceções para atuação administrativa · {board.exceptions.length}</summary>
+   <details open><summary>Fila de exceções (até 50 cartões) · {board.exceptions.length}</summary>
     {!board.exceptions.length&&<p>Sem exceções identificadas {board.financialIntegrity.sampleLimited?'nas 200 necessidades consultadas':'na consulta atual'}. A ausência de exceções não substitui as provas de execução.</p>}
     <div role="list" className="enterprise-governance-layout">
      {board.exceptions.map(item=><button type="button" role="listitem" className="secondary" key={item.needId}
