@@ -16,6 +16,9 @@ test('schedule reads only tenant-authorized PostgreSQL records within bounded re
  assert.match(api,/a\.starts_at < \? AND a\.ends_at > \?/);
  assert.match(api,/days<1\|\|days>31/);
  assert.match(api,/LIMIT 501/);
+ assert.match(api,/LIMIT 501 OFFSET \\?/);
+ assert.match(api,/pageInfo:\{page,pageSize:500,hasMore\}/);
+ assert.match(integrated,/501 booking rows|501 persisted booking rows|without leaking another owner/);
  assert.match(api,/postgres_owner_scoped_allocations/);
 });
 test('resource board is a transactional booking console, not a decorative worklist',()=>{
