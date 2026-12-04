@@ -125,7 +125,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     setAttempt({key:id,encoded});
     try{
       const response=await fetch('/api/crm',{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
-      const result=await response.json() as {error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string;parameter?:string}};
+      const result=await response.json() as {error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string;parameter?:string;position?:string}};
       if(!response.ok){
         // Keep the exact idempotent payload only when the server says the
         // outcome may be unknown. Definitive validation/conflict responses
