@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
+import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
 
 const env=process.env;
 const base='https://cisne-web-staging-staging.up.railway.app';
@@ -42,6 +43,7 @@ try{
     env.CISNE_HML_JOB_CONFIRM!=='STAGING_ONLY_SIGNED_UAT'||env.CISNE_HML_JOB_WRITE==='EXECUTE'||!env.DATABASE_URL)
     throw Error('NO_GO: read-only signed staging guard');
  if(roles.some(r=>r.slice(1).some(x=>!env[x])))throw Error('NO_GO: missing protected credentials');
+ const verifiedSha=await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
  pool=new Pool({connectionString:env.DATABASE_URL,max:1,connectionTimeoutMillis:10000});
  db=await pool.connect();
  await db.query('SET default_transaction_read_only = on');
@@ -163,7 +165,7 @@ try{
   return 'four rejected GET filters; no business writes';
  });
  const failed=statuses.filter(x=>x.status==='REPROVADO');
- console.log('CISNE_HML_COVERAGE_VERDICT '+JSON.stringify({runId,referenceSha:env.CISNE_HML_EXPECT_SHA||'',
+ console.log('CISNE_HML_COVERAGE_VERDICT '+JSON.stringify({runId,verifiedSha,
   checks:statuses.length,approved:statuses.length-failed.length,failed:failed.length,
   result:failed.length?'REPROVADO':'APROVADO',readonly:true}));
  if(failed.length)process.exitCode=1;
