@@ -110,6 +110,17 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
  }
  const released=await listAllocations(calendar(actor,week));
  assert.equal((await released.json() as {items:unknown[]}).items.length,0);
+ // Once the OS has released its reservation, maintenance becomes lawful.
+ const afterReleaseMaintenance=await commandAsset(
+  setTestIdentity(new Request('http://localhost/api/assets/'+asset2+'/commands',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({key:randomUUID(),version:1,command:'start_maintenance'}),
+  }),actor),{params:Promise.resolve({id:asset2})});
+ assert.equal(afterReleaseMaintenance.status,200,'asset may enter maintenance after audited booking release');
+ const afterReleaseAsset=await pool.query('SELECT status,row_version FROM assets WHERE id=$1',[asset2]);
+ assert.equal(afterReleaseAsset.rows[0].status,'maintenance');
+ assert.equal(Number(afterReleaseAsset.rows[0].row_version),2);
+
  await pool.query("INSERT INTO service_orders(id,owner_id,title,client,category,description,status,created_at) VALUES($1,$2,'UAT cancel OS','UAT','Serviços','UAT','authorized',$3)",[cancelledOrder,actor,now]);
  const cancelPayload={id:randomUUID(),orderId:cancelledOrder,resourceType:'professional' as const,resourceId:professional,startsAt:now,endsAt:later};
  assert.equal((await allocate(req(cancelPayload,actor))).status,201,'completed order freed the professional slot');
