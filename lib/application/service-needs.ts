@@ -570,6 +570,11 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
    const request=requested.rows[0];
    if(cmd.decision==='rejected'&&(cmd.approvedInternalCostCents!=null||cmd.approvedSalePriceCents!=null))
     throw new ApiError(400,'VALIDATION_FAILED','Uma rejeição não pode registrar custos ou preços aprovados.');
+   // A free-of-charge additional is represented by an explicit zero, never
+   // NULL. Otherwise the financial ceiling and subsequent measurement would
+   // omit an approved operational obligation without operator acknowledgement.
+   if(cmd.decision==='approved'&&cmd.approvedSalePriceCents==null)
+    throw new ApiError(400,'VALIDATION_FAILED','Informe o preço total do adicional aprovado (zero apenas quando gratuito).');
    // Additional prices are total amounts, NOT unit rates. Include already
    // approved additions in the same audited commercial ceiling established
    // before release, irrespective of the number of revisions.
