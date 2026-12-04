@@ -599,6 +599,17 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const finish=await cmd(rafael,tenantA,needId,{command:'review_work_report',reportId:report2,decision:'accepted',reason:'Conferido e aceito mediante evidência operacional'});
  assert.equal(finish.status,200);assert.equal(finish.body.status,'completed');assert.equal(finish.body.readyForMeasurement,true);
  assert.deepEqual((await pool.query('SELECT status,version FROM service_orders WHERE id=$1',[orderId])).rows[0],{status:'completed',version:4});
+ const closedAllocation=await pool.query(`SELECT a.status,a.row_version,e.command,e.version,e.actor_id,e.result->'source' AS source
+  FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id
+  WHERE a.id=$1 AND e.command='release'`,[allocationId]);
+ assert.equal(closedAllocation.rows.length,1,'accepted field report must release the linked OS booking');
+ assert.equal(closedAllocation.rows[0].status,'released');
+ assert.equal(Number(closedAllocation.rows[0].row_version),2);
+ assert.equal(closedAllocation.rows[0].command,'release');
+ assert.equal(Number(closedAllocation.rows[0].version),2);
+ assert.equal(closedAllocation.rows[0].actor_id,rafael,'the independent owner reviewer is the auditable release actor');
+ assert.deepEqual(closedAllocation.rows[0].source,{type:'serviceOrder',id:orderId,command:'complete'});
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM resource_allocations WHERE owner_id=$1 AND resource_type='professional' AND resource_id=$2 AND status='active' AND starts_at<'2026-12-10T17:00:00Z' AND ends_at>'2026-12-10T08:00:00Z'",[abrahim,professional])).rows[0].n,0,'released capacity can be booked again');
  // W12: cross-domain journey observes actual facts and MUST NEVER declare human GO.
  assert.equal((await journeyGet(get(employee),np(tenantA,needId))).status,403);
  assert.equal((await journeyGet(get(otherOwner),np(tenantA,needId))).status,404);

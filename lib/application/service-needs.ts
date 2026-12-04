@@ -635,10 +635,28 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
     if(pending.rows[0].n)throw new ApiError(409,'PENDING_ADDITIONAL','Há adicionais aguardando decisão administrativa.');
     if(await unresolvedQuality(q,c.tenantId,needId))
      throw new ApiError(409,'PENDING_QUALITY_HOLD','Não é possível aceitar execução com não conformidades abertas.');
-    const os=await q('SELECT status,version FROM service_orders WHERE id=$1 FOR UPDATE',[need.order_id]);
+    const os=await q('SELECT owner_id,status,version FROM service_orders WHERE id=$1 FOR UPDATE',[need.order_id]);
     if(os.rows[0]?.status!=='executing')throw new ApiError(409,'INVALID_STATE','OS canônica não está em execução.');
     const nextVersion=Number(os.rows[0].version)+1;
     await q("UPDATE service_orders SET status='completed',version=$2 WHERE id=$1",[need.order_id,nextVersion]);
+    // The needs workflow closes the canonical OS directly (it does not use
+    // /api/commands), so release its resource bookings in this same transaction.
+    const allocations=await q(`SELECT id,row_version FROM resource_allocations
+      WHERE order_id=$1 AND owner_id=$2 AND status='active' ORDER BY id FOR UPDATE`,
+      [need.order_id,os.rows[0].owner_id]);
+    for(const allocation of allocations.rows as Array<{id:string;row_version:number}>){
+     const allocationId=String(allocation.id),version=Number(allocation.row_version),nextAllocationVersion=version+1;
+     const releaseKey=crypto.randomUUID();
+     const releaseHash=await fingerprint({actor:c.actorId,allocationId,command:'release',source:'service_order',sourceId:need.order_id,sourceCommand:'complete'});
+     const releaseResult={ok:true,resource:{type:'resourceAllocation',id:allocationId,rowVersion:nextAllocationVersion},
+      source:{type:'serviceOrder',id:need.order_id,command:'complete'},refreshPolicy:['resource-planning','service-order']};
+     await q("UPDATE resource_allocations SET status='released',row_version=$1 WHERE id=$2 AND owner_id=$3 AND row_version=$4 AND status='active'",
+      [nextAllocationVersion,allocationId,os.rows[0].owner_id,version]);
+     await q(`INSERT INTO resource_allocation_events
+      (id,allocation_id,owner_id,command,version,actor_id,request_hash,result,correlation_id,created_at)
+      VALUES($1,$2,$3,'release',$4,$5,$6,$7,$8,$9)`,
+      [releaseKey,allocationId,os.rows[0].owner_id,nextAllocationVersion,c.actorId,releaseHash,JSON.stringify(releaseResult),c.correlationId,new Date().toISOString()]);
+    }
     await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id)
      VALUES($1,$2,'complete',$3,$4,$5,$6,$2,$7,$8)`,[
      crypto.randomUUID(),need.order_id,nextVersion,new Date().toISOString(),c.actorId,
