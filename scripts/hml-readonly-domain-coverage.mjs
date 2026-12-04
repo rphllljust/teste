@@ -93,6 +93,20 @@ try{
    assert.equal(Number(b.pageInfo?.total),Number(rows[0].n));
    return 'collection count='+rows[0].n+' SQL/API consistent';
   });
+  await verify('ENTERPRISE_INTEGRITY_'+role,async()=>{
+   const b=await api(role,'/api/enterprise/transaction-integrity');
+   assert.equal(b.readOnly,true);
+   assert.ok(Array.isArray(b.findings));
+   assert.equal(b.findings.length,16,'all integrity rules must execute');
+   const invoiceMismatch=await sql(
+     "SELECT COUNT(*)::int AS n FROM invoices i JOIN service_orders o ON o.id=i.order_id LEFT JOIN receivables r ON r.invoice_id=i.id "+
+     "WHERE o.owner_id=$1 AND (r.id IS NULL OR r.amount<>i.amount)",[id]);
+   const found=b.findings.find(x=>x.code==='INVOICE_RECEIVABLE_MISMATCH');
+   assert.equal(Number(found?.affected),Number(invoiceMismatch[0].n),'invoice invariant SQL mismatches API');
+   const failures=b.findings.filter(x=>x.severity==='critical'&&x.affected>0);
+   if(failures.length)throw Error('critical integrity records: '+failures.map(x=>x.code+'='+x.affected).join(','));
+   return '16 PG-backed integrity rules, independent invoice/AR check, warnings='+b.summary?.warningRecords;
+  });
   await verify('CHART_ACCOUNTS_'+role,async()=>{
    const b=await api(role,'/api/accounting/accounts');
    const rows=await sql('SELECT COUNT(*)::int AS n FROM chart_accounts WHERE actor_id=$1',[id]);
