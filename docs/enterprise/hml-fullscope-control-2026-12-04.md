@@ -13,3 +13,5 @@ que o usuário seleciona outra OS; dados e cursores anteriores não persistem.
 
 Estas mudanças não homologam o fluxo integral: UAT por três contas,
 backups periódicos e restauração continuam requisitos independentes.
+
+**Cronologia da auditoria:** os registros históricos de eventos de OS e de medição usam campos textuais com formatos ISO ou SQL. A paginação agora ordena como `timestamptz` e expõe cursores UTC canônicos, inclusive entre fontes distintas. Teste real com 23 eventos verifica três páginas e rejeita acesso de outro ator.
