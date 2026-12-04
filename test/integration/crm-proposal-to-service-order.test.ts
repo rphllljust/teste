@@ -26,7 +26,7 @@ function request(path:string,payload:unknown){
   }),owner);
 }
 const params=(id:string)=>({params:Promise.resolve({id})});
-const body=async(response:Response)=>response.clone().json() as Promise<Record<string,any>>;
+const body=async(response:Response)=>response.clone().json() as Promise<Record<string,unknown>>;
 async function cleanup(){
   await db.query('DELETE FROM order_events WHERE actor_id=$1 OR order_id IN(SELECT id FROM service_orders WHERE owner_id=$1)',[owner]);
   await db.query('DELETE FROM service_orders WHERE owner_id=$1',[owner]);
@@ -77,7 +77,7 @@ test('CRM-origin proposal flows through customer PO, contract activation, and li
     expectedVersion:2,scope:'Escopo fictício para regressão integrada CRM até OS',validUntil};
   await mustHaveStatus(await crmCommand(request('/api/crm',draft)),201,'rascunho vindo do CRM');
   const draftReplay=await mustHaveStatus(await crmCommand(request('/api/crm',draft)),201,'replay do rascunho');
-  assert.equal(draftReplay.result.id,proposalId);
+  assert.equal((draftReplay.result as {id:string}).id,proposalId);
 
   const issue={key:randomUUID(),version:1,command:'issue'};
   await mustHaveStatus(await proposalCommand(request('/api/proposals/'+proposalId+'/commands',issue),params(proposalId)),200,'emissão');
