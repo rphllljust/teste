@@ -66,6 +66,33 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
  assert.equal(Number(stateAfterBlock.rows[0].row_version),1);
  assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM asset_events WHERE asset_id=$1 AND command='start_maintenance'",[asset2])).rows[0].n,0);
 
+
+ // Reclassifying a booked asset must not corrupt existing allocation semantics.
+ const reclassifyKey=randomUUID();
+ const bookedKindChange=await commandAsset(
+  setTestIdentity(new Request('http://localhost/api/assets/'+asset2+'/commands',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({key:reclassifyKey,version:1,command:'revise',
+    data:{code:'UAT-ASSET-2',name:'UAT asset 2',kind:'vehicle',location:null,responsible:null,hourlyCost:null}}),
+  }),actor),{params:Promise.resolve({id:asset2})});
+ assert.equal(bookedKindChange.status,409,'booked asset cannot change kind before release');
+ assert.equal((await bookedKindChange.json() as {code:string}).code,'RESOURCE_IN_USE');
+ const kindAfterBlocked=await pool.query('SELECT kind,row_version FROM assets WHERE id=$1',[asset2]);
+ assert.equal(kindAfterBlocked.rows[0].kind,'equipment');
+ assert.equal(Number(kindAfterBlocked.rows[0].row_version),1);
+ assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM asset_events WHERE id=$1',[reclassifyKey])).rows[0].n,0);
+ // Free assets can still be revised using the same audited command and version.
+ const freeKindChange=await commandAsset(
+  setTestIdentity(new Request('http://localhost/api/assets/'+asset+'/commands',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({key:randomUUID(),version:1,command:'revise',
+    data:{code:'UAT-ASSET',name:'UAT asset',kind:'vehicle',location:null,responsible:null,hourlyCost:null}}),
+  }),actor),{params:Promise.resolve({id:asset})});
+ assert.equal(freeKindChange.status,200,'unbooked asset reclassification remains authorized');
+ const kindAfterFree=await pool.query('SELECT kind,row_version FROM assets WHERE id=$1',[asset]);
+ assert.equal(kindAfterFree.rows[0].kind,'vehicle');
+ assert.equal(Number(kindAfterFree.rows[0].row_version),2);
+
  const calendar=(who:string,query:string)=>
   setTestIdentity(new Request('http://localhost/api/resources/allocations?'+query),who);
  const week='from=2026-11-20&to=2026-11-27&resourceType=all&status=active';
