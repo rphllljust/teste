@@ -6,6 +6,7 @@ import {POST as allocate} from '../../app/api/resources/allocations/route';
 import {GET as listAllocations} from '../../app/api/resources/allocations/route';
 import {POST as preflight} from '../../app/api/resources/allocations/preflight/route';
 import {POST as releaseAllocation} from '../../app/api/resources/allocations/[id]/commands/route';
+import {POST as orderCommand} from '../../app/api/commands/route';
 
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 
@@ -15,7 +16,7 @@ const databaseUrl=new URL(process.env.DATABASE_URL);
 if(!['127.0.0.1','localhost','::1'].includes(databaseUrl.hostname)&&process.env.CISNE_ALLOW_NON_LOOPBACK_INTEGRATION!=='true')
  throw new Error('RESOURCE_ALLOCATION_INTEGRATION_NO_GO: DATABASE_URL must target loopback PostgreSQL unless CISNE_ALLOW_NON_LOOPBACK_INTEGRATION=true.');
 const pool=new Pool({connectionString:databaseUrl.toString()});
-const actor=randomUUID(),other=randomUUID(),order=randomUUID(),professional=randomUUID(),professional2=randomUUID(),asset=randomUUID(),asset2=randomUUID();
+const actor=randomUUID(),other=randomUUID(),order=randomUUID(),cancelledOrder=randomUUID(),professional=randomUUID(),professional2=randomUUID(),asset=randomUUID(),asset2=randomUUID();
 const req=(body:unknown,owner:string)=>setTestIdentity(new Request('http://localhost/api/resources/allocations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),owner);
 test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks maintenance assets',async()=>{
  if(!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for PostgreSQL resource allocation integration.');
@@ -71,22 +72,42 @@ test('resource allocation is tenant-scoped, idempotent, conflict-safe and blocks
    body:JSON.stringify({key:randomUUID(),version:1,command:'release'}),
   }),other),{params:Promise.resolve({id:payload.id})});
  assert.equal(outsideBook.status,404);
- await pool.query("UPDATE service_orders SET status='completed' WHERE id=$1 AND owner_id=$2",[order,actor]);
- const release=await releaseAllocation(
-  setTestIdentity(new Request('http://localhost/api/resources/allocations/'+payload.id+'/commands',{
-   method:'POST',headers:{'content-type':'application/json'},
-   body:JSON.stringify({key:randomUUID(),version:1,command:'release'}),
-  }),actor),{params:Promise.resolve({id:payload.id})});
- // Resource release remains legal after a completed service order.
- assert.equal(release.status,201);
- const saved=await pool.query("SELECT a.status,e.command,e.version FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.id=$1 AND e.command='release'",[payload.id]);
- assert.equal(saved.rows[0].status,'released');
- assert.equal(saved.rows[0].command,'release');
- assert.equal(Number(saved.rows[0].version),2);
+ await pool.query("UPDATE service_orders SET status='executing' WHERE id=$1 AND owner_id=$2",[order,actor]);
+ const completeCommand={id:order,version:1,key:randomUUID(),command:'complete'};
+ const completed=await orderCommand(setTestIdentity(new Request('http://localhost/api/commands',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify(completeCommand),
+ }),actor));
+ assert.equal(completed.status,201,JSON.stringify(await completed.clone().json()));
+ const replay=await orderCommand(setTestIdentity(new Request('http://localhost/api/commands',{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(completeCommand),
+ }),actor));
+ assert.equal(replay.status,200,'replaying order completion does not fail or create duplicate releases');
+ const saved=await pool.query("SELECT a.status,a.row_version,e.command,e.version,e.result->'source' AS source FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.order_id=$1 ORDER BY a.id",[order]);
+ assert.equal(saved.rows.length,3);
+ for(const row of saved.rows){
+  assert.equal(row.status,'released','closing the OS frees each active resource without a second command');
+  assert.equal(Number(row.row_version),2);
+  assert.equal(row.command,'release');
+  assert.equal(Number(row.version),2);
+  assert.deepEqual(row.source,{type:'serviceOrder',id:order,command:'complete'});
+ }
  const released=await listAllocations(calendar(actor,week));
- assert.equal((await released.json() as {items:unknown[]}).items.length,2);
+ assert.equal((await released.json() as {items:unknown[]}).items.length,0);
+ await pool.query("INSERT INTO service_orders(id,owner_id,title,client,category,description,status,created_at) VALUES($1,$2,'UAT cancel OS','UAT','Serviços','UAT','authorized',$3)",[cancelledOrder,actor,now]);
+ const cancelPayload={id:randomUUID(),orderId:cancelledOrder,resourceType:'professional' as const,resourceId:professional,startsAt:now,endsAt:later};
+ assert.equal((await allocate(req(cancelPayload,actor))).status,201,'completed order freed the professional slot');
+ const cancelled=await orderCommand(setTestIdentity(new Request('http://localhost/api/commands',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({id:cancelledOrder,version:1,key:randomUUID(),command:'cancel'}),
+ }),actor));
+ assert.equal(cancelled.status,201,JSON.stringify(await cancelled.clone().json()));
+ const cancelledBooking=await pool.query("SELECT a.status,a.row_version,e.result->'source' AS source FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id WHERE a.id=$1",[cancelPayload.id]);
+ assert.equal(cancelledBooking.rows[0].status,'released');
+ assert.equal(Number(cancelledBooking.rows[0].row_version),2);
+ assert.deepEqual(cancelledBooking.rows[0].source,{type:'serviceOrder',id:cancelledOrder,command:'cancel'});
  assert.equal((await listAllocations(calendar(actor,'from=2026-11-20&to=2027-02-01'))).status,400);
  const count=await pool.query('SELECT count(*)::int AS n FROM resource_allocations WHERE owner_id=$1',[actor]);
- assert.equal(count.rows[0].n,3);
+ assert.equal(count.rows[0].n,4);
 });
-test.after(async()=>{await pool.query('DELETE FROM resource_allocation_events WHERE owner_id=$1',[actor]);await pool.query('DELETE FROM resource_allocations WHERE owner_id=$1',[actor]);await pool.query('DELETE FROM assets WHERE id=ANY($1::text[])',[[asset,asset2]]);await pool.query('DELETE FROM professionals WHERE id=ANY($1::text[])',[[professional,professional2]]);await pool.query('DELETE FROM service_orders WHERE id=$1',[order]);await pool.end()});
+test.after(async()=>{await pool.query('DELETE FROM resource_allocation_events WHERE owner_id=$1',[actor]);await pool.query('DELETE FROM resource_allocations WHERE owner_id=$1',[actor]);await pool.query('DELETE FROM assets WHERE id=ANY($1::text[])',[[asset,asset2]]);await pool.query('DELETE FROM professionals WHERE id=ANY($1::text[])',[[professional,professional2]]);await pool.query('DELETE FROM service_orders WHERE id=ANY($1::text[])',[[order,cancelledOrder]]);await pool.end()});
