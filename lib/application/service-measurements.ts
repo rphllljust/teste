@@ -85,6 +85,12 @@ export async function prepareServiceMeasurement(q:Query,c:Context,p:Prepare){
  const extras=await q(`SELECT COALESCE(sum(approved_sale_price_cents),0)::text AS total,
  count(*) FILTER(WHERE approved_sale_price_cents IS NULL)::int AS unpriced
  FROM svc_additional_decisions WHERE tenant_id=$1 AND need_id=$2 AND decision='approved'`,[c.tenantId,c.needId]);
+ // Approved but unpriced field additions cannot silently be omitted from an
+ // invoice. Fail closed before the first measurement/ledger write; the owner
+ // must resolve the historic commercial discrepancy through a controlled
+ // correction rather than invent a zero-priced approval.
+ if(Number(extras.rows[0]?.unpriced??0)>0)
+  throw new ApiError(409,'COMMERCIAL_NOT_READY','Existem adicionais aprovados sem preço de venda. Regularize os valores antes da medição.');
  const additions=BigInt(extras.rows[0]?.total??0),pricedCeiling=base+additions;
  if(pricedCeiling<=0n)throw new ApiError(409,'COMMERCIAL_NOT_READY','Preço autorizado deve ser positivo.');
  let limit=pricedCeiling;
