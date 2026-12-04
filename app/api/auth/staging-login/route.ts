@@ -34,7 +34,8 @@ function json(data:object,status=200,extra:Record<string,string>={}){
 export async function GET(request:Request){
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
     return json({error:'Not found'},404);
-  return json({authenticated:configured()&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared'});
+  const ready=configured();
+  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared',configured:ready});
 }
 export async function POST(request:Request){
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
