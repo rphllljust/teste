@@ -1,0 +1,53 @@
+name: CISNE HML — signed transactional runner code gate (no credentials)
+on:
+  pull_request:
+    branches: [feat/cisne-superlote-operacional-0025]
+    paths:
+      - 'scripts/hml-assert-deployed-sha.mjs'
+      - 'test/hml-assert-deployed-sha.test.mjs'
+      - 'scripts/hml-signed-transactional-runner.mjs'
+      - 'scripts/hml-signed-transactional-write.mjs'
+      - 'scripts/hml-readonly-domain-coverage.mjs'
+      - 'scripts/hml-signed-purchase-to-pay.mjs'
+      - 'scripts/hml-p2p-postrun-proof.mjs'
+      - 'scripts/hml-signed-inventory-os-consumption.mjs'
+      - 'scripts/hml-signed-fleet-rental-transport.mjs'
+      - 'scripts/hml-signed-finance-reversal-close.mjs'
+      - 'scripts/hml-tier1-unverified-domains-readonly.mjs'
+      - 'scripts/hml-tier1-enterprise-postrun-proof.mjs'
+      - '.github/workflows/cisne-hml-signed-transactions-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-uat-executor-syntax:
+    name: No-secrets syntax gate; transactional execution is Railway-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Syntax and staging fail-closed gate
+        shell: bash
+        run: |
+          node --check scripts/hml-assert-deployed-sha.mjs
+          node --test test/hml-assert-deployed-sha.test.mjs
+          node --check scripts/hml-signed-transactional-runner.mjs
+          node --check scripts/hml-signed-transactional-write.mjs
+          node --check scripts/hml-signed-postrun-proof.mjs
+          node --check scripts/hml-readonly-domain-coverage.mjs
+          node --check scripts/hml-signed-purchase-to-pay.mjs
+          node --check scripts/hml-p2p-postrun-proof.mjs
+          node --check scripts/hml-signed-inventory-os-consumption.mjs
+          node --check scripts/hml-signed-fleet-rental-transport.mjs
+          node --check scripts/hml-signed-finance-reversal-close.mjs
+          node --check scripts/hml-tier1-unverified-domains-readonly.mjs
+          node --check scripts/hml-tier1-enterprise-postrun-proof.mjs
+          grep -q 'CISNE_HML_EXTERNAL_EFFECTS_CONFIRMED' scripts/hml-signed-transactional-write.mjs
+          grep -q 'STAGING_ONLY_SIGNED_UAT' scripts/hml-signed-transactional-runner.mjs
+          grep -q 'SET default_transaction_read_only = on' scripts/hml-signed-transactional-runner.mjs
+          echo 'HML_RUNNER_CODE_GATE_PASS (no credentials, no HTTP, no SQL mutation)'
