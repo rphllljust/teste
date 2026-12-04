@@ -25,6 +25,7 @@ jobs:
         run: |
           node --check scripts/hml-signed-transactional-runner.mjs
           node --check scripts/hml-signed-transactional-write.mjs
+          node --check scripts/hml-signed-postrun-proof.mjs
           grep -q 'CISNE_HML_EXTERNAL_EFFECTS_CONFIRMED' scripts/hml-signed-transactional-write.mjs
           grep -q 'STAGING_ONLY_SIGNED_UAT' scripts/hml-signed-transactional-runner.mjs
           grep -q 'SET default_transaction_read_only = on' scripts/hml-signed-transactional-runner.mjs
