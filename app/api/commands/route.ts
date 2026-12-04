@@ -108,7 +108,47 @@ export async function POST(request: Request) {
         const nextVersion = order.version + 1;
         const now = new Date().toISOString();
         await query('UPDATE service_orders SET status=$1,version=$2 WHERE id=$3 AND version=$4', [transition.to, nextVersion, p.id, p.version]);
+        if (p.command === 'complete' || p.command === 'cancel') {
+          // Close the resource booking in the same transaction as the OS
+          // transition. The order row lock serializes this with new allocations.
+          const allocations = await query(
+            `SELECT id,row_version FROM resource_allocations
+             WHERE order_id=$1 AND owner_id=$2 AND status='active'
+             ORDER BY id FOR UPDATE`,
+            [p.id, context!.actorId],
+          );
+          for (const allocation of allocations.rows as Array<{id:string;row_version:number}>) {
+            const allocationId = String(allocation.id);
+            const version = Number(allocation.row_version);
+            const nextAllocationVersion = version + 1;
+            const releaseKey = crypto.randomUUID();
+            const releaseHash = await fingerprint({
+              actor: context!.actorId, allocationId, command: 'release',
+              source: 'service_order', sourceId: p.id, sourceCommand: p.command,
+            });
+            const releaseResult = {
+              ok: true,
+              resource: {type:'resourceAllocation',id:allocationId,rowVersion:nextAllocationVersion},
+              source: {type:'serviceOrder',id:p.id,command:p.command},
+              refreshPolicy: ['resource-planning','service-order'],
+            };
+            await query(
+              `UPDATE resource_allocations SET status='released',row_version=$1
+               WHERE id=$2 AND owner_id=$3 AND row_version=$4 AND status='active'`,
+              [nextAllocationVersion,allocationId,context!.actorId,version],
+            );
+            await query(
+              `INSERT INTO resource_allocation_events
+               (id,allocation_id,owner_id,command,version,actor_id,request_hash,result,correlation_id,created_at)
+               VALUES($1,$2,$3,'release',$4,$3,$5,$6,$7,$8)`,
+              [releaseKey,allocationId,context!.actorId,nextAllocationVersion,releaseHash,
+                JSON.stringify(releaseResult),context!.correlationId,now],
+            );
+          }
+        }
         const result = eventResult(p.id, 'serviceOrder', nextVersion);
+        if (p.command === 'complete' || p.command === 'cancel')
+          result.refreshPolicy.push('resource-planning');
         await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, p.id, p.command, nextVersion, now, context!.actorId, requestHash, p.id, JSON.stringify(result), context!.correlationId]);
         return result;
       }
