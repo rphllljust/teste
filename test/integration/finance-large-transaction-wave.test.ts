@@ -24,6 +24,7 @@ const pool=new Pool({connectionString:url,max:3});
 const owner=randomUUID(),other=randomUUID();
 const ids=[randomUUID(),randomUUID(),randomUUID()],runId=randomUUID(),caseId=randomUUID();
 const stmt=randomUUID(),lineIds=[randomUUID(),randomUUID()];
+const closedStmt=randomUUID(),closedLine=randomUUID(),closedPayable=randomUUID(),closedPayment=randomUUID(),closedPeriod=randomUUID();
 const orderId=randomUUID(),measurementId=randomUUID(),invoiceId=randomUUID(),receivableId=randomUUID();
 const at='2026-11-26',now=new Date().toISOString();
 function get(path:string,actor=owner){return setTestIdentity(new Request('http://localhost'+path),actor);}
@@ -120,6 +121,26 @@ test('assisted matching requires exact real payment source and commits two match
  assert.equal(matched.rows.length,2);
  const foreign=await suggestions(get('/api/bank/assisted-match?statementId='+stmt,other));
  assert.equal(foreign.status,404);
+});
+test('assisted matching cannot bypass a closed finance period',async()=>{
+ const bookedDate='2026-12-15';
+ await pool.query('INSERT INTO payables(id,supplier,source_reference,description,amount,due_date,created_at,actor_id,request_hash,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+  [closedPayable,'CI closed-period supplier','CI-CLOSED','Closed period assisted reconciliation',100000,bookedDate,now,owner,'fixture','ci']);
+ await pool.query("INSERT INTO payable_payments(id,payable_id,kind,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id) VALUES($1,$2,'payment',$3,$4,$5,$6,$7,$8,$9)",
+  [closedPayment,closedPayable,100000,bookedDate,'CI closed-period payment',now,owner,'fixture','ci']);
+ await pool.query('INSERT INTO bank_statements(id,account_reference,source_reference,period_start,period_end,opening_balance,closing_balance,expected_count,status,created_at,actor_id,request_hash,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
+  [closedStmt,'CI CLOSED BANK','CI CLOSED SOURCE',bookedDate,bookedDate,0,-100000,1,'imported',now,owner,'fixture','ci']);
+ await pool.query('INSERT INTO bank_statement_lines(id,statement_id,external_key,booked_date,description,amount) VALUES($1,$2,$3,$4,$5,$6)',
+  [closedLine,closedStmt,'CI CLOSED LINE',bookedDate,'Closed-period payment',-100000]);
+ await pool.query("INSERT INTO finance_period_closes(id,period_start,period_end,status,actor_id,request_hash,correlation_id,closed_at) VALUES($1,$2,$3,'closed',$4,$5,$6,$7)",
+  [closedPeriod,bookedDate,bookedDate,owner,'ci-close-'+closedPeriod,'ci',now]);
+ const response=await bankMatch(post('/api/bank/assisted-match',{id:randomUUID(),statementId:closedStmt,matches:[
+  {lineId:closedLine,targetType:'payment',targetId:closedPayment},
+ ]}));
+ assert.equal(response.status,409,JSON.stringify(await json<{error?:string;code?:string}>(response.clone())));
+ assert.equal((await json<{code?:string}>(response)).code,'FINANCE_PERIOD_CLOSED');
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM bank_reconciliation_events WHERE line_id=$1 AND kind='match'",[closedLine])).rows[0].n,0);
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM bank_assisted_match_batches WHERE statement_id=$1",[closedStmt])).rows[0].n,0);
 });
 test('collections audit does not claim a promise is cash and refuses early resolution',async()=>{
  const created=await createCollection(post('/api/finance/collections',{

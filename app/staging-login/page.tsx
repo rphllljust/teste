@@ -3,6 +3,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 
 export default function StagingLogin(){
  const [mode,setMode]=useState<'shared'|'individual'>('shared');
+ const [configured,setConfigured]=useState<boolean|null>(null);
  const [login,setLogin]=useState(''),[passphrase,setPassphrase]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{
@@ -10,11 +11,12 @@ export default function StagingLogin(){
   void fetch('/api/auth/staging-login',{cache:'no-store',credentials:'same-origin'})
    .then(r=>r.json())
    .then((data:unknown)=>{
-    const x=data as {authenticated?:boolean;authMode?:string};
+    const x=data as {authenticated?:boolean;authMode?:string;configured?:boolean};
     if(!mounted)return;
     setMode(x.authMode==='individual'?'individual':'shared');
+    setConfigured(x.configured===true);
     if(x.authenticated)window.location.replace('/');
-   }).catch(()=>{if(mounted)setError('Autenticação de homologação indisponível.');});
+   }).catch(()=>{if(mounted){setConfigured(false);setError('Autenticação de homologação indisponível.');}});
   return()=>{mounted=false;};
  },[]);
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -36,17 +38,17 @@ export default function StagingLogin(){
   <section style={{background:'#fff',maxWidth:450,width:'100%',padding:30,borderRadius:12,border:'1px solid #d3dfea'}} aria-label="Login homologação">
    <strong style={{letterSpacing:2,color:'#24526c'}}>CISNE ERP · HOMOLOGAÇÃO</strong>
    <h1>Acesso ao sistema</h1>
-   <p>{mode==='individual'?'Entre com sua conta individual. Proprietários e empregados recebem apenas as permissões atribuídas.':'Acesso legado de homologação; modo individual depende de provisionamento administrativo.'}</p>
-   <form onSubmit={e=>void submit(e)}>
-    {mode==='individual'&&<label style={{display:'block',marginBottom:12}}>Identificador pessoal
+   <p>{mode!=='individual'?'O modo de conta individual está desativado. Solicite ao administrador a ativação do modo individual e o provisionamento da sua conta.':configured===false?'A autenticação individual de homologação não está configurada. Solicite ao administrador que conclua a configuração e o provisionamento da sua conta.':'Entre com sua conta individual. Proprietários e empregados recebem apenas as permissões atribuídas.'}</p>
+   {configured===true&&mode==='individual'&&<form onSubmit={e=>void submit(e)}>
+    <label style={{display:'block',marginBottom:12}}>Identificador pessoal
      <input required autoComplete="username" value={login} onChange={e=>setLogin(e.target.value)} minLength={3} maxLength={80} style={{width:'100%'}}/>
-    </label>}
+    </label>
     <label style={{display:'block',marginBottom:12}}>Credencial de acesso
-     <input required autoComplete="current-password" type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} minLength={mode==='individual'?32:24} maxLength={160} style={{width:'100%'}}/>
+     <input required autoComplete="current-password" type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} minLength={32} maxLength={160} style={{width:'100%'}}/>
     </label>
     {error&&<p role="alert" style={{color:'#a32627'}}>{error}</p>}
     <button disabled={busy} type="submit">{busy?'Autenticando…':'Entrar'}</button>
-   </form>
+   </form>}
    <p style={{fontSize:12,color:'#6b7280'}}>As permissões são validadas no servidor. Acesso de homologação não equivale à produção.</p>
   </section>
  </main>;

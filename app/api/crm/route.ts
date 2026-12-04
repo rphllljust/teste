@@ -283,6 +283,17 @@ export async function POST(request:Request) {
           if(!row)throw new ApiError(404,'NOT_FOUND','Oportunidade não encontrada.');
           if(row.row_version!==command.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','Oportunidade alterada. Atualize o funil.');
           if(!allowedNext[row.stage]?.includes(command.stage))throw new ApiError(409,'INVALID_STATE','Transição comercial não permitida.');
+          if(command.stage==='won'){
+            const acceptance=await query(
+              `SELECT p.id FROM crm_opportunity_proposals cp
+               JOIN proposals p ON p.id=cp.proposal_id AND p.owner_id=cp.owner_id
+               WHERE cp.owner_id=$1 AND cp.opportunity_id=$2 AND p.status='accepted'
+                 AND nullif(btrim(p.evidence_reference),'') IS NOT NULL`,
+              [context!.actorId,command.opportunityId],
+            );
+            if(!acceptance.rowCount)
+              throw new ApiError(409,'PROPOSAL_NOT_ACCEPTED','Feche como ganha somente após o aceite registrado de uma proposta vinculada.');
+          }
           const updated=await query(
             `UPDATE crm_opportunities SET stage=$1,row_version=row_version+1,updated_at=$2
              WHERE id=$3 AND owner_id=$4 RETURNING row_version`,

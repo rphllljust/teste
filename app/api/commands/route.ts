@@ -86,9 +86,9 @@ export async function POST(request: Request) {
           const measurementId = crypto.randomUUID();
           const now = new Date().toISOString();
           const evidenceIds=[...new Set(p.evidenceIds??[])];
+          if(evidenceIds.length!==1)
+            throw new ApiError(400,'VALIDATION_FAILED','Cada medição deve estar vinculada a exatamente um apontamento de execução.');
           let executionId:string|null=null;
-          if(evidenceIds.length>1)
-            throw new ApiError(400,'VALIDATION_FAILED','Cada medição deve corresponder a um apontamento de execução. Registre medições separadas para evidências distintas.');
           if(evidenceIds.length){
             const evidence=await query(`SELECT e.id FROM execution_entries e
               WHERE e.order_id=$1 AND e.actor_id=$2 AND e.kind='report' AND e.id=ANY($3::text[])
