@@ -498,7 +498,7 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  await pool.query('INSERT INTO svc_employee_links(tenant_id,employee_actor_id,professional_id,linked_by_actor_id) VALUES($1,$2,$3,$4)',
   [tenantA,employee2,professional2,abrahim]);
  await pool.query('INSERT INTO svc_assignments(id,tenant_id,need_id,employee_actor_id,assigned_by_actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6)',
-  [secondAssignmentId,tenantA,needId,employee2,now,abrahim]);
+  [secondAssignmentId,tenantA,needId,employee2,abrahim,now]);
  await pool.query("INSERT INTO svc_evidence_files(id,tenant_id,need_id,assignment_id,category,filename,mime_type,byte_size,sha256,contents,uploaded_by_actor_id) VALUES($1,$2,$3,$4,'field','colleague.pdf','application/pdf',$5,$6,$7,$8)",
   [randomUUID(),tenantA,needId,secondAssignmentId,pdfEvidence.length,createHash('sha256').update(pdfEvidence).digest('hex'),pdfEvidence,employee2]);
  const secondFieldId=(await pool.query("SELECT id FROM svc_evidence_files WHERE tenant_id=$1 AND need_id=$2 AND assignment_id=$3",[tenantA,needId,secondAssignmentId])).rows[0].id as string;
