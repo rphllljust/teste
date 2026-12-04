@@ -42,9 +42,14 @@ test('resource board is a transactional booking console, not a decorative workli
 test('CI runs real owner-scoped allocation, calendar and release on disposable PostgreSQL',()=>{
  assert.match(integrated,/GET as listAllocations/);
  assert.match(integrated,/POST as releaseAllocation/);
+ assert.match(integrated,/POST as orderCommand/);
  assert.match(integrated,/assert\.equal\(outside\.status,200\)/);
  assert.match(integrated,/assert\.equal\(outsideBook\.status,404\)/);
- assert.match(integrated,/assert\.equal\(release\.status,201\)/);
+ assert.match(integrated,/assert\.equal\(completed\.status,201/);
+ assert.match(integrated,/assert\.equal\(cancelled\.status,201/);
+ assert.match(integrated,/closing the OS frees each active resource/);
+ assert.match(integrated,/command:'release'/);
+ assert.match(integrated,/assert\.deepEqual\(row\.source,\{type:'serviceOrder',id:order,command:'complete'\}\)/);
 });
 
 test('Resource Planning mounts as a section inside the one global ERP main landmark',()=>{
