@@ -6,6 +6,7 @@ on:
       - 'scripts/hml-assert-deployed-sha.mjs'
       - 'test/hml-assert-deployed-sha.test.mjs'
       - 'scripts/hml-signed-transactional-runner.mjs'
+      - 'scripts/hml-signed-transactional-write.mjs'
       - 'scripts/hml-readonly-domain-coverage.mjs'
       - 'scripts/hml-signed-purchase-to-pay.mjs'
       - 'scripts/hml-p2p-postrun-proof.mjs'
