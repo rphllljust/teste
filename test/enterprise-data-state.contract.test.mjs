@@ -14,7 +14,9 @@ test('enterprise data state contract exposes all supported conditions', () => {
 
 test('enterprise states remain fail-closed and do not fabricate data', () => {
   assert.match(source, /classifyEnterpriseDataState/);
-  assert.match(source, /OFBiz/);
+  // The classifier normalizes messages to lowercase; match the canonical
+  // spelling without coupling this invariant to source-code capitalization.
+  assert.match(source, /ofbiz/i);
   assert.match(source, /não transmitid/);
   assert.match(source, /enterprise-data-state/);
   assert.doesNotMatch(source, /mock|synthetic|fictitious/i);
