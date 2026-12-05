@@ -1389,9 +1389,7 @@ function HomeView() {
             >
               <PanelLeft size={20} />
             </button>
-            <span>CISNE</span>
-            <span className="crumb-divider">/</span>
-            <span>{currentGroup}</span>
+            <span>Cisne Rondônia</span>
             <ChevronRight size={14} />
             <strong>{page}</strong>
           </div>
