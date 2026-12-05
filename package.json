@@ -17,7 +17,7 @@
     "test:superlote20": "node --experimental-strip-types --test test/enterprise-pagination-loader.test.mjs test/superlote20-hash-navigation.test.mjs test/superlote20-crm-receipt.test.mjs",
     "test:smoke:staging": "node test/staging-smoke.mjs",
     "test:regression:enterprise": "node test/enterprise-responsive-http-regression.mjs",
-    "test": "pnpm test:security && pnpm test:postgres-adapter && pnpm test:domain && pnpm test:route-inventory && pnpm test:enterprise-contracts && pnpm test:enterprise-quality-contracts && pnpm test:typed-catalog && pnpm test:governed-actions && pnpm test:object-routes && pnpm test:measurement-lifecycle && pnpm test:enterprise-states && pnpm test:external-reference-contract",
+    "test": "pnpm test:security && pnpm test:postgres-adapter && pnpm test:domain && pnpm test:route-inventory && pnpm test:enterprise-contracts && pnpm test:enterprise-quality-contracts && pnpm test:typed-catalog && pnpm test:governed-actions && pnpm test:object-routes && pnpm test:measurement-lifecycle && pnpm test:enterprise-states && pnpm test:external-reference-contract && pnpm test:superlote22",
     "db:generate": "drizzle-kit generate",
     "test:domain": "node --experimental-strip-types --test lib/domain/accounting-amount.test.mjs lib/domain/purchase-order-pricing.test.mjs lib/domain/finance.test.mjs test/finance-cashflow-precision.test.mjs lib/domain/bank-ofx.test.mjs lib/domain/finance-cash-scenario.test.mjs lib/domain/income-statement.test.mjs lib/domain/payment-run-readiness.test.mjs lib/domain/procure-to-pay-status.test.mjs lib/domain/procure-portfolio.test.mjs lib/domain/procure-deadlines.test.mjs lib/domain/procurement-receipt-evidence.test.mjs lib/domain/service-money.test.mjs lib/domain/enterprise-money.test.mjs lib/domain/procure-portfolio-export.test.mjs lib/domain/service-order-control.test.mjs lib/domain/service-order-workplan.test.mjs && node --experimental-strip-types --test test/supply-physical-credit.test.mjs && node --import tsx --test test/service-measurement-unpriced-additions.test.mjs && node --import tsx --test test/service-logistics-global-counts.test.ts",
     "db:migrate": "node scripts/migrate-postgres.mjs",
@@ -31,7 +31,8 @@
     "test:measurement-lifecycle": "node --test test/measurement-lifecycle.contract.test.mjs",
     "test:external-reference-contract": "node --test test/enterprise-external-reference.contract.test.mjs test/enterprise-external-reference-review.contract.test.mjs",
     "test:integration:external-references": "NODE_ENV=test node --import tsx --test test/integration/enterprise-external-references.test.ts",
-    "test:runtime-boundary": "node --test test/enterprise-runtime-boundary.contract.test.mjs"
+    "test:runtime-boundary": "node --test test/enterprise-runtime-boundary.contract.test.mjs",
+    "test:superlote22": "node --experimental-strip-types --test test/superlote22-payment-selection.test.mjs && node --import tsx --test test/superlote22-sidebar-render.test.tsx"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
