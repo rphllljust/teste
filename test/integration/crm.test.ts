@@ -31,6 +31,7 @@ type TestBody={
 const read=async(r:Response)=>r.clone().json() as Promise<TestBody>;
 const send=(body:unknown,actor=owner)=>POST(req('POST',body,actor));
 async function cleanup(){
+  await pool.query('DELETE FROM business_commands WHERE actor_id=$1 OR actor_id=$2',[owner,other]);
   // Proposal-origin links and proposal lines must be removed before their FK parents.
   await pool.query('DELETE FROM crm_opportunity_proposals WHERE owner_id=$1 OR owner_id=$2',[owner,other]);
   await pool.query('DELETE FROM proposal_lines WHERE proposal_id IN (SELECT id FROM proposals WHERE owner_id=$1 OR owner_id=$2)',[owner,other]);
@@ -361,4 +362,58 @@ test('CRM opportunity creates exactly one tenant-owned ERP proposal draft with t
      VALUES($1,$2,$3,$4,$5)`,
     [other,draftOpportunity,randomUUID(),randomUUID(),now],
   ));
+});
+
+
+test('CRM acceptance synchronizes the linked opportunity in one transaction and rejects lost commitments',async()=>{
+ await cleanup();
+ await pool.query('INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$4,$4)',
+  [clientId,owner,'Cliente CI aceite transacional',now]);
+ const setup=async(label:string)=>{
+  const lead=randomUUID(),op=randomUUID(),proposal=randomUUID();
+  assert.equal((await send({action:'createLead',key:randomUUID(),lead:{
+   id:lead,contactName:'Contato CI',companyName:label,contactEmail:null,source:'manual'}})).status,201);
+  assert.equal((await send({action:'qualifyLead',key:randomUUID(),leadId:lead,expectedVersion:1,
+   outcome:'qualified',clientId})).status,200);
+  assert.equal((await send({action:'createOpportunity',key:randomUUID(),opportunity:{
+   id:op,leadId:lead,title:label,amountCents:25000}})).status,201);
+  assert.equal((await send({action:'changeStage',key:randomUUID(),opportunityId:op,
+   expectedVersion:1,stage:'proposal'})).status,200);
+  assert.equal((await send({action:'createDraftProposal',key:randomUUID(),opportunityId:op,
+   proposalId:proposal,expectedVersion:2,scope:'Servico de homologacao transacional '+label,
+   validUntil:'2099-12-31'})).status,201);
+  const route={params:Promise.resolve({id:proposal})};
+  const command=(who:string,data:object)=>proposalCommand(setTestIdentity(
+   new Request('http://localhost/api/proposals/'+proposal+'/commands',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),
+   }),who),route);
+  assert.equal((await command(owner,{key:randomUUID(),version:1,command:'issue'})).status,200);
+  return {op,proposal,command};
+ };
+ const a=await setup('Aceite sincronizado');
+ const acceptedPayload={key:randomUUID(),version:2,command:'accept',reference:'CI-ACEITE-INTEGRADO'};
+ assert.equal((await a.command(other,acceptedPayload)).status,404,'foreign user cannot accept proposal');
+ const accepted=await a.command(owner,acceptedPayload);
+ assert.equal(accepted.status,200,JSON.stringify(await accepted.clone().json()));
+ const replay=await a.command(owner,acceptedPayload);
+ assert.equal(replay.status,200,'accepted command replays exactly once');
+ const actual=await pool.query('SELECT stage,row_version FROM crm_opportunities WHERE id=$1',[a.op]);
+ assert.deepEqual(actual.rows[0],{stage:'won',row_version:3});
+ const events=await pool.query(
+  "SELECT count(*)::int AS n FROM crm_commands WHERE resource_id=$1 AND action='proposalAccepted'",[a.op]);
+ assert.equal(events.rows[0].n,1,'one CRM transition audit for the original acceptance');
+ const proposalRow=await pool.query('SELECT status,evidence_reference FROM proposals WHERE id=$1',[a.proposal]);
+ assert.deepEqual(proposalRow.rows[0],{status:'accepted',evidence_reference:'CI-ACEITE-INTEGRADO'});
+ const conflict=await a.command(owner,{...acceptedPayload,reference:'OTHER-ACCEPTANCE'});
+ assert.equal(conflict.status,409,'same key cannot rewrite accepted evidence');
+
+ const b=await setup('Aceite em oportunidade perdida');
+ assert.equal((await send({action:'changeStage',key:randomUUID(),opportunityId:b.op,
+   expectedVersion:2,stage:'lost'})).status,200);
+ const lost=await b.command(owner,{key:randomUUID(),version:2,command:'accept',reference:'CI-BLOCK-LOST'});
+ assert.equal(lost.status,409);
+ assert.equal((await lost.json() as {code:string}).code,'CRM_COMMITMENT_CONFLICT');
+ assert.equal((await pool.query('SELECT status FROM proposals WHERE id=$1',[b.proposal])).rows[0].status,'issued');
+ assert.equal((await pool.query('SELECT stage FROM crm_opportunities WHERE id=$1',[b.op])).rows[0].stage,'lost');
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM crm_commands WHERE resource_id=$1 AND action='proposalAccepted'",[b.op])).rows[0].n,0);
 });
