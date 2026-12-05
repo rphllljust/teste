@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useRef, type FormEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, HardHat, RefreshCw, Search, Truck, Plus, X, AlertTriangle } from "lucide-react";
-import { EnterprisePageHeader, ErrorState, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
+import { EnterprisePageHeader, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
 import {loadEveryEnterprisePage} from "../lib/api/enterprise-client-pagination";
 import {indexAllocationsByResource} from "../lib/ui/allocation-resource-index";
 import {readApiJson} from "../lib/api/client-response";
@@ -111,6 +111,9 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const activeResources=resources.filter(r=>r.status==="active");
  const eligibleResources=activeResources.filter(r=>r.type+":"+r.id===resourceId);
  const selectedResource=eligibleResources[0];
+ // Empty arrays are authoritative only after every protected API returned successfully.
+ const consultationReady=!loading&&!error;
+ const countLabel=(count:number)=>consultationReady?count.toLocaleString("pt-BR"):"—";
  async function checkAvailability(){
   if(!selectedResource||!openOrders.some(order=>order.id===orderId))
    throw new Error("Selecione recurso ativo e OS elegível.");
@@ -186,10 +189,19 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       <Plus size={16}/> Nova alocação
     </button>
    </>}/>
+  <section className="planning-summary" aria-label="Indicadores de capacidade cadastrada" aria-busy={loading}>
+   <div><small>Recursos cadastrados</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(resources.length)}</strong><span>{error?"Consulta não concluída":"Profissionais e ativos autorizados"}</span></div>
+   <div><small>Recursos ativos</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(activeResources.length)}</strong><span>{error?"Consulta não concluída":"Sem inferir turnos disponíveis"}</span></div>
+   <div><small>Com alocação</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(allocatedResources.size)}</strong><span>{error?"Consulta não concluída":"Vínculos na página consultada"}</span></div>
+   <div><small>OS elegíveis</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(openOrders.length)}</strong><span>{error?"Consulta não concluída":"Estados permitidos pelo servidor"}</span></div>
+  </section>
+  <nav className="planning-reference-tabs" aria-label="Seções do planejamento">
+   <a href="#planning-calendar">Agenda semanal</a><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a>
+  </nav>
   <div className="planning-ledger-note" role="note">
    <CalendarDays size={17}/><span>Alocações exibidas são registros reais do PostgreSQL. Um recurso sem agendamento não representa disponibilidade contratual confirmada.</span>
   </div>
-  {!loading && (activeResources.length===0 || openOrders.length===0) && <section className="planning-preflight" role="note">
+  {!loading && !error && (activeResources.length===0 || openOrders.length===0) && <section className="planning-preflight" role="note">
     <div><strong>{activeResources.length===0?"Cadastre capacidade antes de programar":"Cadastre ou autorize uma OS para alocar"}</strong>
       <p>{activeResources.length===0?"Não existem profissionais ou ativos ativos nesta consulta. As alocações só podem ser registradas para recursos autorizados.":"As alocações exigem uma OS planejada, autorizada ou em execução. Consulte a fila de ordens antes de programar."}</p>
     </div>
@@ -201,15 +213,10 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       {openOrders.length===0&&<button type="button" className="secondary" onClick={()=>onNavigate("Ordens de serviço")}>Abrir ordens de serviço</button>}
     </div>
   </section>}
-  {error&&<ErrorState message={error} onRetry={()=>void load()}/>}
+  {error&&<section className="planning-access-notice" role="alert" aria-label="Consulta de recursos não concluída"><div><span className="planning-access-label">CONSULTA AUTORIZADA</span><strong>Não foi possível consultar a capacidade</strong><p>{error}</p></div><button type="button" className="secondary" onClick={()=>void load()} disabled={loading}>Tentar novamente</button></section>}
   {notice&&<p className="planning-notice" role="status">{notice}</p>}
-  <section className="planning-summary" aria-label="Indicadores de capacidade cadastrada">
-   <div><small>Recursos cadastrados consultados</small><strong>{resources.length}</strong><span>Profissionais e ativos</span></div>
-   <div><small>Recursos ativos consultados</small><strong>{activeResources.length}</strong><span>Sem inferir turnos disponíveis</span></div>
-   <div><small>Recursos com alocação nesta página</small><strong>{allocatedResources.size}</strong><span>Vínculos persistidos</span></div>
-   <div><small>Ordens elegíveis consultadas</small><strong>{openOrders.length}</strong><span>Estados permitidos pelo backend</span></div>
-  </section>
-  <section className="planning-calendar-panel" aria-label="Agenda semanal de alocações">
+  
+  <section id="planning-calendar" className="planning-calendar-panel" aria-label="Agenda semanal de alocações">
    <header className="planning-calendar-head">
     <div><span className="eyebrow">AGENDA / ALOCAÇÃO PERSISTIDA</span><h2>Programação semanal</h2>
      <p>{dayLabel(days[0])} a {dayLabel(days[6])} · visão da organização autenticada</p></div>
@@ -228,7 +235,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     <span role="status">{visible.length} recurso(s)</span>
    </div>
    {limited&&<p className="planning-limited" role="alert"><AlertTriangle size={16}/> Agenda parcial: página {allocationPage} de {Math.max(1,Math.ceil(allocationInfo.total/500))} na semana. Não presuma disponibilidade sem consultar o servidor.</p>}
-   {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:visible.length===0?<EmptyState
+   {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:error?<div className="planning-calendar-unavailable" role="status">A agenda depende de uma consulta autenticada. Nenhum recurso foi considerado disponível.</div>:visible.length===0?<EmptyState
      title="Nenhum recurso encontrado" description="Cadastre profissionais ou ativos no contexto autenticado para habilitar alocações. A agenda não cria capacidade fictícia."/>:
     <div className="planning-timeline-scroll" role="region" tabIndex={0} aria-label="Grade semanal por recurso">
      <div className="planning-timeline" role="table" aria-label="Agenda de alocações confirmadas">
@@ -258,8 +265,8 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
      </div>
     </div>}
   </section>
-  <section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
-   <div className="planning-transactions-panel">
+  {!error&&<section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
+   <div id="planning-allocations" className="planning-transactions-panel">
     <header><h2>Alocações confirmadas · página {allocationPage}</h2><small>{allocations.length} nesta página de {allocationInfo.total} no período · fonte PostgreSQL</small></header>
     <nav className="pagination" aria-label="Páginas de alocações da semana">
      <button type="button" className="secondary" disabled={loading||saving||allocationPage<=1}
@@ -277,7 +284,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       </div>
      </div>)}</div>}
    </div>
-   <aside className="planning-transactions-panel" aria-label="Ordens que podem receber alocação">
+   <aside id="planning-orders" className="planning-transactions-panel" aria-label="Ordens que podem receber alocação">
     <header><h2>Ordens elegíveis à alocação</h2><small>{openOrders.length} OS consultadas</small></header>
     {openOrders.length>10&&<p className="enterprise-muted">Exibindo as primeiras 10 de {openOrders.length} OS elegíveis; o seletor do formulário permite consultar as demais.</p>}
     {openOrders.length?openOrders.slice(0,10).map(order=><button type="button" className="planning-order-card" key={order.id} onClick={()=>onOpenOrder(order.id)}>
@@ -285,7 +292,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       <span><small>{labelByStatus[order.status.toLowerCase()]??order.status}</small></span>
      </button>):<EmptyState title="Nenhuma OS elegível" description="Apenas OS planejadas, autorizadas ou em execução admitem alocação."/>}
    </aside>
-  </section>
+  </section>}
   {creating&&<div className="overlay planning-modal-overlay" onClick={()=>setCreating(false)}>
    <section role="dialog" aria-modal="true" aria-label="Nova alocação de recurso" className="planning-allocation-dialog" onClick={event=>event.stopPropagation()}>
     <header><h2>Registrar alocação de recurso</h2><button className="icon-button" type="button" onClick={()=>setCreating(false)} aria-label="Fechar formulário"><X size={20}/></button></header>
