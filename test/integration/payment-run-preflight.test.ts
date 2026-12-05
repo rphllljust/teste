@@ -149,7 +149,7 @@ test('posted payment-run replay certifies immutable payment IDs and refuses dive
  const send=(who:string,data:object)=>commandPaymentRun(
   on(who,'/api/finance/payment-runs/'+runId+'/commands',data),
   {params:Promise.resolve({id:runId})});
- try{
+ {
   await pool.query('INSERT INTO payables(id,supplier,source_reference,description,amount,due_date,created_at,actor_id,request_hash,correlation_id) '+
    'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
    [payableId,'CI PAYMENT RUN','CI-SIGNED-RECEIPT','CI durable receipt',150000,'2098-08-07',now,actor,'ci','receipt']);
@@ -195,13 +195,7 @@ test('posted payment-run replay certifies immutable payment IDs and refuses dive
    "(SELECT COUNT(*)::int FROM payable_payments p JOIN finance_payment_run_items i ON i.payment_key=p.id WHERE i.run_id=r.id) AS payments "+
    'FROM finance_payment_runs r WHERE r.id=$1',[runId]);
   assert.deepEqual(unchanged.rows[0],{status:'posted',row_version:2,posts:1,payments:1});
- }finally{
-  await pool.query('DELETE FROM finance_period_closes WHERE id=$1',[closedId]);
-  await pool.query('DELETE FROM finance_payment_run_events WHERE run_id=$1',[runId]);
-  await pool.query('DELETE FROM payable_payments WHERE payable_id=$1',[payableId]);
-  await pool.query('DELETE FROM finance_payment_run_items WHERE run_id=$1',[runId]);
-  await pool.query('DELETE FROM finance_payment_runs WHERE id=$1',[runId]);
-  await pool.query('DELETE FROM finance_audit_events WHERE actor_id=$1',[actor]);
-  await pool.query('DELETE FROM payables WHERE id=$1',[payableId]);
  }
+ // The PostgreSQL CI database is disposable. Immutable finance events must
+ // never be deleted just to clean up a test fixture.
 });
