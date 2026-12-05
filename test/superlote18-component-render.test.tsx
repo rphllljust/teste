@@ -4,7 +4,7 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import CommercialActivityWorkbench from '../app/components/enterprise/CommercialActivityWorkbench';
 import OsPlanningReleasePanel from '../app/components/enterprise/OsPlanningReleasePanel';
-import FleetLogisticsWorkbench from '../app/components/enterprise/FleetLogisticsWorkbench';
+import FleetLogisticsWorkbench,{canReturnRental} from '../app/components/enterprise/FleetLogisticsWorkbench';
 import PurchaseRequisitionsPanel from '../app/components/enterprise/PurchaseRequisitionsPanel';
 import CollectionWorkflowPanel from '../app/components/enterprise/CollectionWorkflowPanel';
 import CostCenterOperationsPanel from '../app/components/enterprise/CostCenterOperationsPanel';
@@ -33,3 +33,13 @@ renders('receivables: real installment, settlement and reversal ledger displayed
  ReceivableLifecyclePanel,{caseId:uuid,receivableId:uuid}),[/Recebível e continuidade financeira/,/Conferindo títulos/]);
 renders('enterprise chain: cross-domain facts anchored by OS ID',createElement(
  OperationalChainCard,{orderId:uuid}),[/Continuidade empresarial/,/Atualizar dossiê/]);
+
+test('physical rental return requires loaded and correctly scoped inspection evidence',()=>{
+ const r={id:'first',status:'delivered' as const};
+ assert.equal(canReturnRental(r,[],true),false);
+ assert.equal(canReturnRental(r,[{rentalId:'first',stage:'delivery'}],false),false);
+ assert.equal(canReturnRental(r,[{rentalId:'second',stage:'delivery'}],true),false);
+ assert.equal(canReturnRental(r,[{rentalId:'first',stage:'return'}],true),false);
+ assert.equal(canReturnRental(r,[{rentalId:'first',stage:'delivery'}],true),true);
+ assert.equal(canReturnRental({...r,status:'returned'},[{rentalId:'first',stage:'delivery'}],true),false);
+});

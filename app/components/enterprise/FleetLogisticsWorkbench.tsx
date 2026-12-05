@@ -12,6 +12,9 @@ type Occurrence={id:string;transportId:string;kind:string;severity:string;descri
 type Selectable={id:string;title?:string;name?:string;code?:string;reference?:string;status:string;category?:string;kind?:string};
 type Page<T>={items:T[];orders?:T[];pageInfo:{hasMore:boolean;total?:number}};
 type Receipt={ok?:boolean;resource?:{id:string};executionEntryId?:string};
+export function canReturnRental(r:Pick<Rental,'id'|'status'>,evidence:Pick<Inspection,'rentalId'|'stage'>[],ready:boolean){
+ return ready&&r.status==='delivered'&&evidence.some(i=>i.rentalId===r.id&&i.stage==='delivery');
+}
 const money4=(value:string)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value)/10000);
 const meter=(s:string)=>{const n=Number(s.replace(',','.'));if(!Number.isFinite(n)||n<0||n*1000>1e12)throw Error('Informe leitura válida, em milésimos.');return Math.round(n*1000);};
 const nonnegativeCost=(s:string)=>{const n=Number(s.replace(',','.'));if(!Number.isFinite(n)||n<0||n*10000>2147483647)throw Error('Valor de avaria inválido.');return Math.round(n*10000);};
@@ -26,6 +29,7 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
  const [assets,setAssets]=useState<Selectable[]>([]),[drivers,setDrivers]=useState<Selectable[]>([]);
  const [selectedRental,setSelectedRental]=useState<string|null>(null),[selectedTrip,setSelectedTrip]=useState<string|null>(null);
  const [inspections,setInspections]=useState<Inspection[]>([]),[occurrences,setOccurrences]=useState<Occurrence[]>([]);
+ const [evidenceFor,setEvidenceFor]=useState(''),[evidenceLoading,setEvidenceLoading]=useState(false),[evidenceError,setEvidenceError]=useState('');
  const [action,setAction]=useState<'reserve'|'schedule'|'deliver'|'return'|'cancel'|'inspect'|'depart'|'arrive'|'incident'|null>(null);
  const [inspectionStage,setInspectionStage]=useState<'delivery'|'return'>('delivery');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -48,16 +52,25 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
   setContracts(sourceContracts.items);setAssets(sourceAssets.items);setDrivers(sourceDrivers.items);
  },[mode,page]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
-  void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Operação de frota indisponível.');})
-   .finally(()=>{if(!c.signal.aborted)setLoading(false);});});
-  return()=>c.abort();
+   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Operação de frota indisponível.');})
+    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});
+   return()=>c.abort();
  },[load,revision]);
- useEffect(()=>{const c=new AbortController();
-  if(mode==='rental'&&selectedRental)void enterpriseApi<Page<Inspection>>('/api/rentals/inspections?rentalId='+selectedRental,{signal:c.signal})
-   .then(x=>{if(!c.signal.aborted)setInspections(x.items);}).catch(()=>{if(!c.signal.aborted)setInspections([]);});
-  if(mode==='transport'&&selectedTrip)void enterpriseApi<Page<Occurrence>>('/api/transport/occurrences?transportId='+selectedTrip,{signal:c.signal})
-   .then(x=>{if(!c.signal.aborted)setOccurrences(x.items);}).catch(()=>{if(!c.signal.aborted)setOccurrences([]);});
-  return()=>c.abort();
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;
+  const id=mode==='rental'?selectedRental:selectedTrip;
+  setEvidenceFor('');setEvidenceError('');setInspections([]);setOccurrences([]);
+  if(!id){setEvidenceLoading(false);return;}
+  setEvidenceLoading(true);
+  const path=mode==='rental'?'/api/rentals/inspections?rentalId=':'/api/transport/occurrences?transportId=';
+  void enterpriseApi<Page<Inspection>|Page<Occurrence>>(path+encodeURIComponent(id),{signal:c.signal})
+   .then(result=>{
+    if(c.signal.aborted)return;
+    if(mode==='rental')setInspections((result as Page<Inspection>).items);
+    else setOccurrences((result as Page<Occurrence>).items);
+    setEvidenceFor(id);
+   }).catch(e=>{if(!c.signal.aborted)setEvidenceError(e instanceof Error?e.message:'Consulta de evidências indisponível.');})
+    .finally(()=>{if(!c.signal.aborted)setEvidenceLoading(false);});
+  });return()=>c.abort();
  },[mode,selectedRental,selectedTrip,revision]);
  const request=async(path:string,body:Record<string,unknown>,createId=false)=>{
   if(busy)return false;setBusy(true);setError('');setNotice('');
@@ -116,6 +129,8 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
    {mode==='rental'?'Programar locação':'Programar transporte'}</button>
   {loading&&<p role="status">Consultando operações da frota…</p>}
   {error&&<p className="form-error" role="alert">{error}</p>}
+  {evidenceError&&<p className="form-error" role="alert">Evidências: {evidenceError}. Atualize antes de continuar.</p>}
+  {evidenceLoading&&<p role="status">Consultando vistorias e ocorrências autorizadas…</p>}
   {notice&&<p role="status">{notice}</p>}
   {!loading&&items.length===0&&<p>Nenhuma {mode==='rental'?'locação':'viagem'} cadastrada nesta página.</p>}
   {!loading&&mode==='rental'&&rental?.items.map(r=><article className="event-row" key={r.id}>
@@ -125,22 +140,25 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
    {onOpenOrder&&<button type="button" className="secondary" onClick={()=>onOpenOrder(r.orderId)}>Abrir OS e medição</button>}
    {selectedRental===r.id&&<div className="worklist-tools">
     {r.status==='reserved'&&<button type="button" disabled={busy} onClick={()=>setAction('deliver')}>Registrar entrega</button>}
-    {r.status==='delivered'&&inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+    {canReturnRental(r,inspections,evidenceFor===r.id&&!evidenceLoading&&!evidenceError)&&
      <button type="button" disabled={busy} onClick={()=>setAction('return')}>Registrar devolução</button>}
-    {r.status==='delivered'&&!inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+    {r.status==='delivered'&&evidenceFor===r.id&&!evidenceLoading&&!evidenceError&&
+     !inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
      <small>Registre a vistoria de entrega para prosseguir com a devolução nesta jornada.</small>}
     {r.status==='reserved'&&<button type="button" className="secondary" disabled={busy} onClick={()=>setAction('cancel')}>Cancelar reserva</button>}
-    {(r.status==='delivered'||r.status==='returned')&&!inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+    {(r.status==='delivered'||r.status==='returned')&&evidenceFor===r.id&&!evidenceLoading&&!evidenceError&&
+     !inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
      <button type="button" className="secondary" onClick={()=>{setInspectionStage('delivery');setAction('inspect');}}>
       {r.status==='delivered'?'Registrar vistoria de entrega':'Documentar vistoria de entrega anterior'}</button>}
-    {r.status==='returned'&&inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+    {r.status==='returned'&&evidenceFor===r.id&&!evidenceLoading&&!evidenceError&&
+      inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
       !inspections.some(i=>i.rentalId===r.id&&i.stage==='return')&&
      <button type="button" className="secondary" onClick={()=>{setInspectionStage('return');setAction('inspect');}}>
       Registrar vistoria de devolução</button>}
     {r.executionEntryId&&<small>Apontamento real: {r.executionEntryId.slice(0,8)}</small>}
     <details><summary>Vistorias documentadas</summary>
      {inspections.filter(i=>i.rentalId===r.id).map(i=><p key={i.id}>{i.stage} · {i.condition} · {i.notes}</p>)}
-     {!inspections.some(i=>i.rentalId===r.id)&&<p>Sem vistoria registrada.</p>}
+     {evidenceFor===r.id&&!evidenceLoading&&!inspections.some(i=>i.rentalId===r.id)&&<p>Sem vistoria registrada.</p>}
     </details>
    </div>}
   </article>)}
@@ -158,7 +176,7 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
     {t.executionEntryId&&<small>Apontamento: {t.executionEntryId.slice(0,8)}</small>}
     <details><summary>Ocorrências persistidas</summary>
      {occurrences.filter(o=>o.transportId===t.id).map(o=><p key={o.id}>{o.kind} · {o.severity} · {o.description}</p>)}
-     {!occurrences.some(o=>o.transportId===t.id)&&<p>Nenhuma ocorrência.</p>}</details>
+     {evidenceFor===t.id&&!evidenceLoading&&!occurrences.some(o=>o.transportId===t.id)&&<p>Nenhuma ocorrência.</p>}</details>
    </div>}
   </article>)}
   <footer className="pagination"><span>Página {page}</span>
