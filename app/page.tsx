@@ -2742,7 +2742,7 @@ function HomeView() {
           ) : page === "Lotes de pagamentos" ? (
             <PaymentRunsWorkspace />
           ) : page === "Cobrança e inadimplência" ? (
-            <CollectionsWorkspace />
+            <CollectionsWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Caixa e conciliação" ? (
             <BankReconciliationWorkspace
               initialAccountReference={bankAccount}

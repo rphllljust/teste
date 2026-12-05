@@ -4,12 +4,13 @@ import {BookOpenText,CalendarClock,CheckCheck,RefreshCw,ShieldCheck} from 'lucid
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import CollectionWorkflowPanel from './components/enterprise/CollectionWorkflowPanel';
+import ReceivableLifecyclePanel from './components/enterprise/ReceivableLifecyclePanel';
 type Candidate={receivableId:string;client:string;orderTitle:string;dueDate:string;outstandingScaled:string};
 type Case={id:string;receivableId:string;status:'open'|'promised'|'settled'|'cancelled';
  rowVersion:number;client:string;orderTitle:string;dueDate:string;outstandingScaled:string;promiseDate:string|null;updatedAt:string};
 type Detail={case:Case&{sourceNote:string};history:{id:string;action:string;note:string;promiseDate:string|null;createdAt:string;correlationId:string}[];warnings:string[]};
 const name:Record<string,string>={open:'Em acompanhamento',promised:'Promessa registrada',settled:'Quitada',cancelled:'Encerrada sem ação'};
-export default function CollectionsWorkspace(){
+export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=>void}={}){
  const [cases,setCases]=useState<Case[]>([]),[candidates,setCandidates]=useState<Candidate[]>([]);
  const [detail,setDetail]=useState<Detail|null>(null);
  const [candidate,setCandidate]=useState(''),[openingNote,setOpeningNote]=useState('');
@@ -102,6 +103,8 @@ export default function CollectionsWorkspace(){
    </section>
   </div>
   {detail&&<section className="cisne-collections-detail" aria-label="Inspeção e histórico de cobrança">
+   <ReceivableLifecyclePanel key={detail.case.receivableId} caseId={detail.case.id} receivableId={detail.case.receivableId}
+  onOpenOrder={onOpenOrder} onRefresh={()=>{void load();void inspect(detail.case.id);}}/>
    <CollectionWorkflowPanel key={detail.case.id} caseId={detail.case.id} caseStatus={detail.case.status}
    onRefresh={()=>{void load();void inspect(detail.case.id);}}/>
     <header><h3>{detail.case.client} · {detail.case.orderTitle}</h3>
