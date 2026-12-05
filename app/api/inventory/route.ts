@@ -102,10 +102,10 @@ export async function GET(request: Request) {
    const ledger=buildStockLedger(movements as never[],opening);
    const movementsHasMore=page*limit<movementTotal;
    const reservationsHasMore=page*limit<reservationTotal;
-   const snapshotComplete=!movementsHasMore&&(page===1||movements.length>0);
+   const snapshotComplete=page===1&&!movementsHasMore;
    const reconciliation=snapshotComplete
     ?reconcileStockLedger({...ledger,hasNegativeBalance:hadNegative},Number(item.balance))
-    :{status:'partial' as const,delta:null,message:'Histórico paginado: conciliação conclusiva somente após a última página de movimentos.'};
+    :{status:'partial' as const,delta:null,message:'Histórico paginado: conciliação conclusiva somente quando a primeira página contém todos os movimentos.'};
    return respond({
     item,movements,reservations,orders,
     pageInfo:{page,pageSize:limit,movementsTotal:movementTotal,reservationsTotal:reservationTotal,movementsHasMore,reservationsHasMore,snapshotComplete},
