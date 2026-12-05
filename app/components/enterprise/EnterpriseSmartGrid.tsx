@@ -42,6 +42,22 @@ function savePageCsv(filename:string,headers:string[],rows:string[][]){
  }finally{URL.revokeObjectURL(url);}
 }
 
+/** Evaluate sort keys once per row, preserve stable ties and never mutate an authorized page. */
+export function sortEnterprisePage<T>(rows:readonly T[],column:EnterpriseSmartColumn<T>|undefined,direction:'asc'|'desc'='asc'):T[]{
+ if(!column?.sortValue)return [...rows];
+ const keyed=rows.map((row,index)=>({row,index,value:column.sortValue!(row)}));
+ const normalized=(v:string|number|null)=>typeof v==='number'&&!Number.isFinite(v)?null:v;
+ keyed.sort((a,b)=>{
+  const av=normalized(a.value),bv=normalized(b.value);
+  if(av==null&&bv==null)return a.index-b.index;
+  if(av==null)return 1;
+  if(bv==null)return -1;
+  const compared=typeof av==='number'&&typeof bv==='number'?av-bv:
+   String(av).localeCompare(String(bv),'pt-BR',{numeric:true,sensitivity:'base'});
+  return (compared===0?0:direction==='asc'?compared:-compared)||a.index-b.index;
+ });
+ return keyed.map(value=>value.row);
+}
 export function EnterpriseSmartGrid<T>({
  viewId,caption,rows,columns,getRowKey,onOpen,openLabel,currentPageLabel="Página atual",activeKey,
 }:EnterpriseSmartGridProps<T>){
@@ -76,19 +92,7 @@ export function EnterpriseSmartGrid<T>({
   return()=>window.clearTimeout(timer);
  },[storageKey,keys,requiredKeys]);
  const visible=columns.filter(column=>!hidden.includes(column.key));
- const ordered=useMemo(()=>{
-  const column=columns.find(value=>value.key===sort?.key);
-  if(!column?.sortValue||!sort)return [...rows];
-  return [...rows].sort((a,b)=>{
-   const av=column.sortValue?.(a),bv=column.sortValue?.(b);
-   if(av==null&&bv==null)return 0;
-   if(av==null)return 1;
-   if(bv==null)return -1;
-   const delta=typeof av==="number"&&typeof bv==="number"?av-bv:
-    String(av).localeCompare(String(bv),"pt-BR",{numeric:true,sensitivity:"base"});
-   return sort.direction==="asc"?delta:-delta;
-  });
- },[rows,columns,sort]);
+ const ordered=useMemo(()=>sortEnterprisePage(rows,columns.find(column=>column.key===sort?.key),sort?.direction),[rows,columns,sort]);
  const toggleColumn=(key:string)=>{
   if(columns.find(column=>column.key===key)?.required)return;
   const next=hidden.includes(key)?hidden.filter(value=>value!==key):[...hidden,key];

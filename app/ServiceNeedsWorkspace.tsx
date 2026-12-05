@@ -30,6 +30,15 @@ async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
  const response=await fetch(url,{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
  return readApiJson<T>(response,'Operação indisponível.');
 }
+/** Refuse malformed personal inboxes rather than replacing assigned work with a false empty state. */
+export function validateEmployeeInbox(value:unknown):InboxItem[]{
+ const data=value as {items?:InboxItem[]}|null;
+ if(!Array.isArray(data?.items)||data.items.some(item=>
+  typeof item?.assignmentId!=='string'||!item.assignmentId||
+  typeof item.needId!=='string'||!item.needId||!Array.isArray(item.events)||
+  typeof item.status!=='string'))throw Error('Caixa pessoal retornou atribuições inválidas.');
+ return data.items;
+}
 export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:'needs'|'inbox';onOpenOrder?:(id:string)=>void}){
  const [tenants,setTenants]=useState<Tenant[]>([]);
  const [tenantId,setTenantId]=useState('');
@@ -96,7 +105,8 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      mode==='inbox'?api<{items:InboxItem[]}>(base+'/employee-inbox',undefined,controller.signal):Promise.resolve({items:[] as InboxItem[]})
     ]);
     if(!live)return;
-    setItems(queue.items);setInbox(assigned.items);
+    if(mode==='needs'&&!Array.isArray(queue.items))throw Error('Carteira de necessidades retornou itens inválidos.');
+    setItems(queue.items);setInbox(mode==='inbox'?validateEmployeeInbox(assigned):[]);
     setPageInfo(queue.pageInfo);
     setError('');
    }catch(e){if(live){setError((e as Error).message);setItems([]);setInbox([]);setPageInfo(null);}}
