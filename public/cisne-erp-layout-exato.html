@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CISNE Rondônia ERP — Demonstração</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#edf1f2;--sf:#fff;--sf2:#f6f9f9;--tx:#13303a;--mu:#587078;--ln:#d8e2e5;--ac:#0a7c80;--acd:#08666a;--acs:#e0f1f0;--nav:#0d2a31;--nav2:#15393f;--navtx:#b9cdd2;--ok:#17703f;--oks:#e1f3e8;--wa:#9a5b00;--was:#fbefd9;--er:#b3261e;--ers:#fbe6e3;--in:#1f5f9e;--ins:#e3eefa;font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media not all{:root:not([data-theme="light"]){color-scheme:dark;--bg:#0a171b;--sf:#10252a;--sf2:#142c32;--tx:#e3eef0;--mu:#8fa9b0;--ln:#23393f;--ac:#3dbfc3;--acd:#5fd0d3;--acs:#12393c;--nav:#071317;--nav2:#102a30;--oks:#11321f;--was:#3a2a0c;--ers:#3a1815;--ins:#12283d;--ok:#5fd08b;--wa:#e0a23d;--er:#ff8a80;--in:#7db6ee}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0a171b;--sf:#10252a;--sf2:#142c32;--tx:#e3eef0;--mu:#8fa9b0;--ln:#23393f;--ac:#3dbfc3;--acd:#5fd0d3;--acs:#12393c;--nav:#071317;--nav2:#102a30;--oks:#11321f;--was:#3a2a0c;--ers:#3a1815;--ins:#12283d;--ok:#5fd08b;--wa:#e0a23d;--er:#ff8a80;--in:#7db6ee}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:left}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.side{position:fixed;top:0;bottom:0;left:0;width:252px;background:var(--nav);color:var(--navtx);display:flex;flex-direction:column;z-index:40;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.brand{display:flex;gap:11px;align-items:center;padding:20px 20px 14px;color:#fff}
+.mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(145deg,#12979b,#0a5f66);display:grid;place-items:center}
+.brand b{font-size:17px;font-weight:600;letter-spacing:.4px;display:block;line-height:1.1}
+.brand small{font-size:12px;color:#86a5ac}
+.tenant{margin:4px 14px 10px;padding:9px 11px;border:1px solid #234a52;border-radius:8px;display:flex;align-items:center;gap:10px;color:#e6f0f2;font-size:13px;width:calc(100% - 28px)}
+.tenant small{display:block;color:#86a5ac;font-size:12px}.tenant span{flex:1}
+.nav{flex:1;overflow-y:auto;padding:0 10px 12px;scrollbar-width:thin;scrollbar-color:#2d5760 transparent}
+.nav h4{margin:16px 10px 5px;font-size:12px;font-weight:500;color:#7f9fa6}
+.nav button{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;border-radius:7px;font-size:14px;color:var(--navtx);min-height:36px}
+.nav button:hover{background:var(--nav2);color:#fff}
+.nav button.on{background:#12494f;color:#fff;font-weight:500;box-shadow:inset 2px 0 #62d4cf}
+.nav .n{margin-left:auto;font-size:12px;background:#1d4750;border-radius:10px;padding:0 7px;color:#cfe3e6}
+.sfoot{padding:12px 18px;border-top:1px solid #1f444b;font-size:12px;color:#86a5ac;display:flex;gap:8px;align-items:center}
+.sfoot i{width:7px;height:7px;border-radius:50%;background:#4cc38a}
+.main{margin-left:252px;min-width:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--sf);z-index:30}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:31;height:58px;background:var(--sf);border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:14px;padding:0 28px}
+.crumb{display:flex;align-items:center;gap:8px;color:var(--mu);font-size:13px;min-width:0;flex:1;white-space:nowrap;overflow:hidden}
+.crumb b{font-weight:500;color:var(--tx);overflow:hidden;text-overflow:ellipsis}
+.burger{display:none}
+.srch{display:flex;align-items:center;gap:9px;height:36px;width:280px;padding:0 12px;border:1px solid var(--ln);border-radius:8px;background:var(--sf2);color:var(--mu)}
+.srch kbd{margin-left:auto;font:inherit;font-size:12px;border:1px solid var(--ln);border-radius:4px;padding:0 5px;background:var(--sf)}
+.chip{display:flex;align-items:center;gap:7px;font-size:13px;padding:5px 10px;border-radius:20px;background:var(--was);color:var(--wa);white-space:nowrap}
+.chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.av{width:32px;height:32px;border-radius:50%;background:var(--acs);color:var(--acd);display:grid;place-items:center;font-weight:600;font-size:13px}
+.page{padding:26px 28px 40px;max-width:1680px;margin:auto}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:22px}
+.hd h1{font-size:28px;line-height:1.15;letter-spacing:-.5px;font-weight:600;margin:0 0 6px}
+.hd p{margin:0;color:var(--mu);max-width:62ch}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 15px;border-radius:8px;font-weight:500;border:1px solid var(--ln);background:var(--sf)}
+.btn:hover{background:var(--sf2)}.btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.btn.p:hover{background:var(--acd)}
+[data-theme="dark"] .btn.p{color:#04191b}
+.flow{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:20px 22px 22px;margin-bottom:18px}
+.flow-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}
+.flow-h h2{font-size:15px;margin:0;font-weight:600}.flow-h span{color:var(--mu);font-size:13px}
+.stages{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
+.st{position:relative;padding:0 18px 0 0;min-width:0}
+.st+.st{padding-left:18px;border-left:1px solid var(--ln)}
+.st small{color:var(--mu);font-size:13px;display:block}
+.st strong{display:block;font-size:24px;font-weight:500;letter-spacing:-.6px;margin:2px 0 8px}
+.bar{height:6px;border-radius:3px;background:var(--acs);overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);border-radius:3px}
+.st em{font-style:normal;font-size:12px;color:var(--mu);display:block;margin-top:7px}
+.st.gap .bar{background:var(--was)}.st.gap .bar i{background:#d98a14}.st.gap em{color:var(--wa);font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--sf);border:1px solid var(--ln);border-radius:12px;margin-bottom:18px}
+.kpi{padding:18px 20px;display:block;min-width:0}.kpi+.kpi{border-left:1px solid var(--ln)}
+.kpi small{color:var(--mu);font-size:13px}.kpi strong{display:block;font-size:26px;font-weight:500;letter-spacing:-.7px;margin:3px 0 2px}
+.kpi span{font-size:12px;color:var(--mu)}.kpi .up{color:var(--ok)}.kpi .dn{color:var(--er)}
+.kpi svg{width:100%;height:30px;margin-top:8px;stroke:var(--ac);stroke-width:1.5}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;overflow:hidden}
+.card>h2{font-size:15px;font-weight:600;margin:0;padding:18px 20px 12px;display:flex;justify-content:space-between;align-items:center}
+.card>h2 span{font-weight:400;font-size:13px;color:var(--mu)}
+.tabs{display:flex;gap:22px;padding:0 20px;border-bottom:1px solid var(--ln);overflow-x:auto}
+.tabs button{padding:8px 0 11px;color:var(--mu);border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button.on{color:var(--acd);border-color:var(--ac);font-weight:500}
+.tabs b{font-weight:400;font-size:12px;background:var(--sf2);border:1px solid var(--ln);border-radius:10px;padding:0 6px;margin-left:6px}
+.tools{display:flex;gap:10px;padding:12px 20px}
+.tools label{display:flex;align-items:center;gap:8px;border:1px solid var(--ln);border-radius:8px;padding:0 11px;height:36px;flex:1;max-width:320px;color:var(--mu)}
+.tools input{border:0;background:none;outline:0;color:var(--tx);font:inherit;width:100%}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}
+th{font-weight:500;font-size:12px;color:var(--mu);text-align:left;padding:9px 16px;background:var(--sf2);border-block:1px solid var(--ln)}
+td{padding:0 16px;height:52px;border-bottom:1px solid var(--ln)}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--sf2)}
+td small{display:block;color:var(--mu);font-size:12px;line-height:1.3}td b{font-weight:500}
+.r{text-align:right}th.r{text-align:right}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:2px 9px;border-radius:12px}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:var(--oks);color:var(--ok)}.wa{background:var(--was);color:var(--wa)}.er{background:var(--ers);color:var(--er)}.in{background:var(--ins);color:var(--in)}
+.tf{display:flex;justify-content:space-between;padding:12px 20px;font-size:12px;color:var(--mu)}
+.q{display:flex;gap:12px;padding:14px 20px;border-top:1px solid var(--ln)}
+.q svg{width:18px;height:18px;margin-top:2px;color:var(--wa);flex:none}.q.i svg{color:var(--in)}.q.e svg{color:var(--er)}
+.q b{font-weight:500;display:block}.q small{color:var(--mu);font-size:12.5px;display:block}
+.q .btn{min-height:30px;padding:0 11px;margin-top:8px;font-size:13px}
+.tl{padding:6px 20px 16px;border-top:1px solid var(--ln)}
+.tl div{display:grid;grid-template-columns:12px 1fr;gap:0 12px;padding:9px 0 0;font-size:13px}
+.tl div::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ac);margin-top:7px}
+.tl small{grid-column:2;color:var(--mu);font-size:12px}
+.ov{position:fixed;inset:0;background:rgba(6,20,24,.5);z-index:60;display:flex;backdrop-filter:blur(2px)}
+.ov[hidden]{display:none}
+.dr{margin-left:auto;width:min(520px,100%);height:100%;background:var(--sf);padding:26px 28px;overflow:auto;animation:slide .22s ease-out}
+@keyframes slide{from{transform:translateX(24px);opacity:0}}
+.dr h2{font-size:22px;margin:12px 0 4px;letter-spacing:-.3px}
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0;padding:18px 0;border-block:1px solid var(--ln)}
+.dl small{color:var(--mu);font-size:12px;display:block}
+.chain{display:flex;gap:4px;margin:6px 0 20px}.chain i{flex:1;height:5px;border-radius:3px;background:var(--ln)}.chain i.d{background:var(--ac)}.chain i.c{background:#d98a14}
+.pal{margin:12vh auto auto;width:min(560px,92%);background:var(--sf);border-radius:14px;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.35);align-self:flex-start}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--ln);padding:16px 20px;font:inherit;font-size:16px;background:none;color:var(--tx);outline:0}
+.pal div{max-height:48vh;overflow:auto;padding:8px}
+.pal button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:8px}
+.pal button:hover,.pal button:focus-visible{background:var(--acs)}
+.pal small{margin-left:auto;color:var(--mu)}
+.chart{padding:4px 20px 20px}.chart svg{width:100%;height:auto;stroke-width:1}
+.lg{display:flex;gap:18px;padding:0 20px 8px;font-size:12px;color:var(--mu)}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.empty{padding:70px 20px;text-align:center;color:var(--mu)}.empty h3{color:var(--tx);font-weight:500;font-size:17px;margin:0 0 6px}
+.scrim{display:none}
+@media(max-width:1180px){.grid{grid-template-columns:1fr}.stages{grid-template-columns:repeat(3,1fr);row-gap:18px}.st:nth-child(4){border-left:0;padding-left:0}.kpis{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(3){border-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--ln)}.srch{width:200px}}
+@media(max-width:820px){.side{transform:translateX(-100%);transition:transform .2s}.side.open{transform:none}.scrim.open{display:block;position:fixed;inset:0;background:rgba(6,20,24,.5);z-index:35}.main{margin-left:0}.burger{display:grid;place-items:center;width:36px;height:36px}.top{padding:0 14px}.page{padding:20px 14px 40px}.hd{flex-direction:column;align-items:flex-start}.hd h1{font-size:24px}.srch{width:36px;padding:0;justify-content:center}.srch span,.srch kbd,.chip{display:none}.stages{grid-template-columns:1fr 1fr}.st:nth-child(odd){border-left:0;padding-left:0}.st:nth-child(even){padding-left:16px;border-left:1px solid var(--ln)}.kpi strong{font-size:22px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+:root{--sh:0 1px 2px rgba(8,36,44,.05),0 16px 34px -20px rgba(8,36,44,.28)}
+body{background:radial-gradient(1100px 360px at 72% -140px,rgba(10,124,128,.13),transparent 70%),var(--bg)}
+.side{background:linear-gradient(180deg,#10343b 0%,#0b262c 55%,#08191e 100%);box-shadow:1px 0 0 rgba(255,255,255,.05)}
+.nav h4{display:flex;align-items:center;gap:10px;font-size:12px;color:#8aabb2}
+.nav h4::after{content:"";flex:1;height:1px;background:#1f444b}
+.nav button{transition:background .15s}
+.nav button svg{opacity:.75}.nav button.on svg{opacity:1;color:#8ee6df}
+.nav button.on{background:linear-gradient(90deg,rgba(98,212,207,.18),rgba(98,212,207,.03))}
+body::before{background:var(--nav)}
+.top{background:var(--nav);border-bottom:1px solid #1d444b}
+.crumb{color:#8fb0b7}.crumb b{color:#fff}.burger{color:#fff}
+.srch{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.13);color:#a8c3c9}
+.srch kbd{background:transparent;border-color:rgba(255,255,255,.22);color:#a8c3c9}
+.chip{background:rgba(224,162,61,.16);color:#f0b95a}
+.av{background:#17565c;color:#d7f6f1}
+.hd{padding-bottom:20px;border-bottom:1px solid var(--ln)}
+.hd h1{font-size:30px;font-weight:500;letter-spacing:-.8px}
+.card,.flow,.kpis{box-shadow:var(--sh)}
+.kpi{position:relative}
+.kpi::before{content:"";position:absolute;left:20px;top:0;width:30px;height:2px;background:var(--ac);border-radius:0 0 2px 2px}
+.kpi strong{font-size:29px;font-weight:400;letter-spacing:-1px}
+.kpi span.up::before,.kpi span.dn::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px}
+.st strong{font-size:26px;font-weight:400;letter-spacing:-.9px}
+.bar i{animation:grow 1s cubic-bezier(.2,.7,.2,1)}@keyframes grow{from{width:0}}
+th{letter-spacing:.2px;padding:11px 16px}
+td.r{font-weight:500}
+tbody tr:hover td:first-child{box-shadow:inset 3px 0 var(--ac)}
+.tabs:empty{display:none}
+.ini{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acs);color:var(--acd);font-size:11px;font-weight:600;margin-right:9px;vertical-align:middle}
+.pg{display:inline-block;width:96px;height:6px;border-radius:3px;background:var(--acs);vertical-align:middle;margin-right:9px;overflow:hidden}
+.pg i{display:block;height:100%;background:var(--ac);border-radius:3px}.pg+small{display:inline;font-size:12.5px}
+td.gt{position:relative;min-width:260px;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--ln) calc(25% - 1px) 25%)}
+td.gt span{position:absolute;top:50%;height:12px;margin-top:-6px;border-radius:6px;background:linear-gradient(90deg,var(--ac),#33b5b8)}
+.dr{box-shadow:-30px 0 80px -30px rgba(0,0,0,.45)}
+.btn.p{box-shadow:0 6px 14px -8px var(--ac)}
+:root{--bg:#f3f4f1;--sf:#fff;--sf2:#f8f9f6;--ln:#e2e6e2;--tx:#1a2a2c;--mu:#657579;--acs:#e4f1ef;--nav2:#16403e;--sh:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30)}
+body{background:radial-gradient(900px 300px at 85% -120px,rgba(10,124,128,.07),transparent 70%),var(--bg)}
+::selection{background:#bfe6e1}
+.side{background:linear-gradient(185deg,#12403d 0%,#0c2b2c 50%,#081c1d 100%)}
+.nav button:focus-visible{outline:0;background:var(--nav2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.nav .n{background:rgba(255,255,255,.1)}
+.nav button.on{background:rgba(255,255,255,.08);box-shadow:inset 2px 0 #5fd0c4}
+body::before{background:var(--sf)}
+.top{background:rgba(255,255,255,.88);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--ln)}
+.crumb{color:var(--mu)}.crumb b{color:var(--tx)}.burger{color:var(--tx)}
+.srch{background:var(--sf2);border-color:var(--ln);color:var(--mu)}
+.srch kbd{background:var(--sf);border-color:var(--ln);color:var(--mu)}
+.chip{background:var(--was);color:var(--wa)}
+.av{background:var(--nav);color:#bfece6}
+.hd h1{font-size:32px;font-weight:500;letter-spacing:-1px}.hd p{font-size:15px}
+.btn{border-radius:9px;box-shadow:0 1px 0 rgba(20,40,38,.04)}
+.btn.p{background:linear-gradient(180deg,#0e8d91,#0a7377);border-color:#086266;color:#fff;box-shadow:0 8px 16px -10px #0a7c80,inset 0 1px 0 rgba(255,255,255,.18)}
+.card,.flow,.kpis{border-radius:14px}
+.kpi::before{display:none}
+.kpi strong{font-size:30px;font-weight:300;letter-spacing:-1.2px}
+.kpi span.up,.kpi span.dn{display:inline-flex;align-items:center;padding:1px 9px;border-radius:10px;margin-top:2px}
+.kpi span.up{background:var(--oks);color:var(--ok)}.kpi span.dn{background:var(--was);color:var(--wa)}
+.kpi svg{height:38px;margin-top:12px}
+.st strong{font-weight:300}
+th{background:transparent;border-top:0;color:var(--mu)}
+td{height:56px}
+.pill{padding:3px 10px}
+.tabs button.on{color:var(--tx)}
+td.gt span{background:linear-gradient(90deg,#0a7c80,#2fa99f)}
+.dr{background:var(--sf)}
+</style>
+</head>
+<body>
+<aside class="side" id="side">
+ <div class="brand"><div class="mark"><svg width="20" height="20" viewBox="0 0 24 24" stroke="#d9fbf5"><path d="M5 17c0-5 4-6 7-6s4-2 4-4 2-3 3-2-1 3-1 5-1 7-8 7-5 0-5 0Z"/><path d="M5 17 3 20"/></svg></div><div><b>CISNE</b><small>ERP Rondônia</small></div></div>
+ <button class="tenant" aria-label="Trocar empresa"><span>Cisne Rondônia Ltda.<small>Matriz · Porto Velho</small></span><svg width="16" height="16" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button>
+ <nav class="nav" id="nav" aria-label="Módulos"></nav>
+ <div class="sfoot"><i></i>Homologação · v0.1.0</div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="main">
+ <header class="top">
+  <button class="burger" id="burger" aria-label="Abrir menu"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="crumb"><span>Cisne Rondônia</span><svg width="14" height="14" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><b id="crumb">Visão operacional</b></div>
+  <div class="chip"><i></i>Competência nov/2026 aberta</div>
+  <button class="srch" id="open-pal" aria-label="Buscar ou executar comando"><svg width="17" height="17" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Buscar ou executar…</span><kbd>Ctrl K</kbd></button>
+  <div class="av" aria-label="Usuário">RJ</div>
+ </header>
+ <main class="page" id="view"></main>
+</div>
+<div class="ov" id="pal" hidden><div class="pal"><input id="pin" placeholder="Ir para módulo, OS, cliente ou fatura" aria-label="Buscar"><div id="plist"></div></div></div>
+<div class="ov" id="dr" hidden></div>
+
+<script>
+const NAV=[
+["Início e operação",[["Visão operacional","d"],["Dossiês empresariais","f"],["Field Service Cockpit","a"],["Resource Planning Board","c"],["Ordens de serviço","o",42],["Execução","a"],["Medições","p",9]]],
+["Comercial e relacionamento",[["CRM e Vendas","u"],["Clientes e propostas","u"],["Propostas e PO","f"]]],
+["Contratos e suprimentos",[["Contratos","f"],["Compras","p"],["Estoque e compras","i"]]],
+["Recursos e logística",[["Frota e ativos","a"],["Profissionais","u"]]],
+["Financeiro e controladoria",[["Faturamento","b"],["Visão financeira","d"],["Financeiro","b"],["Fluxo de caixa","b"],["Tesouraria","b"],["Contas a pagar","b",6],["Caixa e conciliação","b",14],["Fiscal e tributos","f"],["Contabilidade","b"],["Razão contábil","b"],["Fechamentos","c"]]]];
+const IC={d:"M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z",f:"M7 3h7l4 4v14H7zM14 3v4h4",a:"M3 12h4l3-8 4 16 3-8h4",c:"M4 6h16v14H4zM4 10h16M9 3v4M15 3v4",o:"M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",p:"M3 7h18l-2 12H5zM8 7a4 4 0 0 1 8 0",u:"M16 19v-1a4 4 0 0 0-8 0v1M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6",i:"M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",b:"M4 7h16v10H4zM4 11h16M8 15h3"};
+const ic=(k,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="${IC[k]||IC.f}"/></svg>`;
+const $=s=>document.querySelector(s);
+$("#nav").innerHTML=NAV.map(([g,it])=>`<h4>${g}</h4>`+it.map(([l,k,n])=>`<button data-m="${l}">${ic(k)}<span>${l}</span>${n?`<span class="n">${n}</span>`:""}</button>`).join("")).join("");
+const slug=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const brl=v=>"R$ "+v.toLocaleString("pt-BR");
+const spark=(a,c)=>{const m=Math.max(...a),n=Math.min(...a),p=a.map((v,i)=>`${i*(100/(a.length-1))},${26-((v-n)/(m-n||1))*22}`).join(" ");return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,30 ${p} 100,30" fill="var(--acs)" stroke="none"/><polyline points="${p}" vector-effect="non-scaling-stroke"/></svg>`};
+const OS=[
+["OS-2641","Construtora Rio Madeira","Manutenção de subestação — Ji-Paraná","Medição","Carla Nunes","12/12",486000,"wa","Medição pendente","m"],
+["OS-2638","Frigorífico Cacoal Sul","Retrofit de câmaras frias","Execução","Paulo Ribeiro","18/12",312500,"in","Em execução",""],
+["OS-2634","Telecom Amazônia Oeste","Implantação de 14 torres","Faturamento","Marina Souza","09/12",1240000,"wa","Aprovada, sem fatura","m"],
+["OS-2629","Prefeitura de Vilhena","Iluminação pública — lote 3","Execução","Diego Alves","03/12",198700,"er","Atrasada 2 dias","l"],
+["OS-2622","Cooperativa Vale do Madeira","Instalação de usina solar","Recebível","Carla Nunes","30/11",754000,"ok","Faturada","" ],
+["OS-2618","Mineração Cassiterita Norte","Inspeção termográfica anual","Contabilização","Paulo Ribeiro","28/11",96400,"ok","Contabilizada",""],
+["OS-2611","Hospital Regional de Cacoal","Aterramento e SPDA","Execução","Marina Souza","06/12",268900,"er","Atrasada 4 dias","l"],
+["OS-2607","Distribuidora Ariquemes","Quadros de comando — fase 2","Medição","Diego Alves","14/12",423300,"wa","Medição pendente","m"]];
+const stCls={ok:"ok",wa:"wa",er:"er",in:"in"};
+const hd=(t,p,b)=>`<div class="hd"><div><h1>${t}</h1><p>${p}</p></div><div class="acts">${b||""}</div></div>`;
+const views={
+"Visão operacional":()=>hd("Visão operacional","Da ordem de serviço à contabilização: onde o dinheiro está parado e o que depende de você hoje.",`<button class="btn">${ic("c",16)}Nov/2026</button><button class="btn p" data-m="Ordens de serviço">${ic("o",16)}Nova ordem de serviço</button>`)+
+`<section class="flow"><div class="flow-h"><h2>Ciclo da receita</h2><span>Valores em aberto por etapa · atualizado às 09:42</span></div><div class="stages">`+
+[["OS autorizadas",42,6820000,100,""],["Medições",31,4910000,72,""],["Faturamento",24,3740000,55,"7 aprovadas sem fatura há mais de 5 dias"],["Recebíveis",19,3110000,46,""],["Baixas",14,2230000,33,""],["Contabilizado",11,1930000,28,""]].map(([l,n,v,w,g])=>`<div class="st${g?" gap":""}"><small>${l}</small><strong>${(v/1e6).toLocaleString("pt-BR",{minimumFractionDigits:2})} mi</strong><div class="bar"><i style="width:${w}%"></i></div><em>${g||n+" documentos"}</em></div>`).join("")+`</div></section>`+
+`<section class="kpis">`+
+[["Carteira em execução","R$ 6,82 mi","+8,4% vs. out/26","up",[4,5,5,6,6,7,8,9]],["Medições a aprovar","9","3 vencem em 48 h","dn",[5,6,8,7,9,8,10,9]],["Recebíveis vencidos","R$ 412 mil","−R$ 58 mil vs. semana anterior","up",[9,8,8,7,6,6,5,5]],["Fechamento de nov/26","62%","Faltam conciliação e 2 rateios","",[1,2,3,3,4,5,5,6]]].map(([a,b,c,d,s])=>`<div class="kpi"><small>${a}</small><strong>${b}</strong><span class="${d}">${c}</span>${spark(s)}</div>`).join("")+`</section>`+
+`<div class="grid">${osCard(true)}${side()}</div>`,
+"Ordens de serviço":()=>hd("Ordens de serviço","Acompanhe cada ordem do aceite do cliente até o recebimento, com pendências e prazos visíveis.",`<button class="btn">Exportar</button><button class="btn p">${ic("o",16)}Nova ordem de serviço</button>`)+osCard(false),
+"Fluxo de caixa":()=>hd("Fluxo de caixa","Entradas e saídas previstas para as próximas 12 semanas, conciliadas com o extrato bancário.",`<button class="btn">Importar OFX</button>`)+cash()};
+function osCard(c){return `<section class="card"><h2>Ordens em andamento<span id="cnt"></span></h2><div class="tabs" id="tabs">${[["Todas","",8],["Em atraso","l",2],["Aguardando medição","m",3],["Minhas","mine",3]].map(([a,b,n],i)=>`<button data-f="${b}" class="${i?"":"on"}">${a}<b>${n}</b></button>`).join("")}</div><div class="tools"><label><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="flt" placeholder="Filtrar por cliente, OS ou objeto" aria-label="Filtrar"></label></div><div class="tw"><table><thead><tr><th>Ordem</th><th>Cliente e objeto</th><th>Etapa</th><th>Responsável</th><th>Prazo</th><th class="r">Valor</th><th>Situação</th></tr></thead><tbody id="tb">${OS.map((o,i)=>`<tr data-i="${i}" data-f="${o[9]}" tabindex="0"><td><b>${o[0]}</b></td><td>${o[1]}<small>${o[2]}</small></td><td>${o[3]}</td><td>${o[4]}</td><td>${o[5]}</td><td class="r">${brl(o[6])}</td><td><span class="pill ${stCls[o[7]]}">${o[8]}</span></td></tr>`).join("")}</tbody></table></div><div class="tf"><span>Exibindo 8 de 42 ordens</span><span>Selecione uma linha para abrir o dossiê</span></div></section>`}
+function side(){return `<aside class="card"><h2>Fila de governança<span>3 itens</span></h2>
+<div class="q">${ic("o")}<div><b>Segundo aprovador: PO-2291</b><small>Pagamento de R$ 148.000 a Eletro Norte Distribuidora. Exige dupla aprovação.</small><button class="btn">Revisar pagamento</button></div></div>
+<div class="q e">${ic("c")}<div><b>Reabertura de out/26 solicitada</b><small>Competência fechada. Motivo: ajuste de rateio da OS-2602.</small><button class="btn">Analisar pedido</button></div></div>
+<div class="q i">${ic("b")}<div><b>14 lançamentos sem par no OFX</b><small>Conciliação do Banco do Brasil · extrato de 04/12.</small><button class="btn">Conciliar agora</button></div></div>
+<h2 style="border-top:1px solid var(--ln)">Trilha de auditoria<span>hoje</span></h2><div class="tl" style="border:0;padding-top:0">
+<div><span>Carla Nunes aprovou a medição da OS-2641</span><small>09:31 · corr. 7f3a-91c2</small></div>
+<div><span>Fatura FT-1182 emitida para Telecom Amazônia</span><small>09:08 · corr. 41de-b07a</small></div>
+<div><span>Baixa de R$ 754.000 registrada (OS-2622)</span><small>08:47 · corr. c9a0-3e15</small></div></div></aside>`}
+function cash(){const W=["03/12","10/12","17/12","24/12","31/12","07/01","14/01","21/01","28/01","04/02","11/02","18/02"],E=[610,480,720,390,520,830,460,640,590,710,500,680],S=[540,610,450,520,480,470,590,500,610,520,560,490];let x=64,B=[],bal=1280,pts=[];const mx=1100,h=250,y=v=>280-v/mx*h;
+let g=[0,250,500,750,1000].map(v=>`<line x1="56" x2="780" y1="${y(v)}" y2="${y(v)}" stroke="var(--ln)"/><text x="48" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--mu)" stroke="none">${v}</text>`).join("");
+W.forEach((w,i)=>{const cx=64+i*60;bal+=E[i]-S[i];pts.push(`${cx+19},${y(bal/1.6)}`);B.push(`<rect x="${cx}" y="${y(E[i])}" width="17" height="${E[i]/mx*h}" rx="2" fill="var(--ac)" stroke="none"/><rect x="${cx+19}" y="${y(S[i])}" width="17" height="${S[i]/mx*h}" rx="2" fill="#d98a14" stroke="none"/><text x="${cx+18}" y="298" text-anchor="middle" font-size="11" fill="var(--mu)" stroke="none">${w}</text>`)});
+return `<section class="card"><h2>Entradas e saídas por semana<span>R$ mil</span></h2><div class="lg"><span><i style="background:var(--ac)"></i>Entradas</span><span><i style="background:#d98a14"></i>Saídas</span><span><i style="background:var(--tx)"></i>Saldo projetado (escala reduzida)</span></div><div class="chart"><svg viewBox="0 0 800 310" role="img" aria-label="Gráfico de entradas, saídas e saldo projetado por semana">${g}${B.join("")}<polyline points="${pts.join(" ")}" stroke="var(--tx)" stroke-width="2"/></svg></div></section>`}
+let cur;
+const fm=(t,v)=>t==="$"?brl(v):t==="s"?(([c,x])=>`<span class="pill ${c}">${x}</span>`)(v.split("|")):t==="p"?`<span class="pg"><i style="width:${v}%"></i></span><small>${v}%</small>`:t==="u"?`<span class="ini">${v.split(" ").map(x=>x[0]).join("").slice(0,2)}</span>${v}`:t==="m"?(([a,b])=>`${a}<small>${b}</small>`)(v.split("|")):t==="g"?(([a,b])=>`<span style="left:${a}%;width:${b-a}%"></span>`)(v.split("-")):v;
+const kp=k=>`<section class="kpis">${k.map(([a,b,c,d])=>`<div class="kpi"><small>${a}</small><strong>${b}</strong><span class="${d}">${c}</span>${spark([...a].slice(0,9).map((x,i)=>x.charCodeAt(0)%5+3+(d==="up"?i*.6:d==="dn"?3-i*.4:0)))}</div>`).join("")}</section>`;
+const MOD={
+"Dossiês empresariais":{d:"Todo o histórico de um cliente, contrato ou obra em um só lugar, da proposta à contabilização.",k:[["Dossiês ativos","128","+6 no mês","up"],["Com pendência","17","5 críticas","dn"],["Documentos","3.412","+212 na semana",""],["Aderência ao processo","94%","meta 90%","up"]],c:"Dossiê:m|Responsável:u|Etapa|Completude:p|Situação:s",r:[["DOS-0412|Construtora Rio Madeira","Carla Nunes","Medição",82,"wa|Pendência"],["DOS-0409|Telecom Amazônia Oeste","Marina Souza","Faturamento",91,"ok|Em dia"],["DOS-0404|Prefeitura de Vilhena","Diego Alves","Execução",64,"er|Crítico"],["DOS-0398|Cooperativa Vale do Madeira","Paulo Ribeiro","Recebível",97,"ok|Em dia"]]},
+"Field Service Cockpit":{d:"Equipes em campo agora, chamados abertos e tempo de resposta.",k:[["Equipes em campo","11","de 14 ativas",""],["Chamados abertos","23","6 urgentes","dn"],["Tempo médio de resposta","2h 10min","−18 min","up"],["Cumprimento do SLA","96,4%","meta 95%","up"]],c:"Chamado:m|Técnico:u|Local|Prioridade:s|Situação:s",r:[["CH-8841|Disjuntor desarmado","Diego Alves","Vilhena","er|Urgente","in|A caminho"],["CH-8838|Falha em inversor","Marina Souza","Cacoal","wa|Alta","in|Em atendimento"],["CH-8835|Revisão preventiva","Paulo Ribeiro","Ji-Paraná","ok|Normal","ok|Agendado"],["CH-8830|Troca de medidor","Carla Nunes","Ariquemes","ok|Normal","ok|Concluído"]]},
+"Resource Planning Board":{d:"Alocação de equipes e ativos nas próximas semanas, com conflitos destacados.",k:[["Taxa de alocação","87%","+4 p.p.","up"],["Conflitos de agenda","3","2 resolvíveis","dn"],["Horas livres","412 h","próximas 4 semanas",""],["Ordens sem equipe","4","prazo em 7 dias","dn"]],c:"Equipe:m|Responsável:u|Alocação em dezembro:g|Carga:p|Situação:s",r:[["Equipe Elétrica A|OS-2638 e OS-2629","Paulo Ribeiro","4-62",92,"wa|Sobrecarga"],["Equipe Civil B|OS-2611","Marina Souza","12-85",78,"ok|Equilibrada"],["Equipe Telecom|OS-2634","Diego Alves","0-100",100,"er|Conflito"],["Equipe Solar|OS-2622","Carla Nunes","30-70",54,"in|Disponível"]]},
+"Execução":{d:"Avanço físico das ordens em campo, com evidências e apontamentos de horas.",k:[["Ordens em execução","18","3 atrasadas","dn"],["Avanço físico médio","68%","+5 p.p. na semana","up"],["Horas apontadas","1.284 h","dentro do previsto","up"],["Evidências pendentes","9","fotos e laudos","dn"]],c:"Ordem:m|Responsável:u|Cronograma:g|Avanço:p|Situação:s",r:[["OS-2638|Retrofit de câmaras frias","Paulo Ribeiro","10-70",64,"in|No prazo"],["OS-2629|Iluminação pública, lote 3","Diego Alves","5-50",71,"er|Atrasada"],["OS-2611|Aterramento e SPDA","Marina Souza","0-45",88,"er|Atrasada"],["OS-2607|Quadros de comando, fase 2","Diego Alves","35-95",32,"in|No prazo"]]},
+"Medições":{d:"Medições aguardando aprovação, com valor, evidências e prazo do cliente.",k:[["A aprovar","9","R$ 1,86 mi","dn"],["Aprovadas sem fatura","7","R$ 1,24 mi","dn"],["Prazo médio de aprovação","3,2 dias","−0,6 dia","up"],["Glosas no mês","R$ 38 mil","1,4% do medido","up"]],c:"Medição:m|Responsável:u|Período|Valor:$|Situação:s",r:[["MED-1190|OS-2641","Carla Nunes","Nov/2026",486000,"wa|A aprovar"],["MED-1187|OS-2634","Marina Souza","Nov/2026",1240000,"in|Aprovada"],["MED-1181|OS-2607","Diego Alves","Nov/2026",423300,"wa|A aprovar"],["MED-1176|OS-2622","Carla Nunes","Out/2026",754000,"ok|Faturada"]]},
+"CRM e Vendas":{d:"Funil comercial com probabilidade ponderada e próximos passos.",k:[["Pipeline aberto","R$ 14,6 mi","31 oportunidades",""],["Ponderado","R$ 5,3 mi","+R$ 640 mil","up"],["Taxa de conversão","27%","+3 p.p.","up"],["Propostas a vencer","6","em 7 dias","dn"]],c:"Oportunidade:m|Responsável:u|Valor:$|Probabilidade:p|Etapa:s",r:[["Usina solar|Frigorífico Cacoal Sul","Marina Souza",2850000,60,"in|Negociação"],["Expansão de rede|Telecom Amazônia Oeste","Diego Alves",4200000,30,"wa|Qualificação"],["Manutenção anual|Prefeitura de Vilhena","Carla Nunes",960000,85,"ok|Fechamento"],["Subestação|Distribuidora Ariquemes","Paulo Ribeiro",1450000,15,"wa|Qualificação"]]},
+"Clientes e propostas":{d:"Carteira de clientes e propostas em andamento.",k:[["Clientes ativos","86","+4 no trimestre","up"],["Propostas abertas","19","R$ 8,7 mi",""],["Taxa de aprovação","41%","+6 p.p.","up"],["Clientes inadimplentes","3","R$ 412 mil","dn"]],c:"Cliente:m|Responsável:u|Propostas|Faturado em 12 meses:$|Situação:s",r:[["Construtora Rio Madeira|Porto Velho","Carla Nunes","3 abertas",3180000,"ok|Em dia"],["Telecom Amazônia Oeste|Ji-Paraná","Marina Souza","2 abertas",5420000,"ok|Em dia"],["Prefeitura de Vilhena|Vilhena","Diego Alves","1 aberta",1260000,"wa|Empenho pendente"],["Distribuidora Ariquemes|Ariquemes","Paulo Ribeiro","2 abertas",890000,"er|Inadimplente"]]},
+"Propostas e PO":{d:"Da proposta aprovada ao pedido de compra do cliente, sem retrabalho.",k:[["Propostas aprovadas","12","R$ 5,1 mi","up"],["PO do cliente recebidos","9","3 aguardando conferência",""],["Divergência proposta × PO","2","R$ 46 mil","dn"],["Tempo até a OS","1,8 dia","−0,4 dia","up"]],c:"Proposta:m|Responsável:u|PO do cliente|Valor:$|Situação:s",r:[["PR-3320|Telecom Amazônia Oeste","Marina Souza","PO 77120",1240000,"ok|Conferida"],["PR-3317|Construtora Rio Madeira","Carla Nunes","PO 20418",486000,"wa|Divergente"],["PR-3311|Hospital Regional de Cacoal","Marina Souza","PO 5532",268900,"in|Em conferência"],["PR-3306|Cooperativa Vale do Madeira","Carla Nunes","PO 9081",754000,"ok|Conferida"]]},
+"Contratos":{d:"Vigência, aditivos e saldo dos contratos, com alertas de renovação.",k:[["Contratos vigentes","34","R$ 27,4 mi",""],["Vencem em 60 dias","5","2 com renovação aberta","dn"],["Saldo a executar","R$ 11,2 mi","41% do total",""],["Aditivos no mês","4","R$ 380 mil",""]],c:"Contrato:m|Responsável:u|Vigência em 2026:g|Saldo:$|Situação:s",r:[["CT-0218|Telecom Amazônia Oeste","Marina Souza","0-72",2100000,"in|Vigente"],["CT-0211|Prefeitura de Vilhena","Diego Alves","20-92",640000,"wa|Vence em 45 dias"],["CT-0204|Construtora Rio Madeira","Carla Nunes","10-60",1820000,"in|Vigente"],["CT-0199|Mineração Cassiterita Norte","Paulo Ribeiro","40-100",95000,"er|Vence em 12 dias"]]},
+"Compras":{d:"Solicitações, cotações e pedidos com preço de referência e dupla aprovação.",k:[["Pedidos em aberto","27","R$ 3,4 mi",""],["Aguardando aprovação","6","2 acima de R$ 100 mil","dn"],["Economia em cotações","R$ 212 mil","6,1% sobre a referência","up"],["Entregas atrasadas","4","fornecedores a cobrar","dn"]],c:"Pedido:m|Comprador:u|Entrega|Valor:$|Situação:s",r:[["PO-2291|Eletro Norte Distribuidora","Rafael Lima","12/12",148000,"wa|Aprovação 1 de 2"],["PO-2288|Aço Rondônia Metais","Rafael Lima","09/12",96400,"in|Enviado"],["PO-2284|Cabos e Condutores Ltda.","Ana Pires","03/12",72300,"er|Atrasado"],["PO-2279|Vale Madeira Ferragens","Ana Pires","28/11",31800,"ok|Recebido"]]},
+"Estoque e compras":{d:"Saldo, ponto de pedido e giro dos itens, ligados ao MRP.",k:[["Itens com saldo","1.846","R$ 2,9 mi em estoque",""],["Abaixo do ponto de pedido","23","MRP sugere 14 compras","dn"],["Giro anual","5,2×","+0,4","up"],["Acurácia do inventário","98,7%","meta 98%","up"]],c:"Item:m|Depósito|Saldo|Custo médio:$|Situação:s",r:[["CAB-0150|Cabo flexível 150 mm²","Porto Velho","320 m",42,"er|Abaixo do ponto"],["DJ-0063|Disjuntor 63 A tripolar","Porto Velho","84 un",118,"ok|Normal"],["TR-0500|Transformador 500 kVA","Cacoal","2 un",96000,"in|Reservado"],["SPD-014|Para-raios 15 kV","Ji-Paraná","40 un",260,"wa|Próximo do mínimo"]]},
+"Frota e ativos":{d:"Veículos e equipamentos com disponibilidade, manutenção e custo por quilômetro.",k:[["Ativos operacionais","57","91% disponíveis","up"],["Em manutenção","5","2 preventivas",""],["Custo por km","R$ 2,41","−R$ 0,08","up"],["Documentos a vencer","7","em 30 dias","dn"]],c:"Ativo:m|Responsável:u|Alocação:g|Utilização:p|Situação:s",r:[["VEI-014|Picape Hilux 4×4","Diego Alves","5-80",83,"in|Em campo"],["VEI-022|Caminhão munck","Paulo Ribeiro","0-40",46,"wa|Revisão em 8 dias"],["EQP-009|Termovisor","Marina Souza","30-60",31,"ok|Disponível"],["VEI-007|Van de campo","Carla Nunes","15-95",92,"er|Em manutenção"]]},
+"Profissionais":{d:"Equipe técnica com habilitações, certificações e disponibilidade.",k:[["Profissionais ativos","64","6 terceiros",""],["Certificações a vencer","8","NR-10 e NR-35","dn"],["Disponibilidade","23%","14 pessoas",""],["Horas extras no mês","312 h","−9%","up"]],c:"Profissional:m|Função|Habilitação|Carga:p|Situação:s",r:[["Paulo Ribeiro|Matrícula 1042","Engenheiro eletricista","NR-10 e NR-35",92,"wa|NR-35 vence em 21 dias"],["Marina Souza|Matrícula 1067","Gerente de projetos","PMP",78,"ok|Regular"],["Diego Alves|Matrícula 1103","Técnico de campo","NR-10 e NR-33",66,"ok|Regular"],["Carla Nunes|Matrícula 1018","Coordenadora de contratos","Gestão de contratos",54,"ok|Regular"]]},
+"Faturamento":{d:"Faturas emitidas a partir de medições aprovadas, com impostos retidos e vencimento.",k:[["Faturado em novembro","R$ 3,74 mi","+11% vs. outubro","up"],["A faturar","R$ 1,24 mi","7 medições","dn"],["Prazo médio de emissão","2,4 dias","−0,9 dia","up"],["Retenções","R$ 186 mil","ISS, INSS e IR",""]],c:"Fatura:m|Cliente|Emissão|Valor:$|Situação:s",r:[["FT-1182|MED-1187","Telecom Amazônia Oeste","05/12",1240000,"ok|Emitida"],["FT-1179|MED-1176","Cooperativa Vale do Madeira","30/11",754000,"ok|Emitida"],["FT-1175|MED-1169","Hospital Regional de Cacoal","24/11",268900,"wa|Vence em 3 dias"],["FT-1168|MED-1158","Distribuidora Ariquemes","12/11",423300,"er|Vencida"]]},
+"Visão financeira":{d:"Posição consolidada de caixa, contas a receber e a pagar na competência aberta.",k:[["Saldo em caixa","R$ 2,01 mi","3 contas bancárias","up"],["A receber em 30 dias","R$ 3,11 mi","R$ 412 mil vencido","dn"],["A pagar em 30 dias","R$ 1,87 mi","6 em aprovação",""],["Margem de contribuição","31,4%","+1,2 p.p.","up"]],c:"Indicador:m|Realizado:$|Orçado:$|Realizado ÷ orçado:p|Situação:s",r:[["Receita bruta|Nov/2026",3740000,3500000,107,"ok|Acima do orçado"],["Custo dos serviços|Nov/2026",2210000,2150000,103,"wa|Atenção"],["Despesas administrativas|Nov/2026",486000,520000,93,"ok|Abaixo do orçado"],["Resultado operacional|Nov/2026",1044000,830000,126,"ok|Acima do orçado"]]},
+"Financeiro":{d:"Títulos a receber e a pagar em uma única fila, com vencimento e situação.",k:[["Títulos em aberto","214","R$ 6,2 mi",""],["Vencem esta semana","31","R$ 1,18 mi","dn"],["Recebido em novembro","R$ 3,02 mi","+8%","up"],["Pago em novembro","R$ 2,41 mi","−3%","up"]],c:"Título:m|Tipo|Vencimento|Valor:$|Situação:s",r:[["RC-4410|Telecom Amazônia Oeste","Receber","12/12",1240000,"in|Aberto"],["PG-2291|Eletro Norte Distribuidora","Pagar","12/12",148000,"wa|Em aprovação"],["RC-4398|Distribuidora Ariquemes","Receber","12/11",423300,"er|Vencido"],["PG-2260|Folha de dezembro","Pagar","05/12",382000,"ok|Pago"]]},
+"Tesouraria":{d:"Posição por banco, aplicações e limites, com projeção para os próximos sete dias.",k:[["Disponível hoje","R$ 2,01 mi","3 contas","up"],["Aplicações","R$ 1,40 mi","CDB a 101% do CDI",""],["Limite de crédito","R$ 900 mil","não utilizado",""],["Cobertura de caixa","38 dias","meta 30 dias","up"]],c:"Conta:m|Banco|Saldo:$|Projeção em 7 dias:$|Situação:s",r:[["Conta movimento|Final 4417","Banco do Brasil",1180000,1420000,"ok|Conciliada"],["Conta arrecadação|Final 9082","Caixa Econômica",620000,540000,"wa|14 pendências"],["Conta folha|Final 2231","Banco do Brasil",210000,40000,"in|Reservada"],["Aplicação CDB|Final 7755","Banco do Brasil",1400000,1400000,"ok|Conciliada"]]},
+"Contas a pagar":{d:"Obrigações a pagar, com dupla aprovação para valores acima da alçada.",k:[["A pagar em 30 dias","R$ 1,87 mi","46 títulos",""],["Aguardando aprovação","6","R$ 412 mil","dn"],["Pagos no prazo","97%","+2 p.p.","up"],["Descontos obtidos","R$ 14 mil","antecipações","up"]],c:"Título:m|Responsável:u|Vencimento|Valor:$|Situação:s",r:[["PG-2291|Eletro Norte Distribuidora","Rafael Lima","12/12",148000,"wa|Aprovação 1 de 2"],["PG-2288|Aço Rondônia Metais","Ana Pires","09/12",96400,"in|Aprovado"],["PG-2284|Cabos e Condutores Ltda.","Ana Pires","03/12",72300,"er|Vencido"],["PG-2276|Locadora Vale Frota","Rafael Lima","20/12",58900,"ok|Agendado"]]},
+"Caixa e conciliação":{d:"Extrato bancário conciliado com baixas e lançamentos, com sugestão automática de pares.",k:[["Conciliado","93%","1.206 de 1.297",""],["Sem par","14","extrato de 04/12","dn"],["Sugestões automáticas","9","confiança acima de 90%",""],["Diferença não explicada","R$ 1.240","3 lançamentos","dn"]],c:"Lançamento:m|Banco|Data|Valor:$|Situação:s",r:[["TED recebida|Telecom Amazônia Oeste","Banco do Brasil","04/12",754000,"ok|Par encontrado"],["PIX recebido|Cooperativa Vale do Madeira","Caixa Econômica","04/12",123500,"wa|Sugestão de 94%"],["Tarifa bancária|Pacote de serviços","Banco do Brasil","03/12",412,"er|Sem par"],["Boleto pago|Aço Rondônia Metais","Banco do Brasil","03/12",96400,"ok|Par encontrado"]]},
+"Fiscal e tributos":{d:"Documentos fiscais registrados manualmente e apuração de tributos por competência.",k:[["Documentos no mês","187","registro manual",""],["Tributos a recolher","R$ 438 mil","vence em 20/12","dn"],["Retenções na fonte","R$ 186 mil","conciliadas","up"],["Inconsistências","4","em revisão","dn"]],c:"Documento:m|Competência|Tributo|Valor:$|Situação:s",r:[["Nota 4471|Prestação de serviços","Nov/2026","ISS",74800,"ok|Registrado"],["Nota 4468|Venda de materiais","Nov/2026","ICMS",112300,"wa|Em revisão"],["Guia INSS|Retenção sobre fatura","Nov/2026","INSS",96400,"in|A recolher"],["Guia IRRF|Retenção na fonte","Nov/2026","IRRF",41200,"ok|Recolhido"]]},
+"Contabilidade":{d:"Lançamentos gerados automaticamente por origem, com partidas dobradas balanceadas.",k:[["Lançamentos no mês","1.412","98,6% automáticos",""],["Débitos = créditos","Sim","sem diferença","up"],["Pendentes de contabilização","11","R$ 1,3 mi","dn"],["Estornos","6","com justificativa",""]],c:"Lançamento:m|Origem|Competência|Valor:$|Situação:s",r:[["LC-90412|Receita de serviços","FT-1182","Nov/2026",1240000,"ok|Contabilizado"],["LC-90409|Baixa de recebível","OS-2622","Nov/2026",754000,"ok|Contabilizado"],["LC-90405|Compra de materiais","PO-2279","Nov/2026",31800,"wa|Aguardando regra"],["LC-90398|Estorno de fatura","FT-1160","Nov/2026",18600,"in|Estornado"]]},
+"Razão contábil":{d:"Saldo por conta com movimento e acesso direto ao documento de origem.",k:[["Contas com movimento","142","de 318",""],["Saldo devedor","R$ 18,4 mi","total do período",""],["Saldo credor","R$ 18,4 mi","equilibrado","up"],["Contas sem classificação","2","a revisar","dn"]],c:"Conta:m|Natureza|Débitos:$|Créditos:$|Situação:s",r:[["1.1.2.01|Clientes a receber","Devedora",3740000,2230000,"ok|Conciliada"],["1.1.1.02|Bancos conta movimento","Devedora",3020000,2540000,"ok|Conciliada"],["2.1.1.01|Fornecedores","Credora",1870000,2410000,"wa|Em revisão"],["3.1.1.01|Receita de serviços","Credora",0,3740000,"ok|Conciliada"]]},
+"Fechamentos":{d:"Checklist de encerramento da competência, com bloqueio de lançamentos retroativos.",k:[["Competência","Nov/2026","aberta",""],["Etapas concluídas","5 de 8","62%",""],["Pendências críticas","3","conciliação e rateios","dn"],["Previsão de fechamento","09/12","dentro do prazo","up"]],c:"Etapa:m|Responsável:u|Prazo|Progresso:p|Situação:s",r:[["Conciliação bancária|14 lançamentos sem par","Ana Pires","06/12",93,"wa|Em andamento"],["Rateio de custos indiretos|2 centros de custo","Rafael Lima","07/12",40,"er|Pendente"],["Apuração de tributos|ISS, INSS e IRRF","Carla Nunes","08/12",100,"ok|Concluída"],["Aprovação do controller|Dupla aprovação","Marina Souza","09/12",0,"in|Aguardando"]]}};
+function gen(m){const o=MOD[m];if(!o)return"";cur=m;const C=o.c.split("|").map(x=>x.split(":")),si=C.findIndex(c=>c[1]==="s"),T=si<0?[]:[...new Set(o.r.map(r=>r[si].split("|")[1]))];
+return hd(m,o.d,`<button class="btn">Exportar</button><button class="btn p">${ic("o",16)}Novo registro</button>`)+kp(o.k)+`<section class="card"><div class="tabs" id="gtabs">${T.length?["Todos",...T].map((t,i)=>`<button data-f="${i?t:""}" class="${i?"":"on"}">${t}</button>`).join(""):""}</div><div class="tools"><label><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gf" placeholder="Filtrar ${m.toLowerCase()}" aria-label="Filtrar"></label><span id="gn" style="margin-left:auto;align-self:center;color:var(--mu);font-size:13px"></span></div><div class="tw"><table><thead><tr>${C.map(c=>`<th class="${c[1]==="$"?"r":""}">${c[0]}</th>`).join("")}</tr></thead><tbody id="gt">${o.r.map((r,i)=>`<tr data-i="${i}" data-s="${si<0?"":r[si].split("|")[1]}" tabindex="0">${C.map((c,j)=>`<td class="${c[1]==="$"?"r":c[1]==="g"?"gt":""}">${fm(c[1],r[j])}</td>`).join("")}</tr>`).join("")}</tbody></table></div><div class="tf"><span>Dados fictícios para demonstração</span><span>Selecione uma linha para abrir o registro</span></div></section>`}
+function gwire(){const t=$("#gtabs");if(!t)return;let f="";const ap=()=>{const q=$("#gf").value.toLowerCase();let n=0;document.querySelectorAll("#gt tr").forEach(r=>{const ok=(!f||r.dataset.s===f)&&r.textContent.toLowerCase().includes(q);r.hidden=!ok;n+=ok});$("#gn").textContent=n+" registros"};
+t.onclick=e=>{const b=e.target.closest("button");if(!b)return;t.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));f=b.dataset.f;ap()};$("#gf").oninput=ap;ap();
+$("#gt").onclick=e=>{const r=e.target.closest("tr");r&&gdr(+r.dataset.i)};$("#gt").onkeydown=e=>{if(e.key==="Enter"){const r=e.target.closest("tr");r&&gdr(+r.dataset.i)}}}
+function gdr(i){const o=MOD[cur],C=o.c.split("|").map(x=>x.split(":")),r=o.r[i],u=C.findIndex(c=>c[1]==="u");
+$("#dr").innerHTML=`<div class="dr" role="dialog" aria-modal="true" aria-label="${cur}"><button class="btn" id="x" style="float:right">Fechar</button><h2>${r[0].split("|")[0]}</h2><p style="color:var(--mu);margin:0">${r[0].split("|")[1]}</p><div class="dl">${C.slice(1).map((c,j)=>c[1]==="g"?"":`<div><small>${c[0]}</small><b>${fm(c[1],r[j+1])}</b></div>`).join("")}</div><div class="acts"><button class="btn p">Abrir registro</button><button class="btn">Ver histórico</button></div><div class="tl" style="padding:18px 0 0;margin-top:22px"><div><span>Registro criado</span><small>há 12 dias · sistema</small></div><div><span>Última atualização por ${u<0?"equipe responsável":r[u]}</span><small>hoje · corr. 3b7e-a41f</small></div></div></div>`;$("#dr").hidden=false;$("#x").focus()}
+function render(m){$("#crumb").textContent=m;document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));
+$("#view").innerHTML=views[m]?views[m]():gen(m)||hd(m,"Módulo do ERP completo.")+`<section class="card"><div class="empty"><h3>Fora do escopo desta demonstração</h3><p>Este módulo existe no sistema. Abra Visão operacional, Ordens de serviço ou Fluxo de caixa para ver o novo visual.</p></div></section>`;
+$("#side").classList.remove("open");$("#scrim").classList.remove("open");history.replaceState(null,"","#"+slug(m));wire()}
+function wire(){gwire();const t=$("#tabs");if(!t)return;let f="";const ap=()=>{const q=$("#flt").value.toLowerCase();let n=0;document.querySelectorAll("#tb tr").forEach(r=>{const o=OS[r.dataset.i],ok=(!f||(f==="mine"?["Carla Nunes"].includes(o[4]):r.dataset.f===f))&&o.join(" ").toLowerCase().includes(q);r.hidden=!ok;n+=ok});$("#cnt").textContent=n+" ordens"};
+t.onclick=e=>{const b=e.target.closest("button");if(!b)return;t.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));f=b.dataset.f;ap()};$("#flt").oninput=ap;ap();
+$("#tb").onclick=e=>{const r=e.target.closest("tr");r&&drawer(+r.dataset.i)};$("#tb").onkeydown=e=>{if(e.key==="Enter"){const r=e.target.closest("tr");r&&drawer(+r.dataset.i)}}}
+function drawer(i){const o=OS[i],s=["Autorizada","Execução","Medição","Faturamento","Recebível","Contabilização"],k=s.indexOf(o[3]);
+$("#dr").innerHTML=`<div class="dr" role="dialog" aria-modal="true" aria-label="Dossiê ${o[0]}"><button class="btn" id="x" style="float:right">Fechar</button><span class="pill ${stCls[o[7]]}">${o[8]}</span><h2>${o[0]} · ${o[1]}</h2><p style="color:var(--mu);margin:0">${o[2]}</p><div class="dl"><div><small>Valor da ordem</small><b>${brl(o[6])}</b></div><div><small>Prazo</small><b>${o[5]}/2026</b></div><div><small>Responsável</small><b>${o[4]}</b></div><div><small>Etapa atual</small><b>${o[3]}</b></div></div><small style="color:var(--mu)">Ciclo da ordem</small><div class="chain">${s.map((_,j)=>`<i class="${j<k?"d":j===k?(o[7]==="ok"?"d":"c"):""}"></i>`).join("")}</div><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mu);margin-bottom:18px"><span>Autorizada</span><span>Contabilização</span></div><div class="acts"><button class="btn p">Avançar etapa</button><button class="btn">Ver documentos</button></div><div class="tl" style="padding:18px 0 0;margin-top:22px"><div><span>Ordem autorizada pelo cliente</span><small>02/11 · Marina Souza</small></div><div><span>Equipe alocada e cronograma publicado</span><small>05/11 · Resource Planning Board</small></div><div><span>Evidências de campo anexadas (12 fotos)</span><small>27/11 · Paulo Ribeiro</small></div></div></div>`;$("#dr").hidden=false;$("#x").focus()}
+$("#dr").onclick=e=>{if(e.target.id==="dr"||e.target.id==="x")$("#dr").hidden=true};
+function pal(){const q=$("#pin").value.toLowerCase(),it=[...NAV.flatMap(g=>g[1]).map(([l,k])=>[l,k,"Módulo",()=>render(l)]),...OS.map((o,i)=>[o[0]+" · "+o[1],"o","Ordem",()=>{render("Ordens de serviço");drawer(i)}])].filter(x=>x[0].toLowerCase().includes(q)).slice(0,9);
+$("#plist").innerHTML=it.map((x,i)=>`<button data-i="${i}">${ic(x[1],17)}${x[0]}<small>${x[2]}</small></button>`).join("");$("#plist").onclick=e=>{const b=e.target.closest("button");if(b){$("#pal").hidden=true;it[+b.dataset.i][3]()}}}
+const op=()=>{$("#pal").hidden=false;$("#pin").value="";pal();$("#pin").focus()};
+$("#open-pal").onclick=op;$("#pin").oninput=pal;$("#pal").onclick=e=>{if(e.target.id==="pal")$("#pal").hidden=true};
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();op()}if(e.key==="Escape"){$("#pal").hidden=true;$("#dr").hidden=true}});
+$("#nav").onclick=e=>{const b=e.target.closest("button");b&&render(b.dataset.m)};
+$("#burger").onclick=()=>{$("#side").classList.add("open");$("#scrim").classList.add("open")};$("#scrim").onclick=()=>{$("#side").classList.remove("open");$("#scrim").classList.remove("open")};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b&&!b.closest("#nav"))render(b.dataset.m)});
+const hm=NAV.flatMap(g=>g[1]).find(x=>slug(x[0])===location.hash.slice(1));render(hm?hm[0]:"Visão operacional");
+</script>
+</body>
+</html>
