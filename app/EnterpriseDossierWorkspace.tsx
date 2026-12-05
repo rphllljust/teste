@@ -234,7 +234,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
   const reload=()=>setRevision(r=>r+1);
   const select=(id:string)=>{setDetail(null);setDetailError('');setSelectedId(id);};
   const close=()=>{setSelectedId(null);setDetail(null);setDetailError('');};
-  return <section className="enterprise-dossier" aria-label="Dossiês de processos empresariais">
+  return <section className="enterprise-dossier cisne-reference-native" aria-label="Dossiês de processos empresariais">
     <EnterprisePageHeader
       eyebrow="PROCESSOS INTEGRADOS · CISNE TIER 1"
       breadcrumb="CISNE / Gestão empresarial / Dossiês"
