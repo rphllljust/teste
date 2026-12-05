@@ -15,7 +15,8 @@ test('every business module has a real React page frame, without invented record
   if(mod.label==='Visão operacional')continue;
   const rendered=renderToStaticMarkup(createElement(
    CisneReferenceDomainFrame,
-   {page:mod.label,description:'Conteúdo operacional real',navigate:()=>{},children:createElement('div',{'data-testid':'actual-api-workspace'},'Registros reais do módulo')},
+   {page:mod.label,description:'Conteúdo operacional real',navigate:()=>{}},
+   createElement('div',{'data-testid':'actual-api-workspace'},'Registros reais do módulo'),
   ));
   assert.match(rendered,/id="cisne-reference-domain"/,'Frame missing: '+mod.label);
   assert.match(rendered,/class="cisne-reference-domain-header hd"/,'Header missing: '+mod.label);
@@ -36,7 +37,8 @@ test('every business module has a real React page frame, without invented record
 test('the operational dashboard preserves its existing reference instead of nesting a second frame',()=>{
  const html=renderToStaticMarkup(createElement(
   CisneReferenceDomainFrame,
-  {page:'Visão operacional',navigate:()=>{},children:createElement('section',{'data-testid':'actual-control-tower'},'Dados autorizados')},
+  {page:'Visão operacional',navigate:()=>{}},
+  createElement('section',{'data-testid':'actual-control-tower'},'Dados autorizados'),
  ));
  assert.match(html,/data-testid="actual-control-tower"/);
  assert.doesNotMatch(html,/cisne-reference-domain-header|cisne-reference-domain-tabs/);
