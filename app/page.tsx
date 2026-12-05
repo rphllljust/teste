@@ -2649,7 +2649,7 @@ function HomeView() {
              onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}} />
           ) : page === "CRM e Vendas" ? (
             <CRMWorkspace
-              onClients={() => navigate("Clientes e propostas")}
+              onClients={(id) => navigate("Clientes e propostas", id ?? "")}
               onProposals={(id) => navigate("Propostas e PO", id ?? "")}
             />
           ) : page === "Clientes e propostas" ? (

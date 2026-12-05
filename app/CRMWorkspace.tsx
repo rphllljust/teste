@@ -49,7 +49,7 @@ function parseMoney(input:string):number{
   return cents;
 }
 
-function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(proposalId?:string)=>void}){
+function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>void;onProposals:(proposalId?:string)=>void}){
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [loading,setLoading]=useState(true),[sending,setSending]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState<Notice|null>(null);
@@ -345,7 +345,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
               onClick={()=>{resetForms();setOpportunityLead(l);}}>Nova oportunidade <ArrowRight size={14}/></button>}
             {l.status==='qualified'&&!l.clientId&&<button className="text-button" disabled={sending}
               onClick={()=>{resetForms();setLinkClientLead(l);}}>Vincular cliente ERP</button>}
-            {l.clientId&&<span className="cisne-crm-owner">Cliente vinculado</span>}
+            {l.clientId&&<button className="text-button cisne-crm-owner" type="button" onClick={()=>onClients(l.clientId!)}>Abrir cliente vinculado <ArrowRight size={12}/></button>}
           </div>
         </div>):<div className="cisne-crm-state">Nenhum lead para o filtro atual.</div>}
         {pages?.leads.hasMore&&<p className="cisne-crm-footnote">Mais leads disponíveis nas páginas seguintes.</p>}
@@ -357,7 +357,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
             <button className="cisne-crm-deal-title" onClick={()=>void openOpportunity(o.id)} disabled={opportunityLoading}>{o.title}</button>
             <small>{o.leadCompanyName??'Lead de origem'}</small>
             <b>{money(o.amountCents)}</b>
-            {o.proposalId&&<small className="cisne-crm-proposal-linked">
+            {o.clientId&&<button className="text-button" type="button" onClick={()=>onClients(o.clientId!)}>Abrir cliente ERP <ArrowRight size={12}/></button>}
+             {o.proposalId&&<small className="cisne-crm-proposal-linked">
               Proposta ERP: {o.proposalId.slice(0,8)} · {o.proposalStatus==='draft'?'Rascunho':o.proposalStatus??'Vinculada'}
               <button className="text-button" onClick={()=>onProposals(o.proposalId!)}>Abrir proposta no CISNE <ArrowRight size={12}/></button>
             </small>}
@@ -391,7 +392,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     </nav>}
     <footer className="cisne-crm-footer">
       <span><Users size={15}/> O CRM utiliza o mesmo proprietário e o PostgreSQL do Field.</span>
-      <div><button className="text-button" onClick={onClients}>Clientes do ERP <ArrowRight size={14}/></button>
+      <div><button className="text-button" onClick={()=>onClients()}>Clientes do ERP <ArrowRight size={14}/></button>
       <button className="text-button" onClick={()=>onProposals()}>Propostas e pedidos <ArrowRight size={14}/></button></div>
     </footer>
 
@@ -405,7 +406,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           <strong>{money(selectedOpportunity.amountCents)}</strong></div>
         <section><h3>Relacionamentos</h3><dl className="cisne-crm-object-grid">
           <div><dt>Lead de origem</dt><dd>{selectedOpportunity.lead.companyName}<small>{selectedOpportunity.lead.contactName}{selectedOpportunity.lead.contactEmail?' · '+selectedOpportunity.lead.contactEmail:''}</small></dd></div>
-          <div><dt>Cliente ERP</dt><dd>{selectedOpportunity.client?.legalName??'Sem cliente vinculado'}<small>{selectedOpportunity.client?'Vínculo ativo no Field':'Necessário para gerar proposta'}</small></dd></div>
+          <div><dt>Cliente ERP</dt><dd>{selectedOpportunity.client?.legalName??'Sem cliente vinculado'}<small>{selectedOpportunity.client?'Vínculo ativo no ERP':'Necessário para gerar proposta'}</small>{selectedOpportunity.client&&<button type="button" className="text-button" onClick={()=>onClients(selectedOpportunity.client!.id)}>Abrir cadastro do cliente <ArrowRight size={12}/></button>}</dd></div>
         </dl></section>
         <section><h3>Proposta</h3>{selectedOpportunity.proposal?<div className="cisne-crm-linked-object"><strong>{selectedOpportunity.proposal.status==='draft'?'Rascunho':selectedOpportunity.proposal.status}</strong><small>{moneyScaled4(selectedOpportunity.proposal.total)} · validade {selectedOpportunity.proposal.validUntil}</small><button className="text-button" onClick={()=>onProposals(selectedOpportunity.proposal!.id)}>Abrir proposta no CISNE <ArrowRight size={12}/></button></div>:<p className="muted">Nenhuma proposta vinculada. Avance a oportunidade para “Proposta” e use a ação de geração.</p>}</section>
         <CommercialActivityWorkbench key={selectedOpportunity.id} opportunityId={selectedOpportunity.id} stage={selectedOpportunity.stage}/>
