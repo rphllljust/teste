@@ -117,21 +117,31 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const selectedResource=eligibleResources[0];
  // Empty arrays are authoritative only after every protected API returned successfully.
  const consultationReady=!loading&&readSucceeded;
- function exportPlanning(){
+ async function exportPlanning(){
   if(!consultationReady||saving)return;
-  const entries=[
-   ["Recurso","Referência","Tipo","Alocações na semana","Ordens vinculadas"],
-   ...resources.map(resource=>{
-    const associated=allocations.filter(a=>a.resourceType===resource.type&&a.resourceId===resource.id);
-    return [resource.name,resource.reference,resource.type==="professional"?"Profissional":"Ativo",
-      String(associated.length),associated.map(a=>a.orderTitle).join(" / ")];
-   }),
-  ];
-  const csv="\uFEFF"+entries.map(row=>row.map(cell=>'"'+String(cell).replaceAll('"','""')+'"').join(";")).join("\r\n");
-  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  const anchor=document.createElement("a");
-  anchor.href=url;anchor.download="cisne-planejamento-"+from+".csv";
-  document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+  setSaving(true);setError('');
+  try{
+   const filters=new URLSearchParams({from,to,resourceType:'all',status:'active'});
+   // The current allocations page is a view, never an authoritative export.
+   // The server composes the complete authorized period from one DB snapshot.
+   const response=await fetch('/api/resources/allocations/export?'+filters,{
+    credentials:'same-origin',cache:'no-store',
+   });
+   if(!response.ok){
+    const error=await response.json().catch(()=>null) as {error?:string}|null;
+    throw new Error(error?.error||'Exportação não concluída. Nenhum CSV parcial foi emitido.');
+   }
+   if(response.headers.get('X-Export-Scope')!=='all-authorized-resources')
+    throw new Error('O servidor não confirmou a completude da exportação.');
+   const blob=await response.blob();
+   const url=URL.createObjectURL(blob);
+   const anchor=document.createElement('a');
+   anchor.href=url;anchor.download='cisne-planejamento-'+from+'.csv';
+   document.body.appendChild(anchor);anchor.click();anchor.remove();
+   URL.revokeObjectURL(url);
+  }catch(cause){
+   setError(cause instanceof Error?cause.message:'Falha na exportação.');
+  }finally{setSaving(false);}
  }
 
  async function checkAvailability(){

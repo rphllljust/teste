@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { database } from '../../../db/raw';
+import {lockIdempotencyKey} from '../../../lib/api/transaction-idempotency';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext, validDate } from '../../../lib/api/http';
 import { transitions, parseAmount } from '../../../lib/domain/orders';
 import { billApprovedMeasurement } from '../../../lib/application/billing';
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
     }
 
     const result = await database().transaction(async query => {
+      await lockIdempotencyKey(query,'order_events',p.key);
       const prior = await query('SELECT request_hash,result FROM order_events WHERE id=$1', [p.key]);
       if (prior.rows.length) {
         if (prior.rows[0].request_hash !== requestHash || !prior.rows[0].result) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Chave de comando já utilizada.');

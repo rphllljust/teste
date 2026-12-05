@@ -44,8 +44,8 @@ const moneyScaled = (raw: string | null, name: string, zero = false): bigint => 
   const [whole, fraction = ''] = (minus ? raw.slice(1) : raw).split('.');
   const value = BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, '0'));
   const signed = minus ? -value : value;
-  // Existing bank_statement schema stores scaled amounts in PostgreSQL INTEGER.
-  if (signed > 2147483647n || signed < -2147483648n || (!zero && signed === 0n))
+  // BIGINT on disk; keep values inside the safe-integer bound of downstream number consumers.
+  if (signed > BigInt(Number.MAX_SAFE_INTEGER) || signed < -BigInt(Number.MAX_SAFE_INTEGER) || (!zero && signed === 0n))
     throw new OfxImportError('Valor fora da capacidade do livro bancário: ' + name + '.');
   return signed;
 };
@@ -94,7 +94,7 @@ export function parseOfxBankStatement(source: string): OfxStatement {
     return { externalKey, bookedDate, amount: moneyInput(amount), description };
   });
   const openingScaled = closingScaled - movementTotal;
-  if (openingScaled > 2147483647n || openingScaled < -2147483648n)
+  if (openingScaled > BigInt(Number.MAX_SAFE_INTEGER) || openingScaled < -BigInt(Number.MAX_SAFE_INTEGER))
     throw new OfxImportError('Saldo inicial derivado excede a capacidade do livro bancário.');
   return {
     accountReference, periodStart, periodEnd,
