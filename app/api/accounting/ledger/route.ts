@@ -82,7 +82,7 @@ export async function GET(request:Request){
     normalSide:debitNormal?'debit':'credit',moneyScale:4,
    },
    period:{from:from||null,to:to||null},
-   emptyState:sourceCount===0?'source-empty':total===0?'period-empty':results[2].results.length<=((p.page-1)*25)?'page-empty':null,
+   emptyState:sourceCount===0?'source-empty':total===0?'period-empty':results[2].results.length===0?'page-empty':null,
    warnings:['Saldos por natureza da conta e competência efetiva. Estornos publicados compõem o movimento com sinal contábil próprio.'],
    generatedAt:new Date().toISOString(),
   },context);
