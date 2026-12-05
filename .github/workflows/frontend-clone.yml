@@ -26,3 +26,16 @@ jobs:
       - name: Build
         working-directory: frontend-clone
         run: npm run build
+      - name: Install browser runtime
+        working-directory: frontend-clone
+        run: npx playwright install --with-deps chromium
+      - name: Smoke-test 34 mapped screens at four viewport sizes
+        working-directory: frontend-clone
+        run: npm run test:browser
+      - name: Preserve clone-only screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-clone-screenshots
+          path: frontend-clone/test-results/screenshots/
+          if-no-files-found: ignore
