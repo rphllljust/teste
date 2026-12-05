@@ -37,6 +37,7 @@ import {GET as fulfillment} from '../../app/api/enterprise/tenants/[id]/service-
 import {POST as inventoryPost} from '../../app/api/inventory/route';
 import {POST as procurementCommandWave12} from '../../app/api/procurement/[id]/commands/route';
 import {POST as allocateResource} from '../../app/api/resources/allocations/route';
+import {validateEmployeeInbox} from '../../app/ServiceNeedsWorkspace';
 
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)throw new Error('Service need integration requires disposable PostgreSQL');
 const u=new URL(process.env.DATABASE_URL);
@@ -408,6 +409,14 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const assignmentId=asg.body.assignmentId as string;
  let inbox=await (await inboxGet(get(employee),tp(tenantA))).json() as any;
  assert.deepEqual(inbox.items[0].events,['assigned']);
+ assert.deepEqual(validateEmployeeInbox(inbox)[0].events,['assigned'],
+  'UI must preserve newly assigned work without ever inventing received or viewed events');
+ assert.equal((await inboxGet(get(otherOwner),tp(tenantA))).status,404,
+  'owner of another company cannot enumerate field work in this company');
+ const controllerInbox=await inboxGet(get(abrahim),tp(tenantA));
+ assert.equal(controllerInbox.status,200);
+ assert.equal(validateEmployeeInbox(await controllerInbox.json()).length,0,
+  'controller access cannot impersonate the individual worker inbox');
  assert.ok(!('commercialLimitCents' in inbox.items[0])&&!('commercialTerms' in inbox.items[0]));
  assert.equal((await (await inboxGet(get(employee2),tp(tenantA))).json() as any).items.length,0,'other employee sees nothing');
  // (7) execution only after receipt, only by the assigned employee
@@ -499,6 +508,22 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
   [tenantA,employee2,professional2,abrahim]);
  await pool.query('INSERT INTO svc_assignments(id,tenant_id,need_id,employee_actor_id,assigned_by_actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6)',
   [secondAssignmentId,tenantA,needId,employee2,abrahim,now]);
+ // Real PostgreSQL array_agg returns NULL before any inbox event. Prove that the
+ // authorized worker sees the new assignment and the frontend normalizes only events.
+ const colleagueCredentials=await hashPersonalPassword('CI-Synthetic-Second-Worker-Personal-Login');
+ await pool.query('INSERT INTO cisne_login_accounts(actor_id,login_handle,salt,password_hash) VALUES($1,$2,$3,$4)',
+  [employee2,'ci-second-'+employee2.slice(0,8),colleagueCredentials.salt,colleagueCredentials.hash]);
+ const untouched=await inboxGet(get(employee2),tp(tenantA));
+ assert.equal(untouched.status,200);
+ const rawInbox=await untouched.json() as {items:Array<{assignmentId:string;needId:string;events:string[]|null}>};
+ const untouchedAssignment=rawInbox.items.find(item=>item.assignmentId===secondAssignmentId);
+ assert.ok(untouchedAssignment,'a newly assigned individual must find their own persisted work');
+ assert.equal(untouchedAssignment.events,null,'an untouched assignment has no activity rows in PostgreSQL');
+ const normalized=validateEmployeeInbox(rawInbox);
+ assert.deepEqual(normalized.find(item=>item.assignmentId===secondAssignmentId)?.events,[],
+  'no-event assignments must display without pretending they were viewed or accepted');
+ assert.equal((await inboxGet(get(otherOwner),tp(tenantA))).status,404);
+ assert.equal((await inboxGet(get(employee),tp(tenantB))).status,404);
  await pool.query("INSERT INTO svc_evidence_files(id,tenant_id,need_id,assignment_id,category,filename,mime_type,byte_size,sha256,contents,uploaded_by_actor_id) VALUES($1,$2,$3,$4,'field','colleague.pdf','application/pdf',$5,$6,$7,$8)",
   [randomUUID(),tenantA,needId,secondAssignmentId,pdfEvidence.length,createHash('sha256').update(pdfEvidence).digest('hex'),pdfEvidence,employee2]);
  const secondFieldId=(await pool.query("SELECT id FROM svc_evidence_files WHERE tenant_id=$1 AND need_id=$2 AND assignment_id=$3",[tenantA,needId,secondAssignmentId])).rows[0].id as string;
