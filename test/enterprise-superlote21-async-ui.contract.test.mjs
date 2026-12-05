@@ -4,12 +4,12 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
 test('list reports cancel superseded authorized requests in seven enterprise domains',()=>{
- for(const module of ['Assets','Professionals','Clients','Execution','Accounting','Collections','PaymentRuns']){
-  const source=read('app/'+module+'Workspace.tsx');
-  assert.match(source,/new AbortController\(\)/,module);
-  assert.match(source,/\.abort\(\)/,module);
-  assert.match(source,/signal:controller\.signal/,module);
-  assert.match(source,/controller\.signal\.aborted/,module);
+ for(const workspace of ['Assets','Professionals','Clients','Execution','Accounting','Collections','PaymentRuns']){
+  const source=read('app/'+workspace+'Workspace.tsx');
+  assert.match(source,/new AbortController\(\)/,workspace);
+  assert.match(source,/\.abort\(\)/,workspace);
+  assert.match(source,/signal:controller\.signal/,workspace);
+  assert.match(source,/controller\.signal\.aborted/,workspace);
  }
 });
 
