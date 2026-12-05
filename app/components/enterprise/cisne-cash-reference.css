@@ -47,3 +47,8 @@
 #cisne-reference-domain .cisne-cash-detail-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;color:#587078;font-size:12px;border-top:1px solid #d8e2e5}
 @media(max-width:1150px){#cisne-reference-domain .cisne-cash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#cisne-reference-domain .cisne-cash-kpi:nth-child(3){border-left:0;border-top:1px solid #d8e2e5}#cisne-reference-domain .cisne-cash-kpi:nth-child(4){border-top:1px solid #d8e2e5}}
 @media(max-width:650px){#cisne-reference-domain .cisne-cash-kpis{grid-template-columns:1fr}#cisne-reference-domain .cisne-cash-kpi+.cisne-cash-kpi{border-left:0;border-top:1px solid #d8e2e5}#cisne-reference-domain .cisne-cash-card-title{align-items:flex-start;flex-direction:column}#cisne-reference-domain .cisne-cash-date-tools label{flex:1 1 100%}#cisne-reference-domain .cisne-cash-date-tools input{flex:1}}
+
+#cisne-reference-domain .cisne-cash-empty-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:12px}
+#cisne-reference-domain .cisne-cash-empty-actions button{min-height:36px;padding:7px 12px;border:1px solid #d8e2e5;border-radius:8px;background:#fff;color:#13303a;font-size:13px}
+#cisne-reference-domain .cisne-cash-detail-card>.finance-scenario-disclosure{margin:0!important;padding:10px 20px 20px;border:0;border-radius:0;box-shadow:none}
+#cisne-reference-domain .cisne-cash-detail-card>.finance-source-disclosure{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}

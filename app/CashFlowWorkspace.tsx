@@ -128,7 +128,7 @@ export default function CashFlowWorkspace({onNavigate}:{onNavigate:(module:strin
       <polyline points={chart.linePoints} className="cisne-cash-net-line" fill="none"/>
      </svg>
     </div>:<div className="cisne-cash-chart-state" role="status">
-     Nenhuma movimentação registrada no período. Sem documentos autorizados, não há valores a projetar.
+     <div><p>Nenhuma movimentação registrada no período. Sem documentos autorizados, não há valores a projetar.</p><div className="cisne-cash-empty-actions"><button type="button" className="secondary" onClick={()=>onNavigate('Financeiro')}>Consultar recebíveis</button><button type="button" className="secondary" onClick={()=>onNavigate('Contas a pagar')}>Consultar obrigações</button></div></div>
     </div>}
    <footer className="cisne-cash-source-note">
     Gráfico calculado exclusivamente com lançamentos retornados pela API. A linha mostra o líquido acumulado do período, não o saldo disponível da conta.
@@ -154,13 +154,17 @@ export default function CashFlowWorkspace({onNavigate}:{onNavigate:(module:strin
       <td className="amount">{amount(row.netProjected)}</td>
      </tr>)}</tbody></table>
    </div>:<div className="cisne-cash-table-empty" role="status">{loading?'Carregando lançamentos…':error?'Consulta não autorizada ou indisponível.':'Nenhum lançamento no período consultado.'}</div>)}
-   {detailTab==='scenario'&&(data?<CashFlowScenarioWorkbench rows={data.items} to={data.to}/>:<div className="cisne-cash-table-empty">Simulações exigem dados financeiros autenticados.</div>)}
-   {detailTab==='source'&&<div className="cisne-cash-disclosure" id="cashflow-source">
+   {detailTab==='scenario'&&<details id="cashflow-scenario-wrapper" className="finance-scenario-disclosure" open>
+    <summary>Simular atraso de recebimentos · Cenários de 7, 15 e 30 dias</summary>
+    {data&&data.items.length?<CashFlowScenarioWorkbench rows={data.items} to={data.to}/>:
+      <div className="cisne-cash-table-empty">Simulações exigem movimentações financeiras autenticadas.</div>}
+   </details>}
+   {detailTab==='source'&&<details open className="finance-source-disclosure cisne-cash-disclosure" id="cashflow-source"><summary>Fonte, premissas e limitações</summary>
      <p>Último extrato documentado: <strong>{data?amount(data.openingBankBalanceScaled):'—'}</strong>{data?.latestBankStatement&&<span> · Conta {data.latestBankStatement.accountReference} · Corte {data.latestBankStatement.periodEnd}</span>}</p>
      <p>O último extrato não representa saldo consolidado nem disponibilidade em tempo real.</p>
      {data?.warnings.map(w=><p key={w}>{w}</p>)}
      <button type="button" className="secondary" onClick={()=>onNavigate('Tesouraria')}>Consultar origem bancária</button>
-    </div>}
+    </details>}
    <footer className="cisne-cash-detail-footer">
     <span>{data?data.items.length+' dias documentados':'Resultado indisponível'}</span>
     <span>Dados persistidos · BRL · sem projeção fictícia</span>
