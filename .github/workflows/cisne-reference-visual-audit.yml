@@ -13,7 +13,7 @@ permissions:
 jobs:
   compare-live-shell-to-reference:
     name: Compare reference HTML to staging across ERP modules
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Chromium 1.55 is supported here; ubuntu-latest is 26.04
     timeout-minutes: 15
     steps:
       - name: Checkout reference
