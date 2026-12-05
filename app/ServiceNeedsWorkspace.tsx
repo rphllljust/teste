@@ -32,12 +32,19 @@ async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
 }
 /** Refuse malformed personal inboxes rather than replacing assigned work with a false empty state. */
 export function validateEmployeeInbox(value:unknown):InboxItem[]{
- const data=value as {items?:InboxItem[]}|null;
- if(!Array.isArray(data?.items)||data.items.some(item=>
-  typeof item?.assignmentId!=='string'||!item.assignmentId||
-  typeof item.needId!=='string'||!item.needId||!Array.isArray(item.events)||
-  typeof item.status!=='string'))throw Error('Caixa pessoal retornou atribuições inválidas.');
- return data.items;
+ const data=value as {items?:Array<Omit<InboxItem,'events'>&{events:string[]|null}>}|null;
+ if(!Array.isArray(data?.items))throw Error('Caixa pessoal retornou atribuições inválidas.');
+ // PostgreSQL array_agg returns NULL for an assignment with no events yet.
+ // This is a valid new assignment, not a missing or failed authorization.
+ return data.items.map(item=>{
+  const events=item?.events===null?[]:item?.events;
+  if(typeof item?.assignmentId!=='string'||!item.assignmentId||
+   typeof item.needId!=='string'||!item.needId||!Array.isArray(events)||
+   !events.every(event=>typeof event==='string')||
+   typeof item.status!=='string')
+   throw Error('Caixa pessoal retornou atribuições inválidas.');
+  return {...item,events};
+ });
 }
 export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:'needs'|'inbox';onOpenOrder?:(id:string)=>void}){
  const [tenants,setTenants]=useState<Tenant[]>([]);
@@ -200,7 +207,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   </div>
   {tenantId&&mode==='inbox'&&<div className="enterprise-governance-panel">
    <h2>Ordens atribuídas a esta identidade</h2>
-   {!loading&&!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta. {tenant?.role!=='operator'?'A sessão atual é de controlador: para executar, encerre-a e entre com a conta individual do operador.':'Esta conta de operador ainda não recebeu nenhuma OS liberada.'}</p>}
+   {!loading&&!error&&!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta. {tenant?.role!=='operator'?'A sessão atual é de controlador: para executar, encerre-a e entre com a conta individual do operador.':'Esta conta de operador ainda não recebeu nenhuma OS liberada.'}</p>}
    {inbox.map(x=><article key={x.assignmentId} className="enterprise-governance-panel">
     <strong>{x.clientName}</strong><p>{x.serviceDescription}</p>
     <p>{x.location} · {x.requestedDate} · {x.status} · {x.events.join(' → ')}</p>
@@ -257,7 +264,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
     </form>
     {loading&&<p role="status">Consultando necessidades da empresa…</p>}
     {pageInfo&&<p>Mostrando página {pageInfo.page} de {Math.max(1,Math.ceil(pageInfo.total/pageInfo.pageSize))} · {items.length} registros nesta página · {pageInfo.total} registros no filtro.</p>}
-    {!loading&&!items.length&&<p role="status">{appliedSearch?'Nenhuma necessidade corresponde à pesquisa. Limpe o filtro para consultar todas as necessidades.':'Nenhuma necessidade disponível para esta identidade nesta empresa. '+(tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.')}</p>}
+    {!loading&&!error&&!items.length&&<p role="status">{appliedSearch?'Nenhuma necessidade corresponde à pesquisa. Limpe o filtro para consultar todas as necessidades.':'Nenhuma necessidade disponível para esta identidade nesta empresa. '+(tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.')}</p>}
     <div role="list" className="enterprise-governance-layout">
      {items.map(n=><button type="button" role="listitem" key={n.id} disabled={pending} aria-pressed={selected===n.id} className={selected===n.id?'primary':'secondary'}
       onClick={()=>{setSelected(n.id);setDetail(null);setAssignmentCandidates(null);setEmployeeId('');setNotice('');}}>
