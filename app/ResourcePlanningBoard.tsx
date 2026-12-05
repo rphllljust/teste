@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef, type FormEvent } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, HardHat, RefreshCw, Search, Truck, Plus, X, AlertTriangle } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, HardHat, Search, Truck, Plus, X, AlertTriangle } from "lucide-react";
 import { EnterprisePageHeader, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
 import {loadEveryEnterprisePage} from "../lib/api/enterprise-client-pagination";
 import {indexAllocationsByResource} from "../lib/ui/allocation-resource-index";
@@ -111,14 +111,12 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const visible=useMemo(()=>resources.filter(r=>(typeFilter==="all"||r.type===typeFilter)&&
    (r.name+" "+r.reference+" "+r.detail).toLocaleLowerCase("pt-BR").includes(resourceQuery.trim().toLocaleLowerCase("pt-BR"))),[resources,typeFilter,resourceQuery]);
  const openOrders=useMemo(()=>orders.filter(o=>allowedOrder.has(o.status.toLowerCase())),[orders]);
- const allocatedResources=new Set(allocations.map(a=>a.resourceType+":"+a.resourceId));
  const mapped=useMemo(()=>indexAllocationsByResource(allocations),[allocations]);
  const activeResources=resources.filter(r=>r.status==="active");
  const eligibleResources=activeResources.filter(r=>r.type+":"+r.id===resourceId);
  const selectedResource=eligibleResources[0];
  // Empty arrays are authoritative only after every protected API returned successfully.
  const consultationReady=!loading&&readSucceeded;
- const countLabel=(count:number)=>consultationReady?count.toLocaleString("pt-BR"):"—";
  function exportPlanning(){
   if(!consultationReady||saving)return;
   const entries=[
