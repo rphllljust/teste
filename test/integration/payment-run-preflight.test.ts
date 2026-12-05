@@ -141,3 +141,67 @@ test('preflight is owner scoped, read only and flags actual state transitions',a
   'closed-period cancellation replay does not issue extra payments, events or mutate history');
 
 });
+
+
+test('posted payment-run replay certifies immutable payment IDs and refuses divergent or foreign commands',async()=>{
+ const actor=randomUUID(),foreign=randomUUID(),payableId=randomUUID(),runId=randomUUID();
+ const paymentDate='2098-07-07',closedId=randomUUID(),now=new Date().toISOString();
+ const send=(who:string,data:object)=>commandPaymentRun(
+  on(who,'/api/finance/payment-runs/'+runId+'/commands',data),
+  {params:Promise.resolve({id:runId})});
+ try{
+  await pool.query('INSERT INTO payables(id,supplier,source_reference,description,amount,due_date,created_at,actor_id,request_hash,correlation_id) '+
+   'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+   [payableId,'CI PAYMENT RUN','CI-SIGNED-RECEIPT','CI durable receipt',150000,'2098-08-07',now,actor,'ci','receipt']);
+  const prepared=await prepare(on(actor,'/api/finance/payment-runs',{
+   id:runId,reference:'CI confirmed execution',effectiveDate:paymentDate,
+   items:[{payableId,amount:'15.0000'}],
+  }));
+  assert.equal(prepared.status,201,JSON.stringify(await prepared.clone().json()));
+  const command={key:randomUUID(),action:'execute',expectedVersion:1};
+  const accepted=await send(actor,command);
+  assert.equal(accepted.status,201,JSON.stringify(await accepted.clone().json()));
+  const acceptedResult=await accepted.json() as {
+   status:string;replayed:boolean;payments:Array<{id:string}>;
+  };
+  assert.equal(acceptedResult.replayed,false);
+  assert.equal(acceptedResult.payments.length,1);
+  const originalId=acceptedResult.payments[0].id;
+  const receipt=await pool.query(
+   "SELECT metadata FROM finance_payment_run_events WHERE run_id=$1 AND action='posted'",[runId]);
+  assert.equal(receipt.rowCount,1);
+  assert.deepEqual(receipt.rows[0].metadata.paymentIds,[originalId]);
+  assert.equal(receipt.rows[0].metadata.paymentCount,1);
+  // Close the effective period in disposable CI PostgreSQL: a retry is an
+  // immutable receipt and must not attempt a second business posting.
+  await pool.query("INSERT INTO finance_period_closes(id,period_start,period_end,status,actor_id,request_hash,correlation_id,closed_at) "+
+   "VALUES($1,'2098-07-01','2098-07-31','closed',$2,'ci','ci',$3)",[closedId,actor,now]);
+  const retry=await send(actor,command);
+  assert.equal(retry.status,200,JSON.stringify(await retry.clone().json()));
+  const replay=await retry.json() as {
+   status:string;replayed:boolean;paymentCount:number;paymentIds:string[];
+  };
+  assert.deepEqual({status:replay.status,replayed:replay.replayed,
+   paymentCount:replay.paymentCount,paymentIds:replay.paymentIds},
+   {status:'posted',replayed:true,paymentCount:1,paymentIds:[originalId]});
+  const conflict=await send(actor,{...command,key:randomUUID()});
+  assert.equal(conflict.status,409);
+  const divergent=await send(actor,{...command,expectedVersion:2});
+  assert.equal(divergent.status,409);
+  assert.equal((await send(foreign,command)).status,404);
+  const unchanged=await pool.query(
+   "SELECT r.status,r.row_version,"+
+   "(SELECT COUNT(*)::int FROM finance_payment_run_events e WHERE e.run_id=r.id AND e.action='posted') AS posts,"+
+   "(SELECT COUNT(*)::int FROM payable_payments p JOIN finance_payment_run_items i ON i.payment_key=p.id WHERE i.run_id=r.id) AS payments "+
+   'FROM finance_payment_runs r WHERE r.id=$1',[runId]);
+  assert.deepEqual(unchanged.rows[0],{status:'posted',row_version:2,posts:1,payments:1});
+ }finally{
+  await pool.query('DELETE FROM finance_period_closes WHERE id=$1',[closedId]);
+  await pool.query('DELETE FROM finance_payment_run_events WHERE run_id=$1',[runId]);
+  await pool.query('DELETE FROM payable_payments WHERE payable_id=$1',[payableId]);
+  await pool.query('DELETE FROM finance_payment_run_items WHERE run_id=$1',[runId]);
+  await pool.query('DELETE FROM finance_payment_runs WHERE id=$1',[runId]);
+  await pool.query('DELETE FROM finance_audit_events WHERE actor_id=$1',[actor]);
+  await pool.query('DELETE FROM payables WHERE id=$1',[payableId]);
+ }
+});
