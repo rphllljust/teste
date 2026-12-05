@@ -74,8 +74,7 @@ export default function CashFlowWorkspace({onNavigate}:{onNavigate:(module:strin
   const width=Math.max(800,weekly.length*60+100);
   const ceiling=weekly.reduce((max,row)=>row.inflow>max?row.inflow:row.outflow>max?row.outflow:max,0n);
   const height=(value:bigint)=>ceiling>0n?Number((value>0n?value:0n)*206n/ceiling):0;
-  let total=0n;
-  const balances=weekly.map(row=>{total+=row.net;return total;});
+  const balances=weekly.map((_,index)=>weekly.slice(0,index+1).reduce((sum,row)=>sum+row.net,0n));
   const smallest=balances.reduce((v,n)=>n<v?n:v,0n);
   const largest=balances.reduce((v,n)=>n>v?n:v,0n);
   const range=largest-smallest;
