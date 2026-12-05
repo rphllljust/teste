@@ -17,7 +17,8 @@ export async function loadEveryEnterprisePage<T extends {id:string}>(endpoint:st
   if(data.pageInfo.page!==undefined&&data.pageInfo.page!==page)throw Error('Página devolvida é diferente da solicitada.');
   for(const item of batch){
    if(!item||typeof item.id!=='string')throw Error('Registro sem identificador.');
-   if(!seen.has(item.id)){seen.add(item.id);rows.push(item);}
+   if(seen.has(item.id))throw Error('Consulta empresarial inconsistente: registro repetido em páginas diferentes. Atualize a consulta.');
+   seen.add(item.id);rows.push(item);
   }
   if(!data.pageInfo.hasMore)return rows;
   if(batch.length===0)throw Error('Paginação empresarial sem avanço.');
