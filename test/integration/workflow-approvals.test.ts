@@ -12,7 +12,7 @@ if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for wor
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
 const requester = randomUUID();
-const approver = randomUUID();
+const approver = 'ci-approver-'+randomUUID(); // Real login actor IDs are not guaranteed to be UUIDs.
 const stranger = randomUUID();
 const approvalId = randomUUID();
 const entityId = randomUUID();
