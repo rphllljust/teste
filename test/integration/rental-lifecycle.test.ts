@@ -56,7 +56,7 @@ test('contract rental locks real asset; delivery, return, execution and OS measu
   'OS completion requires the asset actually returned');
  const returned=await send({action:'return',key:randomUUID(),id:rental,expectedVersion:2,meterMilli:15500});
  assert.equal(returned.status,200,JSON.stringify(await returned.clone().json()));
- const receipt=await returned.json();
+ const receipt=(await returned.json()) as {executionEntryId:string;usageQuantityScaled:string};
  assert.equal(receipt.executionEntryId.length,36);
  assert.equal(receipt.usageQuantityScaled,'3000000');
  assert.equal((await pool.query('SELECT status,row_version FROM resource_allocations WHERE id=$1',[alloc])).rows[0].status,'released');
@@ -74,9 +74,9 @@ test('contract rental locks real asset; delivery, return, execution and OS measu
  })}),actor),{params:Promise.resolve({id:order})});
  assert.equal(duplicate.status,409,'one real execution report cannot be measured twice');
  const own=await GET(setTestIdentity(new Request('http://localhost/api/rentals'),actor));
- assert.equal(own.status,200);assert.equal((await own.json()).items[0].executionEntryId,receipt.executionEntryId);
+ assert.equal(own.status,200);assert.equal(((await own.json()) as {items:Array<{executionEntryId:string}>}).items[0].executionEntryId,receipt.executionEntryId);
  const outsider=await GET(setTestIdentity(new Request('http://localhost/api/rentals'),foreign));
- assert.equal(outsider.status,200);assert.equal((await outsider.json()).items.length,0);
+ assert.equal(outsider.status,200);assert.equal(((await outsider.json()) as {items:unknown[]}).items.length,0);
  assert.equal((await pool.query('SELECT count(*)::int n FROM rental_job_events WHERE rental_id=$1',[rental])).rows[0].n,3);
  await assert.rejects(pool.query('DELETE FROM rental_job_events WHERE rental_id=$1',[rental]),/CISNE_SERVICE_NEED_APPEND_ONLY/);
 });
