@@ -14,7 +14,7 @@ if(!['127.0.0.1','localhost'].includes(uri.hostname)||!['/cisne_test','/cisne_ci
  throw Error('NO-GO: refusing monetary writes outside disposable PostgreSQL');
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:4});
 const actor=randomUUID(),debitAccount=randomUUID(),creditAccount=randomUUID();
-const inserted=[];
+const inserted:string[]=[];
 after(async()=>{
  try{
   await pool.query('DELETE FROM business_commands WHERE actor_id=$1 AND entity_type=$2',[actor,'accountingJournal']);
