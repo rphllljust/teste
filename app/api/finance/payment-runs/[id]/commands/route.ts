@@ -20,8 +20,29 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    const fetched=await query('SELECT * FROM finance_payment_runs WHERE id=$1 AND actor_id=$2 FOR UPDATE',[id,context!.actorId]);
    if(!fetched.rowCount)throw new ApiError(404,'NOT_FOUND','Lote indisponível.');
    const run=fetched.rows[0];
-   if(run.status==='posted'&&input.action==='execute'&&run.execution_key===input.key&&run.execution_hash===hash)
-    return {id,status:'posted',replayed:true,paymentCount:null};
+   if(run.status==='posted'&&input.action==='execute'&&run.execution_key===input.key&&run.execution_hash===hash){
+    // Reconstruct the original durable outcome from its immutable event.
+    // Never report a fake/null payment count after a successful execution.
+    const posted=await query(
+     "SELECT metadata FROM finance_payment_run_events WHERE run_id=$1 AND actor_id=$2 "+
+     "AND action='posted' AND request_hash=$3 ORDER BY created_at ASC LIMIT 1",
+     [id,context!.actorId,hash]);
+    if(!posted.rowCount)throw new ApiError(409,'PAYMENT_RUN_RECEIPT_MISSING',
+     'Lote executado sem comprovante de pagamentos. Verifique a integridade antes da repetição.');
+    const metadata=typeof posted.rows[0].metadata==='string'
+     ?JSON.parse(posted.rows[0].metadata):posted.rows[0].metadata;
+    const ids=metadata?.paymentIds;
+    if(!Array.isArray(ids)||!ids.length||!Number.isSafeInteger(metadata.paymentCount)||
+       metadata.paymentCount!==ids.length||new Set(ids).size!==ids.length)
+     throw new ApiError(409,'PAYMENT_RUN_RECEIPT_INVALID',
+      'O histórico financeiro do lote está incompleto; a repetição não pode inventar resultado.');
+    const confirmed=await query(
+     "SELECT id FROM payable_payments WHERE actor_id=$1 AND kind='payment' AND id=ANY($2::text[])",
+     [context!.actorId,ids]);
+    if(confirmed.rowCount!==ids.length)throw new ApiError(409,'PAYMENT_RUN_RECEIPT_INVALID',
+     'O recibo do lote diverge dos pagamentos persistidos.');
+    return {id,status:'posted',replayed:true,paymentCount:ids.length,paymentIds:ids};
+   }
    // An already accepted cancellation has its immutable receipt in the
    // append-only payment-run event stream. Replay only the exact actor-scoped
    // command hash (including key and expectedVersion), never a new cancel.
