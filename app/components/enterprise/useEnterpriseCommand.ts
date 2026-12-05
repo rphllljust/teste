@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useRef} from 'react';
+import {useCallback,useState} from 'react';
 
 export type EnterpriseApiError={error?:string;code?:string;correlationId?:string};
 export class EnterpriseRequestError extends Error{
@@ -46,13 +46,12 @@ export function createEnterpriseMutationController(
  return {run,reset:()=>attempts.clear()};
 }
 export function useEnterpriseCommand(){
- const controller=useRef<ReturnType<typeof createEnterpriseMutationController>|null>(null);
- if(!controller.current)controller.current=createEnterpriseMutationController(
+ const [controller]=useState(()=>createEnterpriseMutationController(
   <T,>(url:string,payload:Record<string,unknown>)=>enterpriseApi<T>(url,{method:'POST',
    headers:{'content-type':'application/json'},body:JSON.stringify(payload)})
- );
+ ));
  const run=useCallback(<T,>(url:string,body:Record<string,unknown>,options:{createId?:boolean}={}):Promise<T>=>
-  controller.current!.run<T>(url,body,options),[]);
- const reset=useCallback(()=>controller.current!.reset(),[]);
+  controller.run<T>(url,body,options),[controller]);
+ const reset=useCallback(()=>controller.reset(),[controller]);
  return {run,reset};
 }
