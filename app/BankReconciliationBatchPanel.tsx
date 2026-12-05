@@ -23,7 +23,7 @@ export function confirmedBankBatchReceipt(
  const targets=new Set<string>();
  for(const pair of submitted){
   if(!pair.lineId||!pair.targetId||!['payment','receipt'].includes(pair.targetType)||
-   !/^-?(?:0|[1-9]\\d*)$/.test(pair.amountScaled))return false;
+   !/^-?(?:0|[1-9]\d*)$/.test(pair.amountScaled))return false;
   const targetKey=pair.targetType+':'+pair.targetId;
   if(expected.has(pair.lineId)||targets.has(targetKey))return false;
   expected.set(pair.lineId,pair);targets.add(targetKey);
@@ -32,7 +32,7 @@ export function confirmedBankBatchReceipt(
   if(!item||typeof item!=='object')return false;
   const actual=item as {lineId?:unknown;targetType?:unknown;targetId?:unknown;amountScaled?:unknown};
   if(typeof actual.lineId!=='string'||typeof actual.amountScaled!=='string'||
-   !/^(?:0|[1-9]\\d*)$/.test(actual.amountScaled))return false;
+   !/^(?:0|[1-9]\d*)$/.test(actual.amountScaled))return false;
   const original=expected.get(actual.lineId);
   if(!original||original.targetType!==actual.targetType||original.targetId!==actual.targetId||
    BigInt(actual.amountScaled)!==(BigInt(original.amountScaled)<0n?-BigInt(original.amountScaled):BigInt(original.amountScaled)))
