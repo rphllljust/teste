@@ -1439,7 +1439,7 @@ function HomeView() {
         </header>
         <EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}/>
         <main
-          className={isWork ? "operational-workspace" : "business-workspace"}
+          className={(isWork ? "operational-workspace" : "business-workspace") + " cisne-reference-main"}
           data-os-mode={page === "Ordens de serviço" ? (creating ? "create" : "list") : undefined}
         >
           <EnterpriseErrorBoundary key={page}>
