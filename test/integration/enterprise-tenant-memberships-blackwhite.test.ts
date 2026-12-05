@@ -101,7 +101,7 @@ test('owner and admin can audit every membership beyond 100 without duplicate, o
  const paged=(who:string,param:string)=>readMembers(setTestIdentity(
   new Request('http://localhost/api/enterprise/tenants/'+tenant+'/members?'+param),who),route());
  const rows=await db.query('SELECT actor_id FROM enterprise_tenant_memberships WHERE tenant_id=$1 ORDER BY created_at,actor_id',[tenant]);
- assert.ok(rows.rowCount>=108,'multiple role identities must exceed first page');
+ assert.ok(rows.rows.length>=108,'multiple role identities must exceed first page');
  const expected=rows.rows.map(x=>String(x.actor_id));
  const first=await paged(owner,'page=1'),second=await paged(admin,'page=2');
  assert.equal(first.status,200);
