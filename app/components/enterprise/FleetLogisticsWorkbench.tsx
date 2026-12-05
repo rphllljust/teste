@@ -14,6 +14,7 @@ type Page<T>={items:T[];orders?:T[];pageInfo:{hasMore:boolean;total?:number}};
 type Receipt={ok?:boolean;resource?:{id:string};executionEntryId?:string};
 const money4=(value:string)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value)/10000);
 const meter=(s:string)=>{const n=Number(s.replace(',','.'));if(!Number.isFinite(n)||n<0||n*1000>1e12)throw Error('Informe leitura válida, em milésimos.');return Math.round(n*1000);};
+const nonnegativeCost=(s:string)=>{const n=Number(s.replace(',','.'));if(!Number.isFinite(n)||n<0||n*10000>2147483647)throw Error('Valor de avaria inválido.');return Math.round(n*10000);};
 const rate=(s:string)=>{const n=Number(s.replace(',','.'));if(!Number.isFinite(n)||n<=0||n*10000>1e9)throw Error('Taxa contratual inválida.');return Math.round(n*10000);};
 const iso=(s:string)=>{const d=new Date(s);if(Number.isNaN(d.getTime()))throw Error('Data ou hora inválida.');return d.toISOString();};
 export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:string)=>void}){
@@ -88,13 +89,13 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
    }else if(action==='inspect'&&activeRental){
     await request('/api/rentals/inspections',{rentalId:activeRental.id,expectedRentalVersion:activeRental.rowVersion,
      stage:activeRental.status==='delivered'?'delivery':'return',condition:val('condition'),
-     notes:val('notes'),damageEstimateScaled:val('condition')==='damaged'?rate(val('damageCost')):0});
+     notes:val('notes'),damageEstimateScaled:val('condition')==='damaged'?nonnegativeCost(val('damageCost')):0});
    }else if(['depart','arrive'].includes(action)&&activeTrip){
     await request('/api/transport',{action,id:activeTrip.id,expectedVersion:activeTrip.rowVersion,odometerMilli:meter(val('meter'))});
    }else if(action==='incident'&&activeTrip){
     await request('/api/transport/occurrences',{transportId:activeTrip.id,expectedVersion:activeTrip.rowVersion,
      kind:val('kind'),severity:val('severity'),description:val('notes'),
-     estimatedCostScaled:val('damageCost')?rate(val('damageCost')):0});
+     estimatedCostScaled:nonnegativeCost(val('damageCost')||'0')});
    }else if(action==='cancel'){
     const row=mode==='rental'?activeRental:activeTrip;
     if(row)await request('/api/'+(mode==='rental'?'rentals':'transport'),{action:'cancel',id:row.id,expectedVersion:row.rowVersion});

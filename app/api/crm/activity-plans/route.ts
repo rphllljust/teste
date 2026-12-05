@@ -20,7 +20,7 @@ export async function GET(request:Request){
     state==='upcoming'?" AND e.status='open' AND COALESCE(p.followup_at,e.due_at)>=now()":
     state==='completed'?" AND e.status='done'":'';
    const n=await q('SELECT COUNT(*)::int n FROM crm_engagements e WHERE e.owner_id=$1'+filter,[ctx!.actorId]);
-   const rows=await q(`SELECT e.id,e.opportunity_id AS "opportunityId",o.title AS "opportunityTitle",
+   const rows=await q(`SELECT e.id,e.id AS "engagementId",e.opportunity_id AS "opportunityId",o.title AS "opportunityTitle",
     e.kind,e.subject,e.status,e.due_at AS "dueAt",e.row_version AS "activityVersion",
     p.priority,COALESCE(p.assignee_id,e.owner_id) AS "assigneeId",p.followup_at AS "followupAt",
     p.note,p.row_version AS "planVersion",

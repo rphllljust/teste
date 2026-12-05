@@ -20,7 +20,7 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [action,setAction]=useState<'new'|'allocate'|'reverse'|'link'|null>(null);
  const [centerId,setCenterId]=useState(()=>crypto.randomUUID()),[selected,setSelected]=useState<Center|null>(null);
- const [selectedCost,setSelectedCost]=useState<Cost|null>(null);
+ const [selectedCost,setSelectedCost]=useState<Cost|null>(null),[sourceKind,setSourceKind]=useState<'rental'|'transport'>('rental');
  const load=useCallback(async(signal?:AbortSignal)=>{
   const [centers,costs,rentals,trips,journals]=await Promise.all([
    enterpriseApi<Page<Center>>('/api/accounting/cost-centers?page='+centerPage,{signal}),
@@ -129,11 +129,11 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
    <h4>Custos realizados de locação ou transporte</h4>
    <label>Centro ativo<select name="costCenterId" required defaultValue=""><option value="" disabled>Selecione</option>
     {centers?.items.filter(c=>c.status==='active').map(c=><option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
-   <label>Origem<select name="kind" required defaultValue="rental"><option value="rental">Locação devolvida</option>
+   <label>Origem<select name="kind" required value={sourceKind} onChange={e=>setSourceKind(e.target.value as typeof sourceKind)}><option value="rental">Locação devolvida</option>
     <option value="transport">Transporte concluído</option></select></label>
    <label>Documento operacional<select name="sourceId" required defaultValue=""><option value="" disabled>Selecione</option>
-    {rentals.filter(r=>r.status==='returned').map(r=><option key={r.id} value={r.id}>Locação {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>)}
-    {transport.filter(r=>r.status==='completed').map(r=><option key={r.id} value={r.id}>Transporte {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>)}</select></label>
+    {sourceKind==='rental'?rentals.filter(r=>r.status==='returned').map(r=><option key={r.id} value={r.id}>Locação {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>):
+    transport.filter(r=>r.status==='completed').map(r=><option key={r.id} value={r.id}>Transporte {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>)}</select></label>
    <label>Data de competência<input type="date" name="effectiveOn" required/></label>
    <p>O servidor apura o valor do documento concluído, impede duplicações e verifica competência aberta.</p>
    <footer><button type="button" className="secondary" onClick={()=>setAction(null)}>Voltar</button>
