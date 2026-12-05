@@ -32,6 +32,8 @@ jobs:
           node scripts/audit-active-migrations.mjs
       - name: Reject unverified production and staging migration
         run: node --test scripts/migration-safety.test.mjs
+      - name: Require exact GitHub-green live SHA in authenticated HML runner
+        run: node --test test/hml-approved-live-release.test.mjs
       - name: Validate staging signed session and public HTTPS mutation origin
         run: node --test lib/api/http-auth.test.mjs lib/api/staging-session.test.mjs lib/api/mutation-origin.test.mjs
 
