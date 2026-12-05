@@ -24,8 +24,18 @@ test('customer purchase order registration must confirm initial version',()=>{
  assert.equal(confirmedCommercialCommandReceipt({...r,resource:{...r.resource,rowVersion:2}},'po','purchase-orders',1),false);
  assert.equal(confirmedCommercialCommandReceipt({...r,resource:{...r.resource,type:'proposal'}},'po','purchase-orders',1),false);
 });
-test('personal employee inbox rejects malformed assignment collections',()=>{
- assert.deepEqual(validateEmployeeInbox({items:[{assignmentId:'a',needId:'n',events:[],status:'released'}]}).length,1);
+test('newly assigned personal inbox work remains visible before the first event is recorded',()=>{
+ const original={items:[{assignmentId:'assignment-a',needId:'need-a',orderId:null,events:null,status:'released'}]};
+ const normalized=validateEmployeeInbox(original);
+ assert.equal(normalized.length,1);
+ assert.deepEqual(normalized[0].events,[]);
+ assert.equal(normalized[0].assignmentId,'assignment-a');
+ assert.equal(original.items[0].events,null);
+ assert.deepEqual(validateEmployeeInbox({items:[{assignmentId:'a',needId:'n',events:['received'],status:'released'}]})[0].events,['received']);
+});
+test('employee inbox fails closed on missing identity or invalid event data',()=>{
  assert.throws(()=>validateEmployeeInbox({items:null}),/Caixa pessoal/);
  assert.throws(()=>validateEmployeeInbox({items:[{assignmentId:'a',events:[],status:'released'}]}),/Caixa pessoal/);
+ assert.throws(()=>validateEmployeeInbox({items:[{assignmentId:'a',needId:'n',status:'released'}]}),/Caixa pessoal/);
+ assert.throws(()=>validateEmployeeInbox({items:[{assignmentId:'a',needId:'n',events:['received',42],status:'released'}]}),/Caixa pessoal/);
 });
