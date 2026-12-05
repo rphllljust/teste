@@ -6,6 +6,7 @@ import { EnterprisePageHeader, ErrorState, LoadingState, EmptyState } from "./co
 import {loadEveryEnterprisePage} from "../lib/api/enterprise-client-pagination";
 import {indexAllocationsByResource} from "../lib/ui/allocation-resource-index";
 import {readApiJson} from "../lib/api/client-response";
+import {verifyAllocationPage} from "../lib/ui/allocation-page-guard";
 
 type Professional={id:string;name:string;registration:string;specialty:string;department:string;status:string};
 type Asset={id:string;code:string;name:string;kind:string;location:string|null;status:string};
@@ -73,9 +74,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     fetch('/api/resources/allocations?'+range,{signal,credentials:'same-origin'}),
    ]);
    const allocationsData=await readApiJson<AllocationResult>(allocationsResponse,'Alocações indisponíveis.');
-   if(!Array.isArray(allocationsData.items)||allocationsData.pageInfo?.page!==allocationPage||
-    typeof allocationsData.pageInfo.hasMore!=='boolean'||!Number.isSafeInteger(allocationsData.pageInfo.total))
-    throw Error('Página de alocações inválida.');
+   verifyAllocationPage(allocationsData,allocationPage);
    if(!signal?.aborted){
     setPeople(professionals);setAssets(equipment);setOrders(allOrders);
     setAllocations(allocationsData.items);setAllocationInfo(allocationsData.pageInfo);
