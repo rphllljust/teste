@@ -341,3 +341,36 @@
 #cisne-reference-domain .cisne-ref-inner-worklist>.saved-views button.active{
  border-bottom-color:#0a7c80!important;color:#08666a!important;font-weight:500!important;
 }
+
+/* Responsive breakpoints copied from the supplied HTML: 1180px and 820px. */
+@media(max-width:1180px){
+ .app[data-layout-system="tier1"]>.main>.topbar .global-search{
+  width:200px!important;max-width:200px!important;
+ }
+ #cisne-reference-home .stages{grid-template-columns:repeat(3,minmax(0,1fr))!important;row-gap:18px!important}
+ #cisne-reference-home .st:nth-child(4){border-left:0!important;padding-left:0!important}
+ #cisne-reference-home .kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #cisne-reference-home .kpi:nth-child(3){border-left:0!important}
+ #cisne-reference-home .kpi:nth-child(n+3){border-top:1px solid #d8e2e5!important}
+}
+@media(max-width:820px){
+ #cisne-reference-domain,#cisne-reference-home>.page{padding:20px 14px 40px!important}
+ #cisne-reference-home .hd h1,
+ #cisne-reference-domain :is(.enterprise-page-header,.cisne-crm-heading) :is(h1,h2){
+  font-size:24px!important
+ }
+ .app[data-layout-system="tier1"]>.main>.topbar .global-search{
+  width:36px!important;max-width:36px!important;padding:0!important;justify-content:center!important;
+ }
+ #cisne-reference-home .stages{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #cisne-reference-home .st:nth-child(odd){border-left:0!important;padding-left:0!important}
+ #cisne-reference-home .st:nth-child(even){border-left:1px solid #d8e2e5!important;padding-left:16px!important}
+ #cisne-reference-home .kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #cisne-reference-home .kpi:nth-child(2){border-left:1px solid #d8e2e5!important;border-top:0!important}
+ #cisne-reference-home .kpi:nth-child(3){border-left:0!important;border-top:1px solid #d8e2e5!important}
+ #cisne-reference-home .kpi:nth-child(4){border-left:1px solid #d8e2e5!important;border-top:1px solid #d8e2e5!important}
+ #cisne-reference-home .hd{flex-direction:column;align-items:flex-start}
+}
+@media(max-width:480px){
+ #cisne-reference-domain,#cisne-reference-home>.page{padding:20px 14px 40px!important}
+}
