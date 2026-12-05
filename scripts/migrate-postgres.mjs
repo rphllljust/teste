@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import {gateStagingPredeploy} from './staging-ci-release-gate.mjs';
 import { Pool } from 'pg';
 import { PROTECTED_MIGRATION, validateRestoreAttestation, isVerifiedEmptyInstallation } from './migration-safety.mjs';
 import { assertNextcrmMigrationPreflight, NEXTCRM_BRIDGE_MIGRATIONS, NEXTCRM_BRIDGE_TABLES } from './nextcrm-migration-preflight.mjs';
+
+// Mandatory preflight: no staging DDL or data operation before exact GitHub CI attestation.
+// CI/disposable database tests have no Railway environment and run unchanged.
+await gateStagingPredeploy();
 
 // Source-controlled, append-only migrations. Neither this script nor its
 // connection string may point to the isolated NextCRM database.
