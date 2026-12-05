@@ -85,7 +85,7 @@ export async function GET(request: Request) {
      'SELECT COUNT(*)::int AS total FROM inventory_reservations WHERE owner_id=$1 AND item_id=$2',
      [context!.actorId,itemId]);
     const orders=await run(
-     "SELECT id,title FROM service_orders WHERE owner_id=$1 AND status='executing' "+
+     "SELECT id,title FROM service_orders WHERE owner_id=$1 AND status IN ('planned','authorized','executing') "+
      'ORDER BY created_at DESC,id DESC LIMIT 50',[context!.actorId]);
     return {
      item:item.rows[0] as {balance:number;reserved:number;available:number},
