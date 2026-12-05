@@ -7,6 +7,6 @@ test('MRP cancels superseded reads while preserving posted server commands',()=>
  assert.match(src,/listRequest\.current\?\.abort\(\)/);
  assert.match(src,/signal:controller\.signal/);
  assert.match(src,/!controller\.signal\.aborted/);
- assert.match(src,/return=>listRequest\.current\?\.abort\(\)/);
+ assert.match(src,/return\(\)=>listRequest\.current\?\.abort\(\)/);
  for(const command of ['approve','reject','convert']) assert.ok(src.includes("'"+command+"'"));
 });
