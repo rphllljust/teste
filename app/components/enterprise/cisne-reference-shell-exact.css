@@ -459,3 +459,19 @@
   width:100%;justify-content:flex-start;margin:0
  }
 }
+
+/* Reference tab strip: filter commands are real stateful server-side queries. */
+#cisne-reference-domain .cisne-ref-inner-worklist>.cisne-reference-status-tabs{
+ display:flex;align-items:center;gap:24px;min-height:43px;
+ padding:0 20px!important;margin:0!important;border:0!important;border-bottom:1px solid #e2e6e2!important;
+ background:white!important;overflow-x:auto
+}
+#cisne-reference-domain .cisne-ref-inner-worklist>.cisne-reference-status-tabs>button{
+ flex:none;display:inline-flex;align-items:center;min-height:43px;padding:9px 0!important;
+ border:0!important;border-bottom:2px solid transparent!important;
+ border-radius:0!important;background:transparent!important;color:#657579!important;
+ font-size:13px;font-weight:400;white-space:nowrap;box-shadow:none!important
+}
+#cisne-reference-domain .cisne-ref-inner-worklist>.cisne-reference-status-tabs>button.on{
+ border-bottom:2px solid #0a7c80!important;color:#1a2a2c!important;font-weight:600!important
+}
