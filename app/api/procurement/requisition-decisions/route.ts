@@ -76,6 +76,6 @@ export async function POST(request:Request){
      p.reason,next,hash,JSON.stringify(receipt),ctx!.correlationId]);
    return receipt;
   });
-  return respond(result,ctx,result.replayed?200:201);
+  return respond(result,ctx,200);
  }catch(e){return failure(e,ctx);}
 }
