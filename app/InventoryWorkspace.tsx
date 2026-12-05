@@ -136,10 +136,20 @@ function InventoryWorkspaceView({
     e.preventDefault();
     if (!action || saving) return;
     const f = Object.fromEntries(new FormData(e.currentTarget));
+    const reservation=action==='consume'?detail?.reservations.find(r=>
+      r.id===String(f.reservationId)&&r.status==='reserved'&&r.sourceDocumentType==='service-order'&&
+      Number(r.quantity)>Number(r.consumedQuantity)):null;
+    if(action==='consume'&&!reservation){setError('Selecione uma reserva de OS vigente e ainda não consumida.');return;}
     const data =
       action === "create"
         ? { type: "create", ...f }
-        : {
+        : action==='reserve'?{
+            type:'reserve',itemId:selected,sourceDocumentType:'service-order',
+            sourceDocumentId:f.orderId,quantity:f.quantity,reference:f.reference,
+          }:action==='consume'?{
+            type:'consume',itemId:selected,orderId:reservation!.sourceDocumentId,
+            reservationId:reservation!.id,quantity:f.quantity,reference:f.reference,
+          }:{
             type: "move",
             itemId: selected,
             direction: action,
@@ -157,10 +167,13 @@ function InventoryWorkspaceView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...data, id: retry.current.id }),
       });
+      if(r.id!==retry.current.id)throw Error('Servidor não confirmou o identificador da transação.');
       setAction(undefined);
       setNotice(
         action === "create"
           ? "Material cadastrado."
+          : action==='reserve'?"Reserva vinculada à OS e persistida."
+          : action==='consume'?"Consumo da reserva registrado na OS."
           : "Movimentação registrada.",
       );
       if (action === "create") open(r.id);
@@ -337,9 +350,17 @@ function InventoryWorkspaceView({
                   <button
                     className="secondary"
                     onClick={() => setAction("out")}
-                    disabled={item.balance <= 0}
+                    disabled={(item.available??item.balance)<=0}
                   >
                     <ArrowUpFromLine size={15} /> Registrar saída
+                  </button>
+                  <button className="secondary" onClick={() => setAction("reserve")}
+                    disabled={(item.available??item.balance)<=0||!detail?.orders.length}>
+                    Reservar para OS
+                  </button>
+                  <button className="secondary" onClick={() => setAction("consume")}
+                    disabled={!detail?.reservations.some(r=>r.status==='reserved'&&r.sourceDocumentType==='service-order'&&Number(r.quantity)>Number(r.consumedQuantity))}>
+                    Consumir reserva
                   </button>
                   <button className="primary" onClick={() => setAction("in")}>
                     <ArrowDownToLine size={15} /> Registrar entrada
@@ -556,11 +577,8 @@ function InventoryWorkspaceView({
               <div>
                 <span className="eyebrow">TRANSAÇÃO DE ESTOQUE</span>
                 <h2>
-                  {action === "create"
-                    ? "Cadastrar material"
-                    : action === "in"
-                      ? "Registrar entrada"
-                      : "Registrar saída"}
+                  {action === "create"?"Cadastrar material":action==="in"?"Registrar entrada":
+                    action==="reserve"?"Reservar para OS":action==="consume"?"Consumir reserva":"Registrar saída"}
                 </h2>
               </div>
               <button
@@ -616,11 +634,11 @@ function InventoryWorkspaceView({
                       placeholder="Ex.: NF, ajuste ou OS"
                     />
                   </label>
-                  {action === "out" && (
+                  {(action === "out"||action==='reserve') && (
                     <label>
                       OS em execução
-                      <select name="orderId">
-                        <option value="">Sem vínculo com OS</option>
+                      <select name="orderId" required={action==='reserve'}>
+                        <option value="">{action==='reserve'?'Selecione OS':'Sem vínculo com OS'}</option>
                         {detail?.orders.map((o) => (
                           <option key={o.id} value={o.id}>
                             {o.title}
@@ -629,6 +647,15 @@ function InventoryWorkspaceView({
                       </select>
                     </label>
                   )}
+                  {action==='consume'&&<label>Reserva vigente da OS
+                   <select name="reservationId" required defaultValue="">
+                    <option value="">Selecione reserva</option>
+                    {detail?.reservations.filter(r=>r.status==='reserved'&&r.sourceDocumentType==='service-order'&&
+                      Number(r.quantity)>Number(r.consumedQuantity)).map(r=><option key={r.id} value={r.id}>
+                      {r.sourceReference||r.sourceDocumentId} · restante {qty(Number(r.quantity)-Number(r.consumedQuantity))} {item?.unit}
+                    </option>)}
+                   </select>
+                  </label>}
                 </>
               )}
               <footer>
@@ -652,6 +679,8 @@ function InventoryWorkspaceView({
 }
 export default function InventoryWorkspace(props: {
   initialMaterialId?: string;
+  onOpenPurchaseOrder?:(id:string)=>void;
+  onOpenOrder?:(id:string)=>void;
 }) {
   return <InventoryWorkspaceView {...props} />;
 }
