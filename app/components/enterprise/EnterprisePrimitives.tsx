@@ -134,7 +134,7 @@ export function EnterpriseObjectSummary({
 export type EnterpriseObjectPageProps = HTMLAttributes<HTMLElement> & { title:string; header:ReactNode; sections?:Array<{id:string;label:string}>; children:ReactNode };
 export function EnterpriseObjectPage({ title, header, sections=[], children, className, ...props }: EnterpriseObjectPageProps) {
   const [activeSection, setActiveSection] = useState(sections[0]?.id ?? '');
-  const pageRef = useRef<HTMLMainElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
   const sectionIds = sections.map(section => section.id).join('|');
   useEffect(() => {
     const root = pageRef.current;
