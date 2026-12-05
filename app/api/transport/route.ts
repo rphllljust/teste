@@ -137,7 +137,8 @@ export async function POST(request:Request){
        throw new ApiError(409,'INVALID_STATE','Chegada exige viagem iniciada, OS em execução e quilometragem positiva.');
       const distance=BigInt(p.odometerMilli)-BigInt(String(row.odometer_start_milli));
       const qty=distance*1000n;
-      if(qty>BigInt(Number.MAX_SAFE_INTEGER))throw new ApiError(400,'VALIDATION_FAILED','Quilometragem excede limite.');
+      // execution_entries.quantity is PostgreSQL INT4, not JavaScript's safe integer.
+      if(qty>2147483647n)throw new ApiError(400,'VALIDATION_FAILED','Quilometragem excede a capacidade do apontamento.');
       const executionId=crypto.randomUUID();
       await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id)
        VALUES($1,$2,'report',$3,$4,$5,$6,$1,$7)`,[executionId,orderId,o.rows[0].version,now,ctx!.actorId,hash,ctx!.correlationId]);

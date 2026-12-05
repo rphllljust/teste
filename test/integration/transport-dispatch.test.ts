@@ -46,6 +46,11 @@ test('dispatch commits both resource locks, vehicle trip, real mileage, OS compl
  assert.equal((await send(depart)).status,200);
  assert.equal((await send(depart)).status,200);
  assert.equal((await orderPost({command:'complete',id:order,key:randomUUID(),version:2})).status,409);
+ const excessive=await send({action:'arrive',key:randomUUID(),id:job,expectedVersion:2,
+  odometerMilli:100000+2147484});
+ assert.equal(excessive.status,400,'oversized INT4 report must not strand the trip');
+ assert.equal((await pool.query('SELECT status FROM transport_jobs WHERE id=$1',[job])).rows[0].status,'in_transit');
+ assert.equal((await pool.query("SELECT COUNT(*)::int n FROM resource_allocations WHERE order_id=$1 AND status='active'",[order])).rows[0].n,2);
  const arrived=await send({action:'arrive',key:randomUUID(),id:job,expectedVersion:2,odometerMilli:115000});
  assert.equal(arrived.status,200,JSON.stringify(await arrived.clone().json()));
  const receipt=(await arrived.json()) as {executionEntryId:string;quantityScaled:string};

@@ -113,7 +113,8 @@ export async function POST(request:Request){
        throw new ApiError(409,'INVALID_STATE','Devolução exige equipamento entregue, OS em execução e uso positivo.');
       const difference=BigInt(p.meterMilli)-BigInt(String(job.delivery_meter_milli));
       const scaled=difference*1000n;
-      if(scaled>BigInt(Number.MAX_SAFE_INTEGER))throw new ApiError(400,'VALIDATION_FAILED','Leitura do horímetro excede limite.');
+      // execution_entries.quantity is PostgreSQL INT4, not JavaScript's safe integer.
+      if(scaled>2147483647n)throw new ApiError(400,'VALIDATION_FAILED','Horas registradas excedem a capacidade do apontamento.');
       const entryId=crypto.randomUUID(),resourceKind=asset.rows[0].kind==='vehicle'?'vehicle':'equipment';
       await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id)
        SELECT $1,$2,'report',version,$3,$4,$5,$1,$6 FROM service_orders WHERE id=$2 AND owner_id=$4`,

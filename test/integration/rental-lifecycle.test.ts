@@ -54,6 +54,11 @@ test('contract rental locks real asset; delivery, return, execution and OS measu
  assert.equal((await send(delivery)).status,200,'delivery is idempotent with exact command key');
  assert.equal((await orderPost({command:'complete',id:order,key:randomUUID(),version:2})).status,409,
   'OS completion requires the asset actually returned');
+ const excessive=await send({action:'return',key:randomUUID(),id:rental,expectedVersion:2,
+  meterMilli:12500+2147484});
+ assert.equal(excessive.status,400,'oversized INT4 report must be rejected before any write');
+ assert.equal((await pool.query('SELECT status FROM rental_jobs WHERE id=$1',[rental])).rows[0].status,'delivered');
+ assert.equal((await pool.query('SELECT status FROM resource_allocations WHERE id=$1',[alloc])).rows[0].status,'active');
  const returned=await send({action:'return',key:randomUUID(),id:rental,expectedVersion:2,meterMilli:15500});
  assert.equal(returned.status,200,JSON.stringify(await returned.clone().json()));
  const receipt=(await returned.json()) as {executionEntryId:string;usageQuantityScaled:string};
