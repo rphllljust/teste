@@ -4,6 +4,15 @@ import type {LucideIcon} from 'lucide-react';
 import {Building2,Command} from 'lucide-react';
 
 /** Business-navigation surface. Modules and permission-aware contents come from the ERP shell. */
+const referenceGroupNames:Record<string,string>={
+ 'INÍCIO E OPERAÇÃO':'Início e operação',
+ 'COMERCIAL E RELACIONAMENTO':'Comercial e relacionamento',
+ 'CONTRATOS E SUPRIMENTOS':'Contratos e suprimentos',
+ 'RECURSOS E LOGÍSTICA':'Recursos e logística',
+ 'FINANCEIRO E CONTROLADORIA':'Financeiro e controladoria',
+ 'ADMINISTRAÇÃO E GOVERNANÇA':'Administração e governança',
+};
+
 export type EnterpriseSidebarGroup={group:string;items:[string,LucideIcon][]};
 export type EnterpriseSidebarProps={
  groups:readonly EnterpriseSidebarGroup[];page:string;open:boolean;
@@ -39,7 +48,7 @@ export default function EnterpriseSidebar({
         <nav aria-label="Módulos empresariais">
           {groups.map((g) => (
             <div className="nav-group" key={g.group}>
-              <p>{g.group}</p>
+              <p>{referenceGroupNames[g.group]??g.group}</p>
               {g.items.map(([name, Icon]) => (
                 <button
                   key={name}
