@@ -26,13 +26,18 @@ export default function CommercialActivityWorkbench({opportunityId,stage}:{oppor
  const [followup,setFollowup]=useState(''),[planNote,setPlanNote]=useState('');
  const [probability,setProbability]=useState(''),[closeOn,setCloseOn]=useState('');
  const reload=useCallback(async(signal?:AbortSignal)=>{
-  const [activity,plan]=await Promise.all([
-   enterpriseApi<Page<Activity>>('/api/crm/engagements?'+new URLSearchParams({page:String(page),opportunityId}),{signal}),
-   enterpriseApi<Page<Priority>>('/api/crm/activity-plans?'+new URLSearchParams({page:'1',state:'all'}),{signal}),
-  ]);
+  const activity=await enterpriseApi<Page<Activity>>(
+   '/api/crm/engagements?'+new URLSearchParams({page:String(page),opportunityId}),{signal});
+  if(signal?.aborted)return;
+  // Load plans for this page's engagements, not the first global agenda page.
+  // Otherwise versions disappear when the user has more than 25 CRM activities.
+  const planItems=activity.items.length?
+   (await enterpriseApi<Page<Priority>>('/api/crm/activity-plans?'+new URLSearchParams({
+    page:'1',state:'all',engagementIds:activity.items.map(a=>a.id).join(',')
+   }),{signal})).items:[];
   if(signal?.aborted)return;
   setData(activity);
-  setPlans(plan.items.filter(p=>activity.items.some(a=>a.id===p.engagementId)));
+  setPlans(planItems);
   setForecast(activity.forecasts?.find(f=>f.opportunityId===opportunityId)??null);
  },[opportunityId,page]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');

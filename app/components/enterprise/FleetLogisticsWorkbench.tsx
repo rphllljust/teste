@@ -12,6 +12,11 @@ type Occurrence={id:string;transportId:string;kind:string;severity:string;descri
 type Selectable={id:string;title?:string;name?:string;code?:string;reference?:string;status:string;category?:string;kind?:string};
 type Page<T>={items:T[];orders?:T[];pageInfo:{hasMore:boolean;total?:number}};
 type Receipt={ok?:boolean;resource?:{id:string};executionEntryId?:string};
+type ReferenceKind='orders'|'contracts'|'assets'|'drivers';
+const referencePaths:Record<ReferenceKind,string>={orders:'/api/orders',contracts:'/api/contracts',
+ assets:'/api/assets',drivers:'/api/professionals'};
+const initialReferencePages=():Record<ReferenceKind,number>=>({orders:1,contracts:1,assets:1,drivers:1});
+const initialReferenceHasMore=():Record<ReferenceKind,boolean>=>({orders:false,contracts:false,assets:false,drivers:false});
 const money4=(value:string)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value)/10000);
 const meter=(s:string)=>{const n=Number(s.replace(',','.'));if(!Number.isFinite(n)||n<0||n*1000>1e12)throw Error('Informe leitura válida, em milésimos.');return Math.round(n*1000);};
 const nonnegativeCost=(s:string)=>{const n=Number(s.replace(',','.'));if(!Number.isFinite(n)||n<0||n*10000>2147483647)throw Error('Valor de avaria inválido.');return Math.round(n*10000);};
@@ -24,6 +29,9 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
  const [rental,setRental]=useState<Page<Rental>|null>(null),[trips,setTrips]=useState<Page<Transport>|null>(null);
  const [orders,setOrders]=useState<Selectable[]>([]),[contracts,setContracts]=useState<Selectable[]>([]);
  const [assets,setAssets]=useState<Selectable[]>([]),[drivers,setDrivers]=useState<Selectable[]>([]);
+ const [referencePages,setReferencePages]=useState(initialReferencePages);
+ const [referenceHasMore,setReferenceHasMore]=useState(initialReferenceHasMore);
+ const [referenceBusy,setReferenceBusy]=useState<ReferenceKind|null>(null);
  const [selectedRental,setSelectedRental]=useState<string|null>(null),[selectedTrip,setSelectedTrip]=useState<string|null>(null);
  const [inspections,setInspections]=useState<Inspection[]>([]),[occurrences,setOccurrences]=useState<Occurrence[]>([]);
  const [action,setAction]=useState<'reserve'|'schedule'|'deliver'|'return'|'cancel'|'inspect'|'depart'|'arrive'|'incident'|null>(null);
@@ -46,6 +54,9 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
   else setTrips(list as Page<Transport>);
   setOrders(sourceOrders.items??sourceOrders.orders??[]);
   setContracts(sourceContracts.items);setAssets(sourceAssets.items);setDrivers(sourceDrivers.items);
+  setReferencePages(initialReferencePages());
+  setReferenceHasMore({orders:sourceOrders.pageInfo.hasMore,contracts:sourceContracts.pageInfo.hasMore,
+   assets:sourceAssets.pageInfo.hasMore,drivers:sourceDrivers.pageInfo.hasMore});
  },[mode,page]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Operação de frota indisponível.');})
@@ -59,6 +70,24 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
    .then(x=>{if(!c.signal.aborted)setOccurrences(x.items);}).catch(()=>{if(!c.signal.aborted)setOccurrences([]);});
   return()=>c.abort();
  },[mode,selectedRental,selectedTrip,revision]);
+ // Fetch more authorised reference records when the chosen object is not on page one.
+ const loadMoreReference=async(kind:ReferenceKind)=>{
+  if(referenceBusy||loading||busy||!referenceHasMore[kind])return;
+  setReferenceBusy(kind);setError('');
+  try{
+   const next=referencePages[kind]+1;
+   const result=await enterpriseApi<Page<Selectable>>(referencePaths[kind]+'?page='+next+'&pageSize=50');
+   const rows=result.items??result.orders??[];
+   const append=(prev:Selectable[])=>[...prev,...rows.filter(x=>!prev.some(old=>old.id===x.id))];
+   if(kind==='orders')setOrders(append);
+   else if(kind==='contracts')setContracts(append);
+   else if(kind==='assets')setAssets(append);
+   else setDrivers(append);
+   setReferencePages(prev=>({...prev,[kind]:next}));
+   setReferenceHasMore(prev=>({...prev,[kind]:result.pageInfo.hasMore}));
+  }catch(e){setError(e instanceof Error?e.message:'Não foi possível carregar mais opções.');}
+  finally{setReferenceBusy(null);}
+ };
  const request=async(path:string,body:Record<string,unknown>,createId=false)=>{
   if(busy)return false;setBusy(true);setError('');setNotice('');
   try{
@@ -173,19 +202,29 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
      <option value="" disabled>Selecione OS</option>
      {orders.filter(o=>o.category===(action==='reserve'?'Locação':'Transporte')&&['authorized','executing'].includes(o.status))
       .map(o=><option value={o.id} key={o.id}>{o.title??o.id} · {o.status}</option>)}</select></label>
+    {referenceHasMore.orders&&<button type="button" className="secondary" disabled={referenceBusy!==null}
+     onClick={()=>void loadMoreReference('orders')}>Carregar mais ordens de serviço</button>
     {action==='reserve'&&<><label>Contrato ativo<select name="contractId" required defaultValue="">
      <option value="" disabled>Selecione contrato</option>
      {contracts.filter(c=>c.status==='active').map(c=><option key={c.id} value={c.id}>{c.reference??c.id}</option>)}</select></label>
+     {referenceHasMore.contracts&&<button type="button" className="secondary" disabled={referenceBusy!==null}
+      onClick={()=>void loadMoreReference('contracts')}>Carregar mais contratos</button>
      <label>Equipamento ativo<select name="assetId" required defaultValue="">
       <option value="" disabled>Selecione equipamento</option>
       {assets.filter(a=>a.status==='active').map(a=><option value={a.id} key={a.id}>{a.code} · {a.name}</option>)}</select></label>
+      {referenceHasMore.assets&&<button type="button" className="secondary" disabled={referenceBusy!==null}
+       onClick={()=>void loadMoreReference('assets')}>Carregar mais equipamentos</button>
      <label>Tarifa por hora (R$)<input name="hourlyRate" required inputMode="decimal" placeholder="50,0000"/></label></>}
     {action==='schedule'&&<><label>Veículo<select name="vehicleId" required defaultValue="">
      <option value="" disabled>Selecione veículo</option>
      {assets.filter(a=>a.status==='active'&&a.kind==='vehicle').map(a=><option value={a.id} key={a.id}>{a.code} · {a.name}</option>)}</select></label>
+     {referenceHasMore.assets&&<button type="button" className="secondary" disabled={referenceBusy!==null}
+      onClick={()=>void loadMoreReference('assets')}>Carregar mais veículos</button>
      <label>Motorista<select name="driverId" required defaultValue="">
      <option value="" disabled>Selecione responsável</option>
      {drivers.filter(d=>d.status==='active').map(d=><option value={d.id} key={d.id}>{d.name??d.id}</option>)}</select></label>
+     {referenceHasMore.drivers&&<button type="button" className="secondary" disabled={referenceBusy!==null}
+      onClick={()=>void loadMoreReference('drivers')}>Carregar mais motoristas</button>
      <label>Origem<input name="origin" required minLength={3} maxLength={200}/></label>
      <label>Destino<input name="destination" required minLength={3} maxLength={200}/></label>
      <label>Tarifa por km (R$)<input name="costPerKm" required inputMode="decimal" placeholder="85,0000"/></label></>}
