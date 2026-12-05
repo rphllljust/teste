@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { anonymousPaths } from '../scripts/verify-hml-blackbox-integration.mjs';
+import { assertDeployedRelease } from '../scripts/hml-assert-deployed-sha.mjs';
 
 const BASE='https://cisne-web-staging-staging.up.railway.app';
 const EXPECTED_SHA=process.env.CISNE_HML_EXPECT_SHA;
@@ -54,7 +55,9 @@ async function login(who){
 }
 async function run(){
   requiredEnv();
-  // Verify release via a build-identity check when exposed; never infer SHA from response branding.
+  // Bind every authenticated acceptance result to the immutable deployed SHA.
+  await assertDeployedRelease(EXPECTED_SHA);
+  issue('deployed-release-sha','APROVADO',200);
   const policy=await get('','/api/auth/staging-login');
   assert.equal(policy.status,200);
   assert.equal(policy.json?.configured,true);
