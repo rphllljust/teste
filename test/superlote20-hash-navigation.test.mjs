@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {moduleFromHash,moduleHash,moduleItems} from '../lib/navigation/catalog.ts';
 
 test('every enterprise module supports an independently reloadable deep link',()=>{
- for(const module of moduleItems){
-  const encoded=moduleHash(module.label);
-  assert.equal(moduleFromHash(encoded),module.label);
-  assert.ok(encoded.startsWith('#'),module.label);
+ for(const entry of moduleItems){
+  const encoded=moduleHash(entry.label);
+  assert.equal(moduleFromHash(encoded),entry.label);
+  assert.ok(encoded.startsWith('#'),entry.label);
  }
  assert.ok(moduleItems.some(m=>m.label==='Lotes de pagamentos'));
  assert.ok(moduleItems.some(m=>m.label==='Cobrança e inadimplência'));
