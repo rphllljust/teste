@@ -97,6 +97,7 @@ function InventoryWorkspaceView({
     [saving, setSaving] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const [contextOpen,setContextOpen]=useState(false);
   const dialog = useRef<HTMLDialogElement>(null),
     retry = useRef<{ payload: string; id: string } | null>(null);
   useEffect(() => {
@@ -268,7 +269,14 @@ function InventoryWorkspaceView({
           <small>movimentos preservam origem e auditoria</small>
         </div>
       </div>
-      <div className="inventory-layout">
+      <div className="cisne-reference-context-actions">
+        <button type="button" className="secondary" aria-controls="cisne-inventory-context"
+         aria-expanded={contextOpen} onClick={()=>setContextOpen(value=>!value)}>
+         <Activity size={15} aria-hidden="true"/>
+         {contextOpen?"Ocultar inspeção lateral":"Exibir inspeção lateral"}
+        </button>
+      </div>
+      <div className="inventory-layout" data-context={contextOpen?'open':'closed'}>
         <aside className="inventory-queue">
           <div className="queue-heading">
             <div>
@@ -470,7 +478,7 @@ function InventoryWorkspaceView({
             </div>
           )}
         </section>
-        <aside className="inventory-inspector">
+        {contextOpen&&<aside id="cisne-inventory-context" className="inventory-inspector">
           <section>
             <div className="context-title">
               <Activity size={16} />
@@ -567,7 +575,7 @@ function InventoryWorkspaceView({
               </>
             )}
           </section>
-        </aside>
+        </aside>}
       </div>
       <dialog
         ref={dialog}

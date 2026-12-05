@@ -429,16 +429,8 @@ function HomeView() {
   const paletteModuleResults = modules.flatMap((group) => group.items)
     .filter(([name]) => normalizeEnterpriseSearch(name).includes(normalizeEnterpriseSearch(paletteQuery)) ||
        (moduleSearchAliases[name]??[]).some(alias=>normalizeEnterpriseSearch(alias).includes(normalizeEnterpriseSearch(paletteQuery))));
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1440px)");
-    const update = () => setDocked(media.matches);
-    const timer = setTimeout(update, 0);
-    media.addEventListener("change", update);
-    return () => {
-      clearTimeout(timer);
-      media.removeEventListener("change", update);
-    };
-  }, []);
+  // O painel de OS não é mais automaticamente fixado pelo tamanho da tela.
+
   useEffect(() => {
     if (!palette) return;
     const controller = new AbortController();
@@ -3253,6 +3245,10 @@ function HomeView() {
             <header>
               <span className="eyebrow">ORDEM DE SERVIÇO · OBJECT PAGE</span>
               <div className="os-tier1-object-header-actions">
+                <button type="button" className="secondary" aria-pressed={docked}
+                  onClick={()=>{setDocked(value=>!value);setOsDetailExpanded(false);}}>
+                  {docked?'Desafixar painel':'Fixar lateral'}
+                </button>
                 <button type="button" className="secondary" aria-pressed={osDetailExpanded}
                   aria-label={osDetailExpanded?'Recolher página ao inspetor lateral':'Ampliar página da ordem de serviço'}
                   onClick={()=>setOsDetailExpanded(v=>!v)}>
