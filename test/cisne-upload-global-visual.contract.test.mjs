@@ -22,14 +22,13 @@ test('uploaded reference is completed as the final visual layer globally',()=>{
   assert.match(css,/--cisne-tier1-content-max:\s*1680px/);
   assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);
 });
-test('original single blue domain bar and real module catalogue survive',()=>{
-  assert.match(shell,/<EnterpriseGlobalDomainNav currentPage=\{page\}/);
-  assert.match(navigation,/\.cisne-enterprise-global-domains\{display:flex/);
-  assert.match(css,/\.cisne-enterprise-global-domains/);
-  assert.match(css,/#102a44/);
-  for(const module of ['CRM e Vendas','Compras','Medições','Faturamento','Contas a pagar','Contabilidade']){
-    assert.ok(catalog.includes('"'+module+'"'),module+' must remain navigable');
-  }
+test('reference removes the horizontal domain bar but keeps the real sidebar',()=>{
+ assert.doesNotMatch(shell,/<EnterpriseGlobalDomainNav currentPage=/);
+ const sidebar=read('app/components/enterprise/EnterpriseSidebar.tsx');
+ assert.match(sidebar,/aria-label="Módulos empresariais"/);
+ assert.match(sidebar,/href="\/approvals"/);
+ for(const module of ['CRM e Vendas','Compras','Medições','Faturamento','Contas a pagar','Contabilidade'])
+   assert.ok(catalog.includes('"'+module+'"'),module+' remains navigable');
 });
 test('governance panel is closed by default but can be opened with a keyboard-accessible button',()=>{
   assert.match(home,/const \[governanceOpen,setGovernanceOpen\]=useState\(false\)/);

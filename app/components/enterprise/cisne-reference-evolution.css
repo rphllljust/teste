@@ -1,0 +1,59 @@
+/* CISNE ERP Tier 1 — estrutura de referência, mantendo módulos e dados originais. */
+/* A navegação de domínios se concentra na lateral; não substitui permissões. */
+.app[data-layout-system="tier1"] {--cisne-tier1-navigation:252px;--cisne-tier1-content-max:1680px;}
+@media (min-width:821px) {
+ .app[data-layout-system="tier1"][data-navigation="expanded"] > .sidebar {width:252px!important;flex-basis:252px!important;}
+ .app[data-layout-system="tier1"][data-navigation="expanded"] > .main {margin-left:252px!important;width:calc(100% - 252px)!important;}
+}
+.app[data-layout-system="tier1"] > .main > .cisne-enterprise-global-domains {display:none!important;}
+.app[data-layout-system="tier1"] > .main > .topbar {height:58px!important;min-height:58px!important;}
+.app[data-layout-system="tier1"] > .main > main.cisne-reference-main {min-height:calc(100dvh - 58px);}
+.app[data-layout-system="tier1"] .sidebar .enterprise-approvals-link {
+ display:flex;align-items:center;gap:8px;padding:9px 12px;color:#b9cdd2;text-decoration:none;font-size:13px;
+}
+.app[data-layout-system="tier1"] .sidebar .enterprise-approvals-link:hover,
+.app[data-layout-system="tier1"] .sidebar .enterprise-approvals-link:focus-visible {
+ color:white;background:rgba(255,255,255,.08);border-radius:7px;
+}
+#cisne-reference-domain {
+ max-width:1680px!important;margin:0 auto;padding:26px 28px 40px;
+ background:transparent;color:#1a2a2c;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea {
+ gap:18px!important;padding:0!important;min-width:0;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea > :is(
+ .enterprise-dossier,.finance-tier1-control-tower,.finance-enterprise,
+ .procurement-command-center,.inventory-command-center,.erp-experience-page
+) {width:100%;max-width:100%;min-width:0;}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-page-header,.cisne-crm-heading,.procurement-hero,.inventory-hero) {
+ background:transparent;border:0;border-bottom:1px solid #e2e6e2;border-radius:0;
+ box-shadow:none;padding-bottom:20px;margin-bottom:18px;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-page-header,.cisne-crm-heading,.procurement-hero,.inventory-hero) :is(h1,h2) {
+ color:#1a2a2c;font-size:32px!important;line-height:1.16;font-weight:500!important;letter-spacing:-1px;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(
+ .finance-tier1-control-tower,.finance-enterprise,.finance-tier1-grid,.cisne-crm,.procurement-command-center
+) :is(.finance-tier1-metric-grid,.cisne-crm-metrics,.procurement-strip,.enterprise-kpi-grid) {
+ border-color:#e2e6e2;border-radius:14px;box-shadow:none;background:white;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-smart-scroll,.table-wrap,.enterprise-data-grid) {
+ max-width:100%;min-width:0;overflow-x:auto;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-smart-scroll,.table-wrap,.enterprise-data-grid) :is(table) {
+ width:100%;border-collapse:collapse;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-smart-scroll,.table-wrap,.enterprise-data-grid) :is(th) {
+ font-size:12px;font-weight:500;color:#657579;background:#f8f9f6;border-bottom:1px solid #e2e6e2;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-smart-scroll,.table-wrap,.enterprise-data-grid) :is(td) {
+ font-size:13px;color:#1a2a2c;border-color:#e2e6e2;
+}
+@media(max-width:820px){
+ #cisne-reference-domain {padding:20px 14px 40px;}
+ .app[data-layout-system="tier1"] > .main {margin-left:0!important;width:100%!important;}
+}
+@media(max-width:480px){#cisne-reference-domain {padding:16px 12px 32px;}}
+@media(prefers-reduced-motion:reduce){#cisne-reference-domain * {animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+@media(forced-colors:active){#cisne-reference-domain :is(.worklist,.enterprise-smart-scroll) {border:1px solid CanvasText;}}

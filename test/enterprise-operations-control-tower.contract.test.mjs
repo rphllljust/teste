@@ -97,7 +97,8 @@ test('Tier 1 executive analytics are owner scoped and never invent financial val
  assert.match(financial,/BigInt\(scaled\)/);
  assert.match(menu,/currentPage=|currentPage:string/);
  assert.match(menu,/aria-current=/);
- assert.match(page,/EnterpriseGlobalDomainNav/);
+ assert.doesNotMatch(page,/EnterpriseGlobalDomainNav/);
+ assert.match(read("app/components/enterprise/EnterpriseSidebar.tsx"),/aria-label="Módulos empresariais"/);
  assert.match(workspace,/\.cisne-enterprise-global-domains/);
 });
 

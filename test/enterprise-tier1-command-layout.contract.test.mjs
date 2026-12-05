@@ -42,7 +42,8 @@ test('worklist is legible, keyboard-operable, owner-scoped and does not mutate t
 test('responsive inspector is a scoped drawer, legacy shell and all business domains remain intact',()=>{
  assert.match(shell,/data-workspace=\{page === "Visão operacional"/);
  assert.match(layout,/enterprise-operations-tier1\.css/);
- assert.match(shell,/<EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}\/>/);
+ assert.doesNotMatch(shell,/<EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}\/>/);
+ assert.match(read("app/components/enterprise/EnterpriseSidebar.tsx"),/aria-label="Módulos empresariais"/);
  const domainNav=read('app/components/enterprise/EnterpriseGlobalDomainNav.tsx');
  assert.match(domainNav,/aria-label="Domínios de negócio"/);
  assert.match(domainNav,/ERP Empresarial/);

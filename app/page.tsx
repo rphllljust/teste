@@ -26,7 +26,6 @@ import BillingPreparation from "./BillingPreparation";
 
 
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
-import EnterpriseGlobalDomainNav from "./components/enterprise/EnterpriseGlobalDomainNav";
 import CisneReferenceDomainFrame from "./CisneReferenceDomainFrame";
 import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
 
@@ -1430,7 +1429,6 @@ function HomeView() {
             ))}
           </nav>}
         </header>
-        <EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}/>
         <main
           className={(isWork ? "operational-workspace" : "business-workspace") + " cisne-reference-main"}
           data-os-mode={page === "Ordens de serviço" ? (creating ? "create" : "list") : undefined}

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import type {LucideIcon} from 'lucide-react';
-import {Building2,Command} from 'lucide-react';
+import {Building2,ClipboardCheck,Command} from 'lucide-react';
 
 /** Business-navigation surface. Modules and permission-aware contents come from the ERP shell. */
 const referenceGroupNames:Record<string,string>={
@@ -72,6 +72,7 @@ export default function EnterpriseSidebar({
         </nav>
         <div className="sidebar-bottom">
           <button type="button" onClick={() => onNavigate("Governança empresarial")} className="enterprise-structure-link" style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px"}}><Building2 size={17}/> Governança e empresas</button>
+          <Link prefetch={false} href="/approvals" className="enterprise-structure-link enterprise-approvals-link"><ClipboardCheck size={17}/> Aprovações</Link>
           <span className="version">
             <span />
             Cisne · Plataforma empresarial
