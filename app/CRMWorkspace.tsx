@@ -72,16 +72,21 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const [opportunityLoading,setOpportunityLoading]=useState(false);
   const [qualifyClient,setQualifyClient]=useState('');
   const [attempt,setAttempt]=useState<{key:string;encoded:string}|null>(null);
-  const busy=useRef(false);
+  const busy=useRef(false),opportunityRequest=useRef<AbortController|null>(null);
+  useEffect(()=>()=>opportunityRequest.current?.abort(),[]);
   async function openOpportunity(id:string){
+    opportunityRequest.current?.abort();
+    const controller=new AbortController();opportunityRequest.current=controller;
     setOpportunityLoading(true);setNotice(null);
     try{
-      const response=await fetch('/api/crm/opportunities/'+id,{cache:'no-store'});
+      const response=await fetch('/api/crm/opportunities/'+encodeURIComponent(id),
+        {signal:controller.signal,cache:'no-store'});
       const body=await response.json() as {projection?:OpportunityProjection;error?:string};
       if(!response.ok||!body.projection)throw new Error(body.error||'Ficha da oportunidade indisponível.');
-      setSelectedOpportunity(body.projection);
-    }catch(e){setNotice({message:e instanceof Error?e.message:'Ficha da oportunidade indisponível.',error:true});}
-    finally{setOpportunityLoading(false);}
+      if(!controller.signal.aborted)setSelectedOpportunity(body.projection);
+    }catch(e){
+      if(!controller.signal.aborted)setNotice({message:e instanceof Error?e.message:'Ficha da oportunidade indisponível.',error:true});
+    }finally{if(!controller.signal.aborted)setOpportunityLoading(false);}
   }
   const load=useCallback(async(signal?:AbortSignal)=>{
     if(!signal?.aborted){setLoading(true);setError('');}

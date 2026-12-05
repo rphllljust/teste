@@ -18,16 +18,38 @@ export default function BankReconciliationWorkspace({initialAccountReference=''}
  const [statementPage,setStatementPage]=useState(1),[statementHasMore,setStatementHasMore]=useState(false),[statementLoading,setStatementLoading]=useState(true);
  const [batch,setBatch]=useState<BatchSelection[]>([]);
  const lineIds=useRef(new Map<string,string>());
+ const statementRequest=useRef<AbortController|null>(null),workspaceRequest=useRef<AbortController|null>(null);
  const [importFormat,setImportFormat]=useState<'manual'|'ofx'>('manual'),[ofxPreview,setOfxPreview]=useState<OfxStatement|null>(null),[ofxSource,setOfxSource]=useState('');
  const [assisted,setAssisted]=useState<AssistedResponse|null>(null);
  const [chosen,setChosen]=useState<Record<string,boolean>>({});
  const [assistedKey,setAssistedKey]=useState(()=>crypto.randomUUID());
  const [confirmAssisted,setConfirmAssisted]=useState(false);
- const loadStatements=useCallback(async()=>{setStatementLoading(true);try{const r=await fetch('/api/bank/statements?'+new URLSearchParams({page:String(statementPage),...(initialAccountReference?{accountReference:initialAccountReference}:{})}));const d=await r.json() as {items:Statement[];pageInfo:{hasMore:boolean};error?:string};if(!r.ok)throw new Error(d.error);setStatements(d.items);setStatementHasMore(d.pageInfo.hasMore);}catch(e){setError(e instanceof Error?e.message:'Extratos indisponíveis.');}finally{setStatementLoading(false);}},[statementPage,initialAccountReference]);
- const loadWorkspace=useCallback(async()=>{if(!statementId){setLoading(false);return;}setLoading(true);setError('');try{const r=await fetch('/api/bank/statements/'+encodeURIComponent(statementId)+'?'+new URLSearchParams({page:String(page),pageSize:'25',...(state?{state}:{}),...(lineId?{lineId}:{})}));const d=await r.json() as Workspace;if(!r.ok)throw new Error(d.error);setWorkspace(d);}catch(e){setError(e instanceof Error?e.message:'Conciliação indisponível.');}finally{setLoading(false);}},[statementId,page,state,lineId]);
- useEffect(()=>{const t=setTimeout(()=>void loadStatements(),0);return()=>clearTimeout(t);},[loadStatements]);
- useEffect(()=>{const t=setTimeout(()=>void loadWorkspace(),0);return()=>clearTimeout(t);},[loadWorkspace]);
- function selectStatement(id:string){setStatementId(id);setLineId('');setPage(1);setWorkspace(null);setMessage('');setAssisted(null);setChosen({});setConfirmAssisted(false);setBatch([]);}
+ const loadStatements=useCallback(async()=>{
+  statementRequest.current?.abort();const controller=new AbortController();statementRequest.current=controller;
+  setStatementLoading(true);
+  try{
+   const r=await fetch('/api/bank/statements?'+new URLSearchParams({page:String(statementPage),...(initialAccountReference?{accountReference:initialAccountReference}:{})}),{signal:controller.signal,cache:'no-store'});
+   const d=await r.json() as {items:Statement[];pageInfo:{hasMore:boolean};error?:string};
+   if(!r.ok||!Array.isArray(d.items)||!d.pageInfo)throw new Error(d.error??'Consulta de extratos indisponível.');
+   if(!controller.signal.aborted){setStatements(d.items);setStatementHasMore(d.pageInfo.hasMore);}
+  }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Extratos indisponíveis.');}
+  finally{if(!controller.signal.aborted)setStatementLoading(false);}
+ },[statementPage,initialAccountReference]);
+ const loadWorkspace=useCallback(async()=>{
+  workspaceRequest.current?.abort();const controller=new AbortController();workspaceRequest.current=controller;
+  if(!statementId){setWorkspace(null);setLoading(false);return;}
+  setLoading(true);setError('');
+  try{
+   const r=await fetch('/api/bank/statements/'+encodeURIComponent(statementId)+'?'+new URLSearchParams({page:String(page),pageSize:'25',...(state?{state}:{}),...(lineId?{lineId}:{})}),{signal:controller.signal,cache:'no-store'});
+   const d=await r.json() as Workspace;
+   if(!r.ok||!d.statement||!Array.isArray(d.items))throw new Error(d.error??'Conciliação indisponível.');
+   if(!controller.signal.aborted)setWorkspace(d);
+  }catch(e){if(!controller.signal.aborted){setWorkspace(null);setError(e instanceof Error?e.message:'Conciliação indisponível.');}}
+  finally{if(!controller.signal.aborted)setLoading(false);}
+ },[statementId,page,state,lineId]);
+ useEffect(()=>{const t=setTimeout(()=>void loadStatements(),0);return()=>{clearTimeout(t);statementRequest.current?.abort();};},[loadStatements]);
+ useEffect(()=>{const t=setTimeout(()=>void loadWorkspace(),0);return()=>{clearTimeout(t);workspaceRequest.current?.abort();};},[loadWorkspace]);
+ function selectStatement(id:string){workspaceRequest.current?.abort();setStatementId(id);setLineId('');setPage(1);setWorkspace(null);setMessage('');setAssisted(null);setChosen({});setConfirmAssisted(false);setBatch([]);}
  async function importStatement(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setMessage('');const f=new FormData(e.currentTarget);try{
   if(importFormat==='ofx'){
    if(!ofxSource||!ofxPreview)throw new Error('Selecione um arquivo OFX válido para importar.');
