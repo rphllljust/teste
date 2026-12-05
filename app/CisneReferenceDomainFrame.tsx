@@ -5,6 +5,7 @@ import {ArrowUpRight} from 'lucide-react';
 
 type Props={
  page:string;
+ description?:string; // compatível com o shell; o título permanece no workspace real
  navigate:(module:string)=>void;
  children:ReactNode;
 };
@@ -14,7 +15,7 @@ type Props={
  * de referência (page > workarea), mas NÃO carrega dados ou títulos.
  * Cada módulo permanece responsável por seu único título e respectivas ações;
  * a navegação global e as abas internas já existentes não são duplicadas.
- * simulações, mocks nem substitui os workspaces React existentes.
+ * Não utiliza simulações, mocks nem substitui os workspaces React existentes.
  * Todos os filhos continuam donos de suas consultas, formulários e comandos.
  */
 export default function CisneReferenceDomainFrame({page,navigate,children}:Props){
