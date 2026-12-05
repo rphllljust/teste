@@ -17,13 +17,14 @@ export async function GET(request:Request){
  try{
   ctx=requestContext(request);
   const qs=new URL(request.url).searchParams;
-  const p=qs.get('page')??'1';
-  if(qs.size>1||(qs.size===1&&!qs.has('page'))||!/^[1-9][0-9]{0,3}$/.test(p))
-   throw new ApiError(400,'VALIDATION_FAILED','Página inválida.');
-  const page=Number(p);
+  const p=qs.get('page')??'1',search=qs.get('q')?.trim()??'';
+  if([...qs.keys()].some(k=>!['page','q'].includes(k))||!/^[1-9][0-9]{0,3}$/.test(p)||search.length>160)
+   throw new ApiError(400,'VALIDATION_FAILED','Filtro de centros de custo inválido.');
+  const page=Number(p),like='%'+search+'%';
   const result=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const n=await q('SELECT COUNT(*)::int n FROM accounting_cost_centers WHERE owner_id=$1',[ctx!.actorId]);
+   const n=await q(`SELECT COUNT(*)::int n FROM accounting_cost_centers
+    WHERE owner_id=$1 AND ($2='' OR code ILIKE $3 OR name ILIKE $3)`,[ctx!.actorId,search,like]);
    // Only posted journals contribute to balances. Draft journal lines are
    // deliberately excluded and tenant ownership is enforced on the journal.
    const lines=await q(`SELECT c.id,c.code,c.name,c.status,c.row_version AS "rowVersion",
@@ -38,8 +39,8 @@ export async function GET(request:Request){
       JOIN journal_entries j ON j.id=l.entry_id AND j.actor_id=c.owner_id AND j.status='posted'
       WHERE l.cost_center_id=c.id
     ) p ON TRUE
-    WHERE c.owner_id=$1
-    ORDER BY c.code,c.id LIMIT 25 OFFSET $2`,[ctx!.actorId,(page-1)*25]);
+    WHERE c.owner_id=$1 AND ($2='' OR c.code ILIKE $3 OR c.name ILIKE $3)
+    ORDER BY c.code,c.id LIMIT 25 OFFSET $4`,[ctx!.actorId,search,like,(page-1)*25]);
    return {items:lines.rows,total:Number(n.rows[0]?.n??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total},
