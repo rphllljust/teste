@@ -145,10 +145,37 @@ export async function POST(request: Request) {
                 JSON.stringify(releaseResult),context!.correlationId,now],
             );
           }
+          // The service-order row is locked before any consumer may proceed.
+          // Releasing unused material capacity does not change physical stock:
+          // consumed quantity and append-only movement facts remain untouched.
+          const remaining=await query(
+            `SELECT id,item_id,quantity,consumed_quantity
+               FROM inventory_reservations
+               WHERE owner_id=$1 AND source_document_type='service-order'
+                AND source_document_id=$2 AND status='reserved' AND quantity>consumed_quantity
+               ORDER BY id FOR UPDATE`,[context!.actorId,p.id]);
+          for(const reservation of remaining.rows as Array<{id:string;item_id:string;quantity:number;consumed_quantity:number}>){
+            const released=Number(reservation.quantity)-Number(reservation.consumed_quantity);
+            const updated=await query(
+              "UPDATE inventory_reservations SET status='released' WHERE id=$1 AND owner_id=$2 AND status='reserved'",
+              [reservation.id,context!.actorId],
+            );
+            if(updated.rowCount!==1)throw new ApiError(409,'RESERVATION_CONFLICT',
+              'Reserva alterada durante o encerramento.');
+            await query(
+              `INSERT INTO inventory_reservation_closeout_events
+               (id,owner_id,order_id,reservation_id,item_id,command_key,action,consumed_quantity_milli,
+                released_quantity_milli,actor_id,correlation_id,created_at)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$2,$10,$11)`,
+              [crypto.randomUUID(),context!.actorId,p.id,reservation.id,reservation.item_id,p.key,
+                p.command==='complete'?'release_on_complete':'release_on_cancel',
+                reservation.consumed_quantity,released,context!.correlationId,now],
+            );
+          }
         }
         const result = eventResult(p.id, 'serviceOrder', nextVersion);
         if (p.command === 'complete' || p.command === 'cancel')
-          result.refreshPolicy.push('resource-planning');
+          result.refreshPolicy.push('resource-planning','inventory.stockLedger');
         await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, p.id, p.command, nextVersion, now, context!.actorId, requestHash, p.id, JSON.stringify(result), context!.correlationId]);
         return result;
       }
