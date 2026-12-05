@@ -1,0 +1,28 @@
+name: Frontend Clone — isolated checks
+on:
+  pull_request:
+    paths:
+      - 'frontend-clone/**'
+      - '.github/workflows/frontend-clone.yml'
+  workflow_dispatch:
+jobs:
+  static-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install clone dependencies
+        working-directory: frontend-clone
+        run: npm install --no-audit --no-fund
+      - name: Verify inventory and read-only boundary
+        working-directory: frontend-clone
+        run: npm test
+      - name: Typecheck
+        working-directory: frontend-clone
+        run: npm run typecheck
+      - name: Build
+        working-directory: frontend-clone
+        run: npm run build

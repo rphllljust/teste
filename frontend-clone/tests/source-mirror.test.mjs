@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,existsSync} from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';
+const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const manifest=JSON.parse(readFileSync(path.join(root,'docs/source-inventory.json'),'utf8'));
+test('All mirrored frontend files exist',()=>{assert.ok(manifest.frontendFiles.length>70);for(const file of manifest.frontendFiles)assert.ok(existsSync(path.join(root,file.path)),file.path);});
+test('Original production API and server auth are excluded',()=>{assert.ok(!existsSync(path.join(root,'app/api/orders/route.ts')));assert.ok(!existsSync(path.join(root,'app/chatgpt-auth.ts')));});
+test('Read-only stub blocks all mutations and makes unavailable reads explicit',()=>{const route=readFileSync(path.join(root,'app/api/[...path]/route.ts'),'utf8');for(const method of ['POST','PUT','PATCH','DELETE'])assert.match(route,new RegExp('\\b'+method+'=readonly'));assert.match(route,/status:405/);assert.match(route,/status:503/);assert.match(route,/source:'clone_fixture'/);});
+test('Original navigation catalog and application shell are present',()=>{assert.ok(existsSync(path.join(root,'lib/navigation/catalog.ts')));const main=readFileSync(path.join(root,'app/page.tsx'),'utf8');assert.match(main,/EnterpriseSidebar/);assert.match(main,/CRMWorkspace/);assert.match(main,/ServiceNeedsWorkspace/);});

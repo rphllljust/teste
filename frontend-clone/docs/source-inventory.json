@@ -1,0 +1,556 @@
+{
+  "sourceRepository": "rphllljust/teste",
+  "sourceCommit": "3e8eb34b0dbf14781ca7cde3976cb0f312849382",
+  "sourceBranch": "feat/cisne-superlote24-isolation-evidence",
+  "frontendFiles": [
+    {
+      "path": "app/AccountingWorkspace.tsx",
+      "sha": "f2ebf0cdfd8c0427e7f97c2f81da1664d20df66b"
+    },
+    {
+      "path": "app/AssetsWorkspace.tsx",
+      "sha": "57076def9cbabe78cd4b4ddbb290239de63c33f0"
+    },
+    {
+      "path": "app/BankReconciliationBatchPanel.tsx",
+      "sha": "bd4c47f48b763e629d338b773c2920a68d9f8daf"
+    },
+    {
+      "path": "app/BankReconciliationWorkspace.tsx",
+      "sha": "02bb322d1cf67c4c2b16122c3aec07d174e590c8"
+    },
+    {
+      "path": "app/BillingPreparation.tsx",
+      "sha": "def65d74ad4dc88924edd1c5292f203d8a5f9e81"
+    },
+    {
+      "path": "app/CRMWorkspace.tsx",
+      "sha": "a49362f2a4ba8382902819239b1fef03ac4ed39b"
+    },
+    {
+      "path": "app/CashFlowScenarioWorkbench.tsx",
+      "sha": "a74af940e2ee605751cd0ceab0f33db86ac67e4d"
+    },
+    {
+      "path": "app/CashFlowWorkspace.tsx",
+      "sha": "68d194d5eb78472eb6f80914118ff2d2a3fad9d8"
+    },
+    {
+      "path": "app/ClientsWorkspace.tsx",
+      "sha": "a5ec4660d8ef51da37284f0b3808b97e6048e2cb"
+    },
+    {
+      "path": "app/CloseCenterWorkspace.tsx",
+      "sha": "853ce47bde5e9f1a904c66516188c8a5a421613a"
+    },
+    {
+      "path": "app/CollectionsWorkspace.tsx",
+      "sha": "56b7a0a4ff0fde2de8db6c8118e78c06189dfc73"
+    },
+    {
+      "path": "app/ContractsWorkspace.tsx",
+      "sha": "abaeeb1b0637b91c7150a5952c5879f2af9072a8"
+    },
+    {
+      "path": "app/ControllingBudgetBoard.tsx",
+      "sha": "f69c66fdb32dd04567bbcdc9bc74c8f2c95ff9c5"
+    },
+    {
+      "path": "app/ControllingIncomeStatement.tsx",
+      "sha": "9a1cf812978c947df208bb20f9bb794b8b383408"
+    },
+    {
+      "path": "app/EnterpriseCommandCenter.tsx",
+      "sha": "c3c269197eae6ef73172fd3cbc726d4cdc786768"
+    },
+    {
+      "path": "app/EnterpriseDossierWorkspace.tsx",
+      "sha": "e3018ec2f9d9a67378b8074361d4e01b07c70e46"
+    },
+    {
+      "path": "app/EnterpriseExceptionCenter.tsx",
+      "sha": "3e887c441a9b077115cfa6db14f4e14831b17e97"
+    },
+    {
+      "path": "app/EnterpriseGovernanceWorkspace.tsx",
+      "sha": "07182e2ddcdc9c9aa59b41eca6e91314306cf816"
+    },
+    {
+      "path": "app/EnterpriseOperationsAnalytics.tsx",
+      "sha": "527b4a19d227a6895e8f20f9b2e10a137bf2e8e8"
+    },
+    {
+      "path": "app/EnterpriseOperationsWorkbench.tsx",
+      "sha": "a04e108660fa0b08d9d18aa848cfe33b7cc00be3"
+    },
+    {
+      "path": "app/EnterpriseProcureToPayPortfolio.tsx",
+      "sha": "dbdec3825771d864dfeaf3d1891f3ce29386dee9"
+    },
+    {
+      "path": "app/EnterpriseServiceOrderControlPanel.tsx",
+      "sha": "8fab1ddf99b4261e861ff214d89129acf15bc94d"
+    },
+    {
+      "path": "app/EnterpriseServiceOrderExceptionQueue.tsx",
+      "sha": "16282fd5e0327af3e104873d8bf7518341cb4bba"
+    },
+    {
+      "path": "app/EnterpriseServiceOrderWorkPlan.tsx",
+      "sha": "9320f68cbea92780a33d40b4090d9e441671ae07"
+    },
+    {
+      "path": "app/EnterpriseTransactionIntegrity.tsx",
+      "sha": "dd1aac5242af1b10a3cd2607a55188038e3ab4d8"
+    },
+    {
+      "path": "app/ExecutionWorkspace.tsx",
+      "sha": "0b33e160999242e07644cca68f63ced371aa45eb"
+    },
+    {
+      "path": "app/FieldServiceCockpit.tsx",
+      "sha": "3229c02b6aa3224009a8b14a3b3935277c171637"
+    },
+    {
+      "path": "app/FinanceOverviewWorkspace.tsx",
+      "sha": "5245f768eabe0a0a5d1e87e499a9659599946607"
+    },
+    {
+      "path": "app/FinancialAgingBoard.tsx",
+      "sha": "ed6a78755c8cc2e4160b5d7b4c9feed1998d7660"
+    },
+    {
+      "path": "app/FiscalWorkspace.tsx",
+      "sha": "ed371b5fa91ab7b545364478aecfe074b0cd17c8"
+    },
+    {
+      "path": "app/InventoryWorkspace.tsx",
+      "sha": "b76856adc353b37c1ecf69323dbfb9c3cb68577f"
+    },
+    {
+      "path": "app/LedgerWorkspace.tsx",
+      "sha": "40bbbc12688e1f61c1ff8aaf668139621a05019a"
+    },
+    {
+      "path": "app/MRPWorkspace.tsx",
+      "sha": "86323375fc9c89db6d12576977604da4287c68c3"
+    },
+    {
+      "path": "app/MeasurementPreparation.tsx",
+      "sha": "2810a3a1729481bd3960924371483c9e86ca99bc"
+    },
+    {
+      "path": "app/OrderNextcrmDocuments.tsx",
+      "sha": "9c54b877b86c4089699891d80ce09f4c3d570070"
+    },
+    {
+      "path": "app/OrderPreparation.tsx",
+      "sha": "3db632240db738395afe5a5d2ce14927e0737586"
+    },
+    {
+      "path": "app/PayablesWorkspace.tsx",
+      "sha": "5651d5eec9f1ec0499f2d48ac31b21f43ac5fbe6"
+    },
+    {
+      "path": "app/PaymentRunsWorkspace.tsx",
+      "sha": "4bd147f44db4480edac42b8f05de9e032b8fbe1f"
+    },
+    {
+      "path": "app/ProcureToPayDossierBoard.tsx",
+      "sha": "b54207f91ebe78c71f3f2814b4cd7dcc905862ed"
+    },
+    {
+      "path": "app/ProcurementWorkspace.tsx",
+      "sha": "56f0758f5be485db6d61fb8aba3062792a5dc078"
+    },
+    {
+      "path": "app/ProfessionalsWorkspace.tsx",
+      "sha": "1034dd437910a0ceffdd8444d24d8ca38e16948b"
+    },
+    {
+      "path": "app/ProjectCostControlBoard.tsx",
+      "sha": "276c87a6502919da6494c70e4ae7178d6c077761"
+    },
+    {
+      "path": "app/ProposalsWorkspace.tsx",
+      "sha": "5bd7235037b1591ea6d15a8b9f8032becca6363e"
+    },
+    {
+      "path": "app/ResourcePlanningBoard.tsx",
+      "sha": "91ea19aec127bdb89eca0a8a3ae1b1d8d7360dfd"
+    },
+    {
+      "path": "app/ServiceCostToServe.tsx",
+      "sha": "613047cf581a258067c2d258a9fec32ac72108e9"
+    },
+    {
+      "path": "app/ServiceEnterpriseJourney.tsx",
+      "sha": "b6565c3f4fc1d3196dbbcb1ae808279bf72666a9"
+    },
+    {
+      "path": "app/ServiceEvidenceAttachmentsPanel.tsx",
+      "sha": "eb35e0bc0e42bc2797d5bf1b7313578b5970e8aa"
+    },
+    {
+      "path": "app/ServiceFieldTimePanel.tsx",
+      "sha": "46f7d304e6d6c4a665226f04f7f44fbd7a2f37b8"
+    },
+    {
+      "path": "app/ServiceHmlFinancialSetup.tsx",
+      "sha": "4136af6c242bc185735cd887782d5491ec7c8867"
+    },
+    {
+      "path": "app/ServiceNeedEmployeeFieldPanel.tsx",
+      "sha": "a0c9efca8b13f73d74c38abcdfb8c6775674f7cd"
+    },
+    {
+      "path": "app/ServiceNeedsCommercialOrigins.tsx",
+      "sha": "99e48a1d6247e40e1aa1e229554979f6cfff9e57"
+    },
+    {
+      "path": "app/ServiceNeedsCommercialPanel.tsx",
+      "sha": "0e14da1b6d8ed4fecd2205a8f80e08fd667a11f7"
+    },
+    {
+      "path": "app/ServiceNeedsControlTower.tsx",
+      "sha": "6882f49617a0722d1bdc9219f8408b7364984bde"
+    },
+    {
+      "path": "app/ServiceNeedsFinanceIntegrityPanel.tsx",
+      "sha": "6693f2ddd81fe6041895645e6256ec74732fa302"
+    },
+    {
+      "path": "app/ServiceNeedsFulfillmentGate.tsx",
+      "sha": "a6ab62b45b938089a6a475946344f93fb1e1b940"
+    },
+    {
+      "path": "app/ServiceNeedsLogisticsPanel.tsx",
+      "sha": "01c809fd66ec33e731bb6ddef4318d067bb0f549"
+    },
+    {
+      "path": "app/ServiceNeedsMaterialPlanPanel.tsx",
+      "sha": "35e3383b43204ecc27a946047a5315f4b1ce79dd"
+    },
+    {
+      "path": "app/ServiceNeedsMeasurementPanel.tsx",
+      "sha": "9cb1fa841f2f4969269344e113a9ed67b6f7418d"
+    },
+    {
+      "path": "app/ServiceNeedsPlanBuilder.tsx",
+      "sha": "223a5f6c995876de89a7c607f68dbad830b47703"
+    },
+    {
+      "path": "app/ServiceNeedsReadinessPanel.tsx",
+      "sha": "afbca427113a05ee86be9b51b0b774ab86b324f1"
+    },
+    {
+      "path": "app/ServiceNeedsStockPreflight.tsx",
+      "sha": "2f439d11aaf033865825b8e8958a771bc266c0ba"
+    },
+    {
+      "path": "app/ServiceNeedsSupplyDemand.tsx",
+      "sha": "c45f7aac41b058786f72bbabccaeb415a6350450"
+    },
+    {
+      "path": "app/ServiceNeedsWorkReviewPanel.tsx",
+      "sha": "27b1cd87523fd5c407e56606c6dc262db4b55c02"
+    },
+    {
+      "path": "app/ServiceNeedsWorkspace.tsx",
+      "sha": "8f21a0433ebf7cd5ec8bbb95c68a1927058ad194"
+    },
+    {
+      "path": "app/ServiceOperationsAgenda.tsx",
+      "sha": "6ec404864228cac98c9c4d615fb9219ca70eff3f"
+    },
+    {
+      "path": "app/ServiceOperationsWorkspace.tsx",
+      "sha": "10979f7a45e0f36dc5b7e932a090f4f6d3aa91b8"
+    },
+    {
+      "path": "app/ServiceQualityHolds.tsx",
+      "sha": "75393618b040226e0280b3ee663841097d060bf2"
+    },
+    {
+      "path": "app/TreasuryWorkspace.tsx",
+      "sha": "7e9f7112d1d5fbfbde900170421970d67adda0be"
+    },
+    {
+      "path": "app/approvals/approvals.css",
+      "sha": "f3348a7f73637cd27295f03073d18f82f745db02"
+    },
+    {
+      "path": "app/approvals/page.tsx",
+      "sha": "b4734b8643ecce195ab5570245edf3e4f8dc76dc"
+    },
+    {
+      "path": "app/components/enterprise/ActivityTimeline.tsx",
+      "sha": "ee85d9cc0f6d322a04be02cab60681c4be3de7e4"
+    },
+    {
+      "path": "app/components/enterprise/CollectionWorkflowPanel.tsx",
+      "sha": "534b1bc30e61ef26885968702ed4a88e7ad562d9"
+    },
+    {
+      "path": "app/components/enterprise/CommercialActivityWorkbench.tsx",
+      "sha": "144bb0d876447517db9755083778f1b4aa38c290"
+    },
+    {
+      "path": "app/components/enterprise/CostCenterOperationsPanel.tsx",
+      "sha": "671cf5b4b29201b97fd7a6f2c0f809a5b0008c2a"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseAccountingExceptionRibbon.tsx",
+      "sha": "3e377a508f293c286c519a2ba9e47e3ccae8a167"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseActionCatalog.ts",
+      "sha": "8d9163ab7a9bdeed2f2378e3e2ee325d26118db8"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseCloseReadiness.tsx",
+      "sha": "56873b7ca5c8fe2c21dc9aca1fe7d00f820ae778"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseCnaeCatalog.tsx",
+      "sha": "65146f32a96019c9504a8f6cde47798f80c08882"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseFinancialAssurance.tsx",
+      "sha": "3bb989a306b144a6118e38d8ada3b4385c7c9bb1"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseFoundation.tsx",
+      "sha": "0170da34b12eceb9dfc8dc9757699c0f5a268084"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseGlobalDomainNav.tsx",
+      "sha": "5d98e0fa3d03722d12a832253bb94d7fb5fd6aa5"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseOrderAuditTimeline.tsx",
+      "sha": "cb4c84c9f319cceea067f7a16d07365bef1bc288"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseOrderContextRibbon.tsx",
+      "sha": "e8c287ad0d177ec61d01661ad8bcc42db5e8ae03"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseOwnerDeclarations.tsx",
+      "sha": "39ab1f17099a74203e794f4d902286c9eea03524"
+    },
+    {
+      "path": "app/components/enterprise/EnterprisePrimitives.tsx",
+      "sha": "83b16ef477d635cd33e376c8cc0b780d46fe2d6b"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseProcessJourneyInspector.tsx",
+      "sha": "6d873fd0ce9fba78c8b1652e8771a5895dafccdd"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseSidebar.tsx",
+      "sha": "7860647887b13e654dd0e9e5d6dff1d1128ebdda"
+    },
+    {
+      "path": "app/components/enterprise/EnterpriseSmartGrid.tsx",
+      "sha": "fbf4528e8287eb95cdd33eec2236139ec2ce6b48"
+    },
+    {
+      "path": "app/components/enterprise/FleetLogisticsWorkbench.tsx",
+      "sha": "b425aec433ec34f3294a7b08ed45aedecea9c9a9"
+    },
+    {
+      "path": "app/components/enterprise/LegalEntityCnaes.tsx",
+      "sha": "3d213eacbed9d5fc9d931e873475616156c1b4df"
+    },
+    {
+      "path": "app/components/enterprise/OperationalChainCard.tsx",
+      "sha": "069050e0d861100fa06107fdfff3a0d0689ae8f0"
+    },
+    {
+      "path": "app/components/enterprise/OsPlanningReleasePanel.tsx",
+      "sha": "23eacb15f1a32deab248da64bffb9dd2cf877815"
+    },
+    {
+      "path": "app/components/enterprise/PurchaseRequisitionsPanel.tsx",
+      "sha": "205a8859cf876eb861469672ffeade9648ddc4de"
+    },
+    {
+      "path": "app/components/enterprise/ReceivableLifecyclePanel.tsx",
+      "sha": "93098429479f498c44161c78ee70bd8dd7258dcd"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-dossier.css",
+      "sha": "79ec5666bfadfab31f01f23946f37ca7b67d7396"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-exceptions.css",
+      "sha": "ddd4d1f2e6ee515c41fea90d268e0094c194dba7"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-execution-workbench.css",
+      "sha": "5f322693a5aaa0a0139ac52133e21b55bade38ff"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-experience.css",
+      "sha": "8328ad12527026c0d65d28c4b6987b1d71646def"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-finance-command.css",
+      "sha": "4f6bca71077efda1808fba1b03194d0a77f9f654"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-finance-compact.css",
+      "sha": "fabfcd912caf2c125774fe4657ef120b9a446ca0"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-finance-preflight.css",
+      "sha": "99db5bb6ca9fd456ef1c3ecb1c1cd4451efc0b75"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-finance-report.css",
+      "sha": "6c2280f0d1f55f343e322b7acb7a7b0a90dbf15a"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-finance-tier1.css",
+      "sha": "ea4a3810829c9edc066dc5c3ac9ce11b87186754"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-foundation.css",
+      "sha": "0180ab6ce7fe696634c701badee037314c845a23"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-global-sizing-tier1.css",
+      "sha": "5f56c36c5ecade1fc2ec16d02d92812f373116c4"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-governance.css",
+      "sha": "e00d1f888c3b59b85fcd7fb7d2856d7cb5c6cfb7"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-operations-tier1.css",
+      "sha": "272808351d6fc161e55c99aeddd98b04f9560b71"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-operations-workbench.css",
+      "sha": "b8e37bd34aa4e2315807af3af71d6cd81c526d78"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-os-list-tier1.css",
+      "sha": "4c8511eadd9b04a6a62b2c5a0a234eb0eb59d6aa"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-os-object-page-tier1.css",
+      "sha": "56f914e8f2151f5d8f6ba8fce1efe25d0a601801"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-os-wizard-tier1.css",
+      "sha": "e45737dd34f8ef2247c3e0ae925a673559ad54bc"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-os-workplan.css",
+      "sha": "1d70c8379d177f6a9e38a5a3f2d5282c4f8e5483"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-procure-dossier.css",
+      "sha": "0979faaa7880e3521bc4ce5452ad043e075387ec"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-procure-portfolio.css",
+      "sha": "beb22358ac76402744da8d6409fc401928c4e36f"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-project-costs.css",
+      "sha": "ce9eb0a4a030bad12938af377a43a237f3f25613"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-resource-planning.css",
+      "sha": "6f22da3f5537b4f0079c6680cd8e780d93f8724f"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-service-order-control.css",
+      "sha": "0c68ee08ee028181762581b8cae26fe3acccdc26"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-tokens.css",
+      "sha": "59640ef6f78aa3489b50d67f34ff475fc351f7a3"
+    },
+    {
+      "path": "app/components/enterprise/enterprise-workbench.css",
+      "sha": "064d3e9cbf094c3441206a84c062a535e503922c"
+    },
+    {
+      "path": "app/components/enterprise/useEnterpriseCommand.ts",
+      "sha": "d9dc814361ee5b081172dac6dc4bf2b9f8500d94"
+    },
+    {
+      "path": "app/enterprise/page.tsx",
+      "sha": "a4cabb745df095a5a60a0f1f85b02064328b4515"
+    },
+    {
+      "path": "app/globals.css",
+      "sha": "02f977c8135875d70f3280a1db351e7bf65e1935"
+    },
+    {
+      "path": "app/layout.tsx",
+      "sha": "e5113656309acf447532ea1cc3260adca25ef3ee"
+    },
+    {
+      "path": "app/lib/inventory/stockLedger.ts",
+      "sha": "901770b1385d9ce5e31886c9c4dd7e1d66e1c605"
+    },
+    {
+      "path": "app/mrp.css",
+      "sha": "e075ee98d00fda2e446bb0bc562f1fb898bc4657"
+    },
+    {
+      "path": "app/page.tsx",
+      "sha": "aca628b3c4fc3e10b20f0a7d6c94d033d17f80a4"
+    },
+    {
+      "path": "app/payables-command-receipt.ts",
+      "sha": "86ea8bac33220254cd8b8d29e322c267a154f09d"
+    },
+    {
+      "path": "app/production-login/page.tsx",
+      "sha": "925f58b13ffde28fa39e18ab1b54b82c8d6ffc9f"
+    },
+    {
+      "path": "app/staging-login/page.tsx",
+      "sha": "b474639f4bb3c33fc2b1a48930c28a3d451327fc"
+    }
+  ],
+  "libraryFiles": [
+    "lib/contracts.ts",
+    "lib/navigation/catalog.ts",
+    "lib/navigation/object-routes.ts",
+    "lib/api/client-response.ts",
+    "lib/api/enterprise-client-pagination.ts",
+    "lib/api/enterprise-read-scope.ts",
+    "lib/application/accounting-command.ts",
+    "lib/application/receipt-confirmation.ts",
+    "lib/domain/bank-ofx.ts",
+    "lib/domain/clients.ts",
+    "lib/domain/crm-receipt.ts",
+    "lib/domain/execution.ts",
+    "lib/domain/finance-cash-scenario.ts",
+    "lib/domain/orders.ts",
+    "lib/domain/fiscal.ts",
+    "lib/domain/enterprise-money.ts",
+    "lib/domain/service-money.mjs",
+    "lib/ui/enterprise-command-receipt.ts",
+    "lib/ui/financial-portfolio-confidence.ts",
+    "lib/ui/payment-run-selection.ts",
+    "lib/ui/scaled-money.ts",
+    "lib/ui/allocation-page-guard.ts",
+    "lib/ui/allocation-resource-index.ts",
+    "lib/ui/civil-date.ts",
+    "lib/ui/service-need-financial-receipt.ts",
+    "lib/ui/approval-decision-receipt.ts"
+  ],
+  "exclusions": [
+    "app/api/**",
+    "app/chatgpt-auth.ts"
+  ],
+  "notes": "Includes every non-API frontend TS/TSX/CSS source file from the source commit; data-backed states and browser fidelity are not yet fully validated."
+}
