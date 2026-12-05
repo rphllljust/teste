@@ -67,6 +67,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
  const [exceptions,setExceptions]=useState<ExceptionsResponse|null>(null);
  const [exceptionsError,setExceptionsError]=useState('');
  const [exceptionsLoading,setExceptionsLoading]=useState(true);
+ const [governanceOpen,setGovernanceOpen]=useState(false);
 
  useEffect(()=>{
   const timer=window.setTimeout(()=>{setPage(1);setQuery(term.trim());},250);
@@ -97,6 +98,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
   return()=>{window.clearTimeout(timer);abort.abort();};
  },[query,queue,page,revision]);
  useEffect(()=>{
+  if(!governanceOpen)return;
   const abort=new AbortController();
   const timer=window.setTimeout(()=>{
    setExceptionsLoading(true);setExceptionsError('');
@@ -115,7 +117,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
    })();
   },0);
   return()=>{window.clearTimeout(timer);abort.abort();};
- },[revision]);
+ },[revision,governanceOpen]);
 
  const s=data?.summary;
  const kpis=[
@@ -134,6 +136,10 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
     <div className="acts">
      <button type="button" className="btn" onClick={()=>{setRevision(value=>value+1);}}>
       <RefreshCw size={16}/> Atualizar
+     </button>
+     <button type="button" className="btn" aria-expanded={governanceOpen}
+      aria-controls="cisne-reference-governance" onClick={()=>setGovernanceOpen(value=>!value)}>
+      <ShieldAlert size={16}/>{governanceOpen?"Ocultar governança":"Exibir governança"}
      </button>
      <button type="button" className="btn" onClick={onShowAdvanced}>Painéis empresariais</button>
      <button type="button" className="btn p" onClick={onCreate}><Plus size={16}/>Nova ordem de serviço</button>
@@ -161,7 +167,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
     </button>)}
    </section>
 
-   <div className="grid">
+   <div className={"grid cisne-reference-grid"+(governanceOpen?" is-governance-open":"")}>
     <section className="card" aria-label="Lista de ordens de serviço">
      <h2>Ordens em andamento <span>{loading?'Consultando…':error?'Indisponível':data?counter(data.pageInfo.total)+' registros filtrados':''}</span></h2>
      <div className="tabs" role="tablist" aria-label="Situação das ordens">
@@ -216,7 +222,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
       </div>
      </footer>
     </section>
-    <aside className="card" aria-label="Fila de governança">
+    {governanceOpen&&<aside id="cisne-reference-governance" className="card" aria-label="Fila de governança">
      <h2>Fila de governança <span>{exceptionsLoading?'Consultando…':exceptionsError?'Indisponível':exceptions?counter(exceptions.summary.allOpen)+' itens':'—'}</span></h2>
      {exceptionsError?<div className="q" role="alert"><ShieldAlert size={18}/><div>
       <b>Pendências não consultadas</b><small>{exceptionsError}</small></div></div>:
@@ -232,7 +238,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
      <div className="tl"><p>Consulte o histórico auditável no dossiê do documento.</p>
       <button className="btn" type="button" onClick={()=>navigate('Dossiês empresariais')}>Abrir dossiês <ArrowRight size={13}/></button>
      </div>
-    </aside>
+    </aside>}
    </div>
   </div>
  </section>;
