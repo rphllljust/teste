@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useState,type FormEvent} from 'react';
 import {formatServiceCentsBRL} from '../lib/domain/service-money.mjs';
+import {readApiJson} from '../lib/api/client-response';
 
 type Snapshot={
  pricingMode:string;baseSaleCents:string;approvedAdditionalSaleCents:string;
@@ -38,12 +39,15 @@ export default function ServiceNeedsMeasurementPanel({tenantId,needId,onRefresh}
  const refresh=useCallback(()=>{setReload(v=>v+1);onRefresh();},[onRefresh]);
  useEffect(()=>{
   const ac=new AbortController();
+  setData(null);setError('');
   void fetch(base(tenantId,needId),{credentials:'same-origin',cache:'no-store',signal:ac.signal})
    .then(async r=>{
-    const x=await r.json() as Dossier&{error?:string};
-    if(!r.ok)throw Error(x.error??'Dossiê financeiro indisponível.');
+    const x=await readApiJson<Dossier>(r,'Dossiê financeiro indisponível.');
+    if(!Array.isArray(x.measurements)||!Array.isArray(x.settlements)||
+     (x.orderId!==null&&typeof x.orderId!=='string'))
+     throw Error('Dossiê de medição incompleto ou inválido.');
     if(!ac.signal.aborted){setData(x);setError('');}
-   }).catch(e=>{if(!ac.signal.aborted)setError(e instanceof Error?e.message:'Consulta indisponível.');});
+   }).catch(e=>{if(!ac.signal.aborted){setData(null);setError(e instanceof Error?e.message:'Consulta indisponível.');}});
   return()=>ac.abort();
  },[tenantId,needId,reload]);
  async function command(url:string,payload:object,success:string){
