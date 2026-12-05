@@ -94,33 +94,15 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
   null:actions.slice(0,3).filter(action=>action.count!==null&&action.count>0).length;
  return <section className="enterprise-module finance-enterprise finance-tier1-control-tower">
   <EnterprisePageHeader eyebrow="FINANCEIRO E CONTROLADORIA" title="Visão financeira"
-   description="Posição, exceções e decisões com base nos registros autorizados."/>
+   description="Posição, exceções e decisões com base nos registros autorizados."
+   actions={<div className="finance-compact-toolbar-actions">
+    <label>Referência <input type="date" aria-label="Data de referência financeira" value={asOf}
+     onChange={e=>setAsOf(e.target.value)}/></label>
+    <button type="button" className="secondary" disabled={loading} onClick={()=>setRevision(n=>n+1)}><RefreshCw size={15}/> Atualizar</button>
+   </div>}/>
   <section className="worklist" aria-busy={loading}>
-   <div className="finance-compact-toolbar">
+   <div className="finance-compact-toolbar finance-reference-section-heading">
     <div className="finance-compact-toolbar-label"><strong>Posição atual</strong><span>Valores documentados · sem caixa presumido</span></div>
-    <div className="finance-compact-toolbar-actions">
-     <label>Referência <input type="date" aria-label="Data de referência financeira" value={asOf}
-      onChange={e=>setAsOf(e.target.value)}/></label>
-     <button type="button" className="secondary" disabled={loading} onClick={()=>setRevision(n=>n+1)}>
-      <RefreshCw size={15}/> Atualizar</button>
-    </div>
-   </div>
-   <div className="finance-compact-commands" aria-label="Atalhos financeiros">
-    <button type="button" onClick={()=>onNavigate('Contas a pagar')}>Contas a pagar <ArrowRight size={13}/></button>
-    <button type="button" onClick={()=>onNavigate('Caixa e conciliação')}>Conciliação bancária <ArrowRight size={13}/></button>
-    <details className="finance-compact-more"><summary>Outras operações <ChevronDown size={14}/></summary>
-     <div className="finance-compact-more-menu" role="group" aria-label="Outras operações financeiras">
-      <button type="button" onClick={()=>setActiveArea('budget')}>Orçamento e aprovação</button>
-      <button type="button" onClick={()=>setActiveArea('income')}>DRE gerencial e resultados</button>
-      <button type="button" onClick={()=>setActiveArea('projects')}>Custos por operação e contribuição</button>
-      <button type="button" onClick={()=>setActiveArea('procurement')}>Compras até pagamento · carteira documental</button>
-      <button type="button" onClick={()=>onNavigate('Lotes de pagamentos')}>Lotes de pagamentos</button>
-      <button type="button" onClick={()=>onNavigate('Cobrança e inadimplência')}>Cobrança e inadimplência</button>
-      <button type="button" onClick={()=>onNavigate('Fluxo de caixa')}>Fluxo de caixa</button>
-      <button type="button" onClick={()=>onNavigate('Fechamentos')}>Fechamentos</button>
-      <button type="button" onClick={()=>onNavigate('Razão contábil')}>Razão contábil</button>
-     </div>
-    </details>
    </div>
    {error&&<EnterpriseAccessNotice mode={authRequired?'authentication':'failure'}
      title={authRequired?'Acesso financeiro não autorizado':'Posição financeira indisponível'}
@@ -140,6 +122,23 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
        <small>{m.count} título(s) · abrir fila autorizada <ArrowRight size={12}/></small>
       </button>)}
     </section>}
+   <div className="finance-compact-commands" aria-label="Atalhos financeiros">
+    <button type="button" onClick={()=>onNavigate('Contas a pagar')}>Contas a pagar <ArrowRight size={13}/></button>
+    <button type="button" onClick={()=>onNavigate('Caixa e conciliação')}>Conciliação bancária <ArrowRight size={13}/></button>
+    <details className="finance-compact-more"><summary>Outras operações <ChevronDown size={14}/></summary>
+     <div className="finance-compact-more-menu" role="group" aria-label="Outras operações financeiras">
+      <button type="button" onClick={()=>setActiveArea('budget')}>Orçamento e aprovação</button>
+      <button type="button" onClick={()=>setActiveArea('income')}>DRE gerencial e resultados</button>
+      <button type="button" onClick={()=>setActiveArea('projects')}>Custos por operação e contribuição</button>
+      <button type="button" onClick={()=>setActiveArea('procurement')}>Compras até pagamento · carteira documental</button>
+      <button type="button" onClick={()=>onNavigate('Lotes de pagamentos')}>Lotes de pagamentos</button>
+      <button type="button" onClick={()=>onNavigate('Cobrança e inadimplência')}>Cobrança e inadimplência</button>
+      <button type="button" onClick={()=>onNavigate('Fluxo de caixa')}>Fluxo de caixa</button>
+      <button type="button" onClick={()=>onNavigate('Fechamentos')}>Fechamentos</button>
+      <button type="button" onClick={()=>onNavigate('Razão contábil')}>Razão contábil</button>
+     </div>
+    </details>
+   </div>
    <nav className="finance-decision-tabs" aria-label="Área de gestão financeira">
     <button type="button" aria-pressed={activeArea==='tasks'} className={activeArea==='tasks'?'is-selected':''}
      onClick={()=>setActiveArea('tasks')}>Pendências <span>{knownIssues===null?'Contagem indisponível':knownIssues+' exceção(ões)'}</span></button>

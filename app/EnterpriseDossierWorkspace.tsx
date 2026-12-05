@@ -288,7 +288,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
     {needsAuth&&<div className="enterprise-dossier-locked-head" aria-hidden="true">
       <span>Dossiê / Cliente</span><span>Etapa</span><span>Documentos</span><span>Faturado</span><span>Situação</span>
     </div>}
-    {needsAuth&&<section className="enterprise-dossier-auth" aria-labelledby="enterprise-dossier-auth-title">
+    {needsAuth&&<details className="cisne-dossier-auth-disclosure"><summary>Entrar com credencial de homologação</summary><section className="enterprise-dossier-auth" aria-labelledby="enterprise-dossier-auth-title">
       <div className="enterprise-dossier-auth-copy"><span className="eyebrow">ACESSO CONTROLADO · SOMENTE HOMOLOGAÇÃO</span>
         <h2 id="enterprise-dossier-auth-title">Entrar no CISNE HML</h2>
         <p>Os dossiês exigem sessão assinada. O modo individual diferencia controladores e empregados por permissões reais do servidor.</p>
@@ -307,7 +307,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
         </button>
       </form>
       {error&&<p className="enterprise-dossier-auth-feedback" role="alert">{error}</p>}
-    </section>}
+    </section></details>}
     {loading&&!needsAuth ? <div className="enterprise-dossier-loading" role="status">Consultando cadeia empresarial…</div>
     : list ? <>
       <div className="enterprise-dossier-list-meta" aria-live="polite">

@@ -195,19 +195,28 @@ export default function MRPWorkspace({
  const converted = items.filter(item => item.approvalStatus === 'converted').length;
  const attention = items.filter(item => item.coverageStatus === 'attention').length;
  return <section className="mrp-workspace" aria-label="Planejamento de materiais">
-  <EnterprisePageHeader breadcrumb="Suprimentos / Planejamento de materiais" eyebrow="WORKLIST · SUPRIMENTOS" title="Planejamento de materiais" description="Planejamento integrado: OS, reservas de estoque, recebimentos e compras aprovadas. Previsão não libera estoque físico." />
-  <header className="mrp-header">
-   <div><span className="eyebrow">GESTÃO INTEGRADA · SUPRIMENTOS</span>
-    <h2>Planejamento de materiais</h2>
-    <p>Demanda real das OS, reservas, estoque mínimo e entregas previstas de compras aprovadas. A previsão não equivale a recebimento.</p></div>
-   <div className="mrp-actions">
+  <EnterprisePageHeader breadcrumb="Suprimentos / Planejamento de materiais" eyebrow="WORKLIST · SUPRIMENTOS"
+   title="Planejamento de materiais" description="Planejamento integrado: OS, reservas de estoque, recebimentos e compras aprovadas. Previsão não libera estoque físico."
+   actions={<div className="mrp-actions">
     <button className="secondary" onClick={() => void load()} disabled={busy || loading}><RefreshCw size={15}/> Atualizar</button>
     <button className="primary" onClick={() => void runPlanning()} disabled={busy || loading}><ClipboardCheck size={15}/> Executar planejamento</button>
-   </div>
-  </header>
-  {!loading&&!readError&&<div className="mrp-summary"><strong>{pending}</strong> recomendações aguardando decisão <span className="mrp-summary-metric">{attention} materiais em atenção · {approved} aprovadas · {converted} convertidas</span>
-   {runs[0] && <span>Última rodada: {new Date(runs[0].startedAt).toLocaleString('pt-BR')} · {runs[0].evaluatedMaterials} materiais avaliados</span>}
-  </div>}
+   </div>}/>
+  <section className="cisne-mrp-reference-kpis" aria-label="Indicadores reais do planejamento">
+   {([{label:'Recomendações',value:items.length,hint:'Registros consultados'},
+     {label:'Aguardando decisão',value:pending,hint:'Pendentes de aprovação'},
+     {label:'Materiais em atenção',value:attention,hint:'Cobertura insuficiente'},
+     {label:'Convertidas em pedido',value:converted,hint:'Compras autorizadas'}] as const).map(metric=>
+    <div key={metric.label}><small>{metric.label}</small>
+      <strong>{loading||readError?'—':metric.value.toLocaleString('pt-BR')}</strong>
+      <span>{loading||readError?'Consulta ainda não concluída':metric.hint}</span></div>)}
+  </section>
+  {!loading&&!readError&&runs[0]&&<div className="cisne-mrp-last-run">Última rodada: {new Date(runs[0].startedAt).toLocaleString('pt-BR')} · {runs[0].evaluatedMaterials} materiais avaliados · {approved} recomendações aprovadas</div>}
+  <nav className="cisne-mrp-reference-tabs" aria-label="Situação das recomendações">
+   {([{value:'all',label:'Todas'},{value:'draft',label:'Pendentes'},{value:'approved',label:'Aprovadas'},
+      {value:'converted',label:'Convertidas'},{value:'rejected',label:'Rejeitadas'}] as const).map(tab=>
+    <button type="button" key={tab.value} className={approvalFilter===tab.value?'on':''}
+     aria-pressed={approvalFilter===tab.value} onClick={()=>setApprovalFilter(tab.value)}>{tab.label}</button>)}
+  </nav>
   {!loading&&!readError&&projection.length>0&&<section className="mrp-summary" aria-label="Projeção transacional de materiais"><strong>Previsão transacional</strong><span>{projection.length} SKUs · {projection.filter(x=>x.netReplenishmentMilli>0).length} exigem reposição considerando as OS</span><div>{projection.filter(x=>x.netReplenishmentMilli>0).slice(0,8).map(x=><p key={x.materialId}><button className="text-button" onClick={()=>onMaterial(x.materialId)}>{items.find(r=>r.materialId===x.materialId)?.sku??x.materialId.slice(0,8)}</button> · Demanda OS {quantity(x.openOsDemandMilli)} · Reservado {quantity(x.reservedMilli)} · PO prevista {quantity(x.approvedPoForecastMilli)} · Repor {quantity(x.netReplenishmentMilli)}</p>)}</div><small>Valores em unidades físicas; compras apenas previstas não liberam ATP.</small></section>}
   {notice && <div className="notice"><Check size={15}/><span>{notice}</span><button aria-label="Fechar aviso" onClick={() => setNotice('')}><X size={14}/></button></div>}
   {error && <div className="form-error" role="alert"><TriangleAlert size={16}/> {error}</div>}

@@ -212,9 +212,7 @@ export default function EnterpriseOperationsWorkbench({
     {onCreate&&<button type="button" className="primary" onClick={onCreate}><Plus size={16}/> Nova ordem</button>}
    </div>}
   />
-  <div className="enterprise-operations-assurance" role="note"><ShieldCheck size={16}/>
-   <span>Indicadores calculados exclusivamente sobre OS vinculadas ao contexto autenticado. Abertura de documento não implica autorização de transição.</span>
-  </div>
+
   {error&&<ErrorState message={error} onRetry={()=>setRevision(v=>v+1)}/>}
   <div className="enterprise-operations-indicators" aria-label="Indicadores operacionais globais">
    {quick.map(item=><button type="button" key={item.key}
@@ -223,6 +221,9 @@ export default function EnterpriseOperationsWorkbench({
      <item.icon size={17} aria-hidden="true"/>
      <strong>{item.value??'—'}</strong><span>{item.label}</span>
     </button>)}
+  </div>
+  <div className="enterprise-operations-assurance" role="note"><ShieldCheck size={16}/>
+   <span>Indicadores calculados exclusivamente sobre OS vinculadas ao contexto autenticado. Abertura de documento não implica autorização de transição.</span>
   </div>
   {mode==='command'&&<EnterpriseAccountingExceptionRibbon revision={revision} onOpen={()=>setSurface('finance')}/>}
   {mode==='command'&&<div className="cisne-workstation-views">

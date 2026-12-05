@@ -59,6 +59,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [loading,setLoading]=useState(true);
  const [page,setPage]=useState(1);
  const [search,setSearch]=useState('');
+ const [needView,setNeedView]=useState<'all'|'unlinked'|'linked'|'released'>('all');
  const [appliedSearch,setAppliedSearch]=useState('');
  const [pageInfo,setPageInfo]=useState<{page:number;pageSize:number;total:number;hasMore:boolean}|null>(null);
  const [error,setError]=useState('');
@@ -210,6 +211,12 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    <div className="cisne-needs-kpi"><small>Com OS vinculada</small><strong>{tenantId&&pageInfo&&!error?items.filter(item=>Boolean(item.orderId)).length.toLocaleString('pt-BR'):'—'}</strong><span>Registros da página atual</span></div>
    <div className="cisne-needs-kpi"><small>Liberadas</small><strong>{tenantId&&pageInfo&&!error?items.filter(item=>item.status==='released').length.toLocaleString('pt-BR'):'—'}</strong><span>Situação persistida · página atual</span></div>
   </section>}
+  {mode==='needs'&&tenantId&&<nav className="cisne-needs-reference-tabs" aria-label="Situação das necessidades na página atual">
+   {([{value:'all',label:'Todas'},{value:'unlinked',label:'Sem OS'},{value:'linked',label:'Com OS'},{value:'released',label:'Liberadas'}] as const).map(tab=><button type="button" key={tab.value}
+     aria-pressed={needView===tab.value} className={needView===tab.value?'on':''}
+     onClick={()=>setNeedView(tab.value)}>{tab.label}</button>)}
+   <span>Filtro aplicado à página consultada</span>
+  </nav>}
   {tenantReadState==='loading'&&<div className="cisne-enterprise-read-loading" role="status">Verificando vínculo empresarial autorizado…</div>}
   {tenantReadState==='authentication'&&<EnterpriseAccessNotice mode="authentication"
    title="Sessão de homologação necessária"
@@ -294,7 +301,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
     {pageInfo&&<p>Mostrando página {pageInfo.page} de {Math.max(1,Math.ceil(pageInfo.total/pageInfo.pageSize))} · {items.length} registros nesta página · {pageInfo.total} registros no filtro.</p>}
     {!loading&&!error&&!items.length&&<p role="status">{appliedSearch?'Nenhuma necessidade corresponde à pesquisa. Limpe o filtro para consultar todas as necessidades.':'Nenhuma necessidade disponível para esta identidade nesta empresa. '+(tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.')}</p>}
     <div role="list" className="enterprise-governance-layout">
-     {items.map(n=><button type="button" role="listitem" key={n.id} disabled={pending} aria-pressed={selected===n.id} className={selected===n.id?'primary':'secondary'}
+     {items.filter(n=>needView==='all'||needView==='unlinked'&&!n.orderId||needView==='linked'&&Boolean(n.orderId)||needView==='released'&&n.status==='released').map(n=><button type="button" role="listitem" key={n.id} disabled={pending} aria-pressed={selected===n.id} className={selected===n.id?'primary':'secondary'}
       onClick={()=>{setSelected(n.id);setDetail(null);setAssignmentCandidates(null);setEmployeeId('');setNotice('');}}>
       {n.clientName} · {n.priority} · {n.status} · {n.requestedDate}
      </button>)}
