@@ -124,7 +124,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
    </div>
    {error&&<EnterpriseAccessNotice mode={authRequired?'authentication':'failure'}
      title={authRequired?'Acesso financeiro não autorizado':'Posição financeira indisponível'}
-     description={error} onRetry={()=>setRevision(n=>n+1)}/>}}
+     description={error} onRetry={()=>setRevision(n=>n+1)}/>}
    {loading?<div className="finance-tier1-loading" role="status">Consolidando títulos, lançamentos e extratos…</div>:
     <section className="finance-tier1-metric-grid" aria-label="Indicadores financeiros autoritativos">
      {!snapshot?.metrics.length&&['Caixa documentado','A receber','A pagar','Posição conciliada'].map(label=>
