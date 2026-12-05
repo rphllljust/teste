@@ -5,8 +5,6 @@
  * No browser, SQL, business writes, credential disclosure, external redirects or database mutations.
  * POST is exclusively allowed for the existing personal staging login.
  */
-import assert from 'node:assert/strict';
-
 export const HML_ORIGIN = 'https://cisne-web-staging-staging.up.railway.app';
 export const HML_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const HML_ROLES = Object.freeze([
@@ -77,10 +75,19 @@ function evaluateDomain(shape,body){
       return {result:'REPROVADO',count:null,why:'CRM_COLLECTION_MISSING'};
     return {result:'APROVADO',count:[leads,opportunities,items].filter(Array.isArray).reduce((n,a)=>n+a.length,0)};
   }
-  if(shape==='metrics')
-    return {result:Array.isArray(body.metrics)?'APROVADO':'REPROVADO',count:Array.isArray(body.metrics)?body.metrics.length:null,why:'METRICS_SHAPE'};
-  if(shape==='integrity')
-    return {result:body.readOnly===true&&Array.isArray(body.findings)?'APROVADO':'REPROVADO',count:Array.isArray(body.findings)?body.findings.length:null,why:'INTEGRITY_SHAPE'};
+  if(shape==='metrics'){
+    const expected=['receivables.outstanding','receivables.overdue','payables.outstanding','payables.overdue'];
+    const ok=Array.isArray(body.metrics)&&body.metrics.length===4&&
+      expected.every(id=>body.metrics.some(m=>m.metricId===id&&m.status==='available'&&
+        Number.isSafeInteger(m.count)&&m.count>=0&&typeof m.value==='string'&&/^-?\d+(?:\.\d+)?$/.test(m.value)));
+    return {result:ok?'APROVADO':'REPROVADO',count:ok?4:null,why:'METRICS_SHAPE'};
+  }
+  if(shape==='integrity'){
+    const valid=body.readOnly===true&&Array.isArray(body.findings)&&
+      ['CRITICAL_GAPS','WARNINGS_OPEN','NO_DETECTED_MISMATCHES'].includes(body.status);
+    return {result:!valid?'REPROVADO':body.status==='NO_DETECTED_MISMATCHES'?'APROVADO':'BLOQUEADO',
+      count:Array.isArray(body.findings)?body.findings.length:null,why:'INTEGRITY_FINDINGS'};
+  }
   const items=getItems(body);
   if(!items)return {result:'REPROVADO',count:null,why:'ITEMS_SHAPE'};
   const total=safeNumber(body.total??body.pageInfo?.total??body.pageInfo?.sourceTotal);
@@ -249,10 +256,30 @@ export async function runHmlSignedReadOnly({env=process.env,fetcher=fetch,emit=c
         const path=tenantPrefix+'/service-needs/'+needId+'/enterprise-journey';
         const ownerA=await http(path,{cookie:sessions.ownerA.cookie});
         const ownerB=await http(path,{cookie:sessions.ownerB.cookie});
-        const isJourney=x=>x.status===200&&Array.isArray(x.body?.steps)&&x.body.steps.length===26&&x.body.readOnly===true;
-        const consistent=isJourney(ownerA)&&isJourney(ownerB)&&ownerA.body.goDecision===ownerB.body.goDecision;
+        const validJourney=x=>{
+          const b=x.body,steps=b?.steps;
+          if(x.status!==200||b?.readOnly!==true||b.needId!==needId||
+            b.source!=='postgres_tenant_owner_scoped_26_stage_live_journey'||
+            b.goDecision!=='PENDING_HUMAN_ACCEPTANCE'||!Array.isArray(steps)||steps.length!==26)
+            return false;
+          const codes=new Set(steps.map(s=>s.code));
+          if(codes.size!==26||steps.some((s,i)=>s.number!==i+1||typeof s.code!=='string'||
+            !['VERIFIED','PENDING','NOT_APPLICABLE'].includes(s.state)))return false;
+          const required=steps.filter(s=>s.state!=='NOT_APPLICABLE');
+          const verified=required.filter(s=>s.state==='VERIFIED');
+          return b.summary?.total===26&&b.summary.required===required.length&&
+            b.summary.verified===verified.length&&b.summary.pending===required.length-verified.length&&
+            b.summary.notApplicable===26-required.length;
+        };
+        const consistent=validJourney(ownerA)&&validJourney(ownerB)&&
+          ownerA.body.summary.verified===ownerB.body.summary.verified&&
+          ownerA.body.steps.every((s,i)=>s.code===ownerB.body.steps[i].code&&s.state===ownerB.body.steps[i].state);
         report('two-owners/persisted-26-stage-journey',consistent?'APROVADO':'REPROVADO',consistent?200:ownerA.status,consistent?26:null);
-        if(consistent)verifiedJourneys++;
+        if(consistent){
+          verifiedJourneys++;
+          report('two-owners/complete-journey',ownerA.body.summary.pending===0?'APROVADO':'BLOQUEADO',200,
+            ownerA.body.summary.verified);
+        }
         const employee=await http(path,{cookie:sessions.employee.cookie});
         report('employee/enterprise-journey-denial',employee.status===403?'APROVADO':'REPROVADO',employee.status);
       }
