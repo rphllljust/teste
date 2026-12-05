@@ -5,6 +5,7 @@ import {moneyScaled,statusNames} from '../lib/domain/orders';
 import {requireCommittedDocumentId} from '../lib/application/receipt-confirmation';
 import {executionQuantity} from '../lib/domain/execution';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
+import {readApiJson} from '../lib/api/client-response';
 type Source={identity:{id:string;title:string;subtitle:string};state:{code:string;label:string;rowVersion:number};facts:{principalScaled:string};relations:{orderId:string;orderTitle:string;measurementDescription:string;invoiceId:string|null};evidence:{id:string;reference:string;description:string;quantityScaled:string;unit:string}[];evidencePageInfo:{total:number};availableCommands:{id:string;label:string;expectedVersion:number}[]};
 type Origin={order:{id:string;client:string;client_id:string|null;contract_id:string|null;status:string;title:string}};
 export default function BillingPreparation({measurementId,onCancel,onCreated}:{measurementId:string;onCancel:()=>void;onCreated:(id:string,orderId:string)=>void|Promise<void>}){
@@ -15,13 +16,13 @@ export default function BillingPreparation({measurementId,onCancel,onCreated}:{m
   setLoading(true);setError('');setSource(null);setOrigin(null);
   try{
    const r=await fetch('/api/operation/measurements/'+encodeURIComponent(measurementId),{signal:controller.signal,cache:'no-store'});
-   const d=await r.json() as {projection?:Source;error?:string};
-   if(!r.ok||!d.projection)throw new Error(d.error??'Medição indisponível.');
+   const d=await readApiJson<{projection?:Source}>(r,'Medição indisponível.');
+   if(!d.projection?.relations?.orderId)throw Error('Medição sem referência de OS autorizada.');
    const orderResponse=await fetch('/api/orders/'+encodeURIComponent(d.projection.relations.orderId),
     {signal:controller.signal,cache:'no-store'});
-   const orderBody=await orderResponse.json() as Origin&{error?:string};
-   if(!orderResponse.ok||!orderBody.order||orderBody.order.id!==d.projection.relations.orderId)
-    throw new Error(orderBody.error??'Vínculo de origem da medição indisponível.');
+   const orderBody=await readApiJson<Origin>(orderResponse,'Origem da medição indisponível.');
+   if(!orderBody.order||orderBody.order.id!==d.projection.relations.orderId)
+    throw Error('Vínculo de OS divergente da medição selecionada.');
    if(!controller.signal.aborted){setSource(d.projection);setOrigin(orderBody);}
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Origem indisponível.');}
   finally{if(!controller.signal.aborted)setLoading(false);}

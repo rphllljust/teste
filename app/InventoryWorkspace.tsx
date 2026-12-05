@@ -21,6 +21,7 @@ import {
   EnterprisePageHeader,
   BusinessStatus,
 } from "./components/enterprise/EnterprisePrimitives";
+import {readApiJson} from "../lib/api/client-response";
 type Item = {
   id: string;
   sku: string;
@@ -73,11 +74,9 @@ const fmt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }),
 function qty(v: number) {
   return fmt.format(v / 1000);
 }
-async function api<T>(query: URLSearchParams, options?: RequestInit) {
-  const r = await fetch("/api/inventory?" + query, options),
-    d = (await r.json()) as T & { error?: string };
-  if (!r.ok) throw new Error(d.error || "Estoque indisponível.");
-  return d;
+async function api<T>(query: URLSearchParams, options?: RequestInit):Promise<T> {
+  const response=await fetch("/api/inventory?" + query,options);
+  return readApiJson<T>(response,"Estoque indisponível.");
 }
 function InventoryWorkspaceView({
   initialMaterialId,onOpenPurchaseOrder,onOpenOrder,
@@ -105,22 +104,29 @@ function InventoryWorkspaceView({
   }, [initialMaterialId]);
   useEffect(()=>{
     const c=new AbortController();
+    setList(undefined);setError("");
     const q=new URLSearchParams({q:query==="__low__"?"":query,page:String(queuePage),
       ...(query==="__low__"?{lowOnly:'true'}:{})});
     void api<Inventory>(q,{signal:c.signal,cache:'no-store'})
-     .then(d=>{if(!c.signal.aborted)setList(d);})
+     .then(d=>{
+       if(!Array.isArray(d.items)||typeof d.hasMore!=='boolean'||!d.summary)
+        throw Error('Carteira de estoque incompleta.');
+       if(!c.signal.aborted)setList(d);
+      })
      .catch(e=>{if(!c.signal.aborted){setList(undefined);setError(e instanceof Error?e.message:'Lista indisponível.');}});
     return()=>c.abort();
   },[query,queuePage,refresh]);
   useEffect(()=>{
     const c=new AbortController();
+    const timer=setTimeout(()=>{setDetail(undefined);},0);
     if(selected)void api<Detail>(new URLSearchParams({item:selected,page:String(detailPage)}),
       {signal:c.signal,cache:'no-store'})
      .then(d=>{
-      if(d.item?.id!==selected)throw Error('O serviço devolveu outro material.');
+      if(d.item?.id!==selected||!Array.isArray(d.movements)||!Array.isArray(d.reservations)||!d.pageInfo)
+       throw Error('Material incorreto ou detalhes de estoque incompletos.');
       if(!c.signal.aborted)setDetail(d);
      }).catch(e=>{if(!c.signal.aborted){setDetail(undefined);setError(e instanceof Error?e.message:'Material indisponível.');}});
-    return()=>c.abort();
+    return()=>{c.abort();clearTimeout(timer);};
   },[selected,detailPage,refresh]);
   useEffect(() => {
     if (action && !dialog.current?.open) dialog.current?.showModal();
