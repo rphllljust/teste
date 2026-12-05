@@ -5,7 +5,8 @@ const ui=readFileSync(new URL('../app/staging-login/page.tsx',import.meta.url),'
 const api=readFileSync(new URL('../app/api/auth/staging-login/route.ts',import.meta.url),'utf8');
 test('individual login readiness is indeterminate until a verified API response',()=>{
  assert.match(ui,/useState<'loading'\|'shared'\|'individual'>\('loading'\)/);
- assert.match(ui,/configured===null\?'Verificando disponibilidade/);
+ assert.match(ui,/configured===null\?<p role="status"/);
+ assert.match(ui,/Verificando disponibilidade do serviço de autenticação/);
  assert.match(ui,/if\(!r\.ok\)throw Error/);
  assert.match(ui,/signal:abort\.signal/);
  assert.match(ui,/configured===true&&<form/);
