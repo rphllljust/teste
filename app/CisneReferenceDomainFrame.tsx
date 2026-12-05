@@ -1,39 +1,25 @@
 'use client';
 
 import type {ReactNode} from 'react';
-import {ArrowUpRight, ChevronRight} from 'lucide-react';
-import {moduleGroups} from '../lib/navigation/catalog';
+import {ArrowUpRight} from 'lucide-react';
 
 type Props={
  page:string;
- description?:string;
  navigate:(module:string)=>void;
  children:ReactNode;
 };
 
 /**
  * Página empresarial REAL. Este frame utiliza a mesma composição do HTML
- * de referência (page > hd > content), mas NÃO carrega dados,
- * não duplica a navegação existente do sistema nem as abas dos módulos,
+ * de referência (page > workarea), mas NÃO carrega dados ou títulos.
+ * Cada módulo permanece responsável por seu único título e respectivas ações;
+ * a navegação global e as abas internas já existentes não são duplicadas.
  * simulações, mocks nem substitui os workspaces React existentes.
  * Todos os filhos continuam donos de suas consultas, formulários e comandos.
  */
-export default function CisneReferenceDomainFrame({page,description,navigate,children}:Props){
+export default function CisneReferenceDomainFrame({page,navigate,children}:Props){
  if(page==='Visão operacional')return <>{children}</>;
- const group=moduleGroups.find(item=>item.items.some(mod=>mod.label===page));
- const groupTitle=group?.label.replace(/\s+E\s+/g,' e ').toLocaleLowerCase('pt-BR')??'Gestão empresarial';
- return <div id="cisne-reference-domain" className="cisne-reference-domain-page" data-reference-module={group?.id??'enterprise'}>
-   <div className="cisne-reference-domain-header hd">
-    <div className="cisne-reference-domain-heading">
-     <span className="cisne-reference-domain-eyebrow">CISNE RONDÔNIA <ChevronRight size={12} aria-hidden="true"/> {groupTitle}</span>
-     <h1>{page}</h1>
-     <p>{description??'Acesse registros, decisões e documentos do módulo em seu contexto autorizado.'}</p>
-    </div>
-    <div className="cisne-reference-domain-context" aria-label="Origem dos dados">
-     <span className="cisne-reference-domain-context-dot" aria-hidden="true"/>
-     Dados do ERP
-    </div>
-   </div>
+ return <div id="cisne-reference-domain" className="cisne-reference-domain-page">
    <section className="cisne-reference-domain-workarea" aria-label={'Área de trabalho: '+page}>
     {children}
    </section>
