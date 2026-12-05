@@ -23,13 +23,24 @@ type Snapshot = {
 };
 type PageInfo={page:number;pageSize:number;total:number;hasMore:boolean};
 type CRMPage=Snapshot&{pageInfo:PageInfo};
-export function validateCrmPages(data:CRMPage[]){
+/** Reject a valid-looking CRM page from a different query/page before state is presented.
+ * Each of the three independent portfolios remains scoped to its exact server page.
+ */
+export function validateCrmPages(data:CRMPage[],expectedPages?:readonly [number,number,number]){
   if(data.length!==3||data.some((page,i)=>{
     const info=page?.pageInfo,items=i===0?page?.leads:i===1?page?.opportunities:page?.clients;
-    return !Array.isArray(items)||!info||!Number.isSafeInteger(info.page)||info.page<1||
+    if(!Array.isArray(items)||!info||!Number.isSafeInteger(info.page)||info.page<1||
       !Number.isSafeInteger(info.pageSize)||info.pageSize<1||
-      !Number.isSafeInteger(info.total)||info.total<items.length||typeof info.hasMore!=='boolean';
-  }))throw Error('Contrato de paginação do CRM inválido.');
+      !Number.isSafeInteger(info.total)||info.total<items.length||typeof info.hasMore!=='boolean')
+      return true;
+    if(!expectedPages)return false;
+    const expected=expectedPages[i],remaining=Math.max(0,info.total-(expected-1)*25);
+    return info.page!==expected||info.pageSize!==25||
+      info.hasMore!==(expected*25<info.total)||
+      items.length!==Math.min(25,remaining)||
+      items.some(item=>!item||typeof item.id!=='string'||!item.id)||
+      new Set(items.map(item=>item.id)).size!==items.length;
+  }))throw Error('Contrato de paginação do CRM inválido ou resposta de outra página.');
   return data;
 }
 type Notice = {message:string;error:boolean};
@@ -121,7 +132,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
        }
        throw Error(data[failed]?.error||'CRM indisponível.');
       }
-      validateCrmPages(data);
+      validateCrmPages(data,[leadPage,opportunityPage,clientPage]);
       if(!signal?.aborted&&generation===listGeneration.current){
        setNeedsAuth(false);
        setSnapshot({leads:data[0].leads,opportunities:data[1].opportunities,clients:data[2].clients,
