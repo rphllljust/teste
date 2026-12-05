@@ -175,7 +175,7 @@ export default function EnterpriseGovernanceWorkspace(){
   }catch(cause){setError(cause instanceof Error?cause.message:'Falha ao desativar vínculo.');}
   finally{setSaving(false);}
  }
- return <section className="enterprise-governance enterprise-governance-embedded">
+ return <section className="enterprise-governance enterprise-governance-embedded cisne-reference-native">
   <div className="enterprise-governance-layout">
    <header className="enterprise-governance-header">
     <div className="enterprise-governance-heading">
