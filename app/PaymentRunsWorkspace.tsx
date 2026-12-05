@@ -4,6 +4,7 @@ import {CircleCheck,ClipboardCheck,FileClock,RefreshCw,ShieldAlert,Wallet,ArrowR
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import {loadEveryEnterprisePage} from '../lib/api/enterprise-client-pagination';
+import {scaled4ToInput} from '../lib/ui/scaled-money';
 type Payable={id:string;supplier:string;sourceReference:string;outstandingScaled:string;dueDate:string};
 type Run={id:string;reference:string;effectiveDate:string;status:'prepared'|'posted'|'cancelled';
  rowVersion:number;itemCount:number;totalScaled:string;createdAt:string};
@@ -77,7 +78,7 @@ export default function PaymentRunsWorkspace(){
   await inspectPreflight(id);
  },[inspectPreflight]);
  const draft=useMemo(()=>payables.filter(p=>selected[p.id]).map(p=>({
-  payableId:p.id,amount:amounts[p.id]??(Number(p.outstandingScaled)/10000).toFixed(4),
+  payableId:p.id,amount:amounts[p.id]??scaled4ToInput(p.outstandingScaled),
  })),[payables,selected,amounts]);
  async function prepare(e:React.FormEvent){
   e.preventDefault();if(!draft.length)return;
@@ -143,7 +144,7 @@ export default function PaymentRunsWorkspace(){
          <span>Saldo: <strong>{money(p.outstandingScaled)}</strong></span>
          <label>Valor (R$)<input aria-label={'Valor a pagar · '+p.supplier}
           disabled={!selected[p.id]} inputMode="decimal" required={Boolean(selected[p.id])}
-          placeholder="0.0000" value={amounts[p.id]??(Number(p.outstandingScaled)/10000).toFixed(4)}
+          placeholder="0.0000" value={amounts[p.id]??scaled4ToInput(p.outstandingScaled)}
           onChange={e=>setAmounts(a=>({...a,[p.id]:e.target.value}))}/></label>
         </div>)}
        </div>}

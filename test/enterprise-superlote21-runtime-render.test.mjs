@@ -4,6 +4,7 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {EnterpriseSmartGrid} from '../app/components/enterprise/EnterpriseSmartGrid.tsx';
 import {EnterprisePageHeader,EnterpriseFilterBar,EnterpriseDataState} from '../app/components/enterprise/EnterprisePrimitives.tsx';
+import {scaled4ToInput} from '../lib/ui/scaled-money.ts';
 
 test('enterprise smart grid renders an accessible, source-scoped document table without a browser',()=>{
  const rows=[{id:'order-1',reference:'OS-001',total:'125,00'}];
@@ -44,4 +45,12 @@ test('enterprise page semantics render title, search form and authenticated-erro
  assert.match(filters,/type="button"/);
  assert.match(blocked,/data-state-kind="blocked"/);
  assert.match(blocked,/Acesso negado/);
+});
+
+test('scaled payable input preserves exact monetary values without floating point',()=>{
+ assert.equal(scaled4ToInput('0'),'0.0000');
+ assert.equal(scaled4ToInput('1250000'),'125.0000');
+ assert.equal(scaled4ToInput('90071992547409910001'),'9007199254740991.0001');
+ assert.equal(scaled4ToInput('-12345'),'-1.2345');
+ assert.equal(scaled4ToInput('invalid'),'');
 });
