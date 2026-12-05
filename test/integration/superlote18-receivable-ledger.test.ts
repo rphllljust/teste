@@ -31,7 +31,7 @@ test('receivable: owner-scoped ledger, partial receipts, scheduled installments,
  request_hash,correlation_id,created_at,updated_at)
  VALUES($1,$2,$3,'open',1,'Prazo contratual monitorado','ci-e18','ci-e18',$4,$4)`,
  [caseId,owner,receivable,now]);
- assert.equal((await receiptList(get('http://localhost/api/receivables/'+receivable+'/settlements',outsider),ctx)).status,404);
+ assert.equal((await receiptList(get('/api/receivables/'+receivable+'/settlements',outsider),ctx)).status,404);
  const key=randomUUID(),payload={command:'record_receipt',key,amount:'3,0000',effectiveDate:'2097-04-03',
   reference:'RECEBIMENTO-CI-E18'};
  const done=await record(request('/api/receivables/'+receivable+'/settlements',payload),ctx);
