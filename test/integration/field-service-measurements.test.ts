@@ -65,6 +65,28 @@ test('execution is auditable and measurement creation/submission is execution-li
  const duplicateExecution=await createMeasurement(req(`/api/orders/${orderId}/measurements`,{...payload,key:randomUUID(),description:'Medição duplicada'}),orderParams);assert.equal(duplicateExecution.status,409);
  const submitted=await submitMeasurement(req(`/api/orders/${orderId}/measurements/${createdBody.resource.id}/commands`,{key:randomUUID(),version:1,command:'submit'}),{params:Promise.resolve({id:orderId,measurementId:createdBody.resource.id})});assert.equal(submitted.status,200,JSON.stringify(await json(submitted.clone())));
  const listed=await listMeasurements(setTestIdentity(new Request(`http://localhost/api/orders/${orderId}/measurements`),actor),orderParams);assert.equal(listed.status,200);const item=((await json(listed)) as unknown as {items:Array<{status:string;executionId:string;version:number;availableCommands:unknown[]}>}).items[0];assert.deepEqual({status:item.status,executionId:item.executionId,version:item.version},{status:'submitted',executionId:executionBody.resource.id,version:2});assert.equal(item.availableCommands.length,0);
+ // A measured execution must remain visible in the operational audit list
+ // even though it can never be voided or measured a second time.
+ const defaultSelector=await listReports('state=active&page=1&pageSize=25');
+ assert.equal(defaultSelector.status,200);
+ assert.ok(!((await json(defaultSelector) as {items:Array<{id:string}>}).items)
+  .some(x=>x.id===executionBody.resource.id),'default selection excludes measured evidence');
+ const evidenceHistory=await listReports('state=active&includeMeasured=true&page=1&pageSize=25');
+ assert.equal(evidenceHistory.status,200);
+ const evidenceBody=await json(evidenceHistory) as {
+  items:Array<{id:string;measured:boolean;measurementEligible:boolean;availableCommands:unknown[]}>;
+  pageInfo:{total:number;sourceTotal:number};
+ };
+ const consumedEvidence=evidenceBody.items.find(x=>x.id===executionBody.resource.id);
+ assert.ok(consumedEvidence,'measured execution omitted from audit history');
+ assert.equal(consumedEvidence.measured,true);
+ assert.equal(consumedEvidence.measurementEligible,false);
+ assert.deepEqual(consumedEvidence.availableCommands,[]);
+ assert.equal(evidenceBody.pageInfo.sourceTotal,1);
+ const foreignExecution=await listExecution(
+  setTestIdentity(new Request('http://localhost/api/orders/'+orderId+'/execution?state=active'),randomUUID()),
+  orderParams);
+ assert.equal(foreignExecution.status,404,'foreign owner cannot discover measured audit evidence');
  const persisted=await pool.query(`SELECT m.status,m.version,m.execution_entry_id,COUNT(e.id)::int AS audit_events FROM measurements m JOIN field_measurement_events e ON e.measurement_id=m.id WHERE m.id=$1 GROUP BY m.id`,[createdBody.resource.id]);assert.deepEqual(persisted.rows[0],{status:'submitted',version:2,execution_entry_id:executionBody.resource.id,audit_events:2});
 
  // Defense in depth: the source picker omits consumed entries, but the API
