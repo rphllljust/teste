@@ -37,9 +37,10 @@ export default function ReceivableLifecyclePanel({caseId,receivableId,onRefresh,
    enterpriseApi<Plans>('/api/finance/receivables/installments?'+new URLSearchParams({page:String(planPage),
     status:'all',receivableId}),{signal})
   ]);
-  if(!signal?.aborted){setLedger(ledger);setPlans(plans);}
+  if(ledger.receivable?.id!==receivableId)throw Error('Título divergente devolvido pelo servidor.');
+   if(!signal?.aborted){setLedger(ledger);setPlans(plans);}
  },[receivableId,page,planPage]);
- useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');setLedger(null);setPlans(null);
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Recebível indisponível.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});return()=>c.abort();
  },[load,revision]);
@@ -55,7 +56,7 @@ export default function ReceivableLifecyclePanel({caseId,receivableId,onRefresh,
   finally{setBusy(false);}
  };
  async function register(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!ledger)return;
+  e.preventDefault();if(busy||loading||ledger?.receivable.id!==receivableId)return;
   const f=new FormData(e.currentTarget);
   try{
    const amount=String(f.get('amount')||'');
@@ -68,7 +69,7 @@ export default function ReceivableLifecyclePanel({caseId,receivableId,onRefresh,
   }catch(e){setError(e instanceof Error?e.message:'Valor inválido.');}
  }
  async function reverse(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!reversing)return;
+  e.preventDefault();if(busy||loading||ledger?.receivable.id!==receivableId||!reversing)return;
   const f=new FormData(e.currentTarget);
   const done=await mutate('/api/receivables/'+receivableId+'/settlements',{
    command:'reverse_receipt',reversesId:reversing.id,effectiveDate:String(f.get('effectiveDate')),
@@ -76,7 +77,7 @@ export default function ReceivableLifecyclePanel({caseId,receivableId,onRefresh,
   if(done){setReversing(null);setAction(null);}
  }
  async function createPlan(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!ledger)return;
+  e.preventDefault();if(busy||loading||ledger?.receivable.id!==receivableId)return;
   const f=new FormData(e.currentTarget);
   try{
    if(lines.some(l=>!l.dueOn||!l.amount))throw Error('Preencha os valores e vencimentos.');
@@ -102,7 +103,7 @@ export default function ReceivableLifecyclePanel({caseId,receivableId,onRefresh,
    <button className="secondary" type="button" disabled={busy||loading} onClick={()=>setRevision(n=>n+1)}>Atualizar saldos</button></div>
   {loading&&<p role="status">Conferindo títulos, baixas e parcelas…</p>}
   {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {ledger&&<><p>Saldo devedor <strong>{money(ledger.receivable.outstandingScaled)}</strong>
+  {ledger?.receivable.id===receivableId&&<><p>Saldo devedor <strong>{money(ledger.receivable.outstandingScaled)}</strong>
     {' · '} principal {money(ledger.receivable.principalScaled)} · vencimento {ledger.receivable.dueDate}</p>
    <p>Fatura {ledger.receivable.invoiceId.slice(0,8)} · contrato {ledger.receivable.contractId?.slice(0,8)??'não vinculado'}</p>
    {onOpenOrder&&<button type="button" className="secondary" onClick={()=>onOpenOrder(ledger.receivable.orderId)}>Abrir OS de origem</button>}
