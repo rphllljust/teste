@@ -52,3 +52,17 @@ test('widening migration covers monetary chains without re-scaling history',()=>
   assert.ok(scaled<=9223372036854775807n);
  }
 });
+
+test('planning export is complete, owner scoped and refuses oversized/partial snapshots',()=>{
+ const ui=file('app/ResourcePlanningBoard.tsx');
+ const route=file('app/api/resources/allocations/export/route.ts');
+ assert.ok(ui.includes('/api/resources/allocations/export?'));
+ assert.ok(ui.includes("response.headers.get('X-Export-Scope')!=='all-authorized-resources'"));
+ assert.doesNotMatch(ui,/const csv="\\uFEFF"\+entries/);
+ for(const marker of ['requestContext(request)','REPEATABLE READ READ ONLY',
+  'a.owner_id=$1','owner_id=$1','MAX_EXPORT_RESOURCES',
+  'EXPORT_SCOPE_TOO_LARGE','EXPORT_INCOMPLETE','X-Export-Row-Count']){
+  assert.ok(route.includes(marker),marker);
+ }
+ assert.match(route,/return new Response\(csv/);
+});
