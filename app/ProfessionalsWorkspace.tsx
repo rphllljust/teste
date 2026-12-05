@@ -159,11 +159,19 @@ export default function ProfessionalsWorkspace() {
     }
   }
   return (
-    <section className="worklist business-workspace" aria-label="Profissionais">
+    <div className="cisne-reference-resource-stack">
+    <section className="cisne-ref-verified-metrics" aria-label="Indicadores de profissionais autorizados">
+      {[
+        {label:'Profissionais no filtro',value:!loading&&!error?pageInfo.total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
+        {label:'Nesta página',value:!loading&&!error?items.length.toLocaleString('pt-BR'):'—',hint:'Registros apresentados'},
+        {label:'Profissionais ativos',value:!loading&&!error?items.filter(x=>x.status==='active').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+        {label:'Com especialidade',value:!loading&&!error?items.filter(x=>Boolean(x.specialty)).length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+      ].map(metric=><div className="cisne-ref-verified-kpi" key={metric.label}><small>{metric.label}</small><strong>{metric.value}</strong><span>{metric.hint}</span></div>)}
+    </section>
+    <section className="worklist business-workspace cisne-ref-inner-worklist" aria-label="Profissionais">
     <header className="list-title">
         <div>
-          <span className="eyebrow">RECURSOS · CADASTRO MESTRE</span>
-          <h2>Profissionais</h2>
+          <h2>Cadastro mestre de profissionais</h2>
           <p>
             Pessoas autorizadas para alocação e apontamentos de execução. Cada
             registro pertence ao contexto empresarial atual.
@@ -450,5 +458,6 @@ export default function ProfessionalsWorkspace() {
         </div>
       )}
     </section>
+    </div>
   );
 }

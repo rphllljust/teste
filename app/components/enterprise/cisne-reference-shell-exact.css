@@ -274,3 +274,16 @@
   border:1px solid CanvasText!important;
  }
 }
+
+/* Reference template for commercial master data and resource lists. */
+#cisne-reference-domain .cisne-reference-resource-stack{display:flex;flex-direction:column;gap:18px;min-width:0}
+#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-verified-metrics{margin:0}
+#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist{margin:0!important;padding:0!important;min-width:0;width:100%;max-width:100%;border:1px solid #d8e2e5!important;border-radius:12px!important;background:#fff!important;overflow:hidden;box-shadow:none!important}
+#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist>.list-title{min-height:62px;padding:18px 20px 12px;margin:0;background:#fff;border-bottom:1px solid #d8e2e5;display:flex;align-items:center;justify-content:space-between;gap:14px}
+#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist>.list-title h2{font-size:15px!important;font-weight:600!important;color:#13303a!important;margin:0 0 3px}
+#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist>.list-title p{font-size:12px!important;color:#587078!important;margin:0}
+#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist>.filters{margin:0!important;padding:12px 20px!important;border-top:0!important;border-bottom:1px solid #d8e2e5!important;background:white!important;gap:10px}
+#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist>.table-footer{margin:0;padding:12px 20px;border-top:1px solid #d8e2e5;color:#587078;font-size:12px}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header~.cisne-ref-verified-metrics{margin:0!important}
+#cisne-reference-domain .cisne-reference-modular-workspace>.cisne-ref-inner-worklist>.list-title .eyebrow{display:none}
+@media(max-width:720px){#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist>.list-title{align-items:flex-start;flex-direction:column}}

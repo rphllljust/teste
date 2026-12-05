@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Plus,RefreshCw,Search,X} from 'lucide-react';
 import type {ClientFields} from '../lib/domain/clients';
-import { EnterpriseObjectSummary, EnterpriseObjectSectionNavigation } from './components/enterprise/EnterprisePrimitives';
+import { EnterpriseObjectSummary, EnterpriseObjectSectionNavigation, EnterprisePageHeader } from './components/enterprise/EnterprisePrimitives';
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from './components/enterprise/EnterpriseSmartGrid';
 export type Client={id:string;legalName:string;tradeName:string|null;document:string|null;email:string|null;phone:string|null;state:{code:'active'|'inactive';label:string;rowVersion:number};availableCommands:{id:string;label:string;expectedVersion:number}[]};
 type Context=Client&{related:{orders:{total:number}};history:{command:string;createdAt:string}[];warnings:string[]};
@@ -119,7 +119,18 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
   }catch(e){setCommandError(e instanceof Error?e.message:'Falha ao atualizar os dados CRM.');}
   finally{busy.current=false;setSaving(false);}
  }
- return <section className="worklist"><header className="list-title"><div><span className="eyebrow">CLIENTES · CADASTRO OPERACIONAL</span><h2>Clientes</h2><p>Cadastro persistente e ordens vinculadas. Contatos ausentes permanecem não informados.</p></div><div className="command-buttons"><button className="secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={16}/>Atualizar</button><button className="primary" onClick={()=>edit(null)}><Plus size={16}/>Cadastrar cliente</button></div></header><div className="filters"><label className="search-input"><Search size={16}/><input aria-label="Buscar clientes" placeholder="Razão social, nome ou documento" value={q} onChange={e=>{invalidateList();setQ(e.target.value);setPage(1);}}/></label><select aria-label="Situação do cliente" className="select-filter" value={status} onChange={e=>{invalidateList();setStatus(e.target.value);setPage(1);}}><option value="">Todas as situações</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select></div>{loading?<div className="empty" role="status">Consultando clientes…</div>:error?<div className="empty" role="alert"><p>{error}</p><button className="secondary" onClick={()=>void load()}>Tentar novamente</button></div>:result?.items.length?<EnterpriseSmartGrid<Client> viewId="enterprise-clients"
+ return <div className="cisne-reference-modular-workspace">
+ <EnterprisePageHeader eyebrow="CLIENTES · CADASTRO OPERACIONAL" title="Clientes e propostas"
+  description="Clientes autorizados, contatos, histórico e operações comerciais vinculadas."/>
+ <section className="cisne-ref-verified-metrics" aria-label="Indicadores dos clientes autorizados">
+  {[
+   {label:'Clientes no filtro',value:!loading&&!error&&result?result.pageInfo.total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
+   {label:'Nesta página',value:!loading&&!error&&result?result.items.length.toLocaleString('pt-BR'):'—',hint:'Registros apresentados'},
+   {label:'Clientes ativos',value:!loading&&!error&&result?result.items.filter(x=>x.state.code==='active').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+   {label:'Clientes inativos',value:!loading&&!error&&result?result.items.filter(x=>x.state.code==='inactive').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'}
+  ].map(metric=><div className="cisne-ref-verified-kpi" key={metric.label}><small>{metric.label}</small><strong>{metric.value}</strong><span>{metric.hint}</span></div>)}
+ </section>
+ <section className="worklist cisne-ref-inner-worklist"><header className="list-title"><div><h2>Cadastro de clientes</h2><p>Cadastro persistente e ordens vinculadas. Contatos ausentes permanecem não informados.</p></div><div className="command-buttons"><button className="secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={16}/>Atualizar</button><button className="primary" onClick={()=>edit(null)}><Plus size={16}/>Cadastrar cliente</button></div></header><div className="filters"><label className="search-input"><Search size={16}/><input aria-label="Buscar clientes" placeholder="Razão social, nome ou documento" value={q} onChange={e=>{invalidateList();setQ(e.target.value);setPage(1);}}/></label><select aria-label="Situação do cliente" className="select-filter" value={status} onChange={e=>{invalidateList();setStatus(e.target.value);setPage(1);}}><option value="">Todas as situações</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select></div>{loading?<div className="empty" role="status">Consultando clientes…</div>:error?<div className="empty" role="alert"><p>{error}</p><button className="secondary" onClick={()=>void load()}>Tentar novamente</button></div>:result?.items.length?<EnterpriseSmartGrid<Client> viewId="enterprise-clients"
   caption="Clientes e relacionamentos" rows={result.items} getRowKey={c=>c.id}
   currentPageLabel={'Página '+page+' · '+result.pageInfo.total+' registros autorizados'}
   onOpen={c=>void open(c.id)} openLabel={c=>'Abrir cadastro empresarial de '+c.legalName}
@@ -192,7 +203,7 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
   {commandError&&<div role="alert" className="form-error">{commandError}</div>}
   <footer><button type="button" className="secondary" disabled={saving} onClick={()=>setDialog(null)}>Cancelar</button><button className="primary" disabled={saving}>{saving?'Salvando cadastro…' :'Salvar cadastro'}</button></footer>
  </form></section></div>}
- </section>;
+ </section></div>;
 }
 
 export default function EnterpriseClientsWorkspace(props: Parameters<typeof ClientsWorkspace>[0]) {

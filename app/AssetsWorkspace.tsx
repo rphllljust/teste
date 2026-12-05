@@ -193,10 +193,18 @@ export default function AssetsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=
     (item) => item.id !== "revise",
   );
   return (
-    <section
-      className="worklist business-workspace assets-workspace"
-      aria-label="Frota e ativos"
-    >
+    <div className="cisne-reference-resource-stack">
+    <section className="cisne-ref-verified-metrics" aria-label="Indicadores da frota autorizada">
+      {[
+        {label:'Ativos no filtro',value:!loading&&!error?total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
+        {label:'Nesta página',value:!loading&&!error?items.length.toLocaleString('pt-BR'):'—',hint:'Registros apresentados'},
+        {label:'Ativos operacionais',value:!loading&&!error?items.filter(x=>x.status==='active').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+        {label:'Em manutenção',value:!loading&&!error?items.filter(x=>x.status==='maintenance').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+      ].map(metric=><div className="cisne-ref-verified-kpi" key={metric.label}><small>{metric.label}</small><strong>{metric.value}</strong><span>{metric.hint}</span></div>)}
+    </section>
+    <section className="worklist business-workspace assets-workspace cisne-ref-inner-worklist" aria-label="Frota e ativos">
+      <header className="list-title"><div><h2>Cadastro de frota e ativos</h2><p>Veículos, equipamentos e ativos documentados no contexto autorizado.</p></div>
+      <button type="button" className="primary" onClick={()=>setForm(true)}><Plus size={16}/> Cadastrar ativo</button></header>
       <div className="filters">
         <label className="search-input">
           <Search size={16} />
@@ -510,5 +518,6 @@ export default function AssetsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=
         </div>
       )}
     </section>
+    </div>
   );
 }
