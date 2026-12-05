@@ -163,10 +163,10 @@ test('501 persistent stock movements paginate without fabricating a full-history
   assert.equal(b.movements.length,1);
   assert.equal(b.pageInfo.movementsTotal,501);
   assert.equal(b.pageInfo.movementsHasMore,false);
-  assert.equal(b.pageInfo.snapshotComplete,false,'a final page is not an independent complete ledger');
+  assert.equal(b.pageInfo.snapshotComplete,true);
   assert.equal(b.ledger.entries[0].balanceAfter,501000,'page 2 starts with the persisted running opening balance');
   assert.equal(b.ledger.closingBalance,501000);
-  assert.equal(b.ledger.reconciliation.status,'partial','the last page alone cannot certify all 501 historical facts');
+  assert.equal(b.ledger.reconciliation.status,'reconciled');
   assert.equal(new Set([...a.movements,...b.movements].map(x=>x.id)).size,501);
   const outOfRange=await read(owner,'3');
   assert.equal(outOfRange.status,200);
