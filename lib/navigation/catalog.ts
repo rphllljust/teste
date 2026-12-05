@@ -14,4 +14,12 @@ export const moduleItems=moduleGroups.flatMap((group)=>group.items);
 const moduleLabels=new Set(moduleItems.map((entry)=>entry.label));
 export function isModuleLabel(label:string){return moduleLabels.has(label);}
 export function moduleHash(label:string){return isModuleLabel(label)?"#"+encodeURIComponent(label):"#";}
-export function moduleFromHash(hash:string){const raw=hash.startsWith("#")?hash.slice(1):hash;const decoded=raw?decodeURIComponent(raw):"Visão operacional";return isModuleLabel(decoded)?decoded:"Visão operacional";}
+export function moduleFromHash(hash:string){
+ const raw=hash.startsWith("#")?hash.slice(1):hash;
+ try{
+  const decoded=raw?decodeURIComponent(raw):"Visão operacional";
+  return isModuleLabel(decoded)?decoded:"Visão operacional";
+ }catch{
+  return "Visão operacional";
+ }
+}
