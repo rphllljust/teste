@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import type {LucideIcon} from 'lucide-react';
-import {Building2,Command,Layers} from 'lucide-react';
+import {Building2,Command} from 'lucide-react';
 
 /** Business-navigation surface. Modules and permission-aware contents come from the ERP shell. */
 export type EnterpriseSidebarGroup={group:string;items:[string,LucideIcon][]};
@@ -24,10 +24,10 @@ export default function EnterpriseSidebar({
       <aside className={"sidebar " + (open ? "mobile-open" : "")}>
         <Link prefetch={false} className="brand" href="/" aria-label="Cisne início" title="CISNE Rondônia">
           <span className="brand-mark">
-            <Layers size={24} />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 17c0-5 4-6 7-6s4-2 4-4 2-3 3-2-1 3-1 5-1 7-8 7-5 0-5 0Z"/><path d="M5 17 3 20"/></svg>
           </span>
           <span>
-            CISNE<small>RONDÔNIA</small>
+            CISNE<small>ERP RONDÔNIA</small>
           </span>
         </Link>
         <div className="company">
