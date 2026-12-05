@@ -22,7 +22,7 @@ const req=(path:string,body:unknown,who=actor)=>setTestIdentity(new Request('htt
 const send=(p:unknown,who=actor)=>POST(req('/api/procurement/requisitions',p,who));
 test('requisition approval commits exact supplier PO valuation, receipts and inventory without duplicating facts',async()=>{
  assert.equal((await pool.query("SELECT id FROM _cisne_schema_migrations WHERE id='0046_purchase_requisitions'")).rowCount,1);
- let s=await procurement(req('/api/procurement',{type:'supplier',id:supplier,
+ const s=await procurement(req('/api/procurement',{type:'supplier',id:supplier,
  legalName:'Fornecedor Req CI',document:'DOC-CI-'+supplier.slice(0,8),email:''}));
  assert.equal(s.status,201,JSON.stringify(await s.clone().json()));
  for(const item of [itemA,itemB]){
