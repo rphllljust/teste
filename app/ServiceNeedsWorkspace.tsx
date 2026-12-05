@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import ServiceNeedsCommercialPanel,{type Commercial,type Request as AdditionalRequest} from './ServiceNeedsCommercialPanel';
 import ServiceNeedEmployeeFieldPanel from './ServiceNeedEmployeeFieldPanel';
@@ -57,6 +57,9 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [contactPhone,setContactPhone]=useState('');
  const [contactEmail,setContactEmail]=useState('');
  const [additional,setAdditional]=useState('');
+ const commandAttempts=useRef(new Map<string,string>());
+ const createAttempt=useRef<{signature:string;id:string;key:string}|null>(null);
+ const transactionPending=useRef(false);
  const [evidence,setEvidence]=useState('');
  const [clientName,setClientName]=useState('');
  const [contactName,setContactName]=useState('');
@@ -118,28 +121,46 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    }).catch(e=>{if(live)setError((e as Error).message);});
   return()=>{live=false;};
  },[tenantId,selected,revision,mode]);
- const submit=async(url:string,body:object,success:string)=>{
-  setPending(true);setError('');setNotice('');
-  try{await api(url,body);setNotice(success);refresh();}
-  catch(e){setError((e as Error).message);}
-  finally{setPending(false);}
- };
- const command=(needId:string,commandName:string,data:Record<string,unknown>={})=>
-  submit(root+'/service-needs/'+encodeURIComponent(needId)+'/commands',{commandKey:uuid(),command:commandName,...data},'Comando registrado e auditado.');
- async function createNeed(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();setPending(true);setError('');setNotice('');
+ const submit=async(url:string,body:object,success:string):Promise<boolean>=>{
+  if(transactionPending.current)return false;
+  transactionPending.current=true;setPending(true);setError('');setNotice('');
   try{
-   const result=await api<{needId:string}>(root+'/service-needs',{
-    id:uuid(),commandKey:uuid(),channel,priority,originRef,clientName,contactName,
-    contactPhone:contactPhone||null,contactEmail:contactEmail||null,serviceDescription:description,
-    location,requestedDate,proposalRef:proposalRef||null,contractRef:contractRef||null,
-    poRef:poRef||null,rcRef:rcRef||null,otherRefs:otherRefs||null,commercialTerms:commercialTerms||null,
+   const receipt=await api<{ok?:boolean}>(url,body);
+   if(receipt.ok!==true)throw Error('A operação não foi confirmada pelo servidor. Consulte o histórico antes de modificar o comando.');
+   setNotice(success);refresh();return true;
+  }catch(e){setError(e instanceof Error?e.message:'Operação indisponível.');return false;}
+  finally{transactionPending.current=false;setPending(false);}
+ };
+ const command=async(needId:string,commandName:string,data:Record<string,unknown>={})=>{
+  const signature=JSON.stringify({tenantId,needId,commandName,data});
+  let key=commandAttempts.current.get(signature);
+  if(!key){key=uuid();commandAttempts.current.set(signature,key);}
+  const done=await submit(root+'/service-needs/'+encodeURIComponent(needId)+'/commands',
+   {commandKey:key,command:commandName,...data},'Comando registrado e auditado.');
+  if(done)commandAttempts.current.delete(signature);
+ };
+ async function createNeed(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(transactionPending.current)return;
+  const contents={channel,priority,originRef,clientName,contactName,
+   contactPhone:contactPhone||null,contactEmail:contactEmail||null,serviceDescription:description,
+   location,requestedDate,proposalRef:proposalRef||null,contractRef:contractRef||null,
+   poRef:poRef||null,rcRef:rcRef||null,otherRefs:otherRefs||null,commercialTerms:commercialTerms||null};
+  const signature=JSON.stringify({tenantId,contents});
+  if(createAttempt.current?.signature!==signature)createAttempt.current={signature,id:uuid(),key:uuid()};
+  const attempt=createAttempt.current;
+  transactionPending.current=true;setPending(true);setError('');setNotice('');
+  try{
+   const result=await api<{ok?:boolean;needId:string}>(root+'/service-needs',{
+    ...contents,id:attempt.id,commandKey:attempt.key,
    });
+   if(result.ok!==true||result.needId!==attempt.id)
+    throw Error('Servidor não confirmou a criação da necessidade. Verifique o dossiê antes de tentar novamente.');
+   createAttempt.current=null;
    setSelected(result.needId);setDetail(null);setPage(1);setSearch('');setAppliedSearch('');
    setNotice('Necessidade registrada com sucesso. Dossiê selecionado para análise e aprovação.');
    refresh();
   }catch(err){setError(err instanceof Error?err.message:'Não foi possível registrar a necessidade.');}
-  finally{setPending(false);}
+  finally{transactionPending.current=false;setPending(false);}
  }
  return <section className="enterprise-governance enterprise-governance-embedded" aria-label={mode==='needs'?'Necessidades de serviço':'Caixa do empregado'}>
   <EnterprisePageHeader eyebrow="OPERAÇÕES · FLUXO TRANSACIONAL"
