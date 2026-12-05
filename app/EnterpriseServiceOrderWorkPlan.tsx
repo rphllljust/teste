@@ -65,6 +65,38 @@ export function confirmedWorkPackageReceipt(value:unknown,orderId:string,command
   ['draft','ready','in_progress','done','cancelled'].includes(resource.state)&&
   (!expectedState[command.action]||resource.state===expectedState[command.action]);
 }
+/** Validate the OS owner-scoped work plan and its server pagination before rendering. */
+export function validateWorkPlan(value:unknown,orderId:string,page:number,state:string):value is WorkPlan {
+ const data=value as Partial<WorkPlan>|null;
+ if(!data||data.orderId!==orderId||typeof data.orderStatus!=='string'||
+  !Array.isArray(data.items)||!data.pageInfo||!data.summary||
+  !Array.isArray(data.professionals)||!Array.isArray(data.history)||!Array.isArray(data.warnings))
+  return false;
+ const paging=data.pageInfo as WorkPlan['pageInfo']&{pageSize?:number;filter?:string};
+ if(paging.page!==page||paging.pageSize!==25||paging.filter!==state||
+  typeof paging.hasMore!=='boolean'||data.items.length>25||
+  (paging.total!==null&&(!Number.isSafeInteger(paging.total)||paging.total<0)))return false;
+ if(state==='all'&&(paging.total===null||
+  paging.hasMore!==(page*25<paging.total)||
+  data.items.length!==Math.min(25,Math.max(0,paging.total-(page-1)*25))))
+  return false;
+ if(!data.items.every(item=>item&&typeof item.id==='string'&&!!item.id&&
+  typeof item.reference==='string'&&typeof item.title==='string'&&
+  ['draft','ready','in_progress','done','cancelled'].includes(item.state)&&
+  (state==='all'||item.state===state)&&
+  Number.isSafeInteger(item.rowVersion)&&item.rowVersion>0&&
+  typeof item.plannedHoursScaled==='string'&&/^-?[0-9]+$/.test(item.plannedHoursScaled)&&
+  typeof item.plannedCostScaled==='string'&&/^-?[0-9]+$/.test(item.plannedCostScaled)))
+  return false;
+ const summary=data.summary;
+ return ['total','active','done','running','drafts','cancelled','overdue'].every(key=>{
+  const n=(summary as unknown as Record<string,unknown>)[key];
+  return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
+ })&&['plannedCostScaled','plannedHoursScaled','attributedCostScaled','varianceScaled'].every(key=>{
+  const amount=(summary as unknown as Record<string,unknown>)[key];
+  return typeof amount==='string'&&/^-?[0-9]+$/.test(amount);
+ });
+}
 /** Enterprise planning does not mutate execution, measurement, cash or GL. */
 export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string}){
  const [page,setPage]=useState(1),[state,setState]=useState('all'),[revision,setRevision]=useState(0);
@@ -90,8 +122,9 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
     const response=await fetch('/api/orders/'+encodeURIComponent(orderId)+'/work-packages?'+p,{
      credentials:'same-origin',cache:'no-store',signal:controller.signal});
     if(!response.ok)throw Error(await message(response));
-    const value=await response.json() as WorkPlan;
-    if(value.orderId!==orderId)throw Error('O planejamento não corresponde à OS selecionada.');
+    const value=await response.json() as unknown;
+    if(!validateWorkPlan(value,orderId,page,state))
+     throw Error('Planejamento da OS inválido: página, versão, valores ou documentos divergentes.');
     if(!controller.signal.aborted)setData(value);
    }catch(cause){
     if(!controller.signal.aborted){setData(null);setError(cause instanceof Error?cause.message:'Planejamento indisponível.');}
