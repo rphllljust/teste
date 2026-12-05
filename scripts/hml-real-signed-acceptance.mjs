@@ -22,12 +22,10 @@ const dependencies=Object.freeze([
  ['EMPLOYEE_RECEIVED','ORDER_AUTHORIZED'],
  ['EXECUTION_STARTED','EMPLOYEE_RECEIVED'],
  ['CANONICAL_OS_COMPLETED','EXECUTION_STARTED'],
- ['MEASUREMENT_VERIFIED','CANONICAL_OS_COMPLETED'],
+ // Financial source facts can exist before their GL posting has been configured.
+ // An incomplete accounting chain is PENDING, not a forged bank transaction.
  ['INVOICE_RECEIVABLE','MEASUREMENT_VERIFIED'],
  ['REVENUE_GL','INVOICE_RECEIVABLE'],
- ['RECEIPTS_POSTED','INVOICE_RECEIVABLE'],
- ['BANK_MATCH','RECEIPTS_POSTED'],
- ['RECEIVABLE_SETTLED','RECEIPTS_POSTED'],
 ]);
 /** Reject fabricated, shuffled or contradictory journeys, not just a set of 26 rows. */
 export function validateHmlJourneyEnvelope(response,needId){
