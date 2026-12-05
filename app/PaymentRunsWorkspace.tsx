@@ -19,6 +19,7 @@ const currentDate=()=>new Date().toISOString().slice(0,10);
 const stateLabel:Record<string,string>={prepared:'Preparado',posted:'Lançado',cancelled:'Cancelado'};
 export default function PaymentRunsWorkspace(){
  const [runs,setRuns]=useState<Run[]>([]);
+ const [runPage,setRunPage]=useState(1),[runsInfo,setRunsInfo]=useState<{total:number;hasMore:boolean}>({total:0,hasMore:false});
  const [payables,setPayables]=useState<Payable[]>([]);
  const [amounts,setAmounts]=useState<Record<string,string>>({});
  const [selected,setSelected]=useState<Record<string,boolean>>({});
@@ -37,16 +38,16 @@ export default function PaymentRunsWorkspace(){
   setLoading(true);setError('');
   try{
    const [response,allPayables]=await Promise.all([
-    fetch('/api/finance/payment-runs',{cache:'no-store',credentials:'same-origin'}),
+    fetch('/api/finance/payment-runs?page='+runPage,{cache:'no-store',credentials:'same-origin'}),
     loadEveryEnterprisePage<Payable>('/api/payables?state=outstanding'),
    ]);
-   const data=await response.json() as {items?:Run[];error?:string};
-   if(!response.ok||!Array.isArray(data.items))
+   const data=await response.json() as {items?:Run[];pageInfo?:{total:number;hasMore:boolean};error?:string};
+   if(!response.ok||!Array.isArray(data.items)||!data.pageInfo)
     throw Error(data.error??'Histórico de lotes indisponível.');
-   setRuns(data.items);setPayables(allPayables);
+   setRuns(data.items);setRunsInfo(data.pageInfo);setPayables(allPayables);
   }catch(e){setError(e instanceof Error?e.message:'Consulta indisponível.');}
   finally{setLoading(false);}
- },[]);
+ },[runPage]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
  const inspectPreflight=useCallback(async(id:string)=>{
   setPreflight(null);setPreflightError('');setPreflightLoading(true);
@@ -122,13 +123,13 @@ export default function PaymentRunsWorkspace(){
       <label>Data efetiva<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>
      </div>
      <div className="cisne-payment-run-source">
-      <strong>Obrigações em aberto · consulta paginada completa do PostgreSQL</strong>
+      <strong>Obrigações em aberto · consulta paginada completa do PostgreSQL</strong><p className="muted">Carteira completa para seleção, com limite transacional de 50 títulos por lote.</p>
       {loading?<p role="status">Consultando títulos…</p>:
        payables.length===0?<p>Não há títulos em aberto na consulta autorizada. Cadastre ou consulte as obrigações antes de preparar um lote.</p>:
        <div className="cisne-payment-run-items">
         {payables.map(p=><div key={p.id} className="cisne-payment-run-source-row">
          <label><input type="checkbox" checked={Boolean(selected[p.id])}
-          onChange={e=>setSelected(s=>({...s,[p.id]:e.target.checked}))}/>
+          disabled={!selected[p.id]&&draft.length>=50} onChange={e=>setSelected(s=>({...s,[p.id]:e.target.checked}))}/>
           <span><strong>{p.supplier}</strong><small>{p.sourceReference} · vence {p.dueDate}</small></span></label>
          <span>Saldo: <strong>{money(p.outstandingScaled)}</strong></span>
          <label>Valor (R$)<input aria-label={'Valor a pagar · '+p.supplier}
@@ -139,7 +140,7 @@ export default function PaymentRunsWorkspace(){
        </div>}
      </div>
      <div className="cisne-payment-run-foot">
-      <span>{draft.length} título(s) selecionado(s) · execução sujeita à conferência dos saldos</span>
+      <span>{draft.length} de até 50 título(s) por lote · execução sujeita à conferência dos saldos</span>
       <button className="primary" type="submit" disabled={saving||loading||Boolean(error)||!draft.length}>
        <ClipboardCheck size={15}/> Preparar lote</button>
      </div>
@@ -147,6 +148,11 @@ export default function PaymentRunsWorkspace(){
    </section>
    <section className="cisne-payment-run-panel" aria-label="Histórico de lotes">
     <h3><FileClock size={16}/> Lotes persistidos</h3>
+    <nav className="pagination" aria-label="Páginas de lotes financeiros">
+     <button type="button" className="secondary" disabled={loading||runPage===1} onClick={()=>setRunPage(p=>Math.max(1,p-1))}>Lotes anteriores</button>
+     <span role="status">Página {runPage} · {runsInfo.total} lote(s) persistidos</span>
+     <button type="button" className="secondary" disabled={loading||!runsInfo.hasMore} onClick={()=>setRunPage(p=>p+1)}>Próximos lotes</button>
+    </nav>
     <div className="cisne-payment-run-history">
      {runs.length===0?<p>Nenhum lote criado nesta empresa.</p>:
       runs.map(run=><button key={run.id} type="button"
