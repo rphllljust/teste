@@ -23,3 +23,26 @@ export function moduleFromHash(hash:string){
   return "Visão operacional";
  }
 }
+
+/** Search vocabulary is presentation-only; each alias resolves to a real typed module. */
+export const moduleSearchAliases: Readonly<Record<string,readonly string[]>>={
+ "Ordens de serviço":["os","ordens","serviços","ordem operacional"],
+ "Minha caixa de OS":["minhas ordens","caixa de ordens","fila pessoal","ordens atribuídas"],
+ "Necessidades de serviço":["solicitações de serviço","requisições de serviço","necessidades"],
+ "Execução":["apontamentos","produção","diário de execução"],
+ "Medições":["boletins de medição","medições de serviço"],
+ "Clientes e propostas":["cadastro de clientes","clientes"],
+ "Propostas e PO":["pedidos comerciais","pedidos do cliente","propostas comerciais"],
+ "Frota e ativos":["veículos","equipamentos","patrimônio"],
+ "Profissionais":["colaboradores","equipe","pessoal"],
+ "Estoque e compras":["materiais","estoque","almoxarifado"],
+ "Visão financeira":["indicadores financeiros","posição financeira"],
+ "Contas a pagar":["obrigações","fornecedores a pagar","pagamentos"],
+ "Lotes de pagamentos":["lotes financeiros","pagamento em lote"],
+ "Cobrança e inadimplência":["cobranças","devedores","inadimplência"],
+ "Caixa e conciliação":["conciliação bancária","extratos","movimentações bancárias"],
+ "Razão contábil":["ledger","razão","partidas"],
+ "Fechamentos":["fechamento contábil","encerramento mensal"],
+ "Dossiês empresariais":["dossiê","rastreabilidade documental"],
+ "Governança empresarial":["auditoria","aprovações","permissões"],
+};

@@ -40,7 +40,7 @@ import FieldServiceCockpit from "./FieldServiceCockpit";
 
 import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader, EnterpriseErrorBoundary } from "./components/enterprise/EnterprisePrimitives";
 import type { LucideIcon } from "lucide-react";
-import { moduleGroups, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
+import { moduleGroups, moduleSearchAliases, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
 import { objectHash, parseObjectHash } from "../lib/navigation/object-routes";
 
 import { statusNames, moneyScaled } from "../lib/domain/orders";
@@ -424,7 +424,8 @@ function HomeView() {
     modules.find((group) => group.items.some(([name]) => name === page))?.group ??
     "INÍCIO E OPERAÇÃO";
   const paletteModuleResults = modules.flatMap((group) => group.items)
-    .filter(([name]) => normalizeEnterpriseSearch(name).includes(normalizeEnterpriseSearch(paletteQuery)));
+    .filter(([name]) => normalizeEnterpriseSearch(name).includes(normalizeEnterpriseSearch(paletteQuery)) ||
+       (moduleSearchAliases[name]??[]).some(alias=>normalizeEnterpriseSearch(alias).includes(normalizeEnterpriseSearch(paletteQuery))));
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1440px)");
     const update = () => setDocked(media.matches);
