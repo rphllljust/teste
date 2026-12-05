@@ -60,7 +60,7 @@ test('procurement P2P object navigates to owner-scoped AP and never fabricates b
  assert.ok(procurement.includes('<ProcureToPayDossierBoard'));
  assert.ok(board.includes('/api/enterprise/procure-to-pay/'));
  assert.ok(board.includes('onOpenPayable(data.payableId!'));
- assert.ok(page.includes('setPayableDrilldown(id)'));
+ assert.ok(page.includes('onOpenPayable={id=>navigate("Contas a pagar",id)}'));
  assert.ok(payables.includes('initialPayableId'));
  for(const marker of ['REPEATABLE READ READ ONLY','po.owner_id=$2',
    'si.owner_id=$2','p.actor_id=$2',"e.kind='match'",'enterprise_project_cost_allocations'])
@@ -73,7 +73,7 @@ test('bidirectional native navigation preserves owned P2P document identifiers',
  const page=read('app/page.tsx'),ap=read('app/PayablesWorkspace.tsx');
  assert.ok(ap.includes('Abrir pedido original em Compras'));
  assert.ok(ap.includes('detail.source.procurement!.orderId'));
- assert.ok(page.includes('setProcurementDrilldown(id)'));
+ assert.ok(page.includes('onOpenProcurement={id=>navigate("Compras",id)}') || page.includes("onProcurementOrder={id=>navigate('Compras',id)}"));
  assert.ok(page.includes('procurementDrilldown||mrpOrderId'));
  assert.ok(page.includes('initialPayableId={payableDrilldown}'));
 });
@@ -97,7 +97,7 @@ test('P2P financial portfolio is an owner-scoped read-only worklist integrated w
  assert.ok(board.includes('/api/enterprise/procure-to-pay/portfolio?'));
  assert.ok(board.includes('onOpenOrder(item.id)'));
  assert.ok(overview.includes('<EnterpriseProcureToPayPortfolio onOpenOrder={onProcurementOrder}'));
- assert.ok(page.includes('setProcurementDrilldown(id)'));
+ assert.ok(page.includes('onOpenProcurement={id=>navigate("Compras",id)}') || page.includes("onProcurementOrder={id=>navigate('Compras',id)}"));
  assert.ok(layout.includes('enterprise-procure-portfolio.css'));
  assert.ok(route.includes('assessProcureDeadlines'));
  assert.ok(route.includes('serializeProcurePortfolioCsv'));
@@ -105,5 +105,5 @@ test('P2P financial portfolio is an owner-scoped read-only worklist integrated w
  assert.ok(board.includes('Exportar página CSV'));
  assert.ok(board.includes('onOpenPayable(item.payableId!'));
  assert.ok(overview.includes('onOpenPayable={onProcurementPayable}'));
- assert.ok(page.includes("onProcurementPayable={id=>{navigate('Contas a pagar');setPayableDrilldown(id);}}"));
+ assert.ok(page.includes("onProcurementPayable={id=>navigate('Contas a pagar',id)}"));
 });
