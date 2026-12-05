@@ -120,7 +120,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
    return ()=>{window.clearTimeout(timer);controller.abort();};
   },[load]);
 
-  async function login(  async function login(e:React.FormEvent<HTMLFormElement>){
+  async function login(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();if(loginBusy)return;
     setLoginBusy(true);setNotice(null);
     const form=e.currentTarget;
@@ -263,7 +263,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
    contactEmail:null,source:'manual',status:op.leadStatus,clientId:op.leadClientId,
    rowVersion:op.leadRowVersion,createdAt:op.createdAt,
   });
-  return <section className="cisne-crm"  return <section className="cisne-crm" aria-label="CRM nativo do CISNE">
+  return <section className="cisne-crm" aria-label="CRM nativo do CISNE">
     <header className="cisne-crm-heading">
       <div>
         <span className="eyebrow">GESTÃO COMERCIAL · CISNE RONDÔNIA</span>
