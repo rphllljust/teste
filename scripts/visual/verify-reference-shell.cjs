@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Playwright runner is intentionally standalone CommonJS. */
 'use strict';
 /* Read-only shell parity proof: never authenticates or changes ERP records. */
 const assert=require('node:assert/strict');
