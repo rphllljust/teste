@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {confirmedApprovalDecision} from '../app/approvals/page';
+import {confirmedApprovalDecision} from '../lib/ui/approval-decision-receipt';
 import {confirmedBankReconciliationCommand} from '../app/BankReconciliationWorkspace';
 import {confirmedBankBatchReceipt} from '../app/BankReconciliationBatchPanel';
 

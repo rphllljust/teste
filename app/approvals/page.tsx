@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import './approvals.css';
+import {confirmedApprovalDecision} from '../../lib/ui/approval-decision-receipt';
 type FilterBox='inbox'|'outbox'|'all';
 type FilterState='pending'|'approved'|'rejected'|'all';
 type Approval={id:string;entityType:string;entityId:string;command:string;state:string;
@@ -12,10 +13,6 @@ const types:Record<string,string>={finance_period_close:'Fechamento financeiro',
  service_order:'Autorização de OS',measurement:'Aprovação de medição'};
 const stamp=(raw:string)=>{const d=new Date(raw);return Number.isNaN(d.getTime())?raw:d.toLocaleString('pt-BR');};
 
-export function confirmedApprovalDecision(value:unknown,requestId:string,version:number,command:'approve'|'reject'):boolean {
- const data=value as {id?:unknown;rowVersion?:unknown;state?:unknown};
- return data?.id===requestId&&data.rowVersion===version+1&&data.state===(command==='approve'?'approved':'rejected');
-}
 export default function ApprovalsPage(){
  const [box,setBox]=useState<FilterBox>('inbox'),[state,setState]=useState<FilterState>('pending');
  const [page,setPage]=useState(1),[revision,setRevision]=useState(0);
