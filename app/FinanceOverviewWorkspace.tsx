@@ -2,7 +2,8 @@
 import {useEffect,useState} from 'react';
 import {ArrowRight,Building2,CalendarClock,ChevronDown,Landmark,RefreshCw,TriangleAlert,Wallet} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
-import {readApiJson} from '../lib/api/client-response';
+import {ApiResponseError,readApiJson} from '../lib/api/client-response';
+import EnterpriseAccessNotice from './components/enterprise/EnterpriseAccessNotice';
 import {verifiedPortfolioSum} from '../lib/ui/financial-portfolio-confidence';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import FinancialAgingBoard from './FinancialAgingBoard';
@@ -38,6 +39,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [assurance,setAssurance]=useState<Assurance>({accounting:null,cash:null,treasury:null});
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+ const [authRequired,setAuthRequired]=useState(false);
  useEffect(()=>{
   const controller=new AbortController();
   const timer=window.setTimeout(async()=>{
@@ -50,8 +52,14 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
     get<Treasury>('/api/treasury?page=1',controller.signal),
    ]);
    if(controller.signal.aborted)return;
-   if(financial.status==='fulfilled'&&Array.isArray(financial.value.metrics))setSnapshot(financial.value);
-   else {setSnapshot(null);setError('Não foi possível consultar os saldos financeiros autorizados.');}
+   if(financial.status==='fulfilled'&&Array.isArray(financial.value.metrics)){
+    setSnapshot(financial.value);setAuthRequired(false);
+   }else {
+    setSnapshot(null);
+    const cause=financial.status==='rejected'?financial.reason:null;
+    setAuthRequired(cause instanceof ApiResponseError&&(cause.status===401||cause.status===403));
+    setError('Não foi possível consultar os saldos financeiros autorizados.');
+   }
    setAssurance({
     accounting:accounting.status==='fulfilled'?accounting.value:null,
     cash:cash.status==='fulfilled'?cash.value:null,
@@ -114,8 +122,9 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
      </div>
     </details>
    </div>
-   {error&&<div className="finance-tier1-unavailable" role="alert">{error}
-    <button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>}
+   {error&&<EnterpriseAccessNotice mode={authRequired?'authentication':'failure'}
+     title={authRequired?'Acesso financeiro não autorizado':'Posição financeira indisponível'}
+     description={error} onRetry={()=>setRevision(n=>n+1)}/>}}
    {loading?<div className="finance-tier1-loading" role="status">Consolidando títulos, lançamentos e extratos…</div>:
     <section className="finance-tier1-metric-grid" aria-label="Indicadores financeiros autoritativos">
      {!snapshot?.metrics.length&&['Caixa documentado','A receber','A pagar','Posição conciliada'].map(label=>

@@ -28,6 +28,7 @@ import BillingPreparation from "./BillingPreparation";
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import CisneReferenceDomainFrame from "./CisneReferenceDomainFrame";
 import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
+import EnterpriseAccessNotice from "./components/enterprise/EnterpriseAccessNotice";
 
 
 
@@ -365,6 +366,7 @@ function HomeView() {
       }[]
     >([]),
     [savingViewFor, setSavingViewFor] = useState("serviceOrders.worklist");
+  const [linkedAuthRequired,setLinkedAuthRequired]=useState(false);
   const [linkedQuery, setLinkedQuery] = useState(""),
     [linkedSort, setLinkedSort] = useState("createdAt.desc"),
     [linkedSize, setLinkedSize] = useState(25),
@@ -654,6 +656,10 @@ function HomeView() {
     if (!["Medições", "Faturamento", "Financeiro"].includes(page)) return;
     setLinkedLoading(true);
     setOperationError("");
+    setLinkedAuthRequired(false);
+    setLinkedInfo(null);
+    setLinkedMetrics([]);
+    setLinkedGeneratedAt("");
     try {
       const kind =
         page === "Medições"
@@ -686,7 +692,10 @@ function HomeView() {
         aggregates: LinkedMetric[];
         generatedAt: string;
       };
-      if (!r.ok) throw new Error(d.error);
+      if (!r.ok) {
+        if(generation===operationGeneration.current&&(r.status===401||r.status===403))setLinkedAuthRequired(true);
+        throw new Error(d.error || "Consulta de documentos não autorizada.");
+      }
       if (generation !== operationGeneration.current) return;
       setOperation(d);
       setLinkedInfo(d.pageInfo);
@@ -2466,16 +2475,10 @@ function HomeView() {
                   Consultando registros…
                 </div>
               ) : operationError ? (
-                <div className="empty">
-                  <h3>Registros indisponíveis</h3>
-                  <p>{operationError}</p>
-                  <button
-                    className="secondary"
-                    onClick={() => void loadOperation()}
-                  >
-                    Tentar novamente
-                  </button>
-                </div>
+                <EnterpriseAccessNotice mode={linkedAuthRequired?'authentication':'failure'}
+                  title={linkedAuthRequired?'Consulta de documentos não autorizada':'Registros indisponíveis'}
+                  description={operationError}
+                  onRetry={()=>void loadOperation()}/>
               ) : linkedRows.length ? (
                 <div className="table-wrap" id="linked-results" tabIndex={-1}>
                   <table>
