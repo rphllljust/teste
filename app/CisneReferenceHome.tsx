@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useState} from 'react';
-import {ArrowRight,ClipboardList,RefreshCw,Search,Plus,ShieldAlert,CalendarClock,CheckCircle2} from 'lucide-react';
+import {ArrowRight,RefreshCw,Search,Plus,ShieldAlert,CheckCircle2} from 'lucide-react';
 
 type Queue='all'|'overdue'|'unmeasured'|'authorized';
 type Order={
@@ -74,8 +74,9 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
  },[term]);
  useEffect(()=>{
   const abort=new AbortController();
-  setLoading(true);setError('');
-  (async()=>{
+  const timer=window.setTimeout(()=>{
+   setLoading(true);setError('');
+   void (async()=>{
    try{
     const params=new URLSearchParams({
      q:query,queue,category:'all',sort:'recent',page:String(page),pageSize:'8'
@@ -91,13 +92,15 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
    }catch(cause){
     if(!abort.signal.aborted){setData(null);setError(cause instanceof Error?cause.message:'Consulta indisponível.');}
    }finally{if(!abort.signal.aborted)setLoading(false);}
-  })();
-  return()=>abort.abort();
+   })();
+  },0);
+  return()=>{window.clearTimeout(timer);abort.abort();};
  },[query,queue,page,revision]);
  useEffect(()=>{
   const abort=new AbortController();
-  setExceptionsLoading(true);setExceptionsError('');
-  (async()=>{
+  const timer=window.setTimeout(()=>{
+   setExceptionsLoading(true);setExceptionsError('');
+   void (async()=>{
    try{
     const response=await fetch('/api/enterprise/exceptions?'+new URLSearchParams({category:'all',page:'1'}),{
      credentials:'same-origin',cache:'no-store',signal:abort.signal,
@@ -109,8 +112,9 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
    }catch(cause){
     if(!abort.signal.aborted){setExceptions(null);setExceptionsError(cause instanceof Error?cause.message:'Consulta indisponível.');}
    }finally{if(!abort.signal.aborted)setExceptionsLoading(false);}
-  })();
-  return()=>abort.abort();
+   })();
+  },0);
+  return()=>{window.clearTimeout(timer);abort.abort();};
  },[revision]);
 
  const s=data?.summary;
