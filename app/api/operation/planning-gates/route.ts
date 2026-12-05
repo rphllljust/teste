@@ -12,20 +12,22 @@ export async function GET(request:Request){
  let ctx:RequestContext|undefined;
  try{
   ctx=requestContext(request);
-  const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1');
-  if(!Number.isSafeInteger(page)||page<1||page>10000||[...qs.keys()].some(k=>k!=='page'))
+  const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1'),orderId=qs.get('orderId');
+  if(!Number.isSafeInteger(page)||page<1||page>10000||(orderId!==null&&!uuid.safeParse(orderId).success)||[...qs.keys()].some(k=>!['page','orderId'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Página inválida.');
   const result=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const n=await q('SELECT COUNT(*)::int n FROM enterprise_os_execution_gates WHERE owner_id=$1',[ctx!.actorId]);
+   const bind=orderId?[ctx!.actorId,orderId]:[ctx!.actorId];
+   const where=orderId?' AND g.order_id=$2':'';
+   const n=await q('SELECT COUNT(*)::int n FROM enterprise_os_execution_gates g WHERE g.owner_id=$1'+where,bind);
    const rows=await q(`SELECT g.order_id AS "orderId",o.title,o.status AS "orderStatus",g.state,g.row_version AS "rowVersion",
     g.note,g.updated_at AS "updatedAt",COUNT(p.id)::int AS "packageCount",
     COUNT(p.id) FILTER(WHERE p.state='draft')::int AS "draftPackages",
     COUNT(p.id) FILTER(WHERE p.state='in_progress')::int AS "runningPackages"
     FROM enterprise_os_execution_gates g JOIN service_orders o ON o.id=g.order_id AND o.owner_id=g.owner_id
     LEFT JOIN enterprise_os_work_packages p ON p.order_id=g.order_id AND p.owner_id=g.owner_id
-    WHERE g.owner_id=$1 GROUP BY g.order_id,o.title,o.status,g.state,g.row_version,g.note,g.updated_at
-    ORDER BY g.updated_at DESC,g.order_id LIMIT 25 OFFSET $2`,[ctx!.actorId,(page-1)*25]);
+    WHERE g.owner_id=$1${where} GROUP BY g.order_id,o.title,o.status,g.state,g.row_version,g.note,g.updated_at
+    ORDER BY g.updated_at DESC,g.order_id LIMIT 25 OFFSET ${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.n??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total}},ctx);

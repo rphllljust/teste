@@ -2,6 +2,7 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {ArrowRight,CalendarClock,CheckCircle2,ClipboardList,Plus,RefreshCw,ShieldAlert} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
+import OsPlanningReleasePanel from './components/enterprise/OsPlanningReleasePanel';
 
 type Category='labor'|'material'|'equipment'|'subcontract'|'milestone';
 type State='draft'|'ready'|'in_progress'|'done'|'cancelled';
@@ -242,6 +243,7 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
       </div>
      </form>
     </details>}
+    <OsPlanningReleasePanel orderId={orderId} orderStatus={data.orderStatus} onChange={()=>setRevision(v=>v+1)}/>
     <details className="enterprise-os-workplan-history"><summary>Histórico de comandos · últimas 12 alterações</summary>
      {data.history.map((e,i)=><p key={e.packageId+'-'+e.version+'-'+i}>
       {e.command} · versão {e.version} · {e.packageId.slice(0,8)} · {e.changedAt}</p>)}
