@@ -39,9 +39,9 @@ export default function ReceivableLifecyclePanel({caseId,receivableId,onRefresh,
   ]);
   if(!signal?.aborted){setLedger(ledger);setPlans(plans);}
  },[receivableId,page,planPage]);
- useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Recebível indisponível.');})
-   .finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
+   .finally(()=>{if(!c.signal.aborted)setLoading(false);});});return()=>c.abort();
  },[load,revision]);
  const mutate=async(url:string,body:Record<string,unknown>)=>{
   if(busy)return false;
