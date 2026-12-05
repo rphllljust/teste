@@ -15,12 +15,15 @@ test('every real module, not only Visão operacional, has the same HTML referenc
  assert.match(app,/<\/CisneReferenceDomainFrame>/);
  assert.match(frame,/page==='Visão operacional'/);
  assert.match(frame,/className="cisne-reference-domain-header hd"/);
- assert.match(frame,/className="cisne-reference-domain-tabs tabs"/);
+ assert.doesNotMatch(frame,/<nav className="cisne-reference-domain-tabs tabs"/,
+  'O clone não deve duplicar as abas existentes dos módulos');
+ assert.match(app,/<EnterpriseSidebar groups=\{modules\}/,
+  'A navegação real permanece no menu lateral ERP');
  assert.match(frame,/className="cisne-reference-domain-workarea"/);
  assert.match(frame,/\{children\}/);
  assert.match(frame,/moduleGroups\.find/);
- assert.match(frame,/onClick=\{\(\)=>navigate\(link\.label\)\}/);
- assert.match(frame,/aria-current=\{link\.label===page\?'page':undefined\}/);
+ assert.match(frame,/onClick=\{\(\)=>navigate\('Visão operacional'\)\}/,
+  'O retorno à visão operacional deve continuar funcional');
  assert.match(catalog,/moduleGroups:/);
  assert.match(layout,/import "\.\/components\/enterprise\/cisne-reference-domain-frame\.css"/);
 });
@@ -45,7 +48,8 @@ test('new frame visual CSS is valid and is loaded last, with responsive and acce
  assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);
  assert.match(layout,/import "\.\/components\/enterprise\/cisne-reference-all-modules\.css";\s*import "\.\/components\/enterprise\/cisne-reference-domain-frame\.css";/);
  assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-header\.hd/);
- assert.match(css,/#cisne-reference-domain nav\.cisne-reference-domain-tabs\.tabs/);
+ assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-workarea/,
+  'O CSS deve cobrir a área de conteúdo sem barra duplicada');
  assert.match(css,/@media\(max-width:820px\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/@media\(forced-colors:active\)/);
