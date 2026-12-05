@@ -1220,3 +1220,10 @@
  }
  #cisne-reference-domain :is(.enterprise-dossier-reference,.enterprise-governance-embedded,.finance-tier1-control-tower,.mrp-workspace,.enterprise-operations-workbench)>.enterprise-page-header :is(h1,h2){font-size:26px!important}
 }
+
+/* Field Service has five verified buckets; preserve all five actions on desktop. */
+@media(min-width:1181px){
+ #cisne-reference-domain .enterprise-operations-workbench>.enterprise-operations-indicators{
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+ }
+}

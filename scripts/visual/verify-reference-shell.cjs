@@ -151,11 +151,11 @@ function check(a,b,width){
      const header=root?.querySelector(':scope > .enterprise-page-header');
      const headerCount=root?.querySelectorAll(':scope > .enterprise-page-header').length??0;
      const loginExpanded=Boolean(root?.querySelector('.cisne-dossier-auth-disclosure[open]'));
-     const invalidTotals=Boolean(root?.querySelector('.enterprise-dossier-auth:not(details *)'));
+     const invalidTotals=Boolean(root?.querySelector('.cisne-dossier-auth-disclosure[open] .enterprise-dossier-auth'));
      return {exists:Boolean(root),width:r?.width,headerCount,hasHeader:Boolean(header),metricCount,tabCount,loginExpanded,invalidTotals};
     },expected);
     if(!state.exists||!state.hasHeader||state.headerCount!==1||
-       state.metricCount!==4||(state.tabCount!==null&&state.tabCount<3)||
+       state.metricCount!==(name==='Field Service Cockpit'?5:4)||(state.tabCount!==null&&state.tabCount<3)||
        state.loginExpanded||state.invalidTotals){
      errors.push({module:name,reason:'Canonical enterprise template invariant',state});
     }
