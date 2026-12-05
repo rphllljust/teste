@@ -12,14 +12,27 @@ export async function GET(request:Request){
   ctx=requestContext(request);
   const qs=new URL(request.url).searchParams;
   const page=Number(qs.get('page')??'1'),state=qs.get('state')??'all';
+  // The activity workbench requests precisely the visible page of engagement IDs.
+  // Without this scope it can miss an existing plan beyond the first 25 global activities.
+  const engagementIdsRaw=qs.get('engagementIds');
+  const engagementIds=engagementIdsRaw===null?null:engagementIdsRaw.split(',');
   if(!Number.isSafeInteger(page)||page<1||page>10000||!['all','overdue','upcoming','completed'].includes(state)||
-   [...qs.keys()].some(k=>!['page','state'].includes(k)))throw new ApiError(400,'VALIDATION_FAILED','Filtro de agenda comercial inválido.');
+   [...qs.keys()].some(k=>!['page','state','engagementIds'].includes(k))||
+   (engagementIds!==null&&(engagementIds.length<1||engagementIds.length>25||
+    new Set(engagementIds).size!==engagementIds.length||
+    engagementIds.some(id=>!uuid.safeParse(id).success))))
+   throw new ApiError(400,'VALIDATION_FAILED','Filtro de agenda comercial inválido.');
   const result=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
    const filter=state==='overdue'?" AND e.status='open' AND COALESCE(p.followup_at,e.due_at)<now()":
     state==='upcoming'?" AND e.status='open' AND COALESCE(p.followup_at,e.due_at)>=now()":
     state==='completed'?" AND e.status='done'":'';
-   const n=await q('SELECT COUNT(*)::int n FROM crm_engagements e WHERE e.owner_id=$1'+filter,[ctx!.actorId]);
+   const idWhere=engagementIds?' AND e.id=ANY($2::uuid[])':'';
+   const args:unknown[]=engagementIds?[ctx!.actorId,engagementIds]:[ctx!.actorId];
+   // Count uses the same plan LEFT JOIN as the page query for overdue/upcoming states.
+   const n=await q(`SELECT COUNT(*)::int n FROM crm_engagements e
+     LEFT JOIN crm_activity_plans p ON p.engagement_id=e.id AND p.owner_id=e.owner_id
+     WHERE e.owner_id=$1`+idWhere+filter,args);
    const rows=await q(`SELECT e.id,e.id AS "engagementId",e.opportunity_id AS "opportunityId",o.title AS "opportunityTitle",
     e.kind,e.subject,e.status,e.due_at AS "dueAt",e.row_version AS "activityVersion",
     p.priority,COALESCE(p.assignee_id,e.owner_id) AS "assigneeId",p.followup_at AS "followupAt",
@@ -27,8 +40,8 @@ export async function GET(request:Request){
     (e.status='open' AND COALESCE(p.followup_at,e.due_at)<now()) AS overdue
     FROM crm_engagements e JOIN crm_opportunities o ON o.id=e.opportunity_id AND o.owner_id=e.owner_id
     LEFT JOIN crm_activity_plans p ON p.engagement_id=e.id AND p.owner_id=e.owner_id
-    WHERE e.owner_id=$1`+filter+` ORDER BY COALESCE(p.followup_at,e.due_at) ASC NULLS LAST,e.id
-    LIMIT 25 OFFSET $2`,[ctx!.actorId,(page-1)*25]);
+    WHERE e.owner_id=$1`+idWhere+filter+` ORDER BY COALESCE(p.followup_at,e.due_at) ASC NULLS LAST,e.id
+    LIMIT 25 OFFSET ${args.length+1}`,[...args,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.n??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total}},ctx);
