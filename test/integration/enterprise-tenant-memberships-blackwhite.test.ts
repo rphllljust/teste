@@ -91,3 +91,41 @@ test('simultaneous provisioning of one actor yields one success and one business
  const audit=await db.query('SELECT count(*)::int AS n FROM enterprise_permission_events WHERE tenant_id=$1 AND resource_id=$2',[tenant,target]);
  assert.equal(audit.rows[0].n,1);
 });
+
+
+test('owner and admin can audit every membership beyond 100 without duplicate, omitted or cross-tenant actors',async()=>{
+ const extra=Array.from({length:103},()=>randomUUID());
+ const now=new Date().toISOString();
+ await db.query("INSERT INTO enterprise_tenant_memberships(tenant_id,actor_id,role,created_at) "+
+  "SELECT $1,fixture.id,'auditor',$2 FROM unnest($3::text[]) fixture(id)",[tenant,now,extra]);
+ const paged=(who:string,param:string)=>readMembers(setTestIdentity(
+  new Request('http://localhost/api/enterprise/tenants/'+tenant+'/members?'+param),who),route());
+ const rows=await db.query('SELECT actor_id FROM enterprise_tenant_memberships WHERE tenant_id=$1 ORDER BY created_at,actor_id',[tenant]);
+ assert.ok(rows.rows.length>=108,'multiple role identities must exceed first page');
+ const expected=rows.rows.map(x=>String(x.actor_id));
+ const first=await paged(owner,'page=1'),second=await paged(admin,'page=2');
+ assert.equal(first.status,200);
+ assert.equal(second.status,200);
+ const a=await first.json() as {items:Array<{actorId:string}>;pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}};
+ const b=await second.json() as typeof a;
+ assert.equal(a.pageInfo.total,expected.length);
+ assert.equal(a.items.length,100);
+ assert.equal(a.pageInfo.hasMore,true);
+ assert.equal(b.pageInfo.total,expected.length);
+ assert.equal(b.pageInfo.page,2);
+ assert.equal(b.pageInfo.hasMore,false);
+ assert.deepEqual([...a.items,...b.items].map(x=>x.actorId),expected,
+  'every membership must be included in stable tenant-scoped pages');
+ assert.equal(new Set([...a.items,...b.items].map(x=>x.actorId)).size,expected.length);
+ assert.equal((await paged(outsider,'page=1')).status,404);
+ assert.equal((await paged(operator,'page=1')).status,403);
+ for(const invalid of ['page=0','page=10001','page=1&page=2','page=NaN','page=1.2']){
+  const denied=await paged(owner,invalid);
+  assert.equal(denied.status,400,'reject invalid or duplicate membership page: '+invalid);
+ }
+ const third=await paged(owner,'page=3');
+ assert.equal(third.status,200);
+ assert.equal((await third.json() as typeof a).items.length,0);
+ const persisted=await db.query('SELECT COUNT(*)::int AS n FROM enterprise_tenant_memberships WHERE tenant_id=$1',[tenant]);
+ assert.equal(persisted.rows[0].n,expected.length,'paginated governance reads must not alter membership');
+});
