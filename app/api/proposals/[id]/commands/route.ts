@@ -38,7 +38,7 @@ export async function POST(request:Request,{params}:RouteContext){
         throw new ApiError(400,'VALIDATION_FAILED','A validade da proposta não pode estar no passado.');
       try{amounts=proposalAmounts(command.data);}
       catch(e){throw new ApiError(400,'VALIDATION_FAILED',e instanceof Error?e.message:'Itens inválidos.');}
-      if(!Number.isSafeInteger(amounts.total)||amounts.total<=0||amounts.total>2147483647)
+      if(!Number.isSafeInteger(amounts.total)||amounts.total<=0||amounts.total>Number.MAX_SAFE_INTEGER)
         throw new ApiError(400,'VALIDATION_FAILED','Total comercial fora da faixa suportada.');
     }
     const hash=await fingerprint({actorId:context.actorId,proposalId:id,command});
