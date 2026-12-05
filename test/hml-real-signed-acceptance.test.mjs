@@ -59,15 +59,20 @@ function fixture(options={}){
       return asJson({items:[{id:need}],pageInfo:{total:1}});
     if(path.endsWith('/enterprise-journey'))
       return who==='employee'?asJson({code:'FORBIDDEN'},403)
-        :asJson({steps:Array.from({length:26},(_,i)=>({step:i+1})),
+        :asJson({needId:options.wrongJourneyNeed?secondTenant:need,
+           steps:Array.from({length:26},(_,i)=>({number:i+1,code:'STEP_'+(i+1),state:i===25?'PENDING':'VERIFIED'})),
+           summary:{total:26,required:26,verified:25,pending:1,notApplicable:0},
+           source:'postgres_tenant_owner_scoped_26_stage_live_journey',
            readOnly:true,goDecision:'PENDING_HUMAN_ACCEPTANCE'});
     const domain=HML_OWNER_DOMAINS.find(([,route])=>route===parsed.pathname+parsed.search);
     if(!domain)throw Error('Unexpected mocked path '+parsed.pathname);
     const [area,,shape]=domain;
     if(options.corruptDomain===area)return asJson({broken:true});
     if(shape==='crm')return asJson({leads:[],opportunities:[],clients:[]});
-    if(shape==='metrics')return asJson({metrics:[]});
-    if(shape==='integrity')return asJson({readOnly:true,findings:[]});
+    if(shape==='metrics')return asJson({metrics:['receivables.outstanding','receivables.overdue','payables.outstanding','payables.overdue']
+      .map(metricId=>({metricId,status:'available',count:0,value:'0'}))});
+    if(shape==='integrity')return asJson({readOnly:true,status:options.integrityWarnings?'WARNINGS_OPEN':'NO_DETECTED_MISMATCHES',
+      findings:options.integrityWarnings?[{code:'WARN',affected:1}]:[]});
     if(shape==='items'){
       const scoped=['procurement','inventory','payables','collections'].includes(area);
       return asJson({items:scoped?[{id:options.sharedOwnerDocument?itemA:who==='owner_a'?itemA:itemB}]:[],total:scoped?1:0});
@@ -103,9 +108,16 @@ test('three signed personas and journey preserve unresolved actor ownership evid
   assert.equal(x.requests.filter(x=>x.method==='POST').length,3,'only personal sign-ins may POST');
   assert.ok(x.requests.filter(x=>x.method==='POST').every(x=>x.path==='/api/auth/staging-login'));
   assert.equal(x.reports.filter(x=>x.area==='two-owners/persisted-26-stage-journey'&&x.result==='APROVADO').length,1);
+  assert.equal(x.reports.find(x=>x.area==='two-owners/complete-journey').result,'BLOQUEADO');
   assert.equal(x.reports.find(x=>x.area==='actor-isolation/procurement').result,'BLOQUEADO');
   for(const value of [secret,tenant,need,itemA,itemB,'subject-owner-a'])
     assert.ok(x.logs.every(line=>!line.includes(value)),'sensitive evidence must never be logged');
+});
+
+test('journey for a different need cannot pass document linkage',async()=>{
+  const x=await execute({wrongJourneyNeed:true});
+  assert.equal(x.summary.result,'REPROVADO');
+  assert.equal(x.reports.find(x=>x.area==='two-owners/persisted-26-stage-journey').result,'REPROVADO');
 });
 
 test('shared owner document does not constitute evidence of a data leak',async()=>{
@@ -146,9 +158,17 @@ test('financial, integrity, pagination and CRM projections reject wrong shapes',
   assert.equal(evaluateDomain('items',{items:[{}],total:0}).result,'REPROVADO');
   assert.equal(evaluateDomain('items',{items:[],total:0}).result,'APROVADO');
   assert.equal(evaluateDomain('integrity',{readOnly:false,findings:[]}).result,'REPROVADO');
+  assert.equal(evaluateDomain('integrity',{readOnly:true,status:'CRITICAL_GAPS',findings:[{}]}).result,'BLOQUEADO');
   assert.equal(evaluateDomain('metrics',{metrics:{}}).result,'REPROVADO');
+  assert.equal(evaluateDomain('metrics',{metrics:[]}).result,'REPROVADO');
   assert.equal(evaluateDomain('crm',{unknown:true}).result,'REPROVADO');
   assert.equal(evaluateDomain('json','not-object').result,'REPROVADO');
+});
+
+test('integrity warnings cannot be counted as a clean financial acceptance',async()=>{
+  const x=await execute({integrityWarnings:true});
+  assert.equal(x.reports.find(r=>r.area==='ownerA/integrity').result,'BLOQUEADO');
+  assert.equal(x.summary.result,'BLOQUEADO');
 });
 
 test('wrong environment is rejected before authentication',async()=>{
