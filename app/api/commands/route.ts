@@ -124,6 +124,24 @@ export async function POST(request: Request) {
         if(pending.rowCount)throw new ApiError(409,'TRANSPORT_JOURNEY_INCOMPLETE',
           'Conclua ou cancele o transporte antes de encerrar a OS.');
       }
+        // Never close an OS while its persisted work breakdown still has work
+        // awaiting execution or cancellation. The parent OS row is already
+        // locked; WBS commands lock the same parent before changing packages.
+        // This prevents an OS from reporting completion while its planned
+        // cost/time commitments are still active.
+        if (p.command === 'complete' || p.command === 'cancel') {
+          const unfinished = await query(
+            `SELECT id FROM enterprise_os_work_packages
+             WHERE order_id=$1 AND owner_id=$2
+               AND state NOT IN ('done','cancelled')
+             ORDER BY id LIMIT 1 FOR UPDATE`,
+            [p.id, order.owner_id],
+          );
+          if (unfinished.rowCount) throw new ApiError(
+            409, 'OS_WORK_PACKAGES_PENDING',
+            'Conclua ou cancele as etapas pendentes antes de encerrar a OS.',
+          );
+        }
                 const transition = transitions[p.command];
         if (!transition || !transition.from.includes(order.status)) throw new ApiError(409, 'INVALID_STATE', 'A transição não é permitida para o estado atual.');
         const nextVersion = order.version + 1;
