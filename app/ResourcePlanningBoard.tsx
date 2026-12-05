@@ -9,6 +9,7 @@ import {readApiJson} from "../lib/api/client-response";
 import {verifyAllocationPage} from "../lib/ui/allocation-page-guard";
 import {verifyResourceReceipt} from "../lib/ui/enterprise-command-receipt";
 import {createEnterpriseReadScope} from "../lib/api/enterprise-read-scope";
+import ResourcePlanningAnalytics, {type PlanningTab} from "./components/enterprise/ResourcePlanningAnalytics";
 
 type Professional={id:string;name:string;registration:string;specialty:string;department:string;status:string};
 type Asset={id:string;code:string;name:string;kind:string;location:string|null;status:string};
@@ -46,6 +47,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const [orders,setOrders]=useState<Order[]>([]);
  const [allocations,setAllocations]=useState<Allocation[]>([]);
  const [resourceQuery,setResourceQuery]=useState("");
+ const [planningTab,setPlanningTab]=useState<PlanningTab>("all");
  const [typeFilter,setTypeFilter]=useState<"all"|"professional"|"asset">("all");
  const [week,setWeek]=useState(currentWeek);
  const [loading,setLoading]=useState(true);
@@ -117,6 +119,23 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  // Empty arrays are authoritative only after every protected API returned successfully.
  const consultationReady=!loading&&readSucceeded;
  const countLabel=(count:number)=>consultationReady?count.toLocaleString("pt-BR"):"—";
+ function exportPlanning(){
+  if(!consultationReady||saving)return;
+  const entries=[
+   ["Recurso","Referência","Tipo","Alocações na semana","Ordens vinculadas"],
+   ...resources.map(resource=>{
+    const associated=allocations.filter(a=>a.resourceType===resource.type&&a.resourceId===resource.id);
+    return [resource.name,resource.reference,resource.type==="professional"?"Profissional":"Ativo",
+      String(associated.length),associated.map(a=>a.orderTitle).join(" / ")];
+   }),
+  ];
+  const csv="\uFEFF"+entries.map(row=>row.map(cell=>'"'+String(cell).replaceAll('"','""')+'"').join(";")).join("\r\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const anchor=document.createElement("a");
+  anchor.href=url;anchor.download="cisne-planejamento-"+from+".csv";
+  document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+ }
+
  async function checkAvailability(){
   if(!selectedResource||!openOrders.some(order=>order.id===orderId))
    throw new Error("Selecione recurso ativo e OS elegível.");
@@ -184,23 +203,20 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   finally{setSaving(false);}
  }
  return <section className="erp-experience-page planning-board enterprise-scheduling-workspace" aria-label="Planejamento empresarial de recursos">
-  <EnterprisePageHeader eyebrow="OPERAÇÕES · RECURSOS E CAPACIDADE" breadcrumb="Recursos e logística / Planejamento"
-   title="Planejamento de recursos" description="Agenda semanal de alocações persistidas, recursos cadastrados e OS autorizadas. Alterações validadas no servidor."
+  <EnterprisePageHeader title="Resource Planning Board"
+   description="Alocação de equipes e ativos nas próximas semanas, com conflitos destacados."
    actions={<>
-    <button type="button" className="secondary" onClick={()=>void load()} disabled={loading||saving}><RefreshCw size={16}/> Atualizar</button>
-    <button type="button" className="primary" onClick={()=>{setCreating(true);setError("");}} disabled={loading||saving||activeResources.length===0||openOrders.length===0}>
-      <Plus size={16}/> Nova alocação
+    <button type="button" className="secondary" onClick={exportPlanning} disabled={!consultationReady||saving}>Exportar</button>
+    <button type="button" className="primary" onClick={()=>{setCreating(true);setError("");}} disabled={loading||saving||!consultationReady||activeResources.length===0||openOrders.length===0}>
+      <Plus size={16}/> Novo registro
     </button>
    </>}/>
-  <section className="planning-summary" aria-label="Indicadores de capacidade cadastrada" aria-busy={loading}>
-   <div><small>Recursos cadastrados</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(resources.length)}</strong><span>{consultationReady?"Profissionais e ativos autorizados":"Consulta não concluída"}</span></div>
-   <div><small>Recursos ativos</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(activeResources.length)}</strong><span>{consultationReady?"Sem inferir turnos disponíveis":"Consulta não concluída"}</span></div>
-   <div><small>Com alocação</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(allocatedResources.size)}</strong><span>{consultationReady?"Vínculos na página consultada":"Consulta não concluída"}</span></div>
-   <div><small>OS elegíveis</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(openOrders.length)}</strong><span>{consultationReady?"Estados permitidos pelo servidor":"Consulta não concluída"}</span></div>
-  </section>
-  <nav className="planning-reference-tabs" aria-label="Seções do planejamento">
-   <a href="#planning-calendar">Agenda semanal</a>{consultationReady&&<><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a></>}
-  </nav>
+  <ResourcePlanningAnalytics resources={resources} allocations={allocations} orders={openOrders}
+   ready={consultationReady} loading={loading} limited={limited} error={error} notice={notice}
+   week={week} days={days} tab={planningTab} onTabChange={setPlanningTab}
+   onOpenOrder={onOpenOrder} onNavigate={onNavigate} onRetry={()=>void load()}/>
+
+  <div className="planning-operational-details" hidden={planningTab!=="calendar"}>
   <div className="planning-ledger-note" role="note">
    <CalendarDays size={17}/><span>Alocações exibidas são registros reais do PostgreSQL. Um recurso sem agendamento não representa disponibilidade contratual confirmada.</span>
   </div>
@@ -216,8 +232,8 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       {openOrders.length===0&&<button type="button" className="secondary" onClick={()=>onNavigate("Ordens de serviço")}>Abrir ordens de serviço</button>}
     </div>
   </section>}
-  {error&&<section className="planning-access-notice" role="alert" aria-label={consultationReady?"Comando não concluído":"Consulta de recursos não concluída"}><div><span className="planning-access-label">{consultationReady?"OPERAÇÃO NÃO CONCLUÍDA":"CONSULTA AUTORIZADA"}</span><strong>{consultationReady?"Comando não concluído":"Não foi possível consultar a capacidade"}</strong><p>{error}</p></div>{!consultationReady&&<button type="button" className="secondary" onClick={()=>void load()} disabled={loading}>Tentar novamente</button>}</section>}
-  {notice&&<p className="planning-notice" role="status">{notice}</p>}
+
+
   
   <section id="planning-calendar" className="planning-calendar-panel" aria-label="Agenda semanal de alocações">
    <header className="planning-calendar-head">
@@ -296,6 +312,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
      </button>):<EmptyState title="Nenhuma OS elegível" description="Apenas OS planejadas, autorizadas ou em execução admitem alocação."/>}
    </aside>
   </section>}
+  </div>
   {creating&&<div className="overlay planning-modal-overlay" onClick={()=>setCreating(false)}>
    <section role="dialog" aria-modal="true" aria-label="Nova alocação de recurso" className="planning-allocation-dialog" onClick={event=>event.stopPropagation()}>
     <header><h2>Registrar alocação de recurso</h2><button className="icon-button" type="button" onClick={()=>setCreating(false)} aria-label="Fechar formulário"><X size={20}/></button></header>
