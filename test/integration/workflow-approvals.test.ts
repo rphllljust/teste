@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 import { closeDatabase } from '../../db/raw';
-import { POST as submitApproval } from '../../app/api/workflow/approvals/route';
+import { POST as submitApproval,GET as listApprovals } from '../../app/api/workflow/approvals/route';
 import { POST as decideApproval } from '../../app/api/workflow/approvals/[id]/commands/route';
 
 if (process.env.NODE_ENV !== 'test') throw new Error('Integration harness must run with NODE_ENV=test');
@@ -27,6 +27,7 @@ function req(path: string, method: string, identity: string, body: unknown) {
 
 const params = { params: Promise.resolve({ id: approvalId }) };
 const json = async (response: Response) => response.clone().json() as Promise<Record<string, unknown>>;
+const listing=(who:string,params='')=>listApprovals(setTestIdentity(new Request('http://localhost/api/workflow/approvals'+params),who));
 
 after(async () => {
   await pool.query('DELETE FROM finance_audit_events WHERE entity_type=$1 AND entity_id=$2', ['finance_period',entityId]);
@@ -55,6 +56,18 @@ test('finance approval is server-authoritative, segregated, versioned, audited a
   assert.equal(submitted.status, 201, JSON.stringify(await json(submitted.clone())));
   assert.deepEqual((await json(submitted)).state, 'pending');
 
+  const inbox=await listing(approver,'?box=inbox&pageSize=1');
+  assert.equal(inbox.status,200);
+  const list=await inbox.json() as {items:Array<{id:string;canDecide:boolean;payload?:unknown;requestHash?:unknown}>;pageInfo:{total:number;hasMore:boolean}};
+  assert.deepEqual(list.items.map(x=>x.id),[approvalId]);
+  assert.equal(list.items[0].canDecide,true);
+  assert.equal(list.pageInfo.total,1);
+  assert.equal(list.pageInfo.hasMore,false);
+  assert.ok(!('payload' in list.items[0])&&!('requestHash' in list.items[0]));
+  assert.equal((await (await listing(stranger,'?box=all&state=all')).json() as {items:unknown[]}).items.length,0);
+  assert.equal((await (await listing(requester,'?box=outbox')).json() as {pageInfo:{total:number}}).pageInfo.total,1);
+  assert.equal((await listing(approver,'?pageSize=0')).status,400);
+  assert.equal((await listing(approver,'?unexpected=1')).status,400);
   const replay = await submitApproval(req('/api/workflow/approvals', 'POST', requester, payload));
   assert.equal(replay.status, 200);
   assert.equal((await json(replay)).replayed, true);
@@ -66,6 +79,9 @@ test('finance approval is server-authoritative, segregated, versioned, audited a
   const approved = await decideApproval(req(`/api/workflow/approvals/${approvalId}/commands`, 'POST', approver, { key: decisionKey, version: 1, command: 'approve' }), params);
   assert.equal(approved.status, 200, JSON.stringify(await json(approved.clone())));
   assert.deepEqual((await json(approved)).state, 'approved');
+  const approvedList=await listing(approver,'?box=inbox&state=approved');
+  assert.equal(approvedList.status,200);
+  assert.equal((await approvedList.json() as {items:Array<{id:string;canDecide:boolean}>}).items[0].canDecide,false);
   const applied = await pool.query(
     'SELECT actor_id,period_start,period_end,status FROM finance_period_closes WHERE id=$1', [entityId],
   );

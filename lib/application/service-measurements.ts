@@ -85,6 +85,12 @@ export async function prepareServiceMeasurement(q:Query,c:Context,p:Prepare){
  const extras=await q(`SELECT COALESCE(sum(approved_sale_price_cents),0)::text AS total,
  count(*) FILTER(WHERE approved_sale_price_cents IS NULL)::int AS unpriced
  FROM svc_additional_decisions WHERE tenant_id=$1 AND need_id=$2 AND decision='approved'`,[c.tenantId,c.needId]);
+ // Approved but unpriced field additions cannot silently be omitted from an
+ // invoice. Fail closed before the first measurement/ledger write; the owner
+ // must resolve the historic commercial discrepancy through a controlled
+ // correction rather than invent a zero-priced approval.
+ if(Number(extras.rows[0]?.unpriced??0)>0)
+  throw new ApiError(409,'COMMERCIAL_NOT_READY','Existem adicionais aprovados sem preço de venda. Regularize os valores antes da medição.');
  const additions=BigInt(extras.rows[0]?.total??0),pricedCeiling=base+additions;
  if(pricedCeiling<=0n)throw new ApiError(409,'COMMERCIAL_NOT_READY','Preço autorizado deve ser positivo.');
  let limit=pricedCeiling;
@@ -155,8 +161,8 @@ export async function getServiceMeasurementDossier(q:Query,c:Context){
  a.approved_by_actor_id AS "approvedByActorId",a.reason AS "approvalReason",a.approved_at AS "approvedAt",
  i.id AS "invoiceId",(i.amount/100)::integer AS "invoiceAmountCents",i.due_date AS "dueDate",
  rec.id AS "receivableId",(rec.amount/100)::integer AS "receivableAmountCents",
- COALESCE((SELECT sum(CASE WHEN s.kind='receipt' THEN s.amount ELSE -s.amount END)
- FROM receivable_settlements s WHERE s.receivable_id=rec.id),0)::bigint/100 AS "settledCents"
+ (COALESCE((SELECT sum(CASE WHEN s.kind='receipt' THEN s.amount ELSE -s.amount END)
+ FROM receivable_settlements s WHERE s.receivable_id=rec.id),0)::bigint/100)::text AS "settledCents"
  FROM svc_measurement_links l JOIN measurements m ON m.id=l.measurement_id
  LEFT JOIN svc_measurement_approvals a ON a.measurement_id=m.id
  LEFT JOIN invoices i ON i.measurement_id=m.id

@@ -122,7 +122,7 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
         if(!abort.signal.aborted){
           setList(null);
           if(cause instanceof HmlSessionRequired)setNeedsAuth(true);
-          setError(cause instanceof Error?cause.message:'Consulta empresarial indisponível.');
+          setError(cause instanceof HmlSessionRequired?'':cause instanceof Error?cause.message:'Consulta empresarial indisponível.');
         }
       }finally{if(!abort.signal.aborted)setLoading(false);}
     },0);
@@ -234,42 +234,62 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
   const reload=()=>setRevision(r=>r+1);
   const select=(id:string)=>{setDetail(null);setDetailError('');setSelectedId(id);};
   const close=()=>{setSelectedId(null);setDetail(null);setDetailError('');};
-  return <section className="enterprise-dossier" aria-label="Dossiês de processos empresariais">
+  const currentRows=list?.items??[];
+  const loaded=list!==null;
+  const executing=currentRows.filter(item=>item.state==='executing').length;
+  const measured=currentRows.filter(item=>item.evidence.measurements>0).length;
+  const invoiced=currentRows.filter(item=>item.evidence.invoices>0).length;
+  const pageMetric=(value:number)=>loaded?value.toLocaleString('pt-BR'):'—';
+  return <section className="enterprise-dossier enterprise-dossier-reference" aria-label="Dossiês de processos empresariais">
     <EnterprisePageHeader
       eyebrow="PROCESSOS INTEGRADOS · CISNE TIER 1"
       breadcrumb="CISNE / Gestão empresarial / Dossiês"
       title="Dossiês empresariais"
-      description="Rastreabilidade comercial, operacional, financeira e contábil baseada exclusivamente nos documentos persistidos no PostgreSQL."
+      description="Todo o histórico de um cliente, contrato ou obra em um só lugar, da proposta à contabilização."
       actions={<button type="button" className="secondary" disabled={loading} onClick={reload}>
         <RefreshCw size={16} aria-hidden="true"/> Atualizar evidências
       </button>}
     />
-    <div className="enterprise-dossier-notice" role="note">
-      <ShieldCheck size={19} aria-hidden="true"/>
-      <p><strong>Consulta empresarial autenticada.</strong> Apenas ordens de serviço pertencentes ao contexto autorizado.
-      Os vínculos exibidos não representam aprovação automática, liquidação, encerramento ou emissão fiscal.</p>
-    </div>
+    <section className="enterprise-dossier-metrics" aria-label="Indicadores reais da consulta de dossiês">
+      <div className="enterprise-dossier-metric"><small>Processos autorizados</small><strong>{loaded?list!.pageInfo.total.toLocaleString('pt-BR'):'—'}</strong><span>{loaded?'Total no contexto autorizado':'Acesso autenticado necessário'}</span></div>
+      <div className="enterprise-dossier-metric"><small>Em execução</small><strong>{pageMetric(executing)}</strong><span>Na página atual · situação persistida</span></div>
+      <div className="enterprise-dossier-metric"><small>Com medições</small><strong>{pageMetric(measured)}</strong><span>Na página atual · vínculo documental</span></div>
+      <div className="enterprise-dossier-metric"><small>Com faturas</small><strong>{pageMetric(invoiced)}</strong><span>Na página atual · vínculo documental</span></div>
+    </section>
+    <section className="enterprise-dossier-board" aria-labelledby="enterprise-dossier-board-heading">
+      <header className="enterprise-dossier-board-header">
+        <h2 id="enterprise-dossier-board-heading">Registro de dossiês</h2>
+        <span>{loaded?list!.pageInfo.total.toLocaleString('pt-BR')+' processos':needsAuth?'Acesso protegido':loading?'Consultando…':'Sem consulta carregada'}</span>
+      </header>
+      <div className="enterprise-dossier-tabs" role="group" aria-label="Filtrar por situação">
+        <button type="button" className={status==='all'?'on':''} aria-pressed={status==='all'} onClick={()=>{setPage(1);setStatus('all');}}>Todas</button>
+        <button type="button" className={status==='executing'?'on':''} aria-pressed={status==='executing'} onClick={()=>{setPage(1);setStatus('executing');}}>Em execução</button>
+        <button type="button" className={status==='completed'?'on':''} aria-pressed={status==='completed'} onClick={()=>{setPage(1);setStatus('completed');}}>Concluídas</button>
+      </div>
     <div className="enterprise-dossier-toolbar">
       <label className="enterprise-dossier-search"><span>Localizar processo</span>
         <span className="enterprise-dossier-search-input"><Search size={17} aria-hidden="true"/>
           <input type="search" value={search} onChange={event=>setSearch(event.target.value)}
-            placeholder="Número, título da OS ou cliente" aria-label="Buscar processos empresariais"/>
+            placeholder="Filtrar por cliente, número ou título da OS" aria-label="Buscar processos empresariais" disabled={needsAuth}/>
         </span>
       </label>
       <label><span>Situação da OS</span>
-        <select value={status} onChange={event=>{setPage(1);setStatus(event.target.value);}}>
+        <select value={status} onChange={event=>{setPage(1);setStatus(event.target.value);}} disabled={needsAuth}>
           <option value="all">Todas</option><option value="draft">Rascunho</option>
           <option value="authorized">Autorizada</option><option value="executing">Em execução</option>
           <option value="completed">Concluída</option><option value="cancelled">Cancelada</option>
         </select>
       </label>
     </div>
-    {error && <div className="enterprise-dossier-error" role="alert">
+    {error&&!needsAuth && <div className="enterprise-dossier-error" role="alert">
       <CircleAlert size={18} aria-hidden="true"/><p>{error}</p>
       <button className="secondary" type="button" onClick={reload}>Tentar novamente</button>
     </div>}
-    {needsAuth&&<section className="enterprise-dossier-auth" aria-labelledby="enterprise-dossier-auth-title">
-      <div><span className="eyebrow">ACESSO CONTROLADO · SOMENTE HOMOLOGAÇÃO</span>
+    {needsAuth&&<div className="enterprise-dossier-locked-head" aria-hidden="true">
+      <span>Dossiê / Cliente</span><span>Etapa</span><span>Documentos</span><span>Faturado</span><span>Situação</span>
+    </div>}
+    {needsAuth&&<details className="cisne-dossier-auth-disclosure"><summary>Entrar com credencial de homologação</summary><section className="enterprise-dossier-auth" aria-labelledby="enterprise-dossier-auth-title">
+      <div className="enterprise-dossier-auth-copy"><span className="eyebrow">ACESSO CONTROLADO · SOMENTE HOMOLOGAÇÃO</span>
         <h2 id="enterprise-dossier-auth-title">Entrar no CISNE HML</h2>
         <p>Os dossiês exigem sessão assinada. O modo individual diferencia controladores e empregados por permissões reais do servidor.</p>
       </div>
@@ -286,8 +306,9 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
           {loginBusy?'Autenticando…':'Entrar nos Dossiês'}
         </button>
       </form>
-    </section>}
-    {loading ? <div className="enterprise-dossier-loading" role="status">Consultando cadeia empresarial…</div>
+      {error&&<p className="enterprise-dossier-auth-feedback" role="alert">{error}</p>}
+    </section></details>}
+    {loading&&!needsAuth ? <div className="enterprise-dossier-loading" role="status">Consultando cadeia empresarial…</div>
     : list ? <>
       <div className="enterprise-dossier-list-meta" aria-live="polite">
         <span><strong>{list.pageInfo.total}</strong> processo(s) no contexto da consulta</span>
@@ -310,6 +331,13 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
           Próxima <ChevronRight size={16} aria-hidden="true"/></button></div>
       </div>
     </>:null}
+
+    <div className="enterprise-dossier-notice" role="note">
+      <ShieldCheck size={19} aria-hidden="true"/>
+      <p><strong>Consulta empresarial autenticada.</strong> Apenas ordens de serviço pertencentes ao contexto autorizado.
+      Os vínculos exibidos não representam aprovação automática, liquidação, encerramento ou emissão fiscal.</p>
+    </div>
+    </section>
 
     {selectedId && <div className="overlay enterprise-dossier-overlay" onClick={close}>
       <aside className="enterprise-dossier-drawer" role="dialog" aria-modal="true"

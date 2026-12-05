@@ -24,29 +24,46 @@ export async function serviceGoReadiness(q:Query,tenantId:string,actorId:string,
   FROM svc_employee_links l
   JOIN enterprise_tenant_memberships m ON m.tenant_id=l.tenant_id AND m.actor_id=l.employee_actor_id
   JOIN cisne_login_accounts a ON a.actor_id=l.employee_actor_id AND a.enabled
+  JOIN professionals p ON p.id=l.professional_id AND p.status='active'
+  JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=p.owner_id AND d.identity_state='verified'
+  JOIN enterprise_tenant_memberships owner_m ON owner_m.tenant_id=l.tenant_id AND owner_m.actor_id=p.owner_id
+   AND owner_m.role='owner' AND owner_m.status='active'
   WHERE l.tenant_id=$1 AND m.status='active' AND m.role='operator'`,[tenantId]);
  const migrations=await q("SELECT id FROM _cisne_schema_migrations WHERE id IN ('0034_service_need_to_execution','0035_service_ops_enterprise_commercial_field','0036_cisne_individual_auth_and_evidence' ,'0037_service_plan_revision_and_acceptance','0038_service_measurement_finance_bridge')",[ ]);
  const ledger=new Set(migrations.rows.map(x=>String(x.id)));
  const schema=['0034_service_need_to_execution','0035_service_ops_enterprise_commercial_field','0036_cisne_individual_auth_and_evidence' ,'0037_service_plan_revision_and_acceptance','0038_service_measurement_finance_bridge'].every(x=>ledger.has(x));
  const evidence=await q("SELECT to_regclass('public.svc_evidence_files') IS NOT NULL AS installed",[]);
  const linkedFinance=await q("SELECT to_regclass('public.svc_measurement_links') IS NOT NULL AS installed, to_regclass('public.svc_measurement_approvals') IS NOT NULL AS approvals",[]);
- const posting=await q(`SELECT count(*)::int AS configured_owners FROM (
- SELECT d.identity_actor_id FROM cisne_erp_owner_declarations d
+ const posting=await q(`SELECT count(DISTINCT d.identity_actor_id)::int AS configured_owners
+ FROM cisne_erp_owner_declarations d
  JOIN enterprise_tenant_memberships m ON m.actor_id=d.identity_actor_id AND m.tenant_id=$1
   AND m.role='owner' AND m.status='active'
- JOIN accounting_posting_rules p ON p.actor_id=d.identity_actor_id AND p.active=1
-  AND p.source_type IN ('invoice_billing','receivable_receipt')
- JOIN chart_accounts debit ON debit.id=p.debit_account_id AND debit.actor_id=d.identity_actor_id
-  AND debit.active=1 AND debit.type='asset'
- JOIN chart_accounts credit ON credit.id=p.credit_account_id AND credit.actor_id=d.identity_actor_id
-  AND credit.active=1
  WHERE d.owner_key IN ('abrahim','rafael') AND d.identity_state='verified'
- GROUP BY d.identity_actor_id
- HAVING count(DISTINCT p.source_type) FILTER(
-  WHERE (p.source_type='invoice_billing' AND credit.type='revenue')
-     OR (p.source_type='receivable_receipt' AND credit.type='asset')
- )=2
- ) configured`,[tenantId]);
+ AND EXISTS (
+  SELECT 1 FROM accounting_posting_rules billing
+  JOIN chart_accounts ar ON ar.id=billing.debit_account_id
+   AND ar.actor_id=billing.actor_id AND ar.active=1 AND ar.type='asset'
+  JOIN chart_accounts revenue ON revenue.id=billing.credit_account_id
+   AND revenue.actor_id=billing.actor_id AND revenue.active=1 AND revenue.type='revenue'
+  WHERE billing.actor_id=d.identity_actor_id AND billing.source_type='invoice_billing'
+   AND billing.active=1 AND billing.debit_account_id<>billing.credit_account_id
+ )
+ AND EXISTS (
+  SELECT 1 FROM accounting_posting_rules receipt
+  JOIN chart_accounts cash ON cash.id=receipt.debit_account_id
+   AND cash.actor_id=receipt.actor_id AND cash.active=1 AND cash.type='asset'
+  JOIN chart_accounts receivable ON receivable.id=receipt.credit_account_id
+   AND receivable.actor_id=receipt.actor_id AND receivable.active=1 AND receivable.type='asset'
+  JOIN accounting_posting_rules billing ON billing.actor_id=receipt.actor_id
+   AND billing.source_type='invoice_billing' AND billing.active=1
+   AND billing.debit_account_id=receipt.credit_account_id
+  JOIN chart_accounts billing_ar ON billing_ar.id=billing.debit_account_id
+   AND billing_ar.actor_id=billing.actor_id AND billing_ar.active=1 AND billing_ar.type='asset'
+  JOIN chart_accounts revenue ON revenue.id=billing.credit_account_id
+   AND revenue.actor_id=billing.actor_id AND revenue.active=1 AND revenue.type='revenue'
+  WHERE receipt.actor_id=d.identity_actor_id AND receipt.source_type='receivable_receipt'
+   AND receipt.active=1 AND receipt.debit_account_id<>receipt.credit_account_id
+ )`,[tenantId]);
  const results:Finding[]=[
   {code:'staging_personal_auth',ok:authMode==='individual',detail:'Autenticação individual ativada, sem identidade compartilhada'},
   {code:'dual_verified_owners',ok:controllers,detail:'Abrahim e Rafael vinculados a atores distintos, verificados e com credenciais pessoais'},

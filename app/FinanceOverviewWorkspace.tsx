@@ -2,6 +2,9 @@
 import {useEffect,useState} from 'react';
 import {ArrowRight,Building2,CalendarClock,ChevronDown,Landmark,RefreshCw,TriangleAlert,Wallet} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
+import {ApiResponseError,readApiJson} from '../lib/api/client-response';
+import EnterpriseAccessNotice from './components/enterprise/EnterpriseAccessNotice';
+import {verifiedPortfolioSum} from '../lib/ui/financial-portfolio-confidence';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import FinancialAgingBoard from './FinancialAgingBoard';
 import ControllingBudgetBoard from './ControllingBudgetBoard';
@@ -21,8 +24,7 @@ const verifiedCount=(value:unknown):number|null=>
  typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
 async function get<T>(url:string,signal:AbortSignal):Promise<T>{
  const response=await fetch(url,{signal,credentials:'same-origin',cache:'no-store'});
- if(!response.ok)throw Error('Consulta protegida indisponível ('+response.status+').');
- return await response.json() as T;
+ return readApiJson<T>(response,'Consulta financeira protegida indisponível.');
 }
 type Action={label:string;module:string;description:string;count:number|null;critical:boolean};
 export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedgerAccount,onProjectOrder,onProcurementOrder,onProcurementPayable}:{
@@ -37,6 +39,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [assurance,setAssurance]=useState<Assurance>({accounting:null,cash:null,treasury:null});
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+ const [authRequired,setAuthRequired]=useState(false);
  useEffect(()=>{
   const controller=new AbortController();
   const timer=window.setTimeout(async()=>{
@@ -49,8 +52,14 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
     get<Treasury>('/api/treasury?page=1',controller.signal),
    ]);
    if(controller.signal.aborted)return;
-   if(financial.status==='fulfilled'&&Array.isArray(financial.value.metrics))setSnapshot(financial.value);
-   else {setSnapshot(null);setError('Não foi possível consultar os saldos financeiros autorizados.');}
+   if(financial.status==='fulfilled'&&Array.isArray(financial.value.metrics)){
+    setSnapshot(financial.value);setAuthRequired(false);
+   }else {
+    setSnapshot(null);
+    const cause=financial.status==='rejected'?financial.reason:null;
+    setAuthRequired(cause instanceof ApiResponseError&&(cause.status===401||cause.status===403));
+    setError('Não foi possível consultar os saldos financeiros autorizados.');
+   }
    setAssurance({
     accounting:accounting.status==='fulfilled'?accounting.value:null,
     cash:cash.status==='fulfilled'?cash.value:null,
@@ -63,8 +72,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
  const invoice=verifiedCount(assurance.accounting?.summary?.withoutVerifiedPostingCount);
  const cash=verifiedCount(assurance.cash?.summary?.unpostedEvents);
  const bank=verifiedCount(assurance.treasury?.pageInfo?.sourceTotal);
- const pendingBank=assurance.treasury?.items.every(a=>verifiedCount(a.unmatchedCount)!==null)?
-   assurance.treasury.items.reduce((s,a)=>s+a.unmatchedCount,0):null;
+ const pendingBank=verifiedPortfolioSum(assurance.treasury,a=>verifiedCount(a.unmatchedCount));
  const actions:Action[]=[
   {label:'Faturas sem diário comprovado',module:'Contabilidade',
    description:'Conferir os documentos e os lançamentos de origem, sem presumir escrituração',
@@ -74,27 +82,46 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
    count:cash,critical:true},
   {label:'Linhas bancárias pendentes',module:'Caixa e conciliação',
    description:assurance.treasury?.pageInfo.hasMore?
-    'Contagem limitada à primeira página de contas; consultar a fila completa':
-    'Contagem da página consultada de contas; não presume conciliação integral',
+    'Total indisponível: o backend retornou apenas parte das contas bancárias':
+    'Quantidade conferida nas contas retornadas; consultar o extrato para verificar eventos',
    count:pendingBank,critical:false},
   {label:'Referências bancárias informadas',module:'Tesouraria',
    description:'Extratos documentados; não representam conexão bancária em tempo real',
    count:bank,critical:false},
  ];
- const knownIssues=actions.slice(0,3).filter(a=>(a.count??0)>0).length;
+ // Unknown or failed subsidiary queries are not evidence of zero pending work.
+ const knownIssues=actions.slice(0,3).some(action=>action.count===null)?
+  null:actions.slice(0,3).filter(action=>action.count!==null&&action.count>0).length;
  return <section className="enterprise-module finance-enterprise finance-tier1-control-tower">
   <EnterprisePageHeader eyebrow="FINANCEIRO E CONTROLADORIA" title="Visão financeira"
-   description="Posição, exceções e decisões com base nos registros autorizados."/>
+   description="Posição, exceções e decisões com base nos registros autorizados."
+   actions={<div className="finance-compact-toolbar-actions">
+    <label>Referência <input type="date" aria-label="Data de referência financeira" value={asOf}
+     onChange={e=>setAsOf(e.target.value)}/></label>
+    <button type="button" className="secondary" disabled={loading} onClick={()=>setRevision(n=>n+1)}><RefreshCw size={15}/> Atualizar</button>
+   </div>}/>
   <section className="worklist" aria-busy={loading}>
-   <div className="finance-compact-toolbar">
+   <div className="finance-compact-toolbar finance-reference-section-heading">
     <div className="finance-compact-toolbar-label"><strong>Posição atual</strong><span>Valores documentados · sem caixa presumido</span></div>
-    <div className="finance-compact-toolbar-actions">
-     <label>Referência <input type="date" aria-label="Data de referência financeira" value={asOf}
-      onChange={e=>setAsOf(e.target.value)}/></label>
-     <button type="button" className="secondary" disabled={loading} onClick={()=>setRevision(n=>n+1)}>
-      <RefreshCw size={15}/> Atualizar</button>
-    </div>
    </div>
+   {error&&<EnterpriseAccessNotice mode={authRequired?'authentication':'failure'}
+     title={authRequired?'Acesso financeiro não autorizado':'Posição financeira indisponível'}
+     description={error} onRetry={()=>setRevision(n=>n+1)}/>}
+   {loading?<div className="finance-tier1-loading" role="status">Consolidando títulos, lançamentos e extratos…</div>:
+    <section className="finance-tier1-metric-grid" aria-label="Indicadores financeiros autoritativos">
+     {!snapshot?.metrics.length&&['Caixa documentado','A receber','A pagar','Posição conciliada'].map(label=>
+       <div className="cisne-finance-unavailable-metric" key={label}>
+         <span>{label}</span><strong>—</strong>
+         <small>{error?'Consulta indisponível':'Sem saldo autorizado para exibição'}</small>
+       </div>)}
+     {snapshot?.metrics.map((m,i)=><button type="button" key={m.metricId} disabled={m.status!=='available'}
+       onClick={()=>onDrilldown(m.drilldown)} title={'Origem: '+m.authority}>
+       <span>{i===0||i===1?<Wallet size={16}/>:<CalendarClock size={16}/>}
+        {m.label}</span>
+       <strong>{metricMoney(m)}</strong>
+       <small>{m.count} título(s) · abrir fila autorizada <ArrowRight size={12}/></small>
+      </button>)}
+    </section>}
    <div className="finance-compact-commands" aria-label="Atalhos financeiros">
     <button type="button" onClick={()=>onNavigate('Contas a pagar')}>Contas a pagar <ArrowRight size={13}/></button>
     <button type="button" onClick={()=>onNavigate('Caixa e conciliação')}>Conciliação bancária <ArrowRight size={13}/></button>
@@ -112,21 +139,9 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
      </div>
     </details>
    </div>
-   {error&&<div className="finance-tier1-unavailable" role="alert">{error}
-    <button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>}
-   {loading?<div className="finance-tier1-loading" role="status">Consolidando títulos, lançamentos e extratos…</div>:
-    <section className="finance-tier1-metric-grid" aria-label="Indicadores financeiros autoritativos">
-     {snapshot?.metrics.map((m,i)=><button type="button" key={m.metricId} disabled={m.status!=='available'}
-       onClick={()=>onDrilldown(m.drilldown)} title={'Origem: '+m.authority}>
-       <span>{i===0||i===1?<Wallet size={16}/>:<CalendarClock size={16}/>}
-        {m.label}</span>
-       <strong>{metricMoney(m)}</strong>
-       <small>{m.count} título(s) · abrir fila autorizada <ArrowRight size={12}/></small>
-      </button>)}
-    </section>}
    <nav className="finance-decision-tabs" aria-label="Área de gestão financeira">
     <button type="button" aria-pressed={activeArea==='tasks'} className={activeArea==='tasks'?'is-selected':''}
-     onClick={()=>setActiveArea('tasks')}>Pendências <span>{knownIssues} exceção(ões)</span></button>
+     onClick={()=>setActiveArea('tasks')}>Pendências <span>{knownIssues===null?'Contagem indisponível':knownIssues+' exceção(ões)'}</span></button>
     <button type="button" aria-pressed={activeArea==='budget'} className={activeArea==='budget'?'is-selected':''}
      onClick={()=>setActiveArea('budget')}>Orçamento <span>Orçado × realizado</span></button>
     <button type="button" aria-pressed={activeArea==='aging'} className={activeArea==='aging'?'is-selected':''}

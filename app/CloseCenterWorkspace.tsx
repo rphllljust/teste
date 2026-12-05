@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EnterprisePageHeader } from './components/enterprise/EnterprisePrimitives';
 import { moneyScaled } from '../lib/domain/orders';
 
@@ -26,21 +26,23 @@ export default function CloseCenterWorkspace({onNavigate}:{onNavigate:(module:st
   const [saving, setSaving] = useState(false);
   const [key, setKey] = useState('');
   const [notice, setNotice] = useState('');
+  const listRequest=useRef<AbortController|null>(null);
   const [preflight, setPreflight] = useState<Preflight|null>(null);
   const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
+    listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
     setLoading(true); setError('');
     try {
-      const response = await fetch('/api/finance/periods/close');
+      const response = await fetch('/api/finance/periods/close',{signal:controller.signal,cache:'no-store'});
       const body = await response.json() as { items: Close[]; error?: string };
-      if (!response.ok) throw new Error(body.error);
-      setItems(body.items);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Centro indisponível.'); }
-    finally { setLoading(false); }
+      if (!response.ok || !Array.isArray(body.items)) throw new Error(body.error??'Consulta de períodos indisponível.');
+      if(!controller.signal.aborted)setItems(body.items);
+    } catch (cause) { if(!controller.signal.aborted)setError(cause instanceof Error ? cause.message : 'Centro indisponível.'); }
+    finally { if(!controller.signal.aborted)setLoading(false); }
   }, []);
 
-  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
+  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => {clearTimeout(timer);listRequest.current?.abort();}; }, [load]);
 
   async function checkReadiness(event: React.MouseEvent<HTMLButtonElement>) {
     const form = event.currentTarget.form;
@@ -80,8 +82,8 @@ export default function CloseCenterWorkspace({onNavigate}:{onNavigate:(module:st
     finally { setSaving(false); }
   }
 
-  return <section className="worklist" aria-busy={loading}><EnterprisePageHeader eyebrow="CONTABILIDADE / FECHAMENTO" title="Fechamento financeiro" description="Períodos, auditoria e bloqueios transacionais persistidos." />
-    <div className="list-title"><div><h2>Fechamento financeiro</h2><p>Períodos fechados com auditoria. Baixas, pagamentos, transferências e importações retroativas são bloqueados.</p></div><button className="primary" onClick={() => { setKey(crypto.randomUUID()); setRunning(true); setNotice('');setPreflight(null); }}>Fechar período</button></div>
+  return <div className="cisne-reference-modular-workspace"><EnterprisePageHeader eyebrow="CONTABILIDADE / FECHAMENTO" title="Fechamento financeiro" description="Períodos, auditoria e bloqueios transacionais persistidos."  actions={<button className="primary" onClick={() => { setKey(crypto.randomUUID()); setRunning(true); setNotice('');setPreflight(null); }}>Fechar período</button>}/><section className="worklist cisne-ref-inner-worklist" aria-busy={loading}>
+    
     <div className="linked-info">O fechamento é idempotente, por proprietário e não permite sobreposição de períodos. Exige faturas com lançamentos conciliados, publicados, não estornados e da mesma competência. A prévia não substitui a validação transacional final.</div>
     {error ? <div className="empty" role="alert">{error}<button className="secondary" onClick={() => void load()}>Tentar novamente</button></div> : loading ? <div className="empty" role="status">Consultando períodos fechados…</div> : items.length ? <div className="table-wrap"><table><thead><tr><th>Período</th><th>Referência</th><th>Fechado em</th><th>Status</th></tr></thead><tbody>{items.map(item => <tr key={item.id}><td>{date(item.periodStart)} a {date(item.periodEnd)}</td><td>{item.reference || '—'}</td><td>{timestamp(item.closedAt)}</td><td><span className="badge">{item.status === 'closed' ? 'Fechado' : item.status}</span></td></tr>)}</tbody></table></div> : <div className="empty"><h3>Nenhum período fechado</h3><p>Feche o primeiro período depois de conferir os lançamentos e a conciliação.</p></div>}
     {notice && !running && <p role="status" className="linked-info">{notice}</p>}
@@ -95,5 +97,5 @@ export default function CloseCenterWorkspace({onNavigate}:{onNavigate:(module:st
    <button type="button" onClick={()=>{setRunning(false);onNavigate(item.module);}}>Regularizar no módulo</button></li>;
  })}</ul>}
  </section>}{notice && <p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={() => setRunning(false)}>Cancelar</button><button type="button" className="secondary" disabled={checking||saving} onClick={e=>void checkReadiness(e)}>{checking?"Verificando…":"Verificar conciliação"}</button><button className="primary" disabled={saving||checking||!preflight?.canClose||!preflight?.tier1Readiness?.ready}>Confirmar fechamento</button></footer></form></section></div>}
-  </section>;
+  </section></div>;
 }

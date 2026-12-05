@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 const files = Object.freeze({
   page: await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  sidebar: await readFile(new URL("../app/components/enterprise/EnterpriseSidebar.tsx", import.meta.url), "utf8"),
   primitives: await readFile(new URL("../app/components/enterprise/EnterprisePrimitives.tsx", import.meta.url), "utf8"),
   auth: await readFile(new URL("../lib/api/http-auth.test.mjs", import.meta.url), "utf8"),
   origin: await readFile(new URL("../lib/api/mutation-origin.test.mjs", import.meta.url), "utf8"),
@@ -23,10 +24,15 @@ test("enterprise primitives expose WCAG-relevant semantics", () => {
 });
 test("shell navigation exposes enterprise navigation semantics", () => {
   expectAll(files.page, [
-    ["navigation landmark", /<nav aria-label="Módulos empresariais">/],
-    ["active module", /aria-current=/],
-    ["keyboard-operable navigation", /onClick=\{\(\) => navigate\(name\)\}/],
+    ["sidebar is mounted with the current module", /<EnterpriseSidebar groups=\{modules\} page=\{page\}/],
+    ["sidebar navigation is passed to the real shell router", /onNavigate=\{name=>navigate\(name\)\}/],
   ], "enterprise shell");
+  expectAll(files.sidebar, [
+    ["navigation landmark", /<nav aria-label="Módulos empresariais">/],
+    ["active module", /aria-current=\{page === name \? "page" : undefined\}/],
+    ["keyboard-operable navigation", /<button[\s\S]*onClick=\{\(\) => onNavigate\(name\)\}/],
+    ["mobile drawer close", /aria-label="Fechar navegação"/],
+  ], "enterprise sidebar");
 });
 test("tenant and permission security contracts remain covered", () => {
   expectAll(files.auth, [["authentication boundary", /stagingBoundaryError|STAGING_PRIVATE_ACCESS_REQUIRED|oai-authenticated-user-id/], ["tenant boundary", /staging|private|forged|identity/i]], "HTTP auth");

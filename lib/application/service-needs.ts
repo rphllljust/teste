@@ -56,9 +56,13 @@ const notFound=()=>new ApiError(404,'NOT_FOUND','Registro não encontrado no con
 const forbidden=(m:string)=>new ApiError(403,'FORBIDDEN',m);
 
 /** Active member of an active tenant; unknown tenant and non-member are indistinguishable (404). */
-export async function memberRole(q:Query,tenantId:string,actorId:string){
- const r=await q(`SELECT m.role FROM enterprise_tenant_memberships m JOIN enterprise_tenants t ON t.id=m.tenant_id
-  WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active' FOR SHARE OF m,t`,[tenantId,actorId]);
+export async function memberRole(q:Query,tenantId:string,actorId:string,lockRows=true){
+ // Retain row locks for business commands, but skip them in read-only reports.
+ // PostgreSQL disallows SELECT FOR SHARE inside READ ONLY transactions.
+ const sql=`SELECT m.role FROM enterprise_tenant_memberships m JOIN enterprise_tenants t ON t.id=m.tenant_id
+  WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active'`+
+  (lockRows?' FOR SHARE OF m,t':'');
+ const r=await q(sql,[tenantId,actorId]);
  if(!r.rows.length)throw notFound();
  return String(r.rows[0].role);
 }
@@ -114,6 +118,35 @@ export async function createServiceNeed(q:Query,c:Ctx,d:z.infer<typeof createNee
    d.priority,d.proposalRef,d.contractRef,d.poRef,d.rcRef,d.otherRefs,d.commercialTerms,d.commercialLimitCents??null,c.actorId]);
  await audit(q,c,d.id,d.commandKey,'received',null,{channel:d.channel},requestHash);
  return {ok:true,needId:d.id,status:'received'};
+}
+
+
+/** Server-side tenant-scoped discovery; all page counts describe the matching universe, never a 200-row sample. */
+export async function listNeedsPage(q:Query,c:Ctx,options:{page:number;pageSize:number;search:string}){
+ const role=await memberRole(q,c.tenantId,c.actorId);
+ if(!['owner','admin','auditor'].includes(role))throw forbidden('Sua função não permite consultar a fila.');
+ const term=options.search.trim();
+ const args:unknown[]=[c.tenantId];
+ let filter='tenant_id=$1';
+ if(term){
+  args.push(term);
+  filter+=` AND (POSITION(LOWER($2) IN LOWER(client_name))>0 OR POSITION(LOWER($2) IN LOWER(origin_ref))>0 OR POSITION(LOWER($2) IN LOWER(service_description))>0)`;
+ }
+ const limitMarker=String.fromCharCode(36)+String(args.length+1);
+ const offsetMarker=String.fromCharCode(36)+String(args.length+2);
+ const [count,rows]=await Promise.all([
+  q(`SELECT count(*)::int AS total FROM svc_needs WHERE ${filter}`,args),
+  q(`SELECT ${NEED_COLS} FROM svc_needs WHERE ${filter}
+   ORDER BY CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END,requested_date,id
+   LIMIT ${limitMarker} OFFSET ${offsetMarker}`,[...args,options.pageSize,(options.page-1)*options.pageSize]),
+ ]);
+ const verified=await isVerifiedOwner(q,c.tenantId,c.actorId);
+ const items=verified?rows.rows:rows.rows.map(row=>{
+  const safe={...row};delete safe.commercialLimitCents;delete safe.commercialTerms;return safe;
+ });
+ const total=Number(count.rows[0]?.total??0);
+ return {items,pageInfo:{page:options.page,pageSize:options.pageSize,total,
+  hasMore:options.page*options.pageSize<total},source:'service_need_queue'};
 }
 
 export async function listNeeds(q:Query,c:Ctx){
@@ -196,7 +229,11 @@ export async function needDetail(q:Query,c:Ctx,needId:string){
 /** Employee inbox: only this actor's own assignments, no commercial limits/terms/costs. */
 export async function employeeInbox(q:Query,c:Ctx){
  await memberRole(q,c.tenantId,c.actorId);
- const link=await q('SELECT professional_id FROM svc_employee_links WHERE tenant_id=$1 AND employee_actor_id=$2',[c.tenantId,c.actorId]);
+ const link=await q(`SELECT l.professional_id FROM svc_employee_links l
+  JOIN enterprise_tenant_memberships m ON m.tenant_id=l.tenant_id AND m.actor_id=l.employee_actor_id AND m.role='operator' AND m.status='active'
+  JOIN cisne_login_accounts a ON a.actor_id=l.employee_actor_id AND a.enabled=true
+  JOIN professionals p ON p.id=l.professional_id AND p.status='active'
+  WHERE l.tenant_id=$1 AND l.employee_actor_id=$2`,[c.tenantId,c.actorId]);
  if(!link.rows.length)return [];
  const r=await q(`SELECT a.id AS "assignmentId",n.id AS "needId",n.status,n.client_name AS "clientName",n.service_description AS "serviceDescription",
    n.location,n.requested_date AS "requestedDate",n.priority,n.order_id AS "orderId",
@@ -212,12 +249,28 @@ export async function employeeInbox(q:Query,c:Ctx){
 }
 
 export async function linkEmployeeProfessional(q:Query,c:Ctx,d:z.infer<typeof linkEmployee>){
+ await memberRole(q,c.tenantId,c.actorId);
  await requireOwner(q,c,'vincular empregados a profissionais');
- const m=await q(`SELECT 1 FROM enterprise_tenant_memberships WHERE tenant_id=$1 AND actor_id=$2 AND status='active'`,[c.tenantId,d.employeeActorId]);
- if(!m.rows.length)throw new ApiError(404,'NOT_FOUND','Empregado não é membro autenticado desta empresa.');
- const p=await q(`SELECT p.id FROM professionals p JOIN cisne_erp_owner_declarations o ON o.identity_actor_id=p.owner_id
-  WHERE p.id=$1 AND p.status='active' AND o.identity_state='verified'`,[d.professionalId]);
- if(!p.rows.length)throw new ApiError(404,'NOT_FOUND','Profissional não encontrado no contexto autorizado.');
+ const requestHash=await fingerprint({scope:'service.employee.link',tenantId:c.tenantId,actorId:c.actorId,body:d});
+ const prior=await q('SELECT actor_id,entity_type,entity_id,request_hash,result FROM business_commands WHERE id=$1 FOR UPDATE',[d.commandKey]);
+ if(prior.rows.length){
+  const row=prior.rows[0];
+  if(row.actor_id!==c.actorId||row.entity_type!=='serviceEmployeeLink'||
+     row.entity_id!==c.tenantId||row.request_hash!==requestHash)
+   throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Chave utilizada para outra vinculação.');
+  return {...JSON.parse(String(row.result)),replayed:true};
+ }
+ const m=await q(`SELECT 1 FROM enterprise_tenant_memberships m
+  JOIN cisne_login_accounts a ON a.actor_id=m.actor_id AND a.enabled=true
+  WHERE m.tenant_id=$1 AND m.actor_id=$2 AND m.status='active' AND m.role='operator' FOR SHARE OF m,a`,
+  [c.tenantId,d.employeeActorId]);
+ if(!m.rows.length)throw new ApiError(404,'NOT_FOUND','Operador ativo com credencial pessoal não encontrado nesta empresa.');
+ const p=await q(`SELECT p.id FROM professionals p
+  JOIN cisne_erp_owner_declarations o ON o.identity_actor_id=p.owner_id AND o.identity_state='verified'
+  JOIN enterprise_tenant_memberships m ON m.actor_id=p.owner_id
+    AND m.tenant_id=$2 AND m.role='owner' AND m.status='active'
+  WHERE p.id=$1 AND p.status='active' FOR SHARE OF p,m`,[d.professionalId,c.tenantId]);
+ if(!p.rows.length)throw new ApiError(404,'NOT_FOUND','Profissional ativo não encontrado nos controladores desta empresa.');
  try{
   await q(`INSERT INTO svc_employee_links(tenant_id,employee_actor_id,professional_id,linked_by_actor_id) VALUES($1,$2,$3,$4)`,
    [c.tenantId,d.employeeActorId,d.professionalId,c.actorId]);
@@ -225,7 +278,15 @@ export async function linkEmployeeProfessional(q:Query,c:Ctx,d:z.infer<typeof li
   if(/duplicate key/.test(String((e as Error).message)))throw new ApiError(409,'CONFLICT','Vínculo já existente.');
   throw e;
  }
- return {ok:true};
+ const receipt={ok:true,employeeActorId:d.employeeActorId,professionalId:d.professionalId};
+ const now=new Date().toISOString();
+ await q(`INSERT INTO enterprise_permission_events(id,tenant_id,actor_id,action,resource_id,correlation_id,created_at)
+  VALUES($1,$2,$3,'employee.professional.linked',$4,$5,$6)`,
+  [crypto.randomUUID(),c.tenantId,c.actorId,d.employeeActorId,c.correlationId,now]);
+ await q(`INSERT INTO business_commands(id,actor_id,entity_type,entity_id,command,request_hash,result,correlation_id,created_at)
+  VALUES($1,$2,'serviceEmployeeLink',$3,'link',$4,$5,$6,$7)`,
+  [d.commandKey,c.actorId,c.tenantId,requestHash,JSON.stringify(receipt),c.correlationId,now]);
+ return {...receipt,replayed:false};
 }
 
 async function ownAssignment(q:Query,c:Ctx,needId:string,assignmentId:string){
@@ -369,7 +430,15 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
   case 'assign':{
    await requireOwner(q,c,'atribuir execução');
    state(need,['released'],cmd.command);
-   const l=await q('SELECT 1 FROM svc_employee_links WHERE tenant_id=$1 AND employee_actor_id=$2',[c.tenantId,cmd.employeeActorId]);
+   const l=await q(`SELECT 1 FROM svc_employee_links l
+    JOIN enterprise_tenant_memberships m ON m.tenant_id=l.tenant_id AND m.actor_id=l.employee_actor_id
+      AND m.role='operator' AND m.status='active'
+    JOIN cisne_login_accounts a ON a.actor_id=l.employee_actor_id AND a.enabled=true
+    JOIN professionals p ON p.id=l.professional_id AND p.status='active'
+    JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=p.owner_id AND d.identity_state='verified'
+    JOIN enterprise_tenant_memberships owner_m ON owner_m.tenant_id=l.tenant_id AND owner_m.actor_id=p.owner_id
+      AND owner_m.role='owner' AND owner_m.status='active'
+    WHERE l.tenant_id=$1 AND l.employee_actor_id=$2`,[c.tenantId,cmd.employeeActorId]);
    if(!l.rows.length)throw new ApiError(409,'INVALID_STATE','Empregado sem vínculo autenticado com profissional.');
    const id=crypto.randomUUID();
    try{await q('INSERT INTO svc_assignments(id,tenant_id,need_id,employee_actor_id,assigned_by_actor_id) VALUES($1,$2,$3,$4,$5)',[id,c.tenantId,needId,cmd.employeeActorId,c.actorId]);}
@@ -501,6 +570,11 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
    const request=requested.rows[0];
    if(cmd.decision==='rejected'&&(cmd.approvedInternalCostCents!=null||cmd.approvedSalePriceCents!=null))
     throw new ApiError(400,'VALIDATION_FAILED','Uma rejeição não pode registrar custos ou preços aprovados.');
+   // A free-of-charge additional is represented by an explicit zero, never
+   // NULL. Otherwise the financial ceiling and subsequent measurement would
+   // omit an approved operational obligation without operator acknowledgement.
+   if(cmd.decision==='approved'&&cmd.approvedSalePriceCents==null)
+    throw new ApiError(400,'VALIDATION_FAILED','Informe o preço total do adicional aprovado (zero apenas quando gratuito).');
    // Additional prices are total amounts, NOT unit rates. Include already
    // approved additions in the same audited commercial ceiling established
    // before release, irrespective of the number of revisions.
@@ -570,10 +644,28 @@ export async function runNeedCommand(q:Query,c:Ctx,needId:string,cmd:z.infer<typ
     if(pending.rows[0].n)throw new ApiError(409,'PENDING_ADDITIONAL','Há adicionais aguardando decisão administrativa.');
     if(await unresolvedQuality(q,c.tenantId,needId))
      throw new ApiError(409,'PENDING_QUALITY_HOLD','Não é possível aceitar execução com não conformidades abertas.');
-    const os=await q('SELECT status,version FROM service_orders WHERE id=$1 FOR UPDATE',[need.order_id]);
+    const os=await q('SELECT owner_id,status,version FROM service_orders WHERE id=$1 FOR UPDATE',[need.order_id]);
     if(os.rows[0]?.status!=='executing')throw new ApiError(409,'INVALID_STATE','OS canônica não está em execução.');
     const nextVersion=Number(os.rows[0].version)+1;
     await q("UPDATE service_orders SET status='completed',version=$2 WHERE id=$1",[need.order_id,nextVersion]);
+    // The needs workflow closes the canonical OS directly (it does not use
+    // /api/commands), so release its resource bookings in this same transaction.
+    const allocations=await q(`SELECT id,row_version FROM resource_allocations
+      WHERE order_id=$1 AND owner_id=$2 AND status='active' ORDER BY id FOR UPDATE`,
+      [need.order_id,os.rows[0].owner_id]);
+    for(const allocation of allocations.rows as Array<{id:string;row_version:number}>){
+     const allocationId=String(allocation.id),version=Number(allocation.row_version),nextAllocationVersion=version+1;
+     const releaseKey=crypto.randomUUID();
+     const releaseHash=await fingerprint({actor:c.actorId,allocationId,command:'release',source:'service_order',sourceId:need.order_id,sourceCommand:'complete'});
+     const releaseResult={ok:true,resource:{type:'resourceAllocation',id:allocationId,rowVersion:nextAllocationVersion},
+      source:{type:'serviceOrder',id:need.order_id,command:'complete'},refreshPolicy:['resource-planning','service-order']};
+     await q("UPDATE resource_allocations SET status='released',row_version=$1 WHERE id=$2 AND owner_id=$3 AND row_version=$4 AND status='active'",
+      [nextAllocationVersion,allocationId,os.rows[0].owner_id,version]);
+     await q(`INSERT INTO resource_allocation_events
+      (id,allocation_id,owner_id,command,version,actor_id,request_hash,result,correlation_id,created_at)
+      VALUES($1,$2,$3,'release',$4,$5,$6,$7,$8,$9)`,
+      [releaseKey,allocationId,os.rows[0].owner_id,nextAllocationVersion,c.actorId,releaseHash,JSON.stringify(releaseResult),c.correlationId,new Date().toISOString()]);
+    }
     await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id)
      VALUES($1,$2,'complete',$3,$4,$5,$6,$2,$7,$8)`,[
      crypto.randomUUID(),need.order_id,nextVersion,new Date().toISOString(),c.actorId,

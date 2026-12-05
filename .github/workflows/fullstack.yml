@@ -4,7 +4,9 @@ on:
   push:
     branches:
       - main
-      - feat/enterprise-mrp-wave5
+      - 'feat/**'
+      - 'fix/**'
+      - 'test/**'
 
 permissions:
   contents: read
@@ -30,6 +32,8 @@ jobs:
           node scripts/audit-active-migrations.mjs
       - name: Reject unverified production and staging migration
         run: node --test scripts/migration-safety.test.mjs
+      - name: Validate CI-bound staging release gate (pending CI, failure, drift, spoofing)
+        run: node --test test/staging-ci-release-gate.test.mjs
       - name: Validate staging signed session and public HTTPS mutation origin
         run: node --test lib/api/http-auth.test.mjs lib/api/staging-session.test.mjs lib/api/mutation-origin.test.mjs
 

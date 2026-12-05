@@ -676,3 +676,17 @@ body {
  .app .enterprise-smart-scroll input:focus-visible { outline:2px solid Highlight; }
  .app .enterprise-smart-columns label { border:1px solid CanvasText; }
 }
+
+/* Superlote 21 — enterprise focus and authorized row selection: no domain overlays. */
+.app .enterprise-smart-scroll tbody tr:focus-within { background: var(--cisne-color-selected); }
+.app .enterprise-smart-scroll th[aria-sort="ascending"],
+.app .enterprise-smart-scroll th[aria-sort="descending"] { color: var(--cisne-color-primary); }
+.app .enterprise-smart-scroll button:focus-visible,
+.app .enterprise-smart-scroll input:focus-visible { outline: 2px solid var(--cisne-color-primary); outline-offset: 2px; }
+.app .enterprise-filter-bar button:focus-visible { outline:2px solid var(--cisne-color-primary);outline-offset:2px; }
+@media (forced-colors:active) {
+ .app .enterprise-smart-scroll tbody tr:focus-within { outline: 2px solid Highlight;outline-offset:-2px; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .app .enterprise-smart-scroll, .app .enterprise-object-tabs { scroll-behavior: auto; }
+}

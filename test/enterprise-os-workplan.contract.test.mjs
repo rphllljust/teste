@@ -13,7 +13,13 @@ test('OS native WBS migration is registered, additive, tenant-guarded and audit-
  assert.match(sql,/CISNE_OS_PACKAGE_EVENT_IMMUTABLE/);
  assert.match(sql,/CHECK\(state IN \('draft','ready','in_progress','done','cancelled'\)\)/);
  assert.match(migrator,/0029_enterprise_os_work_packages/);
- assert.match(workflow,/0029_enterprise_os_work_packages/);
+ // CI checks the entire canonical source manifest dynamically rather than
+ // duplicating a brittle, hardcoded list of migrations in workflow YAML.
+ assert.match(workflow,/readFileSync\('scripts\/migrate-postgres\.mjs'/);
+ assert.match(workflow,/source\.matchAll/);
+ assert.match(workflow,/new Set\(ids\)\.size!==ids\.length/);
+ assert.match(workflow,/existsSync\('drizzle-pg\/'/);
+ assert.match(workflow,/NO_GO:ACTUAL_POSTGRES_MIGRATION_LEDGER_MISMATCH/);
  assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM|ALTER TABLE service_orders/i);
 });
 test('all OS work-package commands remain owner scoped and versioned with exact data sources',()=>{

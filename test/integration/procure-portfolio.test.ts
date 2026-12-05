@@ -5,6 +5,7 @@ import {Pool} from 'pg';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {closeDatabase} from '../../db/raw';
 import {GET} from '../../app/api/enterprise/procure-to-pay/portfolio/route';
+import {GET as getOrders} from '../../app/api/procurement/route';
 
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)throw Error('NO-GO: isolated PostgreSQL required');
 const uri=new URL(process.env.DATABASE_URL);
@@ -102,4 +103,22 @@ test('rejects invalid portfolio filters without cross-tenant fallback',async()=>
  assert.equal((await read(actor,'?page=0')).status,400);
  assert.equal((await read(actor,'?unexpected=1')).status,400);
  assert.equal((await read(actor,'?format=pdf')).status,400);
+});
+
+test('native PO worklist returns paginated, filtered, owner-scoped orders for the React grid',async()=>{
+ const readOrder=(owner:string,query:string)=>getOrders(setTestIdentity(
+  new Request('http://localhost/api/procurement'+query),owner));
+ const matched=await readOrder(actor,'?q=PORT-&status=received&page=1');
+ assert.equal(matched.status,200,JSON.stringify(await matched.clone().json()));
+ const body=await matched.json() as {items:Array<{id:string;status:string}>;page:number;hasMore:boolean;total:number};
+ assert.equal(body.page,1);assert.equal(body.total,1);
+ assert.equal(body.items.length,1);assert.equal(body.items[0].id,order);
+ assert.equal(body.items[0].status,'received');assert.equal(body.hasMore,false);
+ const empty=await readOrder(actor,'?q=PORT-&status=draft&page=1');
+ assert.equal(empty.status,200);
+ assert.equal((await empty.json() as {total:number}).total,0);
+ const otherView=await readOrder(other,'?q=PORT-&page=1');
+ assert.equal(otherView.status,200);
+ assert.equal((await otherView.json() as {items:unknown[]}).items.length,0);
+ assert.equal((await readOrder(actor,'?page=0')).status,400);
 });

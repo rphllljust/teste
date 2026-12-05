@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, HardHat, RefreshCw, Search, Truck, Plus, X, AlertTriangle } from "lucide-react";
-import { EnterprisePageHeader, ErrorState, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
+import { useCallback, useEffect, useMemo, useState, useRef, type FormEvent } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, HardHat, Search, Truck, Plus, X, AlertTriangle } from "lucide-react";
+import { EnterprisePageHeader, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
+import {loadEveryEnterprisePage} from "../lib/api/enterprise-client-pagination";
+import {indexAllocationsByResource} from "../lib/ui/allocation-resource-index";
+import {readApiJson} from "../lib/api/client-response";
+import {verifyAllocationPage} from "../lib/ui/allocation-page-guard";
+import {verifyResourceReceipt} from "../lib/ui/enterprise-command-receipt";
+import {createEnterpriseReadScope} from "../lib/api/enterprise-read-scope";
+import ResourcePlanningAnalytics, {type PlanningTab} from "./components/enterprise/ResourcePlanningAnalytics";
 
 type Professional={id:string;name:string;registration:string;specialty:string;department:string;status:string};
 type Asset={id:string;code:string;name:string;kind:string;location:string|null;status:string};
@@ -11,7 +18,7 @@ type Allocation={id:string;orderId:string;resourceType:"professional"|"asset";re
 type Resources={id:string;type:"professional"|"asset";name:string;reference:string;detail:string;status:string};
 type Props={onOpenOrder:(id:string)=>void;onNavigate:(module:string)=>void};
 type Loadable={items?:Professional[]|Asset[];orders?:Order[];error?:string};
-type AllocationResult={items:Allocation[];limited:boolean;source:string};
+type AllocationResult={items:Allocation[];limited:boolean;source:string;pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}};
 type Availability={ready:boolean;findings:Array<{code:string;ok:boolean;detail:string}>;conflicts:Array<{allocationId:string;orderTitle:string;startsAt:string;endsAt:string}>;caution:string};
 const DAY=86400000;
 const allowedOrder=new Set(["planned","authorized","executing"]);
@@ -22,6 +29,11 @@ const monday=(date:Date)=>{
  return value;
 };
 const isoDay=(date:Date)=>date.toISOString().slice(0,10);
+/** Use the operator's local civil date only when selecting the current week. */
+const currentWeek=()=>{
+ const today=new Date();
+ return monday(new Date(Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())));
+};
 const dayLabel=(date:Date)=>new Intl.DateTimeFormat("pt-BR",{weekday:"short",day:"2-digit",month:"short",timeZone:"UTC"}).format(date);
 const scheduleLabel=(date:string)=>new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short"}).format(new Date(date));
 const localizedDateTime=(date:Date)=>{
@@ -35,16 +47,24 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const [orders,setOrders]=useState<Order[]>([]);
  const [allocations,setAllocations]=useState<Allocation[]>([]);
  const [resourceQuery,setResourceQuery]=useState("");
+ const [planningTab,setPlanningTab]=useState<PlanningTab>("all");
  const [typeFilter,setTypeFilter]=useState<"all"|"professional"|"asset">("all");
- const [week,setWeek]=useState(()=>monday(new Date()));
+ const [week,setWeek]=useState(currentWeek);
  const [loading,setLoading]=useState(true);
+ const [readSucceeded,setReadSucceeded]=useState(false);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  const [limited,setLimited]=useState(false);
+ const [allocationPage,setAllocationPage]=useState(1);
+ const [allocationInfo,setAllocationInfo]=useState({page:1,pageSize:500,total:0,hasMore:false});
  const [creating,setCreating]=useState(false);
  const [checking,setChecking]=useState(false);
  const [availability,setAvailability]=useState<Availability|null>(null);
+ const readScope=useRef(createEnterpriseReadScope());
+ const allocationAttempt=useRef<{signature:string;id:string}|null>(null);
+ const releaseAttempt=useRef(new Map<string,string>());
+ useEffect(()=>()=>readScope.current.cancel(),[]);
  const [resourceId,setResourceId]=useState("");
  const [orderId,setOrderId]=useState("");
  const [startTime,setStartTime]=useState(()=>localizedDateTime(new Date()));
@@ -53,28 +73,36 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const from=isoDay(week);
  const to=isoDay(new Date(week.valueOf()+DAY*7));
  const load=useCallback(async(signal?:AbortSignal)=>{
-  setLoading(true);setError("");
+  const controller=readScope.current.begin();
+  if(signal?.aborted)controller.abort();
+  else signal?.addEventListener('abort',()=>controller.abort(),{once:true});
+  if(controller.signal.aborted)return;
+  setLoading(true);setReadSucceeded(false);setError("");setAllocations([]);setLimited(false);
+  setPeople([]);setAssets([]);setOrders([]);
   try{
-   const range=new URLSearchParams({from,to,resourceType:"all",status:"active"});
-   const responses=await Promise.all([
-    fetch("/api/professionals?page=1&pageSize=50",{signal,credentials:"same-origin"}),
-    fetch("/api/assets?page=1&pageSize=50",{signal,credentials:"same-origin"}),
-    fetch("/api/orders?page=1&pageSize=50&sort=dueDate.asc&view=Todas%20as%20ordens",{signal,credentials:"same-origin"}),
-    fetch("/api/resources/allocations?"+range,{signal,credentials:"same-origin"}),
+   const range=new URLSearchParams({from,to,resourceType:"all",status:"active",page:String(allocationPage)});
+   const [professionals,equipment,allOrders,allocationsResponse]=await Promise.all([
+    loadEveryEnterprisePage<Professional>('/api/professionals',controller.signal),
+    loadEveryEnterprisePage<Asset>('/api/assets',controller.signal),
+    loadEveryEnterprisePage<Order>('/api/orders?sort=dueDate.asc&view=Todas%20as%20ordens',controller.signal),
+    fetch('/api/resources/allocations?'+range,{signal:controller.signal,credentials:'same-origin'}),
    ]);
-   const values=await Promise.all(responses.map(r=>r.json() as Promise<Loadable & AllocationResult>));
-   const failed=responses.findIndex(response=>!response.ok);
-   if(failed>=0)throw new Error(values[failed]?.error || "Não foi possível consultar o planejamento autorizado.");
-   if(!signal?.aborted){
-    setPeople(values[0].items as Professional[]??[]);
-    setAssets(values[1].items as Asset[]??[]);
-    setOrders(values[2].orders??[]);
-    setAllocations(values[3].items as Allocation[]??[]);
-    setLimited(Boolean(values[3].limited));
+   const allocationsData=await readApiJson<AllocationResult>(allocationsResponse,'Alocações indisponíveis.');
+   verifyAllocationPage(allocationsData,allocationPage);
+   if(readScope.current.isCurrent(controller)){
+    setPeople(professionals);setAssets(equipment);setOrders(allOrders);
+    setAllocations(allocationsData.items);setAllocationInfo(allocationsData.pageInfo);
+    setLimited(allocationsData.pageInfo.hasMore||allocationPage>1);
+    setReadSucceeded(true);
    }
-  }catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:"Planejamento indisponível.");}
-  finally{if(!signal?.aborted)setLoading(false);}
- },[from,to]);
+  }catch(cause){if(readScope.current.isCurrent(controller)){
+   setPeople([]);setAssets([]);setOrders([]);setAllocations([]);
+   setAllocationInfo({page:allocationPage,pageSize:500,total:0,hasMore:false});
+   setReadSucceeded(false);
+   setError(cause instanceof Error?cause.message:"Planejamento indisponível.");
+  }}
+  finally{if(readScope.current.isCurrent(controller))setLoading(false);}
+ },[from,to,allocationPage]);
  useEffect(()=>{const abort=new AbortController();const timer=setTimeout(()=>void load(abort.signal),0);return()=>{clearTimeout(timer);abort.abort();};},[load]);
  const resources=useMemo<Resources[]>(()=>[
   ...people.map(p=>({id:p.id,type:"professional" as const,name:p.name,reference:p.registration,detail:p.specialty+" · "+p.department,status:p.status})),
@@ -83,13 +111,39 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const visible=useMemo(()=>resources.filter(r=>(typeFilter==="all"||r.type===typeFilter)&&
    (r.name+" "+r.reference+" "+r.detail).toLocaleLowerCase("pt-BR").includes(resourceQuery.trim().toLocaleLowerCase("pt-BR"))),[resources,typeFilter,resourceQuery]);
  const openOrders=useMemo(()=>orders.filter(o=>allowedOrder.has(o.status.toLowerCase())),[orders]);
- const allocatedResources=new Set(allocations.map(a=>a.resourceType+":"+a.resourceId));
- const mapped=useMemo(()=>new Map<string,Allocation[]>(resources.map(r=>[
-  r.type+":"+r.id,allocations.filter(a=>a.resourceType===r.type&&a.resourceId===r.id),
- ])),[resources,allocations]);
+ const mapped=useMemo(()=>indexAllocationsByResource(allocations),[allocations]);
  const activeResources=resources.filter(r=>r.status==="active");
  const eligibleResources=activeResources.filter(r=>r.type+":"+r.id===resourceId);
  const selectedResource=eligibleResources[0];
+ // Empty arrays are authoritative only after every protected API returned successfully.
+ const consultationReady=!loading&&readSucceeded;
+ async function exportPlanning(){
+  if(!consultationReady||saving)return;
+  setSaving(true);setError('');
+  try{
+   const filters=new URLSearchParams({from,to,resourceType:'all',status:'active'});
+   // The current allocations page is a view, never an authoritative export.
+   // The server composes the complete authorized period from one DB snapshot.
+   const response=await fetch('/api/resources/allocations/export?'+filters,{
+    credentials:'same-origin',cache:'no-store',
+   });
+   if(!response.ok){
+    const error=await response.json().catch(()=>null) as {error?:string}|null;
+    throw new Error(error?.error||'Exportação não concluída. Nenhum CSV parcial foi emitido.');
+   }
+   if(response.headers.get('X-Export-Scope')!=='all-authorized-resources')
+    throw new Error('O servidor não confirmou a completude da exportação.');
+   const blob=await response.blob();
+   const url=URL.createObjectURL(blob);
+   const anchor=document.createElement('a');
+   anchor.href=url;anchor.download='cisne-planejamento-'+from+'.csv';
+   document.body.appendChild(anchor);anchor.click();anchor.remove();
+   URL.revokeObjectURL(url);
+  }catch(cause){
+   setError(cause instanceof Error?cause.message:'Falha na exportação.');
+  }finally{setSaving(false);}
+ }
+
  async function checkAvailability(){
   if(!selectedResource||!openOrders.some(order=>order.id===orderId))
    throw new Error("Selecione recurso ativo e OS elegível.");
@@ -100,8 +154,9 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
    startsAt:start.toISOString(),endsAt:end.toISOString()};
   const r=await fetch("/api/resources/allocations/preflight",{method:"POST",credentials:"same-origin",
    headers:{"content-type":"application/json"},body:JSON.stringify(candidate)});
-  const detail=await r.json() as Availability&{error?:string};
-  if(!r.ok)throw new Error(detail.error||"Consulta de disponibilidade recusada.");
+  const detail=await readApiJson<Availability>(r,'Consulta de disponibilidade recusada.');
+  if(typeof detail.ready!=='boolean'||!Array.isArray(detail.findings)||
+   !Array.isArray(detail.conflicts))throw Error('Pré-validação incompleta.');
   setAvailability(detail);
   return {candidate,detail};
  }
@@ -119,13 +174,18 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   try{
    const {candidate,detail}=await checkAvailability();
    if(!detail.ready)throw new Error(detail.findings.filter(x=>!x.ok).map(x=>x.detail).join(" "));
+   const signature=JSON.stringify(candidate);
+   if(allocationAttempt.current?.signature!==signature)
+    allocationAttempt.current={signature,id:crypto.randomUUID()};
+   const attemptId=allocationAttempt.current.id;
    const r=await fetch("/api/resources/allocations",{method:"POST",credentials:"same-origin",
     headers:{"content-type":"application/json"},
-    body:JSON.stringify({id:crypto.randomUUID(),...candidate}),
+    body:JSON.stringify({id:attemptId,...candidate}),
    });
-   const payload=await r.json() as {error?:string};
-   if(!r.ok)throw new Error(payload.error || ("A alocação foi recusada (HTTP "+r.status+")."));
-   setNotice("Recurso alocado e registrado no PostgreSQL. A agenda foi atualizada.");
+   const payload=await readApiJson<unknown>(r,'Alocação não confirmada.');
+   verifyResourceReceipt(payload,attemptId);
+   allocationAttempt.current=null;
+   setNotice("Recurso alocado e confirmado pelo servidor. A agenda foi atualizada.");
    setCreating(false);
    setAvailability(null);
    await load();
@@ -136,30 +196,39 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   if(saving||!window.confirm("Liberar esta alocação? A alteração ficará registrada no histórico empresarial."))return;
   setSaving(true);setError("");setNotice("");
   try{
+   const identity=a.id+':'+a.rowVersion;
+   if(!releaseAttempt.current.has(identity))releaseAttempt.current.set(identity,crypto.randomUUID());
    const r=await fetch("/api/resources/allocations/"+encodeURIComponent(a.id)+"/commands",{
     method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},
-    body:JSON.stringify({key:crypto.randomUUID(),version:a.rowVersion,command:"release"}),
+    body:JSON.stringify({key:releaseAttempt.current.get(identity),version:a.rowVersion,command:"release"}),
    });
-   const data=await r.json() as {error?:string};
-   if(!r.ok)throw new Error(data.error || "Não foi possível liberar a alocação.");
-   setNotice("Alocação liberada por comando autorizado. Agenda atualizada.");
+   const data=await readApiJson<unknown>(r,'Liberação não confirmada.');
+   verifyResourceReceipt(data,a.id);
+   releaseAttempt.current.delete(identity);
+   setNotice("Alocação liberada por comando confirmado. Agenda atualizada.");
    await load();
   }catch(cause){setError(cause instanceof Error?cause.message:"Comando indisponível.");}
   finally{setSaving(false);}
  }
  return <section className="erp-experience-page planning-board enterprise-scheduling-workspace" aria-label="Planejamento empresarial de recursos">
-  <EnterprisePageHeader eyebrow="OPERAÇÕES · RECURSOS E CAPACIDADE" breadcrumb="Recursos e logística / Planejamento"
-   title="Planejamento de recursos" description="Agenda semanal de alocações persistidas, recursos cadastrados e OS autorizadas. Alterações validadas no servidor."
+  <EnterprisePageHeader title="Resource Planning Board"
+   description="Alocação de equipes e ativos nas próximas semanas, com conflitos destacados."
    actions={<>
-    <button type="button" className="secondary" onClick={()=>void load()} disabled={loading||saving}><RefreshCw size={16}/> Atualizar</button>
-    <button type="button" className="primary" onClick={()=>{setCreating(true);setError("");}} disabled={loading||saving||activeResources.length===0||openOrders.length===0}>
-      <Plus size={16}/> Nova alocação
+    <button type="button" className="secondary" onClick={exportPlanning} disabled={!consultationReady||saving}>Exportar</button>
+    <button type="button" className="primary" onClick={()=>{setCreating(true);setError("");}} disabled={loading||saving||!consultationReady||activeResources.length===0||openOrders.length===0}>
+      <Plus size={16}/> Novo registro
     </button>
    </>}/>
+  <ResourcePlanningAnalytics resources={resources} allocations={allocations} orders={openOrders}
+   ready={consultationReady} loading={loading} limited={limited} error={error} notice={notice}
+   week={week} days={days} tab={planningTab} onTabChange={setPlanningTab}
+   onOpenOrder={onOpenOrder} onNavigate={onNavigate} onRetry={()=>void load()}/>
+
+  <div className="planning-operational-details" hidden={planningTab!=="calendar"}>
   <div className="planning-ledger-note" role="note">
    <CalendarDays size={17}/><span>Alocações exibidas são registros reais do PostgreSQL. Um recurso sem agendamento não representa disponibilidade contratual confirmada.</span>
   </div>
-  {!loading && (activeResources.length===0 || openOrders.length===0) && <section className="planning-preflight" role="note">
+  {consultationReady && (activeResources.length===0 || openOrders.length===0) && <section className="planning-preflight" role="note">
     <div><strong>{activeResources.length===0?"Cadastre capacidade antes de programar":"Cadastre ou autorize uma OS para alocar"}</strong>
       <p>{activeResources.length===0?"Não existem profissionais ou ativos ativos nesta consulta. As alocações só podem ser registradas para recursos autorizados.":"As alocações exigem uma OS planejada, autorizada ou em execução. Consulte a fila de ordens antes de programar."}</p>
     </div>
@@ -171,22 +240,17 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       {openOrders.length===0&&<button type="button" className="secondary" onClick={()=>onNavigate("Ordens de serviço")}>Abrir ordens de serviço</button>}
     </div>
   </section>}
-  {error&&<ErrorState message={error} onRetry={()=>void load()}/>}
-  {notice&&<p className="planning-notice" role="status">{notice}</p>}
-  <section className="planning-summary" aria-label="Indicadores de capacidade cadastrada">
-   <div><small>Recursos cadastrados consultados</small><strong>{resources.length}</strong><span>Profissionais e ativos</span></div>
-   <div><small>Recursos ativos consultados</small><strong>{activeResources.length}</strong><span>Sem inferir turnos disponíveis</span></div>
-   <div><small>Recursos com alocação nesta semana</small><strong>{allocatedResources.size}</strong><span>Vínculos persistidos</span></div>
-   <div><small>Ordens elegíveis consultadas</small><strong>{openOrders.length}</strong><span>Estados permitidos pelo backend</span></div>
-  </section>
-  <section className="planning-calendar-panel" aria-label="Agenda semanal de alocações">
+
+
+  
+  <section id="planning-calendar" className="planning-calendar-panel" aria-label="Agenda semanal de alocações">
    <header className="planning-calendar-head">
     <div><span className="eyebrow">AGENDA / ALOCAÇÃO PERSISTIDA</span><h2>Programação semanal</h2>
      <p>{dayLabel(days[0])} a {dayLabel(days[6])} · visão da organização autenticada</p></div>
     <div className="planning-week-actions">
-     <button type="button" className="secondary" onClick={()=>setWeek(w=>new Date(w.valueOf()-DAY*7))} aria-label="Semana anterior"><ChevronLeft size={17}/></button>
-     <button type="button" className="secondary" onClick={()=>setWeek(monday(new Date()))}>Semana atual</button>
-     <button type="button" className="secondary" onClick={()=>setWeek(w=>new Date(w.valueOf()+DAY*7))} aria-label="Próxima semana"><ChevronRight size={17}/></button>
+     <button type="button" className="secondary" onClick={()=>{setAllocationPage(1);setWeek(w=>new Date(w.valueOf()-DAY*7));}} aria-label="Semana anterior"><ChevronLeft size={17}/></button>
+     <button type="button" className="secondary" onClick={()=>{setAllocationPage(1);setWeek(currentWeek());}}>Semana atual</button>
+     <button type="button" className="secondary" onClick={()=>{setAllocationPage(1);setWeek(w=>new Date(w.valueOf()+DAY*7));}} aria-label="Próxima semana"><ChevronRight size={17}/></button>
     </div>
    </header>
    <div className="planning-filters">
@@ -195,10 +259,10 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     <select value={typeFilter} onChange={event=>setTypeFilter(event.target.value as typeof typeFilter)} aria-label="Tipo de recurso na agenda">
      <option value="all">Todos os recursos</option><option value="professional">Profissionais</option><option value="asset">Frota e ativos</option>
     </select>
-    <span role="status">{visible.length} recurso(s)</span>
+    <span role="status">{consultationReady?visible.length.toLocaleString("pt-BR"):"—"} recurso(s)</span>
    </div>
-   {limited&&<p className="planning-limited" role="alert"><AlertTriangle size={16}/> Mais de 500 alocações nesta janela. Refine a semana; não é seguro tratar esta visão como completa.</p>}
-   {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:visible.length===0?<EmptyState
+   {limited&&<p className="planning-limited" role="alert"><AlertTriangle size={16}/> Agenda parcial: página {allocationPage} de {Math.max(1,Math.ceil(allocationInfo.total/500))} na semana. Não presuma disponibilidade sem consultar o servidor.</p>}
+   {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:!consultationReady?<div className="planning-calendar-unavailable" role="status">A agenda depende de uma consulta autenticada. Nenhum recurso foi considerado disponível.</div>:visible.length===0?<EmptyState
      title="Nenhum recurso encontrado" description="Cadastre profissionais ou ativos no contexto autenticado para habilitar alocações. A agenda não cria capacidade fictícia."/>:
     <div className="planning-timeline-scroll" role="region" tabIndex={0} aria-label="Grade semanal por recurso">
      <div className="planning-timeline" role="table" aria-label="Agenda de alocações confirmadas">
@@ -228,10 +292,17 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
      </div>
     </div>}
   </section>
-  <section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
-   <div className="planning-transactions-panel">
-    <header><h2>Alocações confirmadas na semana</h2><small>{allocations.length} registro(s) · fonte PostgreSQL</small></header>
-    {allocations.length===0?<EmptyState title="Sem alocações registradas nesta semana" description="Selecione Nova alocação para vincular um recurso ativo a uma OS elegível."/>:
+  {consultationReady&&<section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
+   <div id="planning-allocations" className="planning-transactions-panel">
+    <header><h2>Alocações confirmadas · página {allocationPage}</h2><small>{allocations.length} nesta página de {allocationInfo.total} no período · fonte PostgreSQL</small></header>
+    <nav className="pagination" aria-label="Páginas de alocações da semana">
+     <button type="button" className="secondary" disabled={loading||saving||allocationPage<=1}
+      onClick={()=>setAllocationPage(p=>Math.max(1,p-1))}>Alocações anteriores</button>
+     <span role="status">Página {allocationPage} · {allocationInfo.total} registros na semana</span>
+     <button type="button" className="secondary" disabled={loading||saving||!allocationInfo.hasMore}
+      onClick={()=>setAllocationPage(p=>p+1)}>Próximas alocações</button>
+    </nav>
+    {allocations.length===0?<EmptyState title={allocationInfo.total===0?"Sem alocações registradas nesta semana":"Nenhuma alocação na página atual"} description="Consulte outras páginas ou programe uma OS elegível."/>:
     <div className="planning-allocations-list">{allocations.map(a=><div className="planning-allocation-item" key={a.id}>
       <div><strong>{a.resourceName}</strong><small>{a.orderTitle} · {scheduleLabel(a.startsAt)} — {scheduleLabel(a.endsAt)}</small></div>
       <div className="planning-allocation-actions">
@@ -240,28 +311,30 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       </div>
      </div>)}</div>}
    </div>
-   <aside className="planning-transactions-panel" aria-label="Ordens que podem receber alocação">
+   <aside id="planning-orders" className="planning-transactions-panel" aria-label="Ordens que podem receber alocação">
     <header><h2>Ordens elegíveis à alocação</h2><small>{openOrders.length} OS consultadas</small></header>
+    {openOrders.length>10&&<p className="enterprise-muted">Exibindo as primeiras 10 de {openOrders.length} OS elegíveis; o seletor do formulário permite consultar as demais.</p>}
     {openOrders.length?openOrders.slice(0,10).map(order=><button type="button" className="planning-order-card" key={order.id} onClick={()=>onOpenOrder(order.id)}>
       <span><strong>{order.title}</strong><small>{order.client}</small></span>
       <span><small>{labelByStatus[order.status.toLowerCase()]??order.status}</small></span>
      </button>):<EmptyState title="Nenhuma OS elegível" description="Apenas OS planejadas, autorizadas ou em execução admitem alocação."/>}
    </aside>
-  </section>
+  </section>}
+  </div>
   {creating&&<div className="overlay planning-modal-overlay" onClick={()=>setCreating(false)}>
    <section role="dialog" aria-modal="true" aria-label="Nova alocação de recurso" className="planning-allocation-dialog" onClick={event=>event.stopPropagation()}>
     <header><h2>Registrar alocação de recurso</h2><button className="icon-button" type="button" onClick={()=>setCreating(false)} aria-label="Fechar formulário"><X size={20}/></button></header>
     <p>Verifique o período antes de confirmar. A reserva só ocorre após validação transacional final no PostgreSQL. Conflitos retornam HTTP 409, sem criar reserva.</p>
     <form onSubmit={event=>void commit(event)}>
-     <label>Recurso ativo<select required value={resourceId} onChange={event=>{setResourceId(event.target.value);setAvailability(null);}}>
+     <label>Recurso ativo<select required value={resourceId} disabled={saving||checking} onChange={event=>{setResourceId(event.target.value);setAvailability(null);}}>
        <option value="">Selecione</option>{activeResources.map(r=><option key={r.type+":"+r.id} value={r.type+":"+r.id}>{r.name} · {r.type==="professional"?"Profissional":"Ativo"} · {r.reference}</option>)}
       </select></label>
-     <label>OS com transição autorizada<select required value={orderId} onChange={event=>{setOrderId(event.target.value);setAvailability(null);}}>
+     <label>OS com transição autorizada<select required value={orderId} disabled={saving||checking} onChange={event=>{setOrderId(event.target.value);setAvailability(null);}}>
        <option value="">Selecione a OS</option>{openOrders.map(o=><option key={o.id} value={o.id}>{o.title} · {o.client}</option>)}
       </select></label>
      <div className="planning-time-fields">
-      <label>Início<input required type="datetime-local" value={startTime} onChange={event=>{setStartTime(event.target.value);setAvailability(null);}}/></label>
-      <label>Fim<input required type="datetime-local" min={startTime} value={endTime} onChange={event=>{setEndTime(event.target.value);setAvailability(null);}}/></label>
+      <label>Início<input required type="datetime-local" value={startTime} disabled={saving||checking} onChange={event=>{setStartTime(event.target.value);setAvailability(null);}}/></label>
+      <label>Fim<input required type="datetime-local" min={startTime} value={endTime} disabled={saving||checking} onChange={event=>{setEndTime(event.target.value);setAvailability(null);}}/></label>
      </div>
      {availability&&<div className="planning-preflight" role={availability.ready?"status":"alert"}>
       <strong>{availability.ready?"Janela livre na consulta":"Alocação bloqueada"}</strong>

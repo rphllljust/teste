@@ -18,3 +18,10 @@ test('finance close requires authenticated preflight, live revalidation and expl
   assert.match(close,/assertPeriodReadyToClose/);
   assert.match(close,/lockFinancePeriodScope/);
 });
+
+test('period close list cancels obsolete reads instead of presenting stale result as confirmed',()=>{
+ assert.match(ui,/listRequest\.current\?\.abort\(\)/);
+ assert.match(ui,/signal:controller\.signal/);
+ assert.match(ui,/!controller\.signal\.aborted\)setItems/);
+ assert.match(ui,/!Array\.isArray\(body\.items\)/);
+});

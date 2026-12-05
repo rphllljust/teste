@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import {database} from '../../../../db/raw';
-import {verifyPersonalLogin} from '../../../../lib/api/personal-login.mjs';
+import {verifyPersonalLogin,resolveStagingPersonalLogin} from '../../../../lib/api/personal-login.mjs';
 import {
   issueStagingSession, stagingSessionCookieHeader,
   issuePersonalStagingSession,personalStagingSessionCookieHeader,
@@ -34,7 +34,8 @@ function json(data:object,status=200,extra:Record<string,string>={}){
 export async function GET(request:Request){
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
     return json({error:'Not found'},404);
-  return json({authenticated:configured()&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared'});
+  const ready=configured();
+  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared',configured:ready});
 }
 export async function POST(request:Request){
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
@@ -51,7 +52,8 @@ export async function POST(request:Request){
     const check=personalInput.safeParse(parsed);
     if(!check.success)return json({error:'Credencial inválida.'},400);
     try{
-      const result=await database().transaction(q=>verifyPersonalLogin(q,check.data.login,check.data.passphrase));
+      const handle=resolveStagingPersonalLogin(check.data.login);
+      const result=await database().transaction(q=>verifyPersonalLogin(q,handle,check.data.passphrase));
       if(!result.ok||!result.actorId)return json({error:'Credencial não autorizada.'},401);
       const token=issuePersonalStagingSession(result.actorId,process.env.CISNE_STAGING_SESSION_SECRET!);
       return json({authenticated:true},200,{'Set-Cookie':personalStagingSessionCookieHeader(token)});
