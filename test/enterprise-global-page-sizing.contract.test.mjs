@@ -25,11 +25,11 @@ test('one consistent navigation, topbar, content cap, gutters and semantic scale
   '--cisne-tier1-navigation-mini: 64px;':'collapsed navigation',
   '--cisne-tier1-content-max: 1680px;':'work area max',
   '--cisne-tier1-content-gutter: 28px;':'desktop gutter',
-  '--cisne-tier1-page-heading: 28px;':'page title',
+  '--cisne-tier1-page-heading: 32px;':'page title',
   '--cisne-tier1-section-heading: 16px;':'section title',
   '--cisne-tier1-body: 14px;':'body',
   '--cisne-tier1-control: 36px;':'control',
-  '--cisne-tier1-row: 52px;':'table row',
+  '--cisne-tier1-row: 56px;':'table row',
  };
  for(const [declaration,why] of Object.entries(tokens))
   assert.ok(css.includes(declaration),'Missing '+why+' token');
@@ -63,7 +63,7 @@ test('desktop/tablet/mobile and compact/comfortable modes keep one responsive sh
  assert.match(css,/data-density="compact"/);
  assert.match(css,/data-density="comfortable"/);
  assert.match(css,/--cisne-tier1-row: 42px;/);
- assert.match(css,/--cisne-tier1-row: 52px;/);
+ assert.match(css,/--cisne-tier1-row: 56px;/);
  assert.match(css,/--cisne-tier1-control: 32px;/);
  assert.match(css,/--cisne-tier1-control: 40px;/);
  assert.ok(css.includes('margin-left: 0 !important;'),'Mobile shell must not keep desktop offset');

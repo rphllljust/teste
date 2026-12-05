@@ -17,10 +17,10 @@ test('shell matches original navigation, header, gutter, typography and tokens',
   [/--cisne-tier1-header: 58px/,'header'],
   [/--cisne-tier1-content-max: 1680px/,'max width'],
   [/--cisne-tier1-content-gutter: 28px/,'gutter'],
-  [/--cisne-tier1-card-radius: 12px/,'radius']]){
+  [/--cisne-tier1-card-radius: 14px/,'radius']]){
   assert.match(sizing,rule,expected);
  }
- for(const token of ['--bg:#edf1f2','--sf2:#f6f9f9','--tx:#13303a','--ln:#d8e2e5','--ac:#0a7c80'])assert.ok(canonical.includes(token),token);
+ for(const token of ['--bg:#f3f4f1','--sf2:#f8f9f6','--tx:#1a2a2c','--ln:#e2e6e2','--ac:#0a7c80'])assert.ok(canonical.includes(token),token);
  assert.match(canonical,/\.app\[data-layout-system="tier1"\]>.main>main\.cisne-reference-main\{/);
  assert.match(canonical,/padding:0!important;margin:0!important/);
  assert.match(canonical,/#cisne-reference-domain,#cisne-reference-home>\.page\{/);

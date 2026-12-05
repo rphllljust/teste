@@ -5,18 +5,21 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const html=read('public/cisne-erp-layout-exato.html');
 const css=read('app/components/enterprise/cisne-reference-canonical-v3.css');
 const cash=read('app/CashFlowWorkspace.tsx');
-test('canonical styling tracks the user-supplied HTML values, not an alternate palette',()=>{
- for(const token of ['--bg:#edf1f2','--sf:#fff','--sf2:#f6f9f9','--tx:#13303a','--mu:#587078','--ln:#d8e2e5','--ac:#0a7c80']){
+test('canonical styling uses the FINAL effective reference rules rather than the overwritten initial layer',()=>{
+ const style=html.split('<style>')[1].split('</style>')[0];
+ const final=style.slice(style.lastIndexOf(':root{--bg:#f3f4f1'));
+ assert.ok(final.length>500,'final override layer is required');
+ for(const token of ['--bg:#f3f4f1','--sf:#fff','--sf2:#f8f9f6','--tx:#1a2a2c','--mu:#657579','--ln:#e2e6e2','--ac:#0a7c80']){
   assert.ok(html.includes(token),'Original reference is missing '+token);
   assert.ok(css.includes(token),'Frontend does not implement '+token);
  }
  assert.match(html,/\.page\{padding:26px 28px 40px;max-width:1680px;margin:auto\}/);
- assert.match(html,/\.hd h1\{font-size:28px/);
- assert.match(css,/#cisne-reference-home \.hd h1\{font-size:28px/);
- assert.match(html,/\.card\{[^}]*border-radius:12px/);
- assert.match(css,/--cisne-tier1-page-heading:28px/);
- assert.match(css,/--cisne-tier1-card-radius:12px/);
- assert.match(css,/--cisne-tier1-row:52px/);
+ assert.match(final,/\.hd h1\{font-size:32px;font-weight:500/);
+ assert.match(css,/#cisne-reference-home \.hd h1\{font-size:32px/);
+ assert.match(final,/\.card,\.flow,\.kpis\{border-radius:14px\}/);
+ assert.match(css,/--cisne-tier1-page-heading:32px/);
+ assert.match(css,/--cisne-tier1-card-radius:14px/);
+ assert.match(css,/--cisne-tier1-row:56px/);
  assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);
 });
 test('domain modules use header, data metrics, and worklist as distinct structural levels',()=>{
