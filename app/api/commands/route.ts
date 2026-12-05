@@ -103,7 +103,18 @@ export async function POST(request: Request) {
           await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, p.id, p.command, order.version, now, context!.actorId, requestHash, measurementId, JSON.stringify(eventResult(measurementId, 'measurement', 1)), context!.correlationId]);
           return eventResult(measurementId, 'measurement', 1);
         }
-        const transition = transitions[p.command];
+        // A booked rental must be explicitly cancelled, or delivered and returned,
+      // before OS completion. Otherwise OS auto-release would strand its contract
+      // in an unreturned state with a false resource availability.
+      if (p.command === 'complete' || p.command === 'cancel') {
+        const openRentals = await query(
+          "SELECT id FROM rental_jobs WHERE owner_id=$1 AND order_id=$2 AND status IN ('reserved','delivered') LIMIT 1 FOR UPDATE",
+          [context!.actorId,p.id],
+        );
+        if (openRentals.rowCount)
+          throw new ApiError(409,'RENTAL_RETURN_REQUIRED','Devolva ou cancele a locação antes de encerrar a OS.');
+      }
+      const transition = transitions[p.command];
         if (!transition || !transition.from.includes(order.status)) throw new ApiError(409, 'INVALID_STATE', 'A transição não é permitida para o estado atual.');
         const nextVersion = order.version + 1;
         const now = new Date().toISOString();
