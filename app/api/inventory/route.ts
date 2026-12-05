@@ -108,7 +108,7 @@ export async function GET(request: Request) {
     :{status:'partial' as const,delta:null,message:'Histórico paginado: conciliação conclusiva somente após a última página de movimentos.'};
    return respond({
     item,movements,reservations,orders,
-    pageInfo:{page,pageSize:limit,movementsTotal,reservationsTotal,movementsHasMore,reservationsHasMore,snapshotComplete},
+    pageInfo:{page,pageSize:limit,movementsTotal:movementTotal,reservationsTotal:reservationTotal,movementsHasMore,reservationsHasMore,snapshotComplete},
     ledger:{entries:ledger.entries,closingBalance:ledger.closingBalance,reconciliation},
    },context);
   }
