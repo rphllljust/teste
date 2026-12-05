@@ -417,3 +417,45 @@
 @media(max-width:480px){
  #cisne-reference-domain,#cisne-reference-home>.page{padding:20px 14px 40px!important}
 }
+
+/* Reference generic page: one heading with commands, no redundant inner list title. */
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header>.enterprise-page-header-copy>.eyebrow,
+#cisne-reference-domain .enterprise-page-header>.enterprise-page-header-copy>.eyebrow{
+ display:none!important
+}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header{
+ align-items:flex-end!important;gap:14px!important;padding:0 0 20px!important;
+ border-bottom:1px solid #e2e6e2!important;margin-bottom:0!important
+}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header :is(h1,h2){
+ margin:0 0 6px!important;font-size:32px!important;font-weight:500!important;letter-spacing:-1px!important
+}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header p{
+ margin:0!important;color:#657579!important;font-size:15px!important;max-width:68ch
+}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header .enterprise-page-actions{
+ display:flex;align-items:center;justify-content:flex-end;gap:10px;
+ flex-wrap:wrap;align-self:flex-end;margin:0 0 0 auto;min-width:0
+}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header .worklist-tools{
+ display:flex;gap:10px;align-items:center;flex-wrap:wrap
+}
+#cisne-reference-domain .cisne-reference-modular-workspace>.cisne-ref-inner-worklist{
+ margin:0!important;padding:0!important;box-shadow:var(--sh)!important;
+ border-radius:14px!important;border:1px solid #e2e6e2!important;overflow:hidden
+}
+#cisne-reference-domain .cisne-reference-modular-workspace>.cisne-ref-verified-metrics,
+#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics{
+ box-shadow:var(--sh)!important;border-radius:14px!important
+}
+#cisne-reference-domain .cisne-ref-inner-worklist>.object-anchors{
+ border-top:0!important;min-height:44px!important
+}
+@media(max-width:820px){
+ #cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header{
+  align-items:flex-start!important;flex-direction:column!important
+ }
+ #cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header .enterprise-page-actions{
+  width:100%;justify-content:flex-start;margin:0
+ }
+}

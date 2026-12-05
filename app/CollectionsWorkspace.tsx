@@ -95,11 +95,9 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
  }
  return <div className="cisne-reference-modular-workspace"><EnterprisePageHeader eyebrow="CONTAS A RECEBER · COBRANÇA"
    title="Gestão de cobrança e compromissos"
-   description="Acompanhe títulos persistidos, registre contatos e promessas e acompanhe liquidação com trilha imutável."/><section className="enterprise-module worklist cisne-collections cisne-ref-inner-worklist">
-  <div className="list-title"><div><h2>Carteira de recuperação</h2>
-   <p>Ações documentais e acompanhamento. Não há envio automático de mensagens, negativação ou registro artificial de recebimento.</p></div>
-   <button type="button" className="secondary" onClick={()=>void load()} disabled={busy||loading}>
-    <RefreshCw size={15}/> Atualizar</button></div>
+   description="Acompanhe títulos persistidos, registre contatos e promessas e acompanhe liquidação com trilha imutável." actions={<button type="button" className="secondary" onClick={()=>void load()} disabled={busy||loading}>
+    <RefreshCw size={15}/> Atualizar</button>}/><section className="enterprise-module worklist cisne-collections cisne-ref-inner-worklist">
+  
   <div className="cisne-collections-columns">
    <section className="cisne-collections-panel" aria-label="Abrir acompanhamento">
     <h3><CalendarClock size={16}/> Abrir caso de cobrança</h3>

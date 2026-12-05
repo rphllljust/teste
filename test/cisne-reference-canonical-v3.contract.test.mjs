@@ -27,6 +27,7 @@ test('domain modules use header, data metrics, and worklist as distinct structur
   const src=read('app/'+file+'.tsx');
   assert.ok(src.includes('return <div className="cisne-reference-modular-workspace"><EnterprisePageHeader'),file+' missing reference header');
   assert.ok(src.includes('cisne-ref-inner-worklist'),file+' missing real worklist');
+  assert.ok(!src.includes('className="list-title"'),file+' retains duplicated worklist heading');
  }
  assert.match(read('app/TreasuryWorkspace.tsx'),/data\.pageInfo\.total/);
  assert.match(read('app/TreasuryWorkspace.tsx'),/data\.items\.filter/);
