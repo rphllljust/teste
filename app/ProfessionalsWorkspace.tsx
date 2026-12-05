@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, Search, X } from "lucide-react";
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from "./components/enterprise/EnterpriseSmartGrid";
 import {
@@ -38,26 +38,32 @@ export default function ProfessionalsWorkspace() {
     [form, setForm] = useState<Professional | true | false>(false),
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState("");
+  const listRequest = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
     setError("");
     try {
       const r = await fetch(
         "/api/professionals?" +
           new URLSearchParams({ q, status, page: "1", pageSize: "50" }),
+        { signal: controller.signal, cache: "no-store" },
       );
       const d = (await r.json()) as { items: Professional[]; error?: string };
-      if (!r.ok) throw new Error(d.error);
+      if (!r.ok) throw new Error(d.error || `Consulta indisponível (${r.status}).`);
+      if (controller.signal.aborted) return;
       setItems(d.items);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Profissionais indisponíveis.");
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Profissionais indisponíveis.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [q, status]);
   useEffect(() => {
     const t = setTimeout(() => void load(), 150);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); listRequest.current?.abort(); };
   }, [load]);
   async function open(id: string) {
     try {
