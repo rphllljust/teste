@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const frame=read('app/CisneReferenceDomainFrame.tsx');
+const app=read('app/page.tsx');
+const css=read('app/components/enterprise/cisne-reference-domain-frame.css');
+const layout=read('app/layout.tsx');
+const catalog=read('lib/navigation/catalog.ts');
+
+test('every real module, not only Visão operacional, has the same HTML reference page structure',()=>{
+ assert.match(app,/import CisneReferenceDomainFrame from "\.\/CisneReferenceDomainFrame"/);
+ assert.match(app,/<CisneReferenceDomainFrame page=\{page\}/);
+ assert.match(app,/<\/CisneReferenceDomainFrame>/);
+ assert.match(frame,/page==='Visão operacional'/);
+ assert.match(frame,/className="cisne-reference-domain-header hd"/);
+ assert.match(frame,/className="cisne-reference-domain-tabs tabs"/);
+ assert.match(frame,/className="cisne-reference-domain-workarea"/);
+ assert.match(frame,/\{children\}/);
+ assert.match(frame,/moduleGroups\.find/);
+ assert.match(frame,/onClick=\{\(\)=>navigate\(link\.label\)\}/);
+ assert.match(frame,/aria-current=\{link\.label===page\?'page':undefined\}/);
+ assert.match(catalog,/moduleGroups:/);
+ assert.match(layout,/import "\.\/components\/enterprise\/cisne-reference-domain-frame\.css"/);
+});
+
+test('real workspaces and actions are not replaced with HTML fixtures',()=>{
+ for(const workspace of ['CRMWorkspace','ClientsWorkspace','ProposalsWorkspace','ContractsWorkspace','ProcurementWorkspace','InventoryWorkspace','FinanceOverviewWorkspace','AccountingWorkspace','EnterpriseCommandCenter']){
+  assert.ok(app.includes('<'+workspace)||app.includes(workspace+' '),'Real module missing: '+workspace);
+ }
+ for(const token of ['OS-2641','Carla Nunes','Construtora Rio Madeira','Math.random','const MOD=','const OS=']){
+  assert.ok(!frame.includes(token),'The frame uses demonstration data: '+token);
+  assert.ok(!css.includes(token),'The frame style includes mock data: '+token);
+ }
+ assert.match(frame,/\{children\}/);
+ assert.match(css,/\.cisne-reference-domain-workarea/);
+ assert.match(css,/\.inventory-command-center/);
+ assert.match(css,/\.cisne-crm-tabs/);
+ assert.match(css,/\.finance-tier1-metric-grid/);
+ assert.match(css,/\.procurement-object/);
+});
+
+test('new frame visual CSS is valid and is loaded last, with responsive and accessibility support',()=>{
+ assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);
+ assert.match(layout,/import "\.\/components\/enterprise\/cisne-reference-all-modules\.css";\s*import "\.\/components\/enterprise\/cisne-reference-domain-frame\.css";/);
+ assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-header\.hd/);
+ assert.match(css,/#cisne-reference-domain nav\.cisne-reference-domain-tabs\.tabs/);
+ assert.match(css,/@media\(max-width:820px\)/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+ assert.match(css,/@media\(forced-colors:active\)/);
+});
