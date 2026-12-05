@@ -17,6 +17,11 @@ export function confirmedBankReconciliationCommand(value:unknown,key:string):boo
  const receipt=value as {id?:unknown};
  return receipt?.id===key;
 }
+/** Protect manual statement imports against misleading success-status responses. */
+export function confirmedBankStatementImport(value:unknown,id:string):boolean {
+ const receipt=value as {id?:unknown};
+ return receipt?.id===id;
+}
 /** A successful HTTP status does not prove the selected bank-to-ledger links were persisted. */
 export function confirmedAssistedMatchReceipt(value:unknown,key:string,statementId:string,
  submitted:ReadonlyArray<{lineId:string;targetType:'receipt'|'payment';targetId:string}>):boolean {
@@ -92,8 +97,13 @@ export default function BankReconciliationWorkspace({initialAccountReference=''}
   const raw=String(f.get('lines')??'').trim().split(/\r?\n/).filter(Boolean);
   const lines=raw.map((line,index)=>{const columns=line.split(';').map(s=>s.trim());if(columns.length!==4||columns.some(s=>!s))throw new Error('Cada linha exige chave;data;valor;descrição.');const [externalKey,bookedDate,amount,description]=columns;const identity=index+':'+externalKey;if(!lineIds.current.has(identity))lineIds.current.set(identity,crypto.randomUUID());return {id:lineIds.current.get(identity)!,externalKey,bookedDate,amount,description};});
   const body={id:importId,accountReference:f.get('accountReference'),sourceReference:f.get('sourceReference'),periodStart:f.get('periodStart'),periodEnd:f.get('periodEnd'),openingBalance:f.get('openingBalance'),closingBalance:f.get('closingBalance'),lines};
-  const r=await fetch('/api/bank/statements',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);
-  setImporting(false);await loadStatements();selectStatement(importId);setMessage('Extrato importado com saldos conferidos.');
+  const r=await fetch('/api/bank/statements',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json() as {id?:string;error?:string;replayed?:boolean};
+  if(!r.ok)throw new Error(d.error??'Importação bancária recusada.');
+  if(!confirmedBankStatementImport(d,importId))
+   throw new Error('Importação sem confirmação da identidade do extrato. Reconsulte antes de reenviar.');
+  setImporting(false);await loadStatements();selectStatement(importId);
+  setMessage(d.replayed?'Extrato já registrado; nenhuma linha duplicada.':'Extrato importado com saldos conferidos.');
  }catch(e){setMessage(e instanceof Error?e.message:'Falha na importação.');}finally{setSaving(false);}}
  async function chooseOfx(e:React.ChangeEvent<HTMLInputElement>){
   setMessage('');setOfxPreview(null);setOfxSource('');
