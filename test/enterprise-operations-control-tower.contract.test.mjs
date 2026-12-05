@@ -32,7 +32,8 @@ test('operational API denies unowned objects and uses a repeatable-read snapshot
 test('center of operations is a real List Report with filtered/total distinction',()=>{
  assert.match(workbench,/fetch\('\/api\/enterprise\/operations\?'\+params/);
  assert.match(workbench,/cache:'no-store',credentials:'same-origin'/);
- assert.match(workbench,/queue:'attention'|mode==='field'\?'executing':'attention'/);
+ assert.match(workbench,/useState<Queue>\(mode==='field'\?'executing':'all'\)/);
+ assert.match(workbench,/const \[inspectorVisible,setInspectorVisible\]=useState\(false\)/);
  assert.match(workbench,/<EnterpriseSmartGrid viewId=\{'operations-'\+mode\}/);
  assert.match(workbench,/data\.pageInfo\.total/);
  assert.match(workbench,/summary\?\.total/);
