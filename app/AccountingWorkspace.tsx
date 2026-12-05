@@ -1,6 +1,7 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {moneyScaled,parseAmount} from '../lib/domain/orders';
+import {requireAccountingReceipt,validateJournalDraft,type AccountingReceipt} from '../lib/application/accounting-command';
 import CostCenterOperationsPanel from './components/enterprise/CostCenterOperationsPanel';
 import {EnterprisePageHeader,EnterpriseObjectSummary, EnterpriseObjectSectionNavigation} from './components/enterprise/EnterprisePrimitives';
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from './components/enterprise/EnterpriseSmartGrid';
@@ -26,6 +27,7 @@ export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:stri
  const [payablePolicyErrors,setPayablePolicyErrors]=useState<Record<PayablePolicyType,string>>({payable_accrual:'',payable_payment:''});
  const [reconciliation,setReconciliation]=useState<Reconciliation|null>(null),[reconciliationError,setReconciliationError]=useState(''),[linking,setLinking]=useState<{key:string;id:string;journalId:string}|null>(null);
  const [costCenters,setCostCenters]=useState<Array<{id:string;code:string;name:string;status:string}>>([]),[centersRevision,setCentersRevision]=useState(0);
+ const submitLock=useRef(false);
  const [accounts,setAccounts]=useState<Account[]>([]),[entries,setEntries]=useState<Entry[]>([]),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[creatingAccount,setCreatingAccount]=useState(false),[creatingEntry,setCreatingEntry]=useState(false),[saving,setSaving]=useState(false),[accountKey,setAccountKey]=useState(''),[entryKey,setEntryKey]=useState(''),[lines,setLines]=useState<Row[]>([]),[detail,setDetail]=useState<{entry:Entry;lines:JournalLine[]}|null>(null),[reversing,setReversing]=useState<{key:string;originalId:string}|null>(null);
  const load=useCallback(async()=>{setLoading(true);setError('');try{const [ar,jr]=await Promise.all([fetch('/api/accounting/accounts'),fetch('/api/accounting/journals?page='+page)]);const a=await readAccountingJson<{items:Account[];error?:string}>(ar),j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);if(!ar.ok||!jr.ok)throw new Error(a.error??j.error);setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);}catch(e){setError(e instanceof Error?e.message:'Contabilidade indisponível.');}finally{setLoading(false);}},[page]);
  useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>clearTimeout(t);},[load]);
@@ -171,9 +173,69 @@ export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:stri
   finally{setSaving(false);}
  }
  async function open(id:string){try{const r=await fetch('/api/accounting/journals/'+encodeURIComponent(id));const d=await r.json() as {entry:Entry;lines:JournalLine[];error?:string};if(!r.ok)throw new Error(d.error);setDetail(d);}catch(e){setNotice(e instanceof Error?e.message:'Lançamento indisponível.');}}
- async function saveAccount(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const r=await fetch('/api/accounting/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:accountKey,code:f.get('code'),name:f.get('name'),type:f.get('type')})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setCreatingAccount(false);await load();setNotice('Conta registrada.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao registrar conta.');}finally{setSaving(false);}}
- async function saveEntry(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const parsedLines=lines.map(line=>{const scaled=parseAmount(line.amount);if(!line.accountId||scaled===null)throw new Error('Informe uma conta e um valor válido para cada partida.');return{id:line.id,accountId:line.accountId,debit:line.side==='debit'?String(scaled):'0',credit:line.side==='credit'?String(scaled):'0',costCenterId:line.costCenterId||null};});const r=await fetch('/api/accounting/journals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:entryKey,effectiveDate:f.get('effectiveDate'),sourceReference:f.get('sourceReference'),description:f.get('description'),lines:parsedLines})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setCreatingEntry(false);await load();setNotice('Lançamento postado com partidas equilibradas.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao postar lançamento.');}finally{setSaving(false);}}
- async function reverseEntry(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(!reversing)return;setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const r=await fetch('/api/accounting/journals/'+encodeURIComponent(reversing.originalId)+'/reverse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({commandKey:reversing.key,effectiveDate:f.get('effectiveDate'),sourceReference:f.get('sourceReference'),description:f.get('description')})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setReversing(null);setDetail(null);await load();try{const r=await fetch('/api/accounting/reconciliation');if(r.ok)setReconciliation(await r.json() as Reconciliation);}catch{/* journal reversal remains posted */}setNotice('Estorno postado como lançamento inverso.');}catch(e){setNotice(e instanceof Error?e.message:'Falha no estorno.');}finally{setSaving(false);}}
+ async function saveAccount(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(submitLock.current)return;
+  submitLock.current=true;setSaving(true);setNotice('');
+  const form=new FormData(e.currentTarget);
+  try{
+   const response=await fetch('/api/accounting/accounts',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:accountKey,code:form.get('code'),name:form.get('name'),type:form.get('type')})});
+   const receipt=await response.json().catch(()=>null) as AccountingReceipt|null;
+   if(!response.ok)throw new Error(receipt?.error??'Falha ao registrar conta (HTTP '+response.status+').');
+   requireAccountingReceipt(receipt,'accounting-account',accountKey);
+   setCreatingAccount(false);await load();setNotice('Conta registrada e confirmada no banco.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Falha ao registrar conta.');}
+  finally{submitLock.current=false;setSaving(false);}
+ }
+ async function saveEntry(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(submitLock.current)return;
+  const check=validateJournalDraft(lines);
+  if(!check.valid){setNotice(check.error);return;}
+  submitLock.current=true;setSaving(true);setNotice('');
+  const form=new FormData(e.currentTarget);
+  try{
+   const parsedLines=lines.map(line=>{
+    const amount=parseAmount(line.amount);
+    if(amount===null)throw new Error('Valor da partida inválido.');
+    return {id:line.id,accountId:line.accountId,
+     debit:line.side==='debit'?String(amount):'0',
+     credit:line.side==='credit'?String(amount):'0',costCenterId:line.costCenterId||null};
+   });
+   const response=await fetch('/api/accounting/journals',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:entryKey,effectiveDate:form.get('effectiveDate'),
+     sourceReference:form.get('sourceReference'),description:form.get('description'),lines:parsedLines})});
+   const receipt=await response.json().catch(()=>null) as AccountingReceipt|null;
+   if(!response.ok)throw new Error(receipt?.error??'Falha ao postar diário (HTTP '+response.status+').');
+   requireAccountingReceipt(receipt,'accounting-journal',entryKey);
+   setCreatingEntry(false);await load();
+   setNotice('Lançamento de partidas equilibradas confirmado no PostgreSQL.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Falha ao postar diário.');}
+  finally{submitLock.current=false;setSaving(false);}
+ }
+ async function reverseEntry(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(!reversing||submitLock.current)return;
+  const originalId=reversing.originalId;
+  submitLock.current=true;setSaving(true);setNotice('');
+  const form=new FormData(e.currentTarget);
+  try{
+   const response=await fetch('/api/accounting/journals/'+encodeURIComponent(originalId)+'/reverse',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({commandKey:reversing.key,effectiveDate:form.get('effectiveDate'),
+     sourceReference:form.get('sourceReference'),description:form.get('description')})});
+   const receipt=await response.json().catch(()=>null) as AccountingReceipt|null;
+   if(!response.ok)throw new Error(receipt?.error??'Falha ao estornar diário (HTTP '+response.status+').');
+   requireAccountingReceipt(receipt,'accounting-journal-reversal',undefined,originalId);
+   setReversing(null);setDetail(null);await load();
+   try{
+    const updated=await fetch('/api/accounting/reconciliation');
+    if(updated.ok)setReconciliation(await updated.json() as Reconciliation);
+   }catch{/* O estorno permanece registrado mesmo se a leitura posterior falhar. */}
+   setNotice('Estorno confirmado como lançamento inverso, com origem preservada.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Falha no estorno.');}
+  finally{submitLock.current=false;setSaving(false);}
+ }
  useEffect(()=>{if(!creatingEntry)return;const c=new AbortController();
   fetch('/api/accounting/cost-centers?page=1',{signal:c.signal,cache:'no-store'})
    .then(async r=>(await r.json()) as {items?:Array<{id:string;code:string;name:string;status:string}>})
@@ -181,6 +243,7 @@ export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:stri
    .catch(()=>{if(!c.signal.aborted)setCostCenters([]);});return()=>c.abort();
  },[creatingEntry,centersRevision]);
  const updateLine=(id:string,key:keyof Row,value:string)=>setLines(prev=>prev.map(l=>l.id===id?{...l,[key]:value}:l));
+ const journalDraft=validateJournalDraft(lines);
  const activeAccountCount=accounts.filter(a=>a.active===1).length;
  const journalPostingBlocked=activeAccountCount<2;
  return <section className="worklist" aria-busy={loading}><EnterprisePageHeader eyebrow="FINANCEIRO / OPERAÇÕES" title="Workspace financeiro" description="Dados transacionais, indicadores e pendências com origem persistida."/><div className="list-title"><div><h2>Diário contábil</h2><p>Plano de contas e partidas dobradas com origem documentada e histórico imutável.</p></div><div className="worklist-tools"><button className="secondary" onClick={()=>{setAccountKey(crypto.randomUUID());setCreatingAccount(true);setNotice('');}}>Nova conta</button><button className="primary" disabled={journalPostingBlocked} aria-describedby={journalPostingBlocked?'journal-posting-blocker':undefined} onClick={()=>{setEntryKey(crypto.randomUUID());setLines([{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''},{id:crypto.randomUUID(),accountId:'',side:'credit',amount:''}]);setCreatingEntry(true);setNotice('');}}>Novo lançamento</button></div></div>
@@ -297,5 +360,7 @@ export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:stri
  {creatingAccount&&<div className="overlay modal-overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Cadastrar conta contábil"><header><h2>Nova conta contábil</h2><button className="icon-button" onClick={()=>setCreatingAccount(false)} aria-label="Fechar cadastro">Fechar</button></header><form onSubmit={saveAccount}><label>Código<input autoFocus name="code" minLength={2} maxLength={32} pattern="[A-Za-z0-9._-]+" required/></label><label>Nome<input name="name" minLength={3} maxLength={160} required/></label><label>Natureza<select name="type"><option value="asset">Ativo</option><option value="liability">Passivo</option><option value="equity">Patrimônio líquido</option><option value="revenue">Receita</option><option value="expense">Despesa</option></select></label>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setCreatingAccount(false)}>Cancelar</button><button className="primary" disabled={saving}>Registrar conta</button></footer></form></section></div>}
  {creatingEntry&&<div className="overlay modal-overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Postar lançamento"><header><h2>Novo lançamento</h2><button className="icon-button" onClick={()=>setCreatingEntry(false)} aria-label="Fechar lançamento">Fechar</button></header><p className="muted">O servidor e o banco conferem as partidas antes de postar. Registro postado não é editado.</p><form onSubmit={saveEntry}><label>Data do fato<input type="date" name="effectiveDate" required/></label><label>Referência de origem<input name="sourceReference" minLength={3} maxLength={160} required/></label><label>Descrição<textarea name="description" minLength={3} maxLength={500} required/></label><h3>Partidas</h3>{lines.map((l,index)=><div className="form-row" key={l.id}><label>Conta {index+1}<select required value={l.accountId} onChange={e=>updateLine(l.id,'accountId',e.target.value)}><option value="">Selecione</option>{accounts.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label><label>Centro de custo<select value={l.costCenterId??""} onChange={e=>updateLine(l.id,"costCenterId",e.target.value)}>
 <option value="">Sem centro de custo</option>{costCenters.filter(c=>c.status==="active").map(c=><option value={c.id} key={c.id}>{c.code} · {c.name}</option>)}
-</select></label><label>Natureza<select value={l.side} onChange={e=>updateLine(l.id,'side',e.target.value)}><option value="debit">Débito</option><option value="credit">Crédito</option></select></label><label>Valor (R$)<input required inputMode="decimal" pattern="[0-9]+(,[0-9]{1,4})?" value={l.amount} onChange={e=>updateLine(l.id,'amount',e.target.value)}/></label>{lines.length>2&&<button type="button" className="text-button" onClick={()=>setLines(prev=>prev.filter(x=>x.id!==l.id))}>Remover</button>}</div>)}<button type="button" className="secondary" disabled={lines.length>=100} onClick={()=>setLines(prev=>[...prev,{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''}])}>Adicionar partida</button>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setCreatingEntry(false)}>Cancelar</button><button className="primary" disabled={saving}>Postar lançamento</button></footer></form></section></div>}</section>;
+</select></label><label>Natureza<select value={l.side} onChange={e=>updateLine(l.id,'side',e.target.value)}><option value="debit">Débito</option><option value="credit">Crédito</option></select></label><label>Valor (R$)<input required inputMode="decimal" pattern="[0-9]+(,[0-9]{1,4})?" value={l.amount} onChange={e=>updateLine(l.id,'amount',e.target.value)}/></label>{lines.length>2&&<button type="button" className="text-button" onClick={()=>setLines(prev=>prev.filter(x=>x.id!==l.id))}>Remover</button>}</div>)}<button type="button" className="secondary" disabled={lines.length>=100} onClick={()=>setLines(prev=>[...prev,{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''}])}>Adicionar partida</button>
+<p role="status">Débitos: {moneyScaled(journalDraft.debit)} · Créditos: {moneyScaled(journalDraft.credit)}
+ {journalDraft.valid?' · Partidas equilibradas.':' · '+journalDraft.error}</p>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setCreatingEntry(false)}>Cancelar</button><button className="primary" disabled={saving||!journalDraft.valid}>Postar lançamento</button></footer></form></section></div>}</section>;
 }

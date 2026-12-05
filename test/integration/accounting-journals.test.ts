@@ -7,6 +7,7 @@ import { POST as reverseJournal } from '../../app/api/accounting/journals/[id]/r
 import { POST as closePeriod } from '../../app/api/finance/periods/close/route';
 import { closeDatabase } from '../../db/raw';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
+import {validateJournalDraft,requireAccountingReceipt} from '../../lib/application/accounting-command';
 
 if (process.env.NODE_ENV !== 'test') throw new Error('Integration harness must run with NODE_ENV=test');
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for accounting integration tests');
@@ -210,4 +211,31 @@ test('closed effective period forbids standalone journal reversal; open-period r
   await pool.query('DELETE FROM finance_period_closes WHERE actor_id=$1',[actor]);
   await pool.query('DELETE FROM chart_accounts WHERE id=ANY($1::text[])',[[a,b]]);
  }
+});
+
+test('journal worklist rejects unbalanced, empty or invalid lines before posting',()=>{
+ const rows=[
+  {accountId:randomUUID(),side:'debit' as const,amount:'120,0125'},
+  {accountId:randomUUID(),side:'credit' as const,amount:'120,0125'},
+ ];
+ assert.deepEqual(validateJournalDraft(rows),{
+  valid:true,debit:'1200125',credit:'1200125',error:''});
+ assert.equal(validateJournalDraft([{...rows[0]}, {...rows[1],amount:'120,0124'}]).valid,false);
+ assert.equal(validateJournalDraft([{...rows[0]}, {...rows[1],amount:'0'}]).valid,false);
+ assert.equal(validateJournalDraft([{...rows[0],accountId:''},rows[1]]).valid,false);
+ assert.equal(validateJournalDraft([rows[0]]).valid,false);
+});
+
+test('accounting UI requires real committed receipt and the original reversal reference',()=>{
+ const journal=randomUUID(),account=randomUUID(),reversal=randomUUID();
+ assert.equal(requireAccountingReceipt({ok:true,resource:{type:'accounting-account',id:account}},'accounting-account',account),account);
+ assert.equal(requireAccountingReceipt({ok:true,resource:{type:'accounting-journal',id:journal,status:'posted'}},'accounting-journal',journal),journal);
+ assert.equal(requireAccountingReceipt({ok:true,resource:{type:'accounting-journal-reversal',id:reversal,status:'posted',reversalOf:journal}},'accounting-journal-reversal',undefined,journal),reversal);
+ for(const bad of [
+  {ok:true,resource:{type:'accounting-journal',id:journal}},
+  {ok:false,resource:{type:'accounting-journal',id:journal,status:'posted'}},
+  {ok:true,resource:{type:'accounting-journal',id:reversal,status:'posted'}},
+ ])
+  assert.throws(()=>requireAccountingReceipt(bad,'accounting-journal',journal),/não confirmou/);
+ assert.throws(()=>requireAccountingReceipt({ok:true,resource:{type:'accounting-journal-reversal',id:reversal,status:'posted',reversalOf:account}},'accounting-journal-reversal',undefined,journal),/não confirmou/);
 });
