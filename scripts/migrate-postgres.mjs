@@ -57,6 +57,15 @@ const migrations = [
   { id: '0040_service_enterprise_execution_and_supply', file: '../drizzle-pg/0040_service_enterprise_execution_and_supply.sql' },
   { id: '0041_mrp_approval_revocation', file: '../drizzle-pg/0041_mrp_approval_revocation.sql' },
   { id: '0042_cash_transfer_reversal_dates', file: '../drizzle-pg/0042_cash_transfer_reversal_dates.sql' },
+  { id: '0043_crm_engagements_forecast', file: '../drizzle-pg/0043_crm_engagements_forecast.sql' },
+  { id: '0044_rental_service_lifecycle', file: '../drizzle-pg/0044_rental_service_lifecycle.sql' },
+  { id: '0045_transport_dispatch', file: '../drizzle-pg/0045_transport_dispatch.sql' },
+  { id: '0046_purchase_requisitions', file: '../drizzle-pg/0046_purchase_requisitions.sql' },
+  { id: '0047_order_inventory_closeout', file: '../drizzle-pg/0047_order_inventory_closeout.sql' },
+  { id: '0048_finance_collection_followups', file: '../drizzle-pg/0048_finance_collection_followups.sql' },
+  { id: '0049_receivable_installment_plans', file: '../drizzle-pg/0049_receivable_installment_plans.sql' },
+  { id: '0050_service_order_wbs_terminal', file: '../drizzle-pg/0050_service_order_wbs_terminal.sql' },
+  { id: '0051_accounting_cost_centers', file: '../drizzle-pg/0051_accounting_cost_centers.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
