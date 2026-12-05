@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useState,type FormEvent} from 'react';
 import {enterpriseApi,useEnterpriseCommand} from './useEnterpriseCommand';
+import {loadEveryEnterprisePage} from '../../../lib/api/enterprise-client-pagination';
 
 type Rental={id:string;orderId:string;contractId:string;assetId:string;status:'reserved'|'delivered'|'returned'|'cancelled';
  rowVersion:number;startsAt:string;endsAt:string;deliveryMeterMilli:string|null;returnMeterMilli:string|null;executionEntryId:string|null};
@@ -39,17 +40,16 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
  const activeTrip=trips?.items.find(t=>t.id===selectedTrip)??null;
  const load=useCallback(async(signal?:AbortSignal)=>{
   const [list,sourceOrders,sourceContracts,sourceAssets,sourceDrivers]=await Promise.all([
-   enterpriseApi<Page<Rental>|Page<Transport>>('/api/'+(mode==='rental'?'rentals':'transport')+'?page='+page,{signal}),
-   enterpriseApi<Page<Selectable>>('/api/orders?page=1&pageSize=50',{signal}),
-   enterpriseApi<Page<Selectable>>('/api/contracts?page=1&pageSize=50',{signal}),
-   enterpriseApi<Page<Selectable>>('/api/assets?page=1&pageSize=50',{signal}),
-   enterpriseApi<Page<Selectable>>('/api/professionals?page=1&pageSize=50',{signal}),
-  ]);
-  if(signal?.aborted)return;
-  if(mode==='rental')setRental(list as Page<Rental>);
-  else setTrips(list as Page<Transport>);
-  setOrders(sourceOrders.items??sourceOrders.orders??[]);
-  setContracts(sourceContracts.items);setAssets(sourceAssets.items);setDrivers(sourceDrivers.items);
+    enterpriseApi<Page<Rental>|Page<Transport>>('/api/'+(mode==='rental'?'rentals':'transport')+'?page='+page,{signal}),
+    loadEveryEnterprisePage<Selectable>('/api/orders',signal),
+    loadEveryEnterprisePage<Selectable>('/api/contracts',signal),
+    loadEveryEnterprisePage<Selectable>('/api/assets',signal),
+    loadEveryEnterprisePage<Selectable>('/api/professionals',signal),
+   ]);
+   if(signal?.aborted)return;
+   if(mode==='rental')setRental(list as Page<Rental>);else setTrips(list as Page<Transport>);
+   setOrders(sourceOrders);setContracts(sourceContracts);
+   setAssets(sourceAssets);setDrivers(sourceDrivers);
  },[mode,page]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
    void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Operação de frota indisponível.');})
