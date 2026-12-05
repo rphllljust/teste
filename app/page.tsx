@@ -27,6 +27,7 @@ import BillingPreparation from "./BillingPreparation";
 
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import EnterpriseGlobalDomainNav from "./components/enterprise/EnterpriseGlobalDomainNav";
+import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
 
 
 
@@ -67,7 +68,6 @@ import {
   FileText,
   ArrowUpRight,
   PanelLeft,
-  Command,
   Layers,
   HardHat,
   CalendarDays,
@@ -377,6 +377,8 @@ function HomeView() {
   const [drillFilters, setDrillFilters] = useState<Record<string, string>>({}),
     [bankAccount, setBankAccount] = useState("");
   const [payableDrilldown,setPayableDrilldown]=useState<string|null>(null);
+  const [clientDeepLink,setClientDeepLink]=useState("");
+  const [contractDeepLink,setContractDeepLink]=useState("");
   const [procurementDrilldown,setProcurementDrilldown]=useState<string|null>(null);
   const [ledgerDrilldown,setLedgerDrilldown]=useState<{id:string;from:string;to:string}|null>(null);
   const [orderClient, setOrderClient] = useState<Client | null>(null),
@@ -831,10 +833,10 @@ function HomeView() {
     setBusinessContract("");
     setCommercialOrigin("");
     setDrillFilters({});
-    setBankAccount("");
-    setPayableDrilldown(null);
-    setProcurementDrilldown(null);
-    setLedgerDrilldown(null);
+    setBankAccount(name === "Caixa e conciliação" ? orderId : "");
+    setPayableDrilldown(name === "Contas a pagar" && orderId ? orderId : null);
+    setProcurementDrilldown(name === "Compras" && orderId ? orderId : null);
+    setLedgerDrilldown(name === "Razão contábil" && orderId ? { id:orderId, from:"", to:"" } : null);
     operationGeneration.current++;
     setLinkedViews([]);
     setLinkedMetrics([]);
@@ -845,8 +847,11 @@ function HomeView() {
     setDueFrom("");
     setDueTo("");
     setLinkedLoading(["Medições", "Faturamento", "Financeiro"].includes(name));
-    setBusinessOrder(orderId);
-    if(name==='Execução')setExecutionOrder(orderId);
+    setBusinessOrder(["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"].includes(name) ? orderId : "");
+  setCommercialOrigin(name === "Propostas e PO" ? orderId : "");
+  setClientDeepLink(name === "Clientes e propostas" ? orderId : "");
+  setContractDeepLink(name === "Contratos" ? orderId : "");
+    setExecutionOrder(name === "Execução" ? orderId : "");
     setLinkedNumber(1);
     setPage(name);
     window.history.pushState(null, "", objectHash(name, orderId || undefined));
@@ -877,6 +882,13 @@ function HomeView() {
           setLinkedNumber(1);
         }
         if (name === "Execução") setExecutionOrder(parsed.objectId ?? "");
+      setCommercialOrigin(name === "Propostas e PO" ? parsed.objectId ?? "" : "");
+      setClientDeepLink(name === "Clientes e propostas" ? parsed.objectId ?? "" : "");
+      setContractDeepLink(name === "Contratos" ? parsed.objectId ?? "" : "");
+      setProcurementDrilldown(name === "Compras" ? parsed.objectId : null);
+      setPayableDrilldown(name === "Contas a pagar" ? parsed.objectId : null);
+      setBankAccount(name === "Caixa e conciliação" ? parsed.objectId ?? "" : "");
+      setLedgerDrilldown(name === "Razão contábil" && parsed.objectId ? {id:parsed.objectId,from:"",to:""} : null);
         if (parsed.objectId && name === "Ordens de serviço") void openOrigin(parsed.objectId);
       } else {
         // An invalid module link must not leave the user on stale business data.
@@ -1354,69 +1366,10 @@ function HomeView() {
       data-workspace={page === "Visão operacional" ? "operations" : page === "Field Service Cockpit" ? "field" :
         ["Visão financeira","Faturamento","Financeiro","Fluxo de caixa","Tesouraria","Contas a pagar","Lotes de pagamentos","Cobrança e inadimplência",
          "Caixa e conciliação","Razão contábil","Contabilidade","Fiscal e tributos","Fechamentos"].includes(page) ? "finance" : "standard"}>
-      {sidebar && (
-        <button
-          className="sidebar-scrim"
-          aria-label="Fechar navegação"
-          onClick={() => setSidebar(false)}
-        />
-      )}
-      <aside className={"sidebar " + (sidebar ? "mobile-open" : "")}>
-        <Link prefetch={false} className="brand" href="/" aria-label="Cisne início" title="CISNE Rondônia">
-          <span className="brand-mark">
-            <Layers size={24} />
-          </span>
-          <span>
-            CISNE<small>RONDÔNIA</small>
-          </span>
-        </Link>
-        <div className="company">
-          <Building2 size={18} />
-          <span>
-            Gestão empresarial<small>Dados sob controle de acesso</small>
-          </span>
-        </div>
-        <nav aria-label="Módulos empresariais">
-          {modules.map((g) => (
-            <div className="nav-group" key={g.group}>
-              <p>{g.group}</p>
-              {g.items.map(([name, Icon]) => (
-                <button
-                  key={name}
-                  onClick={() => navigate(name)}
-                  className={page === name ? "active" : ""}
-                  title={name}
-                  aria-label={name}
-                  aria-current={page === name ? "page" : undefined}
-                >
-                  <Icon size={18} />
-                  <span>{name}</span>
-                  {name === "Ordens de serviço" && (
-                    <span className="nav-count">
-                      {loading || error ? "—" : summary.total}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <button type="button" onClick={() => navigate("Governança empresarial")} className="enterprise-structure-link" style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px"}}><Building2 size={17}/> Governança e empresas</button>
-          <span className="version">
-            <span />
-            Cisne · Plataforma empresarial
-          </span>
-          <button
-            onClick={() => {
-              setPaletteQuery("");
-              setPalette(true);
-            }}
-          >
-            <Command size={17} /> Navegação rápida <kbd>Ctrl K</kbd>
-          </button>
-        </div>
-      </aside>
+      <EnterpriseSidebar groups={modules} page={page} open={sidebar} ordersLoading={loading}
+        ordersError={Boolean(error)} orderTotal={summary.total} onNavigate={name=>navigate(name)}
+        onClose={()=>setSidebar(false)}
+        onOpenPalette={()=>{setPaletteQuery("");setPalette(true);}}/>
       <div className={"main " + (selected && docked ? "with-context" : "")}>
         <header className="topbar">
           <div className="crumb">
@@ -2697,13 +2650,10 @@ function HomeView() {
           ) : page === "CRM e Vendas" ? (
             <CRMWorkspace
               onClients={() => navigate("Clientes e propostas")}
-              onProposals={(id) => {
-                navigate("Propostas e PO");
-                if (id) setCommercialOrigin(id);
-              }}
+              onProposals={(id) => navigate("Propostas e PO", id ?? "")}
             />
           ) : page === "Clientes e propostas" ? (
-            <ClientsWorkspace
+            <ClientsWorkspace initialClientId={clientDeepLink}
               onCreateOrder={(client) => {
                 navigate("Ordens de serviço");
                 setOrderContract(null);
@@ -2729,11 +2679,8 @@ function HomeView() {
               }}
             />
           ) : page === "Contratos" ? (
-            <ContractsWorkspace
-              onSource={(id) => {
-                navigate("Propostas e PO");
-                setCommercialOrigin(id);
-              }}
+            <ContractsWorkspace initialContractId={contractDeepLink}
+              onSource={(id) => navigate("Propostas e PO", id)}
               onOrders={(id) => {
                 defaultsApplied.current = true;
                 navigate("Ordens de serviço");
@@ -2755,23 +2702,20 @@ function HomeView() {
             <ProposalsWorkspace initialId={commercialOrigin} />
           ) : page === "Visão financeira" ? (
             <FinanceOverviewWorkspace onDrilldown={drillFinance} onNavigate={name=>navigate(name)}
-              onLedgerAccount={(id,from,to)=>{navigate('Razão contábil');setLedgerDrilldown({id,from,to});}}
+              onLedgerAccount={(id,from,to)=>{navigate('Razão contábil',id);setLedgerDrilldown({id,from,to});}}
               onProjectOrder={id=>navigate('Dossiês empresariais',id)}
-              onProcurementOrder={id=>{navigate('Compras');setProcurementDrilldown(id);}}
-              onProcurementPayable={id=>{navigate('Contas a pagar');setPayableDrilldown(id);}} />
+              onProcurementOrder={id=>navigate('Compras',id)}
+              onProcurementPayable={id=>navigate('Contas a pagar',id)} />
           ) : page === "Fluxo de caixa" ? (
             <CashFlowWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Tesouraria" ? (
             <TreasuryWorkspace
               onImport={()=>navigate('Caixa e conciliação')}
-              onAccount={(account) => {
-                navigate("Caixa e conciliação");
-                setBankAccount(account);
-              }}
+              onAccount={(account) => navigate("Caixa e conciliação", account)}
             />
           ) : page === "Contas a pagar" ? (
             <PayablesWorkspace initialFilters={drillFilters} initialPayableId={payableDrilldown}
-              onOpenProcurement={id=>{navigate("Compras");setProcurementDrilldown(id);}} />
+              onOpenProcurement={id=>navigate("Compras",id)} />
           ) : page === "Lotes de pagamentos" ? (
             <PaymentRunsWorkspace />
           ) : page === "Cobrança e inadimplência" ? (
@@ -2791,7 +2735,7 @@ function HomeView() {
             <CloseCenterWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Compras" ? (
             <ProcurementWorkspace initialOrderId={procurementDrilldown||mrpOrderId}
-              onOpenPayable={id=>{navigate("Contas a pagar");setPayableDrilldown(id);}}
+              onOpenPayable={id=>navigate("Contas a pagar",id)}
               onNavigate={navigate} />
           ) : page === "Estoque e compras" ? (
             <section className="supply-workspace" aria-label="Suprimentos">

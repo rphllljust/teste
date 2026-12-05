@@ -17,7 +17,10 @@ test('payment date input uses local calendar days and server-payable pagination 
  const source=read('app/PaymentRunsWorkspace.tsx');
  assert.match(source,/now\.getFullYear\(\)/);
  assert.match(source,/now\.getMonth\(\)\+1/);
- assert.match(source,/loadEveryEnterprisePage<Payable>\('\/api\/payables\?state=outstanding',controller\.signal\)/);
+ assert.match(source,/page:String\(payablesPage\),pageSize:'50'/);
+ assert.match(source,/signal:controller\.signal/);
+ assert.match(source,/updatePayableSelection/);
+ assert.doesNotMatch(source,/loadEveryEnterprisePage<Payable>/);
  assert.doesNotMatch(source,/new Date\(\)\.toISOString\(\)\.slice/);
 });
 
