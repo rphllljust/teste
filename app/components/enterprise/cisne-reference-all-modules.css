@@ -930,3 +930,20 @@
   border-bottom-color:Highlight;
  }
 }
+
+
+/* Fluxos de três cartões ocupam a largura total; não criar quarto fictício. */
+@media(min-width:801px) {
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.procurement-strip,.inventory-strip) {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+ }
+}
+/* A control tower de campo tem cinco sinais reais, sem coluna vazia. */
+@media(min-width:1181px) {
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main .enterprise-operations-indicators {
+  grid-template-columns:repeat(5,minmax(0,1fr));
+ }
+}
+/* Dados sem origem continuam indisponíveis; nenhum indicador é preenchido por CSS. */
