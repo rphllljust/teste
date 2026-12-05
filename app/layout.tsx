@@ -26,6 +26,7 @@ import "./components/enterprise/enterprise-procure-portfolio.css";
 import "./components/enterprise/enterprise-exceptions.css";
 import "./components/enterprise/enterprise-finance-preflight.css";
 import "./components/enterprise/enterprise-global-sizing-tier1.css";
+import "./components/enterprise/enterprise-reference-interface.css";
 
 export const metadata: Metadata = {
   title: "Cisne Rondônia | ERP",
@@ -43,6 +44,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+      </head>
       <body className="antialiased">{children}</body>
     </html>
   );

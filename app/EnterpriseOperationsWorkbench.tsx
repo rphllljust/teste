@@ -73,7 +73,7 @@ const safeError=async(response:Response)=>{
 export default function EnterpriseOperationsWorkbench({
  mode='command',onCreate,onOpenOrder,onCommandOrder,navigate,
 }:EnterpriseOperationsProps){
- const [queue,setQueue]=useState<Queue>(mode==='field'?'executing':'attention');
+ const [queue,setQueue]=useState<Queue>(mode==='field'?'executing':'all');
  const [search,setSearch]=useState('');
  const [q,setQ]=useState('');
  const [category,setCategory]=useState('all');
@@ -87,8 +87,8 @@ export default function EnterpriseOperationsWorkbench({
  const [detail,setDetail]=useState<Detail|null>(null);
  const [detailError,setDetailError]=useState('');
  const [detailLoading,setDetailLoading]=useState(false);
- const [surface,setSurface]=useState<'work'|'insights'|'finance'>(mode==='command'?'insights':'work');
- const [inspectorVisible,setInspectorVisible]=useState(true);
+ const [surface,setSurface]=useState<'work'|'insights'|'finance'>('work');
+ const [inspectorVisible,setInspectorVisible]=useState(false);
  const [mobileInspectorOpen,setMobileInspectorOpen]=useState(false);
  const [narrow,setNarrow]=useState(false);
  useEffect(()=>{
@@ -148,7 +148,7 @@ export default function EnterpriseOperationsWorkbench({
  },[q,queue,category,sort,page,revision]);
 
  useEffect(()=>{
-  if(!selectedId){return;}
+  if(!selectedId||(!inspectorVisible&&!mobileInspectorOpen)){return;}
   const abort=new AbortController();
   const timer=setTimeout(async()=>{
    setDetail(null);setDetailError('');setDetailLoading(true);
@@ -165,7 +165,7 @@ export default function EnterpriseOperationsWorkbench({
    }finally{if(!abort.signal.aborted)setDetailLoading(false);}
   },0);
   return()=>{clearTimeout(timer);abort.abort();};
- },[selectedId,revision]);
+ },[selectedId,revision,inspectorVisible,mobileInspectorOpen]);
 
  const selectQueue=(next:Queue)=>{setQueue(next);setPage(1);};
  const selected=data?.items.find(row=>row.id===selectedId)??null;
@@ -278,8 +278,8 @@ export default function EnterpriseOperationsWorkbench({
       <option value="priority">Criticidade</option><option value="deadline">Próximo prazo</option>
       <option value="recent">Mais recentes</option><option value="client">Cliente</option>
     </select></label>
-   {(q||category!=='all'||queue!==(mode==='field'?'executing':'attention'))&&<button type="button" className="text-button"
-     onClick={()=>{setSearch('');setQ('');setCategory('all');selectQueue(mode==='field'?'executing':'attention');}}>Limpar filtros</button>}
+   {(q||category!=='all'||queue!==(mode==='field'?'executing':'all'))&&<button type="button" className="text-button"
+     onClick={()=>{setSearch('');setQ('');setCategory('all');selectQueue(mode==='field'?'executing':'all');}}>Limpar filtros</button>}
    <button type="button" className="cisne-workstation-inspector-toggle"
     aria-controls="cisne-order-inspector" aria-expanded={narrow?mobileInspectorOpen:inspectorVisible}
     onClick={()=>{
