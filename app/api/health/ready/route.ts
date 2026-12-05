@@ -43,6 +43,7 @@ const requiredMigrations=[
  '0038_service_measurement_finance_bridge',
  '0040_service_enterprise_execution_and_supply',
  '0042_cash_transfer_reversal_dates',
+ '0055_enterprise_money_bigint',
 ] as const;
 const conditions=[
  ...requiredRelations.map(name=>`to_regclass('public.${name}') IS NOT NULL`),
