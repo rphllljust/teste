@@ -51,7 +51,7 @@ const message=async(response:Response)=>{
  catch{return 'Comando recusado. Atualize o planejamento.';}
 };
 type WorkCommand={action:'create'|'revise'|'ready'|'start'|'complete'|'cancel';key:string;packageId:string;
- expectedVersion?:number;data?:EditData;evidenceReference?:string;reason?:string};
+ expectedVersion?:number;data?:Record<string,unknown>;evidenceReference?:string;reason?:string};
 /** A 2xx alone does not confirm the target OS work package, state or version. */
 export function confirmedWorkPackageReceipt(value:unknown,orderId:string,command:WorkCommand):boolean {
  const receipt=value as {ok?:unknown;action?:unknown;resource?:{type?:unknown;id?:unknown;orderId?:unknown;rowVersion?:unknown;state?:unknown}};
