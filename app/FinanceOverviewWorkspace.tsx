@@ -84,7 +84,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
  // Unknown or failed subsidiary queries are not evidence of zero pending work.
  const knownIssues=actions.slice(0,3).some(action=>action.count===null)?
   null:actions.slice(0,3).filter(action=>action.count!==null&&action.count>0).length;
- return <section className="enterprise-module finance-enterprise finance-tier1-control-tower">
+ return <section className="enterprise-module finance-enterprise finance-tier1-control-tower cisne-reference-native">
   <EnterprisePageHeader eyebrow="FINANCEIRO E CONTROLADORIA" title="Visão financeira"
    description="Posição, exceções e decisões com base nos registros autorizados."/>
   <section className="worklist" aria-busy={loading}>
@@ -97,7 +97,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
       <RefreshCw size={15}/> Atualizar</button>
     </div>
    </div>
-   <div className="finance-compact-commands" aria-label="Atalhos financeiros">
+   <details className="cisne-reference-context-fold cisne-reference-finance-actions"><summary>Ações e atalhos financeiros</summary><div className="finance-compact-commands" aria-label="Atalhos financeiros">
     <button type="button" onClick={()=>onNavigate('Contas a pagar')}>Contas a pagar <ArrowRight size={13}/></button>
     <button type="button" onClick={()=>onNavigate('Caixa e conciliação')}>Conciliação bancária <ArrowRight size={13}/></button>
     <details className="finance-compact-more"><summary>Outras operações <ChevronDown size={14}/></summary>
@@ -114,6 +114,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
      </div>
     </details>
    </div>
+   </details>
    {error&&<div className="finance-tier1-unavailable" role="alert">{error}
     <button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>}
    {loading?<div className="finance-tier1-loading" role="status">Consolidando títulos, lançamentos e extratos…</div>:
