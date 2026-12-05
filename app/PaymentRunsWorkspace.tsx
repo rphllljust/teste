@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {CircleCheck,ClipboardCheck,FileClock,RefreshCw,ShieldAlert,Wallet,ArrowRight} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
@@ -15,7 +15,12 @@ type Preflight={runId:string;rowVersion:number;status:string;canExecute:boolean;
  summary:{itemCount:number;missingCount:number;staleCount:number;collisionCount:number;
  totalScaled:string;accountingPosting:'enabled'|'invalid'|'not_enabled'};generatedAt:string;error?:string};
 const money=(s:string)=>moneyScaled(s);
-const currentDate=()=>new Date().toISOString().slice(0,10);
+/** Date-only inputs use the user's civil calendar, not a UTC instant. */
+const currentDate=()=>{
+ const now=new Date();
+ const pad=(value:number)=>String(value).padStart(2,'0');
+ return now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+};
 const stateLabel:Record<string,string>={prepared:'Preparado',posted:'Lançado',cancelled:'Cancelado'};
 export default function PaymentRunsWorkspace(){
  const [runs,setRuns]=useState<Run[]>([]);
@@ -34,21 +39,24 @@ export default function PaymentRunsWorkspace(){
  const [preflight,setPreflight]=useState<Preflight|null>(null);
  const [preflightLoading,setPreflightLoading]=useState(false);
  const [preflightError,setPreflightError]=useState('');
+ const listRequest=useRef<AbortController|null>(null);
  const load=useCallback(async()=>{
+  listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
   setLoading(true);setError('');
   try{
    const [response,allPayables]=await Promise.all([
-    fetch('/api/finance/payment-runs?page='+runPage,{cache:'no-store',credentials:'same-origin'}),
-    loadEveryEnterprisePage<Payable>('/api/payables?state=outstanding'),
+    fetch('/api/finance/payment-runs?page='+runPage,{signal:controller.signal,cache:'no-store',credentials:'same-origin'}),
+    loadEveryEnterprisePage<Payable>('/api/payables?state=outstanding',controller.signal),
    ]);
    const data=await response.json() as {items?:Run[];pageInfo?:{total:number;hasMore:boolean};error?:string};
    if(!response.ok||!Array.isArray(data.items)||!data.pageInfo)
     throw Error(data.error??'Histórico de lotes indisponível.');
+   if(controller.signal.aborted)return;
    setRuns(data.items);setRunsInfo(data.pageInfo);setPayables(allPayables);
-  }catch(e){setError(e instanceof Error?e.message:'Consulta indisponível.');}
-  finally{setLoading(false);}
+  }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Consulta indisponível.');}
+  finally{if(!controller.signal.aborted)setLoading(false);}
  },[runPage]);
- useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
+ useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>{clearTimeout(timer);listRequest.current?.abort();};},[load]);
  const inspectPreflight=useCallback(async(id:string)=>{
   setPreflight(null);setPreflightError('');setPreflightLoading(true);
   try{

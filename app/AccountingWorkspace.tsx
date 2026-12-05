@@ -28,10 +28,25 @@ export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:stri
  const [reconciliation,setReconciliation]=useState<Reconciliation|null>(null),[reconciliationError,setReconciliationError]=useState(''),[linking,setLinking]=useState<{key:string;id:string;journalId:string}|null>(null);
  const [costCenters,setCostCenters]=useState<Array<{id:string;code:string;name:string;status:string}>>([]),[centersRevision,setCentersRevision]=useState(0);
  const [costCenterPage,setCostCenterPage]=useState(1),[costCentersHasMore,setCostCentersHasMore]=useState(false),[costCentersLoading,setCostCentersLoading]=useState(false),[costCentersError,setCostCentersError]=useState(""),[costCenterSearch,setCostCenterSearch]=useState("");
- const submitLock=useRef(false);
+ const submitLock=useRef(false),listRequest=useRef<AbortController|null>(null);
  const [accounts,setAccounts]=useState<Account[]>([]),[entries,setEntries]=useState<Entry[]>([]),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[creatingAccount,setCreatingAccount]=useState(false),[creatingEntry,setCreatingEntry]=useState(false),[saving,setSaving]=useState(false),[accountKey,setAccountKey]=useState(''),[entryKey,setEntryKey]=useState(''),[lines,setLines]=useState<Row[]>([]),[detail,setDetail]=useState<{entry:Entry;lines:JournalLine[]}|null>(null),[reversing,setReversing]=useState<{key:string;originalId:string}|null>(null);
- const load=useCallback(async()=>{setLoading(true);setError('');try{const [ar,jr]=await Promise.all([fetch('/api/accounting/accounts'),fetch('/api/accounting/journals?page='+page)]);const a=await readAccountingJson<{items:Account[];error?:string}>(ar),j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);if(!ar.ok||!jr.ok)throw new Error(a.error??j.error);setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);}catch(e){setError(e instanceof Error?e.message:'Contabilidade indisponível.');}finally{setLoading(false);}},[page]);
- useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>clearTimeout(t);},[load]);
+ const load=useCallback(async()=>{
+  listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
+  setLoading(true);setError('');
+  try{
+   const [ar,jr]=await Promise.all([
+    fetch('/api/accounting/accounts',{signal:controller.signal,cache:'no-store'}),
+    fetch('/api/accounting/journals?page='+page,{signal:controller.signal,cache:'no-store'}),
+   ]);
+   const a=await readAccountingJson<{items:Account[];error?:string}>(ar);
+   const j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);
+   if(!ar.ok||!jr.ok)throw new Error(a.error??j.error??'Consulta contábil indisponível.');
+   if(controller.signal.aborted)return;
+   setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);
+  }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Contabilidade indisponível.');}
+  finally{if(!controller.signal.aborted)setLoading(false);}
+ },[page]);
+ useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>{clearTimeout(t);listRequest.current?.abort();};},[load]);
  useEffect(()=>{
    const controller=new AbortController();
    fetch('/api/accounting/reconciliation',{signal:controller.signal}).then(async response=>{
