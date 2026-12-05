@@ -57,6 +57,7 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
   const done=await mutate('/api/accounting/cost-centers',{
    action:act,id:center.id,expectedVersion:center.rowVersion,...(act==='revise'?{name}:{} )});
   if(done)setSelected(null);
+  return done;
  }
  async function allocate(e:FormEvent<HTMLFormElement>){
   e.preventDefault();const f=new FormData(e.currentTarget);
@@ -99,7 +100,7 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
      {c.status==='active'?'Desativar':'Ativar'}</button>
    </div>}
   </article>)}
-  {renaming&&<form className="linked-info" onSubmit={e=>{e.preventDefault();void change(renaming,'revise',newName.trim()).then(()=>setRenaming(null));}}>
+  {renaming&&<form className="linked-info" onSubmit={e=>{e.preventDefault();void change(renaming,'revise',newName.trim()).then(done=>{if(done)setRenaming(null);});}}>
     <h4>Revisar denominação · {renaming.code}</h4>
     <label>Nome do centro<input required minLength={3} maxLength={160}
      value={newName} onChange={e=>setNewName(e.target.value)}/></label>
