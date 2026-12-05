@@ -6,6 +6,8 @@ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const frame=read('app/CisneReferenceDomainFrame.tsx');
 const app=read('app/page.tsx');
 const css=read('app/components/enterprise/cisne-reference-domain-frame.css');
+const referenceCss=read('app/components/enterprise/cisne-reference-exact.css');
+const enterpriseBand=read('app/components/enterprise/enterprise-workbench.css');
 const layout=read('app/layout.tsx');
 const catalog=read('lib/navigation/catalog.ts');
 
@@ -52,6 +54,10 @@ test('new frame visual CSS is valid and is loaded last, with responsive and acce
   'O CSS deve cobrir a área de conteúdo sem barra duplicada');
  assert.doesNotMatch(css,/cisne-reference-domain-tabs/,
   'Nenhuma regra visual órfã pode manter a faixa redundante');
+ assert.doesNotMatch(referenceCss,/\.cisne-enterprise-global-domains\s*\{\s*display\s*:\s*none\s*;?/,
+  'A barra azul global não pode estar escondida');
+ assert.match(enterpriseBand,/\.cisne-enterprise-global-domains\{display:flex/,
+  'A navegação corporativa azul original deve permanecer ativa');
  assert.match(css,/@media\(max-width:820px\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/@media\(forced-colors:active\)/);
