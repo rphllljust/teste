@@ -5,6 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, HardHat, RefreshCw, Search, Tr
 import { EnterprisePageHeader, ErrorState, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
 import {loadEveryEnterprisePage} from "../lib/api/enterprise-client-pagination";
 import {indexAllocationsByResource} from "../lib/ui/allocation-resource-index";
+import {readApiJson} from "../lib/api/client-response";
 
 type Professional={id:string;name:string;registration:string;specialty:string;department:string;status:string};
 type Asset={id:string;code:string;name:string;kind:string;location:string|null;status:string};
@@ -13,7 +14,7 @@ type Allocation={id:string;orderId:string;resourceType:"professional"|"asset";re
 type Resources={id:string;type:"professional"|"asset";name:string;reference:string;detail:string;status:string};
 type Props={onOpenOrder:(id:string)=>void;onNavigate:(module:string)=>void};
 type Loadable={items?:Professional[]|Asset[];orders?:Order[];error?:string};
-type AllocationResult={items:Allocation[];limited:boolean;source:string};
+type AllocationResult={items:Allocation[];limited:boolean;source:string;pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}};
 type Availability={ready:boolean;findings:Array<{code:string;ok:boolean;detail:string}>;conflicts:Array<{allocationId:string;orderTitle:string;startsAt:string;endsAt:string}>;caution:string};
 const DAY=86400000;
 const allowedOrder=new Set(["planned","authorized","executing"]);
@@ -49,6 +50,8 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  const [limited,setLimited]=useState(false);
+ const [allocationPage,setAllocationPage]=useState(1);
+ const [allocationInfo,setAllocationInfo]=useState({page:1,pageSize:500,total:0,hasMore:false});
  const [creating,setCreating]=useState(false);
  const [checking,setChecking]=useState(false);
  const [availability,setAvailability]=useState<Availability|null>(null);
@@ -62,22 +65,25 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const load=useCallback(async(signal?:AbortSignal)=>{
   setLoading(true);setError("");
   try{
-   const range=new URLSearchParams({from,to,resourceType:"all",status:"active"});
+   const range=new URLSearchParams({from,to,resourceType:"all",status:"active",page:String(allocationPage)});
    const [professionals,equipment,allOrders,allocationsResponse]=await Promise.all([
     loadEveryEnterprisePage<Professional>('/api/professionals',signal),
     loadEveryEnterprisePage<Asset>('/api/assets',signal),
     loadEveryEnterprisePage<Order>('/api/orders?sort=dueDate.asc&view=Todas%20as%20ordens',signal),
     fetch('/api/resources/allocations?'+range,{signal,credentials:'same-origin'}),
    ]);
-   const allocationsData=await allocationsResponse.json() as AllocationResult&{error?:string};
-   if(!allocationsResponse.ok)throw Error(allocationsData.error||'Alocações indisponíveis.');
+   const allocationsData=await readApiJson<AllocationResult>(allocationsResponse,'Alocações indisponíveis.');
+   if(!Array.isArray(allocationsData.items)||allocationsData.pageInfo?.page!==allocationPage||
+    typeof allocationsData.pageInfo.hasMore!=='boolean'||!Number.isSafeInteger(allocationsData.pageInfo.total))
+    throw Error('Página de alocações inválida.');
    if(!signal?.aborted){
     setPeople(professionals);setAssets(equipment);setOrders(allOrders);
-    setAllocations(allocationsData.items??[]);setLimited(Boolean(allocationsData.limited));
+    setAllocations(allocationsData.items);setAllocationInfo(allocationsData.pageInfo);
+    setLimited(allocationsData.pageInfo.hasMore||allocationPage>1);
    }
   }catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:"Planejamento indisponível.");}
   finally{if(!signal?.aborted)setLoading(false);}
- },[from,to]);
+ },[from,to,allocationPage]);
  useEffect(()=>{const abort=new AbortController();const timer=setTimeout(()=>void load(abort.signal),0);return()=>{clearTimeout(timer);abort.abort();};},[load]);
  const resources=useMemo<Resources[]>(()=>[
   ...people.map(p=>({id:p.id,type:"professional" as const,name:p.name,reference:p.registration,detail:p.specialty+" · "+p.department,status:p.status})),
@@ -177,7 +183,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   <section className="planning-summary" aria-label="Indicadores de capacidade cadastrada">
    <div><small>Recursos cadastrados consultados</small><strong>{resources.length}</strong><span>Profissionais e ativos</span></div>
    <div><small>Recursos ativos consultados</small><strong>{activeResources.length}</strong><span>Sem inferir turnos disponíveis</span></div>
-   <div><small>Recursos com alocação nesta semana</small><strong>{allocatedResources.size}</strong><span>Vínculos persistidos</span></div>
+   <div><small>Recursos com alocação nesta página</small><strong>{allocatedResources.size}</strong><span>Vínculos persistidos</span></div>
    <div><small>Ordens elegíveis consultadas</small><strong>{openOrders.length}</strong><span>Estados permitidos pelo backend</span></div>
   </section>
   <section className="planning-calendar-panel" aria-label="Agenda semanal de alocações">
@@ -185,9 +191,9 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     <div><span className="eyebrow">AGENDA / ALOCAÇÃO PERSISTIDA</span><h2>Programação semanal</h2>
      <p>{dayLabel(days[0])} a {dayLabel(days[6])} · visão da organização autenticada</p></div>
     <div className="planning-week-actions">
-     <button type="button" className="secondary" onClick={()=>setWeek(w=>new Date(w.valueOf()-DAY*7))} aria-label="Semana anterior"><ChevronLeft size={17}/></button>
-     <button type="button" className="secondary" onClick={()=>setWeek(currentWeek())}>Semana atual</button>
-     <button type="button" className="secondary" onClick={()=>setWeek(w=>new Date(w.valueOf()+DAY*7))} aria-label="Próxima semana"><ChevronRight size={17}/></button>
+     <button type="button" className="secondary" onClick={()=>{setAllocationPage(1);setWeek(w=>new Date(w.valueOf()-DAY*7));}} aria-label="Semana anterior"><ChevronLeft size={17}/></button>
+     <button type="button" className="secondary" onClick={()=>{setAllocationPage(1);setWeek(currentWeek());}}>Semana atual</button>
+     <button type="button" className="secondary" onClick={()=>{setAllocationPage(1);setWeek(w=>new Date(w.valueOf()+DAY*7));}} aria-label="Próxima semana"><ChevronRight size={17}/></button>
     </div>
    </header>
    <div className="planning-filters">
@@ -198,7 +204,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     </select>
     <span role="status">{visible.length} recurso(s)</span>
    </div>
-   {limited&&<p className="planning-limited" role="alert"><AlertTriangle size={16}/> Mais de 500 alocações nesta janela. Refine a semana; não é seguro tratar esta visão como completa.</p>}
+   {limited&&<p className="planning-limited" role="alert"><AlertTriangle size={16}/> Agenda parcial: página {allocationPage} de {Math.max(1,Math.ceil(allocationInfo.total/500))} na semana. Não presuma disponibilidade sem consultar o servidor.</p>}
    {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:visible.length===0?<EmptyState
      title="Nenhum recurso encontrado" description="Cadastre profissionais ou ativos no contexto autenticado para habilitar alocações. A agenda não cria capacidade fictícia."/>:
     <div className="planning-timeline-scroll" role="region" tabIndex={0} aria-label="Grade semanal por recurso">
@@ -231,7 +237,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   </section>
   <section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
    <div className="planning-transactions-panel">
-    <header><h2>Alocações confirmadas na semana</h2><small>{allocations.length} registro(s) · fonte PostgreSQL</small></header>
+    <header><h2>Alocações confirmadas · página {allocationPage}</h2><small>{allocations.length} nesta página de {allocationInfo.total} no período · fonte PostgreSQL</small></header>
     {allocations.length===0?<EmptyState title="Sem alocações registradas nesta semana" description="Selecione Nova alocação para vincular um recurso ativo a uma OS elegível."/>:
     <div className="planning-allocations-list">{allocations.map(a=><div className="planning-allocation-item" key={a.id}>
       <div><strong>{a.resourceName}</strong><small>{a.orderTitle} · {scheduleLabel(a.startsAt)} — {scheduleLabel(a.endsAt)}</small></div>
