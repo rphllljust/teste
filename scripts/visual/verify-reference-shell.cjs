@@ -109,19 +109,19 @@ function check(a,b,width){
    if(name==='Resource Planning Board'){
     await page.waitForFunction(()=>{
      const board=document.querySelector('.planning-board');
-     const busy=board?.querySelector('.planning-summary')?.getAttribute('aria-busy');
+     const busy=board?.querySelector('.planning-analytical-workspace > .planning-summary')?.getAttribute('aria-busy');
      return Boolean(board)&&busy==='false';
     },undefined,{timeout:45000});
     const state=await page.evaluate(()=>{
      const root=document.querySelector('.planning-board');
      const header=root?.querySelector(':scope > .enterprise-page-header');
-     const metrics=root?.querySelectorAll(':scope > .planning-summary > div');
-     const access=Boolean(root?.querySelector('.planning-access-notice'));
-     const numbers=[...(root?.querySelectorAll(':scope > .planning-summary strong')||[])].map(e=>e.textContent?.trim());
+     const metrics=root?.querySelectorAll('.planning-analytical-workspace > .planning-summary > div');
+     const access=Boolean(root?.querySelector('.planning-analytical-error'));
+     const numbers=[...(root?.querySelectorAll('.planning-analytical-workspace > .planning-summary strong')||[])].map(e=>e.textContent?.trim());
      const sectionBg=header?getComputedStyle(header).backgroundColor:null;
      const hasCalendar=Boolean(root?.querySelector('#planning-calendar'));
      const oldError=Boolean(root?.querySelector('.enterprise-data-state'));
-     const falsePreflight=access&&Boolean(root?.querySelector('.planning-preflight'));
+     const falsePreflight=access&&Boolean(root?.querySelector('.planning-preflight')&&!root.querySelector('.planning-preflight').closest('[hidden]'));
      const falseTotals=access&&numbers.some(n=>n!=='—');
      const missingTransactions=!access&&!Boolean(root?.querySelector('.planning-transactions-grid'));
      const deadLinks=[...(root?.querySelectorAll('.planning-reference-tabs a[href^="#"]')||[])].some(a=>!root?.querySelector(a.getAttribute('href')));

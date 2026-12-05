@@ -621,3 +621,149 @@
  #cisne-reference-domain .planning-board>.planning-summary strong{font-size:25px!important}
  #cisne-reference-domain .planning-board>.planning-access-notice button{width:100%!important}
 }
+
+
+/* Resource Planning — reference analytical worklist, backed by real allocations. */
+#cisne-reference-domain .planning-board>.planning-analytical-workspace{
+ display:flex!important;flex-direction:column!important;gap:18px!important;width:100%!important;
+ min-width:0!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary{
+ display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:0!important;
+ padding:0!important;margin:0!important;overflow:hidden!important;background:#fff!important;
+ border:1px solid #e2e6e2!important;border-radius:14px!important;
+ box-shadow:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30)!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div{
+ position:relative;display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+ min-height:140px!important;padding:15px 20px 0!important;margin:0!important;gap:2px!important;
+ border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;min-width:0!important;overflow:hidden
+}
+#cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div+div{border-left:1px solid #e2e6e2!important}
+#cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary small{
+ font-size:13px!important;font-weight:400!important;color:#657579!important;letter-spacing:0!important;line-height:1.3!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary strong{
+ font-size:30px!important;font-weight:300!important;letter-spacing:-1.2px!important;
+ color:#1a2a2c!important;line-height:1.2!important;margin:0!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary span{
+ color:#657579!important;font-size:11px!important;line-height:1.25!important;white-space:normal!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-trend{
+ display:block;width:100%;height:34px;flex:0 0 34px;margin-top:auto;color:#0a7c80;
+ background:linear-gradient(to top,#e4f1ef,transparent)
+}
+#cisne-reference-domain .planning-board .planning-analytical-no-trend{
+ display:flex;align-items:flex-end;width:100%;height:34px;margin-top:auto;padding:7px 0;
+ color:#89999c;font-size:10px;font-style:italic;border-top:1px dashed #edf0ed
+}
+#cisne-reference-domain .planning-board .planning-analytical-card{
+ margin:0!important;min-width:0;width:100%;overflow:hidden!important;
+ border:1px solid #e2e6e2!important;border-radius:14px!important;background:#fff!important;
+ box-shadow:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30)!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-card>.planning-reference-tabs{
+ display:flex!important;align-items:center!important;gap:22px!important;overflow-x:auto!important;
+ padding:0 20px!important;margin:0!important;min-height:45px!important;
+ background:white!important;border:0!important;border-bottom:1px solid #e2e6e2!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-card>.planning-reference-tabs>button{
+ flex:none!important;display:inline-flex!important;align-items:center!important;min-height:45px!important;
+ padding:9px 0 11px!important;margin:0!important;white-space:nowrap!important;
+ border:0!important;border-radius:0!important;border-bottom:2px solid transparent!important;
+ background:transparent!important;box-shadow:none!important;
+ color:#657579!important;font-size:13px!important;font-weight:400!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-card>.planning-reference-tabs>button.on{
+ border-bottom:2px solid #0a7c80!important;color:#1a2a2c!important;font-weight:600!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-card>.planning-reference-tabs>button:disabled{opacity:.45}
+#cisne-reference-domain .planning-board .planning-analytical-toolbar{
+ display:flex;justify-content:space-between;align-items:center;gap:10px;
+ min-height:60px;padding:11px 20px;background:white;border:0
+}
+#cisne-reference-domain .planning-board .planning-analytical-toolbar label{
+ display:flex;align-items:center;gap:8px;max-width:320px;width:100%;min-height:36px;
+ padding:0 11px;background:#fff;color:#657579;
+ border:1px solid #e2e6e2;border-radius:8px
+}
+#cisne-reference-domain .planning-board .planning-analytical-toolbar input{
+ width:100%;height:34px!important;padding:0!important;margin:0!important;
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+ color:#1a2a2c!important;font-size:13px!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-toolbar>span{margin-left:auto;color:#657579;font-size:13px;white-space:nowrap}
+#cisne-reference-domain .planning-board .planning-analytical-table-scroll{width:100%;max-width:100%;overflow-x:auto}
+#cisne-reference-domain .planning-board .planning-analytical-table{
+ width:100%;min-width:760px;table-layout:auto;border-collapse:collapse;white-space:nowrap;margin:0
+}
+#cisne-reference-domain .planning-board .planning-analytical-table th{
+ text-align:left;padding:10px 16px!important;color:#657579!important;font-weight:500!important;font-size:12px!important;
+ background:transparent!important;border-top:0!important;border-bottom:1px solid #e2e6e2!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-table td{
+ height:56px!important;min-height:56px!important;padding:0 16px!important;
+ background:#fff!important;color:#1a2a2c!important;font-size:13px!important;
+ border-bottom:1px solid #e2e6e2!important;vertical-align:middle
+}
+#cisne-reference-domain .planning-board .planning-analytical-table tr:hover td{background:#f8f9f6!important}
+#cisne-reference-domain .planning-board .planning-analytical-table th:nth-child(1){min-width:190px;width:24%}
+#cisne-reference-domain .planning-board .planning-analytical-table th:nth-child(2){min-width:145px;width:17%}
+#cisne-reference-domain .planning-board .planning-analytical-table th:nth-child(3){min-width:180px;width:27%}
+#cisne-reference-domain .planning-board .planning-analytical-table th:nth-child(4){min-width:120px;width:16%}
+#cisne-reference-domain .planning-board .planning-analytical-entry{
+ display:block;padding:4px 0;width:100%;text-align:left;background:transparent!important;border:0!important;box-shadow:none!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-entry strong{display:block;font-size:13px!important;font-weight:600!important;color:#1a2a2c!important}
+#cisne-reference-domain .planning-board .planning-analytical-entry small{display:block;font-size:11px;color:#657579;font-weight:400}
+#cisne-reference-domain .planning-board .planning-analytical-period{
+ position:relative;width:100%;height:8px;min-width:150px;overflow:hidden;border-radius:5px;
+ background:repeating-linear-gradient(90deg,#e9efec 0,#e9efec calc(14.285% - 1px),#fff calc(14.285% - 1px),#fff 14.285%)
+}
+#cisne-reference-domain .planning-board .planning-analytical-booking{
+ position:absolute;top:0;height:100%;border-radius:5px;background:linear-gradient(90deg,#0b7d80,#37aaa7)
+}
+#cisne-reference-domain .planning-board .planning-analytical-owner{color:#1a2a2c;font-size:13px}
+#cisne-reference-domain .planning-board .planning-analytical-load strong{font-weight:500;font-size:14px}
+#cisne-reference-domain .planning-board .planning-analytical-load small{display:block;color:#839393;font-size:10px}
+#cisne-reference-domain .planning-board .planning-analytical-status{
+ display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;
+ font-size:11px;font-weight:500;white-space:nowrap;background:#f0f3f3;color:#657579
+}
+#cisne-reference-domain .planning-board .planning-analytical-status.booked{background:#e3f4e9;color:#0a716a}
+#cisne-reference-domain .planning-board .planning-analytical-empty{
+ height:185px!important;padding:26px 20px!important;text-align:center!important;
+ color:#657579!important;white-space:normal!important;font-size:13px!important
+}
+#cisne-reference-domain .planning-board .planning-analytical-empty strong{display:block;font-size:15px;color:#1a2a2c}
+#cisne-reference-domain .planning-board .planning-analytical-empty p{margin:5px 0 10px;font-size:12px}
+#cisne-reference-domain .planning-board .planning-analytical-empty-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
+#cisne-reference-domain .planning-board .planning-analytical-empty-actions button{min-height:34px;border-radius:8px;padding:6px 12px;font-size:12px}
+#cisne-reference-domain .planning-board .planning-analytical-error{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+ padding:8px 20px;border-top:1px solid #e2e6e2;background:#fffaf5;color:#946942;font-size:12px
+}
+#cisne-reference-domain .planning-board .planning-analytical-error button{min-height:34px}
+#cisne-reference-domain .planning-board .planning-analytical-footer{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+ padding:12px 20px;background:#fff;border-top:1px solid #e2e6e2;color:#657579;font-size:12px
+}
+#cisne-reference-domain .planning-board .planning-analytical-calendar-hint{
+ padding:14px 20px;border-top:1px solid #e2e6e2;background:#f8f9f6;color:#657579;font-size:12px
+}
+#cisne-reference-domain .planning-board .planning-operational-details[hidden]{display:none!important}
+#cisne-reference-domain .planning-board .planning-operational-details:not([hidden]){display:flex;flex-direction:column;gap:18px}
+#cisne-reference-domain .planning-board .planning-operational-details :is(.planning-ledger-note,.planning-preflight){margin:0!important}
+@media(max-width:1180px){
+ #cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div:nth-child(3){border-left:0!important;border-top:1px solid #e2e6e2!important}
+ #cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div:nth-child(4){border-top:1px solid #e2e6e2!important}
+}
+@media(max-width:620px){
+ #cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary{grid-template-columns:1fr!important}
+ #cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div{border-left:0!important;border-top:1px solid #e2e6e2!important}
+ #cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div:first-child{border-top:0!important}
+ #cisne-reference-domain .planning-board .planning-analytical-card>.planning-reference-tabs{gap:18px!important}
+ #cisne-reference-domain .planning-board .planning-analytical-footer{flex-direction:column;align-items:flex-start}
+}
