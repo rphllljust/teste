@@ -41,16 +41,16 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
   void reload(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Requisições indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});return()=>c.abort();
  },[reload,revision]);
- useEffect(()=>{const c=new AbortController();
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;
   setDetail(null);setDecision(null);
-  if(!selected){setDetailLoading(false);return()=>c.abort();}
+  if(!selected){setDetailLoading(false);return;}
   setDetailLoading(true);
   void enterpriseApi<Detail>('/api/procurement/requisitions/'+encodeURIComponent(selected),{signal:c.signal})
    .then(v=>{if(v.requisition?.id!==selected)throw Error('Requisição divergente devolvida pelo servidor.');
     if(!c.signal.aborted)setDetail(v);})
    .catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Documento indisponível.');})
    .finally(()=>{if(!c.signal.aborted)setDetailLoading(false);});
-  return()=>c.abort();
+  });return()=>c.abort();
  },[selected,revision]);
  const doCommand=async(url:string,body:Record<string,unknown>)=>{
   if(busy)return false;setBusy(true);setError('');setNotice('');
