@@ -306,9 +306,7 @@ td.gt span{background:linear-gradient(90deg,#0a7c80,#2fa99f)}
  padding:0 28px !important;
  min-height:58px!important;height:58px!important;
 }
-.app[data-layout-system="tier1"] > .main > .cisne-enterprise-global-domains {
- display:none;
-}
+/* Preserve the original blue global-domain navigation as the only horizontal ERP navigation. */
 .app[data-layout-system="tier1"] > .main > .topbar .crumb {color:#657579;font-size:13px;gap:8px}
 .app[data-layout-system="tier1"] > .main > .topbar .crumb strong {color:#1a2a2c;font-weight:500}
 .app[data-layout-system="tier1"] > .main > .topbar .global-search {
