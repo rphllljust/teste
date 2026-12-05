@@ -19,6 +19,8 @@ export function validateRequisitionPage(value:unknown,page:number):value is Page
  if(info.page!==page||info.pageSize!==25||!Number.isSafeInteger(info.total)||info.total<0||
   typeof info.hasMore!=='boolean'||report.items.length>25||report.items.length>info.total)return false;
  if(info.hasMore!==(info.page*info.pageSize<info.total))return false;
+ const remaining=Math.max(0,info.total-(info.page-1)*info.pageSize);
+ if(report.items.length!==Math.min(info.pageSize,remaining))return false;
  return report.items.every(row=>row&&typeof row.id==='string'&&!!row.id&&
   typeof row.reference==='string'&&Number.isSafeInteger(row.rowVersion)&&row.rowVersion>0&&
   ['draft','approved','converted','cancelled'].includes(row.status));
