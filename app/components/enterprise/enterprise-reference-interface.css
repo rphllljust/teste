@@ -420,8 +420,9 @@
   background:#fff;
 }
 .app[data-layout-system="tier1"] .main > main :is(
-  .filters input,.enterprise-filter-bar input,.enterprise-operations-search input,
-  .enterprise-operations-toolbar select,.select-filter select
+  .filters input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .enterprise-filter-bar input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .enterprise-operations-search input,.enterprise-operations-toolbar select,.select-filter select
 ) {
   min-height:36px;
   border:1px solid var(--cisne-color-border);
