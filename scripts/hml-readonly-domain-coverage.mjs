@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
-import {assertDeployedRelease} from './hml-assert-deployed-sha.mjs';
+import {assertApprovedLiveStagingRelease} from './hml-approved-live-release.mjs';
 import {inspectHmlWriteGates} from './hml-gate-diagnostics.mjs';
 
 const env=process.env;
@@ -44,7 +44,8 @@ try{
     env.CISNE_HML_JOB_CONFIRM!=='STAGING_ONLY_SIGNED_UAT'||env.CISNE_HML_JOB_WRITE==='EXECUTE'||!env.DATABASE_URL)
     throw Error('NO_GO: read-only signed staging guard');
  if(roles.some(r=>r.slice(1).some(x=>!env[x])))throw Error('NO_GO: missing protected credentials');
- const verifiedSha=await assertDeployedRelease(env.CISNE_HML_EXPECT_SHA);
+ // CI-green branch SHA is authoritative; compare it with the live app in every run.
+ const verifiedSha=await assertApprovedLiveStagingRelease();
  // Non-mutating diagnosis, with allowlisted variable *names* only.
  // Do not infer write authorization or disclose credential/configuration values.
  console.log('CISNE_HML_WRITE_GATE_DIAGNOSTIC '+JSON.stringify({
