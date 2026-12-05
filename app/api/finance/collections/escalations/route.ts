@@ -12,19 +12,21 @@ const command=z.discriminatedUnion('action',[
 export async function GET(request:Request){
  let ctx:RequestContext|undefined;
  try{
-  ctx=requestContext(request);const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1');
-  if(!Number.isSafeInteger(page)||page<1||page>10000||[...qs.keys()].some(k=>k!=='page'))
+  ctx=requestContext(request);const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1'),caseId=qs.get('caseId');
+  if(!Number.isSafeInteger(page)||page<1||page>10000||(caseId!==null&&!uuid.safeParse(caseId).success)||[...qs.keys()].some(k=>!['page','caseId'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Página de escalonamento inválida.');
   const result=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const n=await q('SELECT COUNT(*)::int n FROM finance_collection_escalations WHERE owner_id=$1',[ctx!.actorId]);
+   const bind=caseId?[ctx!.actorId,caseId]:[ctx!.actorId];
+   const where=caseId?' AND e.case_id=$2':'';
+   const n=await q('SELECT COUNT(*)::int n FROM finance_collection_escalations e WHERE e.owner_id=$1'+where,bind);
    const rows=await q(`SELECT e.id,e.case_id AS "caseId",c.receivable_id AS "receivableId",
     e.status,e.severity,e.due_on AS "dueOn",e.reason,e.resolution,
     e.row_version AS "rowVersion",e.created_at AS "createdAt"
     FROM finance_collection_escalations e JOIN finance_collection_cases c
      ON c.id=e.case_id AND c.actor_id=e.owner_id
-    WHERE e.owner_id=$1 ORDER BY e.created_at DESC,e.id DESC LIMIT 25 OFFSET $2`,
-    [ctx!.actorId,(page-1)*25]);
+    WHERE e.owner_id=$1${where} ORDER BY e.created_at DESC,e.id DESC LIMIT 25 OFFSET ${bind.length+1}`,
+    [...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.n??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total},

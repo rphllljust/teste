@@ -3,6 +3,7 @@ import {useCallback,useEffect,useState} from 'react';
 import {BookOpenText,CalendarClock,CheckCheck,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
+import CollectionWorkflowPanel from './components/enterprise/CollectionWorkflowPanel';
 type Candidate={receivableId:string;client:string;orderTitle:string;dueDate:string;outstandingScaled:string};
 type Case={id:string;receivableId:string;status:'open'|'promised'|'settled'|'cancelled';
  rowVersion:number;client:string;orderTitle:string;dueDate:string;outstandingScaled:string;promiseDate:string|null;updatedAt:string};
@@ -101,7 +102,9 @@ export default function CollectionsWorkspace(){
    </section>
   </div>
   {detail&&<section className="cisne-collections-detail" aria-label="Inspeção e histórico de cobrança">
-   <header><h3>{detail.case.client} · {detail.case.orderTitle}</h3>
+   <CollectionWorkflowPanel key={detail.case.id} caseId={detail.case.id} caseStatus={detail.case.status}
+   onRefresh={()=>{void load();void inspect(detail.case.id);}}/>
+    <header><h3>{detail.case.client} · {detail.case.orderTitle}</h3>
     <span><ShieldCheck size={15}/> {name[detail.case.status]}</span></header>
    <p>Saldo financeiro atual: <strong>{moneyScaled(detail.case.outstandingScaled)}</strong>
     {detail.case.promiseDate&&' · Compromisso informado para '+detail.case.promiseDate}</p>
