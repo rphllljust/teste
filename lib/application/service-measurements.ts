@@ -161,8 +161,8 @@ export async function getServiceMeasurementDossier(q:Query,c:Context){
  a.approved_by_actor_id AS "approvedByActorId",a.reason AS "approvalReason",a.approved_at AS "approvedAt",
  i.id AS "invoiceId",(i.amount/100)::integer AS "invoiceAmountCents",i.due_date AS "dueDate",
  rec.id AS "receivableId",(rec.amount/100)::integer AS "receivableAmountCents",
- COALESCE((SELECT sum(CASE WHEN s.kind='receipt' THEN s.amount ELSE -s.amount END)
- FROM receivable_settlements s WHERE s.receivable_id=rec.id),0)::bigint/100 AS "settledCents"
+ (COALESCE((SELECT sum(CASE WHEN s.kind='receipt' THEN s.amount ELSE -s.amount END)
+ FROM receivable_settlements s WHERE s.receivable_id=rec.id),0)::bigint/100)::text AS "settledCents"
  FROM svc_measurement_links l JOIN measurements m ON m.id=l.measurement_id
  LEFT JOIN svc_measurement_approvals a ON a.measurement_id=m.id
  LEFT JOIN invoices i ON i.measurement_id=m.id
