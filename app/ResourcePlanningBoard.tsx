@@ -63,7 +63,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const from=isoDay(week);
  const to=isoDay(new Date(week.valueOf()+DAY*7));
  const load=useCallback(async(signal?:AbortSignal)=>{
-  setLoading(true);setError("");
+  setLoading(true);setError("");setAllocations([]);setLimited(false);
   try{
    const range=new URLSearchParams({from,to,resourceType:"all",status:"active",page:String(allocationPage)});
    const [professionals,equipment,allOrders,allocationsResponse]=await Promise.all([
@@ -81,7 +81,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     setAllocations(allocationsData.items);setAllocationInfo(allocationsData.pageInfo);
     setLimited(allocationsData.pageInfo.hasMore||allocationPage>1);
    }
-  }catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:"Planejamento indisponível.");}
+  }catch(cause){if(!signal?.aborted){setAllocations([]);setAllocationInfo({page:allocationPage,pageSize:500,total:0,hasMore:false});setError(cause instanceof Error?cause.message:"Planejamento indisponível.");}}
   finally{if(!signal?.aborted)setLoading(false);}
  },[from,to,allocationPage]);
  useEffect(()=>{const abort=new AbortController();const timer=setTimeout(()=>void load(abort.signal),0);return()=>{clearTimeout(timer);abort.abort();};},[load]);
@@ -238,7 +238,14 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   <section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
    <div className="planning-transactions-panel">
     <header><h2>Alocações confirmadas · página {allocationPage}</h2><small>{allocations.length} nesta página de {allocationInfo.total} no período · fonte PostgreSQL</small></header>
-    {allocations.length===0?<EmptyState title="Sem alocações registradas nesta semana" description="Selecione Nova alocação para vincular um recurso ativo a uma OS elegível."/>:
+    <nav className="pagination" aria-label="Páginas de alocações da semana">
+     <button type="button" className="secondary" disabled={loading||saving||allocationPage<=1}
+      onClick={()=>setAllocationPage(p=>Math.max(1,p-1))}>Alocações anteriores</button>
+     <span role="status">Página {allocationPage} · {allocationInfo.total} registros na semana</span>
+     <button type="button" className="secondary" disabled={loading||saving||!allocationInfo.hasMore}
+      onClick={()=>setAllocationPage(p=>p+1)}>Próximas alocações</button>
+    </nav>
+    {allocations.length===0?<EmptyState title={allocationInfo.total===0?"Sem alocações registradas nesta semana":"Nenhuma alocação na página atual"} description="Consulte outras páginas ou programe uma OS elegível."/>:
     <div className="planning-allocations-list">{allocations.map(a=><div className="planning-allocation-item" key={a.id}>
       <div><strong>{a.resourceName}</strong><small>{a.orderTitle} · {scheduleLabel(a.startsAt)} — {scheduleLabel(a.endsAt)}</small></div>
       <div className="planning-allocation-actions">
