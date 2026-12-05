@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState,type FormEvent} from 'react';
+import './staging-login-reference.css';
 
 export default function StagingLogin(){
  // Do not pre-render a false "individual mode disabled" notice: readiness
@@ -45,23 +46,42 @@ export default function StagingLogin(){
   }catch(ex){setError(ex instanceof Error?ex.message:'Falha no acesso.');}
   finally{setBusy(false);}
  }
- return <main style={{minHeight:'100dvh',display:'grid',placeItems:'center',background:'#f1f5f9',padding:20}}>
-  <section style={{background:'#fff',maxWidth:450,width:'100%',padding:30,borderRadius:12,border:'1px solid #d3dfea'}} aria-label="Login homologação">
-   <strong style={{letterSpacing:2,color:'#24526c'}}>CISNE ERP · HOMOLOGAÇÃO</strong>
-   <h1>Acesso ao sistema</h1>
-   <p role="status" aria-live="polite">{configured===null?'Verificando disponibilidade da autenticação individual…':mode==='shared'?'O modo de conta individual está desativado. Solicite ao administrador a ativação do modo individual e o provisionamento da sua conta.':configured===false?'A autenticação individual de homologação não está configurada. Solicite ao administrador que conclua a configuração e o provisionamento da sua conta.':'Entre com sua conta individual. Proprietários e empregados recebem apenas as permissões atribuídas.'}</p>
-   {error&&<p role="alert" style={{color:'#a32627'}}>{error}</p>}
-   {configured===false&&<button type="button" onClick={recheck}>Reverificar disponibilidade</button>}
-   {configured===true&&mode==='individual'&&<form onSubmit={e=>void submit(e)}>
-    <label style={{display:'block',marginBottom:12}}>Identificador pessoal
-     <input required autoComplete="username" value={login} onChange={e=>setLogin(e.target.value)} minLength={3} maxLength={80} style={{width:'100%'}}/>
+ return <main className="cisne-hml-login">
+  <div className="cisne-hml-login-brand" aria-label="CISNE Rondônia">
+   <span className="cisne-hml-login-mark" aria-hidden="true">C</span>
+   <span><strong>CISNE</strong><small>ERP RONDÔNIA</small></span>
+  </div>
+  <section className="cisne-hml-login-card" aria-label="Login de homologação">
+   <div className="cisne-hml-login-heading">
+    <span className="eyebrow">AMBIENTE CONTROLADO · HOMOLOGAÇÃO</span>
+    <h1>Acessar o CISNE ERP</h1>
+    <p>Identificação exigida para consultar operações, empresas e documentos autorizados.</p>
+   </div>
+   {configured===null?<p role="status" aria-live="polite" className="cisne-hml-login-status">Verificando disponibilidade do serviço de autenticação…</p>:
+    configured===false?<div className="cisne-hml-login-status" role="status">
+     <strong>Login não disponível neste ambiente</strong>
+     <p>Solicite ao administrador a configuração da autenticação de homologação.</p>
+     <button type="button" className="cisne-hml-login-secondary" onClick={recheck}>Reverificar disponibilidade</button>
+    </div>:<div className="cisne-hml-login-mode" role="status">
+      {mode==='individual'?'Conta individual · permissões vinculadas à identidade':'Acesso compartilhado de homologação · não substitui conta individual'}
+    </div>}
+   {error&&<p role="alert" className="cisne-hml-login-error">{error}</p>}
+   {configured===true&&<form onSubmit={e=>void submit(e)} className="cisne-hml-login-form">
+    {mode==='individual'&&<label>Identificador pessoal
+     <input required autoComplete="username" value={login} onChange={e=>setLogin(e.target.value)}
+       minLength={3} maxLength={80} placeholder="Identificador da conta"/>
+    </label>}
+    <label>{mode==='individual'?'Credencial individual':'Credencial de homologação'}
+     <input required autoComplete="current-password" type="password" value={passphrase}
+       onChange={e=>setPassphrase(e.target.value)} minLength={mode==='individual'?32:24}
+       maxLength={160} placeholder="Informe a credencial autorizada"/>
     </label>
-    <label style={{display:'block',marginBottom:12}}>Credencial de acesso
-     <input required autoComplete="current-password" type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} minLength={32} maxLength={160} style={{width:'100%'}}/>
-    </label>
-    <button disabled={busy} type="submit">{busy?'Autenticando…':'Entrar'}</button>
+    <button disabled={busy||mode==='loading'} type="submit" className="cisne-hml-login-submit">
+      {busy?'Autenticando…':'Entrar no CISNE ERP'}
+    </button>
    </form>}
-   <p style={{fontSize:12,color:'#6b7280'}}>As permissões são validadas no servidor. Acesso de homologação não equivale à produção.</p>
+   <p className="cisne-hml-login-policy">As permissões são validadas no servidor. Acesso compartilhado não concede automaticamente vínculo empresarial nem autorizações individuais.</p>
   </section>
+  <footer className="cisne-hml-login-footer">CISNE · Ambiente de homologação · Acesso restrito</footer>
  </main>;
 }

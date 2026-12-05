@@ -8,13 +8,17 @@ test('individual login readiness is indeterminate until a verified API response'
  assert.match(ui,/configured===null\?'Verificando disponibilidade/);
  assert.match(ui,/if\(!r\.ok\)throw Error/);
  assert.match(ui,/signal:abort\.signal/);
- assert.match(ui,/configured===true&&mode==='individual'&&<form/);
+ assert.match(ui,/configured===true&&<form/);
+ assert.match(ui,/mode==='individual'&&<label/);
+ assert.match(ui,/minLength=\{mode==='individual'\?32:24\}/);
+ assert.match(ui,/mode==='individual'\?'Conta individual/);
  assert.match(api,/configured:ready/);
  assert.match(api,/authMode:personalMode\(\)\?'individual':'shared'/);
 });
 test('network and provisioning errors remain visible outside the disabled form',()=>{
  assert.match(ui,/error&&<p role="alert"/);
- assert.match(ui,/configured===false&&<button type="button" onClick=\{recheck\}/);
+ assert.match(ui,/configured===false\?<div className="cisne-hml-login-status"/);
+ assert.match(ui,/onClick=\{recheck\}/);
  assert.match(ui,/setConfigured\(null\);setMode\('loading'\);setError\(''\)/);
  assert.match(ui,/setRefresh\(n=>n\+1\)/);
  assert.match(ui,/return\(\)=>\{mounted=false;abort\.abort\(\);\}/);
