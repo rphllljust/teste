@@ -103,6 +103,24 @@ export async function POST(request: Request) {
           await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, p.id, p.command, order.version, now, context!.actorId, requestHash, measurementId, JSON.stringify(eventResult(measurementId, 'measurement', 1)), context!.correlationId]);
           return eventResult(measurementId, 'measurement', 1);
         }
+        // Never close an OS while its persisted work breakdown still has work
+        // awaiting execution or cancellation. The parent OS row is already
+        // locked; WBS commands lock the same parent before changing packages.
+        // This prevents an OS from reporting completion while its planned
+        // cost/time commitments are still active.
+        if (p.command === 'complete' || p.command === 'cancel') {
+          const unfinished = await query(
+            `SELECT id FROM enterprise_os_work_packages
+             WHERE order_id=$1 AND owner_id=$2
+               AND state NOT IN ('done','cancelled')
+             ORDER BY id LIMIT 1 FOR UPDATE`,
+            [p.id, order.owner_id],
+          );
+          if (unfinished.rowCount) throw new ApiError(
+            409, 'WORKPLAN_INCOMPLETE',
+            'Conclua ou cancele as etapas pendentes antes de encerrar a OS.',
+          );
+        }
         const transition = transitions[p.command];
         if (!transition || !transition.from.includes(order.status)) throw new ApiError(409, 'INVALID_STATE', 'A transição não é permitida para o estado atual.');
         const nextVersion = order.version + 1;
