@@ -150,7 +150,17 @@ export function EnterpriseObjectPage({ title, header, sections=[], children, cla
     targets.forEach(target => observer.observe(target));
     return () => observer.disconnect();
   }, [sectionIds]);
-  return <main ref={pageRef} className={`enterprise-object-page${className ? ` ${className}` : ''}`} aria-label={title} {...props}>{header}{sections.length > 0 && <nav className="enterprise-object-tabs" aria-label="Seções do objeto">{sections.map(section => <a href={`#${section.id}`} key={section.id} aria-current={activeSection === section.id ? 'true' : undefined}>{section.label}</a>)}</nav>}<div className="enterprise-object-page-content">{children}</div></main>;
+  const navigateToSection = (event:MouseEvent<HTMLAnchorElement>, id:string) => {
+    const target=Array.from(pageRef.current?.querySelectorAll<HTMLElement>('[id]') ?? [])
+      .find(element=>element.id===id);
+    if(!target)return;
+    event.preventDefault(); // Preserve the ERP module/object URL hash.
+    if(!target.hasAttribute('tabindex'))target.tabIndex=-1;
+    target.scrollIntoView({block:'start',behavior:'auto'});
+    target.focus({preventScroll:true});
+    setActiveSection(id);
+  };
+  return <main ref={pageRef} className={`enterprise-object-page${className ? ` ${className}` : ''}`} aria-label={title} {...props}>{header}{sections.length > 0 && <nav className="enterprise-object-tabs" aria-label="Seções do objeto">{sections.map(section => <a href={`#${section.id}`} key={section.id} onClick={event=>navigateToSection(event,section.id)} aria-current={activeSection === section.id ? 'location' : undefined}>{section.label}</a>)}</nav>}<div className="enterprise-object-page-content">{children}</div></main>;
 }
 
 export function EnterpriseFilterBar({ children, onReset, label='Filtros', resultCount }: { children:ReactNode; onReset?:()=>void; label?:string; resultCount?:number }) { const preventResetOnEnter = (event:FormEvent<HTMLFormElement>) => { event.preventDefault(); }; return <form className="enterprise-filter-bar" role="search" aria-label={label} onSubmit={preventResetOnEnter}><div className="enterprise-filter-fields">{children}</div>{typeof resultCount === 'number' && <span className="enterprise-filter-count" aria-live="polite">{resultCount} resultado{resultCount === 1 ? '' : 's'}</span>}{onReset && <button type="button" className="text-button" onClick={onReset}>Limpar filtros</button>}</form>; }

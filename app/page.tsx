@@ -877,8 +877,12 @@ function HomeView() {
         }
         if (name === "Execução") setExecutionOrder(parsed.objectId ?? "");
         if (parsed.objectId && name === "Ordens de serviço") void openOrigin(parsed.objectId);
-      } else if (!window.location.hash) {
-        window.history.replaceState(null, "", objectHash(name));
+      } else {
+        // An invalid module link must not leave the user on stale business data.
+        window.history.replaceState(null, "", objectHash("Visão operacional"));
+        setPage("Visão operacional");
+        setBusinessOrder("");
+        setExecutionOrder("");
       }
     }
     const timer = setTimeout(route, 0);

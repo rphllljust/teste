@@ -42,3 +42,10 @@ test('owned service order detail has global Object Page summary and actual scope
  assert.match(css,/\.app \.drawer > \.object-anchors/);
  assert.doesNotMatch(dossier,/window\.location\.hash/);
 });
+
+test('object page anchors keep the ERP module hash and focus the selected document section',()=>{
+ assert.match(primitives,/const navigateToSection = \(event:MouseEvent<HTMLAnchorElement>, id:string\)/);
+ assert.match(primitives,/event\.preventDefault\(\); \/\/ Preserve the ERP module\/object URL hash/);
+ assert.match(primitives,/onClick=\{event=>navigateToSection\(event,section\.id\)\}/);
+ assert.match(primitives,/aria-current=\{activeSection === section\.id \? 'location'/);
+});

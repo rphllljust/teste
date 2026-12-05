@@ -116,7 +116,10 @@ test('governance and company CNAEs live inside the ERP module shell',async()=>{
   'app/components/enterprise/enterprise-governance.css',
  ].map(path=>readFile(new URL('../'+path,import.meta.url),'utf8')));
  assert.ok(catalog.includes('item("enterprise-governance","Governança empresarial","building")'));
- assert.ok(domains.includes("label:'Administração',items:['Governança empresarial'"));
+ assert.ok(domains.includes('import { moduleGroups }'));
+ assert.ok(domains.includes('items:group.items.map(item=>item.label)'));
+ assert.ok(domains.includes("admin:'Governança'"));
+ assert.ok(catalog.includes('id:"admin",label:"ADMINISTRAÇÃO E GOVERNANÇA"'));
  assert.ok(shell.includes('page === "Governança empresarial"'));
  assert.ok(shell.includes('<EnterpriseGovernanceWorkspace />'));
  assert.ok(!shell.includes('href="/enterprise"'));
