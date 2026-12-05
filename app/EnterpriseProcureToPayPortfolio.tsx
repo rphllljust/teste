@@ -59,7 +59,7 @@ export function validateProcureToPayPortfolio(value:unknown,requestedPage:number
    typeof row.id==='string'&&row.id.length>0&&Array.isArray(row.flags)&&Array.isArray(row.alerts)&&
    ['draft','cancelled','receiving','document','accounting','payment','bank','exception','verified'].includes(row.phase)&&
    [row.orderScaled,row.payableScaled,row.paidScaled,row.outstandingScaled,row.attributedScaled]
-    .every(amount=>typeof amount==='string'&&/^-?\\d+$/.test(amount)));
+    .every(amount=>typeof amount==='string'&&/^-?\d+$/.test(amount)));
 }
 export default function EnterpriseProcureToPayPortfolio({onOpenOrder,onOpenPayable,onNavigate}:{
  onOpenOrder:(orderId:string)=>void;onOpenPayable:(payableId:string)=>void;
