@@ -66,8 +66,12 @@ test('CI runs real owner-scoped allocation, calendar and release on disposable P
 test('Resource Planning mounts as a section inside the one global ERP main landmark',()=>{
  const globalCss=read('app/components/enterprise/enterprise-global-sizing-tier1.css');
  const page=read('app/page.tsx');
- assert.ok(page.includes('<main\n          className={isWork ? "operational-workspace" : "business-workspace"}'),
-  'ERP shell is responsible for the only page main landmark');
+ assert.equal((page.match(/<main\b/g)||[]).length,1,
+  'ERP shell is responsible for exactly one page main landmark');
+ assert.match(page,/className=\{\(isWork \? "operational-workspace" : "business-workspace"\) \+ " cisne-reference-main"\}/,
+  'The single landmark keeps both real workspaces and the reference frame class');
+ assert.doesNotMatch(read('app/CisneReferenceDomainFrame.tsx'),/<main\b|<\/main>/,
+  'The reference frame must be a div, never a second main landmark');
  assert.match(board,/return <section className="erp-experience-page planning-board enterprise-scheduling-workspace"/);
  assert.doesNotMatch(board,/<main\b|<\/main>/,
   'Nested main reactivates legacy .app .main main padding and shifts the board');
