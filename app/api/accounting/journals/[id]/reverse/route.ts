@@ -12,7 +12,7 @@ const closedOrigin=await q(
   [context!.actorId,original.rows[0].effective_date],
 );
 if(closedOrigin.rows.length)throw new ApiError(409,'ACCOUNTING_CLOSED_ORIGIN',
-  'Um lançamento vinculado a fatura de período fechado exige correção contábil autorizada; estorno direto bloqueado.');
+  'Lançamento de competência encerrada exige retificação contábil autorizada; estorno direto bloqueado.');
 const settlementLinked=await q(
   'SELECT 1 FROM accounting_settlement_links WHERE journal_id=$1 LIMIT 1',[journalId],
 );
