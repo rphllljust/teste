@@ -236,7 +236,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if(error && typeof error==='object' && 'code' in error &&
        (error as {code?:string}).code==='23514' &&
-       'message' in error && String((error as Error).message).includes('CISNE_OS_WBS_PENDING'))
+       'message' in error && String((error as {message?:unknown}).message).includes('CISNE_OS_WBS_PENDING'))
       return failure(new ApiError(409,'OS_WORK_PACKAGES_PENDING',
        'Conclua ou cancele as atividades da OS antes de encerrar o documento.'),context);
     return failure(error, context);
