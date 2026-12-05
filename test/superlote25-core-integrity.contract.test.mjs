@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {lockIdempotencyKey} from '../lib/api/transaction-idempotency.ts';
+import {types} from 'pg';
+import '../db/raw.ts';
 
 const file=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
@@ -76,4 +78,16 @@ test('orders and journal pagination read counts from one repeatable-read snapsho
  }
  assert.ok(orders.includes('r[3].results[0]'));
  assert.ok(journals.includes('count.results[0]'));
+});
+
+test('PostgreSQL BIGINT decoder preserves exact values while keeping safe legacy numeric API contracts',()=>{
+ const parse=types.getTypeParser(20);
+ assert.equal(parse('25000'),25000);
+ assert.equal(parse('2147483648'),2147483648);
+ assert.equal(parse('1000000000000'),1000000000000);
+ assert.equal(parse('9007199254740991'),9007199254740991);
+ assert.equal(parse('-9007199254740991'),-9007199254740991);
+ assert.equal(parse('9007199254740992'),'9007199254740992');
+ assert.equal(parse('-9007199254740992'),'-9007199254740992');
+ assert.equal(parse('9223372036854775807'),'9223372036854775807');
 });
