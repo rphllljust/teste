@@ -5,6 +5,7 @@ import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import {readApiJson} from '../lib/api/client-response';
 import {createEnterpriseReadScope} from '../lib/api/enterprise-read-scope';
+import {verifyCollectionEventReceipt} from '../lib/ui/enterprise-command-receipt';
 import CollectionWorkflowPanel from './components/enterprise/CollectionWorkflowPanel';
 import ReceivableLifecyclePanel from './components/enterprise/ReceivableLifecyclePanel';
 type Candidate={receivableId:string;client:string;orderTitle:string;dueDate:string;outstandingScaled:string};
@@ -83,7 +84,8 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
     body:JSON.stringify({key:actionKey,expectedVersion:detail.case.rowVersion,action,note,
      ...(action==='record_promise'?{promiseDate:promise}:{})}),
    });
-   await readApiJson<unknown>(r,'Transição indisponível.');
+   const receipt=await readApiJson<unknown>(r,'Transição indisponível.');
+    verifyCollectionEventReceipt(receipt,detail.case.id);
    setActionKey(crypto.randomUUID());setNote('');setPromise('');
    setMessage('Servidor confirmou o evento de cobrança. Nenhuma mensagem foi enviada nem baixa financeira criada.');
    try{await Promise.all([inspect(detail.case.id),load()]);}

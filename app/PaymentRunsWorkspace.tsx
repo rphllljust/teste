@@ -7,6 +7,7 @@ import {updatePayableSelection,buildPaymentRunDraft} from '../lib/ui/payment-run
 import {scaled4ToInput} from '../lib/ui/scaled-money';
 import {readApiJson} from '../lib/api/client-response';
 import {createEnterpriseReadScope} from '../lib/api/enterprise-read-scope';
+import {verifyDocumentReceipt,verifyDocumentStatusReceipt} from '../lib/ui/enterprise-command-receipt';
 type Payable={id:string;supplier:string;sourceReference:string;outstandingScaled:string;dueDate:string};
 type Run={id:string;reference:string;effectiveDate:string;status:'prepared'|'posted'|'cancelled';
  rowVersion:number;itemCount:number;totalScaled:string;createdAt:string};
@@ -123,7 +124,7 @@ export default function PaymentRunsWorkspace(){
     headers:{'content-type':'application/json'},
     body:JSON.stringify({id:key,reference,effectiveDate:date,items:draft})});
    const data=await readApiJson<{id?:string}>(response,'Preparação não autorizada.');
-   if(!data.id)throw Error('Servidor não confirmou o identificador do lote.');
+   verifyDocumentReceipt(data,key,'Preparação do lote');
    setKey(crypto.randomUUID());setSelectedPayables({});setAmounts({});
    setMessage('Lote preparado no servidor. Nenhum pagamento foi registrado ou transmitido.');
    await load();
@@ -142,7 +143,8 @@ export default function PaymentRunsWorkspace(){
     method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({key:executeKey,action,expectedVersion:detail.run.rowVersion}),
    });
-   await readApiJson<{status?:string}>(response,'Comando não executado.');
+   const receipt=await readApiJson<unknown>(response,'Comando não executado.');
+    verifyDocumentStatusReceipt(receipt,detail.run.id,action==='execute'?'posted':'cancelled','Lote de pagamentos');
    setMessage(action==='execute'?
     'Servidor confirmou a execução do lote. Não ocorreu transferência bancária.':
     'Servidor confirmou o cancelamento do lote.');
