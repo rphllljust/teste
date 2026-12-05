@@ -16,7 +16,7 @@ export function parseObjectHash(hash: string): ObjectRoute {
   const separator = raw.indexOf("/");
   const modulePart = separator < 0 ? raw : raw.slice(0, separator);
   const objectPart = separator < 0 ? "" : raw.slice(separator + 1);
-  const module = modulePart ? decodeHashPart(modulePart) : "Visão operacional";
-  if (!module) return { module: "Visão operacional", objectId: null };
-  return { module, objectId: objectPart ? decodeHashPart(objectPart) : null };
+  const routeModule = modulePart ? decodeHashPart(modulePart) : "Visão operacional";
+  if (!routeModule) return { module: "Visão operacional", objectId: null };
+  return { module: routeModule, objectId: objectPart ? decodeHashPart(objectPart) : null };
 }
