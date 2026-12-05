@@ -229,12 +229,12 @@ function InventoryWorkspaceView({
         </button>
       </header>
       <div className="inventory-strip">
-        <button onClick={() => setQuery("")}>
+        <button onClick={() => {setQuery("");setQueuePage(1);}}>
           <span>Materiais monitorados</span>
           <strong>{list?.summary.total ?? "—"}</strong>
           <small>catálogo operacional</small>
         </button>
-        <button onClick={() => setQuery("__low__")}>
+        <button onClick={() => {setQuery("__low__");setQueuePage(1);}}>
           <span>Exigem intervenção</span>
           <strong>{list?.summary.low ?? "—"}</strong>
           <small>
@@ -264,7 +264,7 @@ function InventoryWorkspaceView({
               aria-label="Buscar material"
               placeholder="Buscar SKU ou material"
               value={query === "__low__" ? "" : query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {setQuery(e.target.value);setQueuePage(1);}}
             />
           </label>
           <div className="inventory-queue-tabs">
@@ -314,6 +314,11 @@ function InventoryWorkspaceView({
                 <p>Nenhum material encontrado.</p>
               </div>
             )}
+          </div>
+          <div className="pagination" aria-label="Paginação de materiais">
+           <button type="button" disabled={queuePage<=1} onClick={()=>setQueuePage(p=>p-1)}>Materiais anteriores</button>
+           <span>Página {queuePage}</span>
+           <button type="button" disabled={!list?.hasMore} onClick={()=>setQueuePage(p=>p+1)}>Próximos materiais</button>
           </div>
         </aside>
         <section className="inventory-object" aria-label="Detalhes do material">
@@ -372,12 +377,18 @@ function InventoryWorkspaceView({
                   />
                 </div>
               </div>
-              <nav className="object-tabs">
-                <button className="active">Visão geral</button>
-                <button>Movimentos</button>
-                <button>Compras relacionadas</button>
+              <nav className="object-tabs" aria-label="Seções do material">
+                <button type="button" className={view==='overview'?'active':''} aria-pressed={view==='overview'} onClick={()=>setView('overview')}>Visão geral</button>
+                <button type="button" className={view==='movements'?'active':''} aria-pressed={view==='movements'} onClick={()=>setView('movements')}>Movimentos</button>
+                <button type="button" className={view==='origins'?'active':''} aria-pressed={view==='origins'} onClick={()=>setView('origins')}>Compras e documentos</button>
               </nav>
-              <section className="inventory-object-section">
+              {view==='overview'&&<section className="inventory-object-section">
+               <h3>Saldos e compromissos</h3>
+               <p>Físico: {qty(item.balance)} {item.unit} · reservado: {qty(item.reserved??0)} {item.unit}
+                · disponível: <strong>{qty(item.available??item.balance)} {item.unit}</strong></p>
+               <p>{detail?.pageInfo?.reservationsTotal??0} reserva(s) · {detail?.pageInfo?.movementsTotal??0} movimentação(ões) persistidas.</p>
+              </section>}
+              {view==='movements'&&<section className="inventory-object-section">
                 <div className="section-heading">
                   <div>
                     <span className="eyebrow">HISTÓRICO OPERACIONAL</span>
@@ -389,7 +400,37 @@ function InventoryWorkspaceView({
                   entries={timeline}
                   emptyLabel="Nenhuma movimentação registrada para este material."
                 />
-              </section>
+                <div className="pagination">
+                 <button type="button" disabled={detailPage<=1} onClick={()=>setDetailPage(p=>p-1)}>Movimentos anteriores</button>
+                 <span>Página {detailPage} · {detail?.pageInfo.movementsTotal??0} fatos</span>
+                 <button type="button" disabled={!detail?.pageInfo.movementsHasMore}
+                  onClick={()=>setDetailPage(p=>p+1)}>Próximos movimentos</button>
+                </div>
+              </section>}
+              {view==='origins'&&<section className="inventory-object-section">
+               <h3>Documentos de origem</h3>
+               {detail?.movements.filter(m=>m.procurementOrderId||m.orderId).map(m=><article className="event-row" key={m.id}>
+                <strong>{m.reference}</strong><small>{qty(m.delta)} {item.unit} · {m.createdAt}</small>
+                {m.procurementOrderId&&<p>Pedido: {m.procurementOrderId}
+                 {onOpenPurchaseOrder&&<button type="button" className="text-button" onClick={()=>onOpenPurchaseOrder(m.procurementOrderId!)}>Abrir pedido</button>}</p>}
+                {m.orderId&&<p>OS: {m.orderId}
+                 {onOpenOrder&&<button type="button" className="text-button" onClick={()=>onOpenOrder(m.orderId!)}>Abrir OS</button>}</p>}
+               </article>)}
+               {!detail?.movements.some(m=>m.procurementOrderId||m.orderId)&&<p>Sem documentos vinculados nesta página.</p>}
+               <h4>Reservas reais</h4>
+               {detail?.reservations.map(r=><article className="event-row" key={r.id}>
+                <strong>{r.sourceReference||r.sourceDocumentType}</strong>
+                <small>{r.status} · reserva {qty(Number(r.quantity))} {item.unit} · utilizado {qty(Number(r.consumedQuantity))} {item.unit}</small>
+                {r.sourceDocumentType==='service-order'&&onOpenOrder&&<button type="button" className="text-button" onClick={()=>onOpenOrder(r.sourceDocumentId)}>Abrir OS</button>}
+               </article>)}
+               {!detail?.reservations.length&&<p>Sem reservas nesta página.</p>}
+               <div className="pagination">
+                <button type="button" disabled={detailPage<=1} onClick={()=>setDetailPage(p=>p-1)}>Documentos anteriores</button>
+                <span>Página {detailPage}</span>
+                <button type="button" disabled={!detail?.pageInfo.reservationsHasMore&&!detail?.pageInfo.movementsHasMore}
+                 onClick={()=>setDetailPage(p=>p+1)}>Próximos documentos</button>
+               </div>
+              </section>}
             </>
           ) : (
             <div className="object-empty">
@@ -470,16 +511,16 @@ function InventoryWorkspaceView({
           </section>
           <section
             className={
-              detail?.ledger?.reconciliation.status === "exception"
+              detail?.ledger?.reconciliation.status !== "reconciled"
                 ? "inspector-warning"
                 : "inspector-ok"
             }
           >
-            {detail?.ledger?.reconciliation.status === "exception" ? (
+            {detail?.ledger?.reconciliation.status !== "reconciled" ? (
               <>
                 <AlertTriangle size={15} />
                 <div>
-                  <strong>Exceção de reconciliação</strong>
+                  <strong>{detail?.ledger?.reconciliation.status==='partial'?'Conciliação parcial — histórico paginado':'Exceção de reconciliação'}</strong>
                   <p>{detail.ledger.reconciliation.message}</p>
                 </div>
               </>
