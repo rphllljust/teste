@@ -29,6 +29,7 @@ import "./components/enterprise/enterprise-global-sizing-tier1.css";
 import "./components/enterprise/enterprise-reference-interface.css";
 import "./components/enterprise/cisne-reference-exact.css";
 import "./components/enterprise/cisne-reference-all-modules.css";
+import "./components/enterprise/cisne-reference-domain-frame.css";
 
 export const metadata: Metadata = {
   title: "Cisne Rondônia | ERP",

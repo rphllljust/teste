@@ -27,6 +27,7 @@ import BillingPreparation from "./BillingPreparation";
 
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import EnterpriseGlobalDomainNav from "./components/enterprise/EnterpriseGlobalDomainNav";
+import CisneReferenceDomainFrame from "./CisneReferenceDomainFrame";
 import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
 
 
@@ -1443,6 +1444,8 @@ function HomeView() {
           data-os-mode={page === "Ordens de serviço" ? (creating ? "create" : "list") : undefined}
         >
           <EnterpriseErrorBoundary key={page}>
+          <CisneReferenceDomainFrame page={page} description={moduleDescription[page]}
+            navigate={name=>navigate(name)}>
           {["Dossiês empresariais","Execução","Medições","Faturamento","Financeiro"].includes(page)&&
            (page==="Execução"?executionOrder:businessOrder)&&
             <EnterpriseOrderContextRibbon
@@ -2864,6 +2867,7 @@ function HomeView() {
             </span>
             <span>Operação com contexto e rastreabilidade</span>
           </footer>
+          </CisneReferenceDomainFrame>
           </EnterpriseErrorBoundary>
         </main>
       </div>
