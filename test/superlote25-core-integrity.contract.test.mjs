@@ -66,3 +66,14 @@ test('planning export is complete, owner scoped and refuses oversized/partial sn
  }
  assert.match(route,/return new Response\(csv/);
 });
+
+test('orders and journal pagination read counts from one repeatable-read snapshot',()=>{
+ const orders=file('app/api/orders/route.ts');
+ const journals=file('app/api/accounting/journals/route.ts');
+ for(const [name,source] of [['orders',orders],['journals',journals]]){
+  assert.ok(source.includes('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'),name);
+  assert.ok(source.includes('db.batch(['),name);
+ }
+ assert.ok(orders.includes('r[3].results[0]'));
+ assert.ok(journals.includes('count.results[0]'));
+});
