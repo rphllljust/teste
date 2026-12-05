@@ -139,52 +139,15 @@ jobs:
           import { Pool } from 'pg';
           const pool = new Pool({connectionString:process.env.DATABASE_URL});
           const r = await pool.query("SELECT id,COUNT(*)::int AS n FROM _cisne_schema_migrations GROUP BY id ORDER BY id");
-          const expected = [
-            '0000_salty_lilith',
-            '0001_native_crm',
-            '0002_crm_proposal_origin',
-            '0003_finance_audit',
-            '0003_nextcrm_document_bridge',
-            '0004_cash_transfers',
-            '0005_finance_period_closes',
-            '0006_professionals',
-            '0007_assets',
-            '0008_inventory_ledger',
-            '0009_workflow_approvals',
-            '0010_resource_allocations',
-            '0011_inventory_consumption',
-            '0012_field_service_measurements',
-            '0013_workflow_business_commands',
-            '0014_manual_fiscal_documents', '0015_fiscal_bigint_integrity',
-            '0016_field_service_measurement_lifecycle',
-            '0017_enterprise_tenancy_foundation',
-            '0018_accounting_invoice_links',
-            '0019_native_invoice_posting_rules',
-            '0020_receivable_cash_ledger',
-            '0021_chart_accounts_tenant_unique',
-            '0022_native_payable_accounting',
-            '0023_procurement_supplier_three_way_match',
-            '0024_enterprise_owner_query_indexes',
-            '0025_controlling_budgets',
-            '0025_finance_payment_runs',
-            '0026_bank_assisted_match_batches',
-            '0027_finance_collection_cases',
-            '0028_enterprise_project_cost_allocations',
-            '0029_enterprise_os_work_packages',
-            '0030_enterprise_external_references',
-            '0031_enterprise_external_reference_review',
-            '0032_enterprise_cnae_activities',
-            '0033_cisne_dual_owner_declarations',
-            '0034_service_need_to_execution',
-            '0035_service_ops_enterprise_commercial_field',
-            '0036_cisne_individual_auth_and_evidence',
-            '0037_service_plan_revision_and_acceptance',
-            '0038_service_measurement_finance_bridge',
-            '0039_service_material_catalog_binding',
-            '0040_service_enterprise_execution_and_supply',
-          '0041_mrp_approval_revocation',
-          '0042_cash_transfer_reversal_dates',
-          ];
+          // Source-controlled active migrations are the authority for the replay
+          // ledger. Historical prefix/append constraints are checked separately
+          // by the document-first upgrade rehearsal, not duplicated here.
+          const {readFileSync} = await import('node:fs');
+          const manifest = readFileSync('scripts/migrate-postgres.mjs','utf8');
+          const expected = [...manifest.matchAll(/\\{\\s*id:\\s*'([^']+)',\\s*file:\\s*'[^']+'\\s*\\}/g)]
+            .map(match=>match[1]).sort();
+          if (expected.length === 0 || new Set(expected).size!==expected.length)
+            throw new Error('CI migration ledger manifest empty or duplicate');
           if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
               r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;
           await pool.end();
