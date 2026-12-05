@@ -12,6 +12,7 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
  const [action,setAction]=useState<'task'|'escalation'|null>(null);
  const [newTaskId,setNewTaskId]=useState(()=>crypto.randomUUID()),[escalationId,setEscalationId]=useState(()=>crypto.randomUUID());
  const [completion,setCompletion]=useState<{id:string;rowVersion:number}|null>(null),[completionNote,setCompletionNote]=useState('');
+ const [resolving,setResolving]=useState<Escalation|null>(null),[resolution,setResolution]=useState('');
  const load=useCallback(async(signal?:AbortSignal)=>{
   const [followup,escalations]=await Promise.all([
    enterpriseApi<Page<Followup>>('/api/finance/collections/'+caseId+'/followups?page='+page,{signal}),
@@ -71,13 +72,23 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
     <p>{e.reason} · prazo {e.dueOn}</p>
     {e.resolution&&<p>{e.resolution}</p>}
     {e.status==='open'&&<button type="button" className="secondary" disabled={busy} onClick={()=>{
-     const resolution=window.prompt('Informe a resolução documentada (mínimo 8 caracteres)');
-     if(resolution&&resolution.trim().length>=8)void mutate('/api/finance/collections/escalations',{
-      action:'resolve',id:e.id,expectedVersion:e.rowVersion,resolution:resolution.trim()});
+     setResolving(e);setResolution('');
     }}>Resolver escalonamento</button>}
    </article>)}
   </details>}
-  {completion&&<form onSubmit={e=>void complete(e)} className="linked-info">
+  {resolving&&<form className="linked-info" onSubmit={e=>{e.preventDefault();
+    void mutate('/api/finance/collections/escalations',{action:'resolve',
+      id:resolving.id,expectedVersion:resolving.rowVersion,resolution}).then(done=>{
+      if(done){setResolving(null);setResolution('');}
+    });}}>
+    <h4>Resolução do escalonamento</h4>
+    <p>{resolving.reason}</p>
+    <label>Conclusão documentada<textarea required minLength={8} maxLength={1200}
+     value={resolution} onChange={e=>setResolution(e.target.value)}/></label>
+    <footer><button type="button" className="secondary" onClick={()=>setResolving(null)}>Voltar</button>
+     <button className="primary" disabled={busy}>Registrar resolução</button></footer>
+   </form>}
+   {completion&&<form onSubmit={e=>void complete(e)} className="linked-info">
    <h4>Encerrar atividade de cobrança</h4>
    <label>Resultado documentado<textarea required minLength={5} maxLength={1000}
     value={completionNote} onChange={e=>setCompletionNote(e.target.value)}/></label>

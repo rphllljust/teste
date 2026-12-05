@@ -21,6 +21,7 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
  const [action,setAction]=useState<'new'|'allocate'|'reverse'|'link'|null>(null);
  const [centerId,setCenterId]=useState(()=>crypto.randomUUID()),[selected,setSelected]=useState<Center|null>(null);
  const [selectedCost,setSelectedCost]=useState<Cost|null>(null),[sourceKind,setSourceKind]=useState<'rental'|'transport'>('rental');
+ const [renaming,setRenaming]=useState<Center|null>(null),[newName,setNewName]=useState('');
  const load=useCallback(async(signal?:AbortSignal)=>{
   const [centers,costs,rentals,trips,journals]=await Promise.all([
    enterpriseApi<Page<Center>>('/api/accounting/cost-centers?page='+centerPage,{signal}),
@@ -92,13 +93,19 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
    <small>Débitos {money(c.debitScaled)} · créditos {money(c.creditScaled)} · {c.journalCount} diários publicados</small>
    {selected?.id===c.id&&<div className="worklist-tools">
     <button type="button" className="secondary" disabled={busy} onClick={()=>{
-     const name=window.prompt('Novo nome do centro de custo',c.name);
-     if(name&&name.trim().length>=3)void change(c,'revise',name.trim());
+     setRenaming(c);setNewName(c.name);
     }}>Revisar nome</button>
     <button type="button" disabled={busy} onClick={()=>void change(c,c.status==='active'?'deactivate':'activate')}>
      {c.status==='active'?'Desativar':'Ativar'}</button>
    </div>}
   </article>)}
+  {renaming&&<form className="linked-info" onSubmit={e=>{e.preventDefault();void change(renaming,'revise',newName.trim()).then(()=>setRenaming(null));}}>
+    <h4>Revisar denominação · {renaming.code}</h4>
+    <label>Nome do centro<input required minLength={3} maxLength={160}
+     value={newName} onChange={e=>setNewName(e.target.value)}/></label>
+    <footer><button type="button" className="secondary" onClick={()=>setRenaming(null)}>Cancelar</button>
+     <button className="primary" disabled={busy}>Registrar alteração</button></footer>
+   </form>}
   <div className="pagination"><span>Centros · página {centerPage}</span>
    <button type="button" className="secondary" disabled={centerPage===1||loading} onClick={()=>setCenterPage(n=>n-1)}>Anterior</button>
    <button type="button" className="secondary" disabled={!centers?.pageInfo.hasMore||loading} onClick={()=>setCenterPage(n=>n+1)}>Próxima</button></div>
@@ -131,7 +138,7 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
     {centers?.items.filter(c=>c.status==='active').map(c=><option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
    <label>Origem<select name="kind" required value={sourceKind} onChange={e=>setSourceKind(e.target.value as typeof sourceKind)}><option value="rental">Locação devolvida</option>
     <option value="transport">Transporte concluído</option></select></label>
-   <label>Documento operacional<select name="sourceId" required defaultValue=""><option value="" disabled>Selecione</option>
+   <label>Documento operacional<select name="sourceId" key={sourceKind} required defaultValue=""><option value="" disabled>Selecione</option>
     {sourceKind==='rental'?rentals.filter(r=>r.status==='returned').map(r=><option key={r.id} value={r.id}>Locação {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>):
     transport.filter(r=>r.status==='completed').map(r=><option key={r.id} value={r.id}>Transporte {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>)}</select></label>
    <label>Data de competência<input type="date" name="effectiveOn" required/></label>
