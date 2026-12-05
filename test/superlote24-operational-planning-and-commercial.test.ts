@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {retainServiceOrderSelection} from '../app/ServiceOperationsWorkspace';
-import {confirmedWorkPackageReceipt} from '../app/EnterpriseServiceOrderWorkPlan';
+import {confirmedWorkPackageReceipt,validateWorkPlan} from '../app/EnterpriseServiceOrderWorkPlan';
 import {confirmedCommercialCommandReceipt} from '../app/ProposalsWorkspace';
 import {validateEmployeeInbox} from '../app/ServiceNeedsWorkspace';
 
@@ -38,4 +38,24 @@ test('employee inbox fails closed on missing identity or invalid event data',()=
  assert.throws(()=>validateEmployeeInbox({items:[{assignmentId:'a',events:[],status:'released'}]}),/Caixa pessoal/);
  assert.throws(()=>validateEmployeeInbox({items:[{assignmentId:'a',needId:'n',status:'released'}]}),/Caixa pessoal/);
  assert.throws(()=>validateEmployeeInbox({items:[{assignmentId:'a',needId:'n',events:['received',42],status:'released'}]}),/Caixa pessoal/);
+});
+
+test('OS planning accepts only its own authorized page and coherent server totals',()=>{
+ const row={id:'package-1',reference:'WP-1',title:'Entrega',state:'ready',rowVersion:2,
+  plannedHoursScaled:'20000',plannedCostScaled:'450000'};
+ const summary={total:1,active:1,done:0,running:0,drafts:0,cancelled:0,overdue:0,
+  plannedCostScaled:'450000',plannedHoursScaled:'20000',attributedCostScaled:'0',varianceScaled:'450000'};
+ const report={orderId:'order-1',orderStatus:'PREPARED',items:[row],
+  pageInfo:{page:1,pageSize:25,total:1,hasMore:false,filter:'all'},summary,
+  history:[],professionals:[],warnings:[]};
+ assert.equal(validateWorkPlan(report,'order-1',1,'all'),true);
+ assert.equal(validateWorkPlan(report,'another',1,'all'),false);
+ assert.equal(validateWorkPlan(report,'order-1',2,'all'),false);
+ assert.equal(validateWorkPlan({...report,items:[]},'order-1',1,'all'),false);
+ assert.equal(validateWorkPlan({...report,pageInfo:{...report.pageInfo,hasMore:true}},'order-1',1,'all'),false);
+ assert.equal(validateWorkPlan({...report,items:[{...row,rowVersion:0}]},'order-1',1,'all'),false);
+ assert.equal(validateWorkPlan({...report,items:[{...row,plannedCostScaled:'NaN'}]},'order-1',1,'all'),false);
+ assert.equal(validateWorkPlan({...report,items:[{...row,state:'done'}]},'order-1',1,'ready'),false);
+ assert.equal(validateWorkPlan({...report,summary:{...summary,varianceScaled:'err'}},'order-1',1,'all'),false);
+ assert.equal(validateWorkPlan({...report,history:null},'order-1',1,'all'),false);
 });
