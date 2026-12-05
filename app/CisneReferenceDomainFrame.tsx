@@ -13,7 +13,8 @@ type Props={
 
 /**
  * Página empresarial REAL. Este frame utiliza a mesma composição do HTML
- * de referência (page > hd > tabs > content), mas NÃO carrega dados,
+ * de referência (page > hd > content), mas NÃO carrega dados,
+ * não duplica a navegação existente do sistema nem as abas dos módulos,
  * simulações, mocks nem substitui os workspaces React existentes.
  * Todos os filhos continuam donos de suas consultas, formulários e comandos.
  */
@@ -21,7 +22,6 @@ export default function CisneReferenceDomainFrame({page,description,navigate,chi
  if(page==='Visão operacional')return <>{children}</>;
  const group=moduleGroups.find(item=>item.items.some(mod=>mod.label===page));
  const groupTitle=group?.label.replace(/\s+E\s+/g,' e ').toLocaleLowerCase('pt-BR')??'Gestão empresarial';
- const links=group?.items??[];
  return <div id="cisne-reference-domain" className="cisne-reference-domain-page" data-reference-module={group?.id??'enterprise'}>
    <div className="cisne-reference-domain-header hd">
     <div className="cisne-reference-domain-heading">
@@ -34,15 +34,6 @@ export default function CisneReferenceDomainFrame({page,description,navigate,chi
      Dados do ERP
     </div>
    </div>
-   <nav className="cisne-reference-domain-tabs tabs" aria-label={'Navegação de '+groupTitle}>
-    {links.map(link=><button key={link.id} type="button"
-      aria-current={link.label===page?'page':undefined}
-      className={link.label===page?'on':''}
-      onClick={()=>navigate(link.label)}>
-      {link.label}
-      {link.label===page?<span className="sr-only">, módulo atual</span>:null}
-    </button>)}
-   </nav>
    <section className="cisne-reference-domain-workarea" aria-label={'Área de trabalho: '+page}>
     {children}
    </section>
