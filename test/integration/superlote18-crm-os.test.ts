@@ -40,6 +40,37 @@ test('CRM follow-up plan persists urgency, version, owner and exact replay',asyn
  const list=await activityList(setTestIdentity(new Request('http://localhost/api/crm/activity-plans'),owner));
  const data=await list.json() as {items:Array<{planVersion:number;priority:string}>};
  assert.equal(data.items.find(x=>x.planVersion===2)?.priority,'high');
+ // Large commercial portfolios must not lose the plan/version of an opportunity
+ // merely because an unrelated overdue activity occupies the first agenda page.
+ await pool.query(`INSERT INTO crm_engagements(id,owner_id,opportunity_id,kind,subject,due_at,created_at,updated_at)
+  SELECT gen_random_uuid(),$1,$2,'task','Atividade antiga '||n::text,'2020-01-01T12:00:00Z',$3,$3
+  FROM generate_series(1,30) n`,[owner,opp,now]);
+ const globalPage=await activityList(setTestIdentity(new Request(
+  'http://localhost/api/crm/activity-plans?state=overdue'),owner));
+ assert.equal(globalPage.status,200,JSON.stringify(await globalPage.clone().json()));
+ const globalData=await globalPage.json() as {items:Array<{engagementId:string}>;pageInfo:{total:number;hasMore:boolean}};
+ assert.equal(globalData.pageInfo.total,30);
+ assert.equal(globalData.pageInfo.hasMore,true);
+ assert.equal(globalData.items.some(x=>x.engagementId===activity),false);
+ const activityScope='http://localhost/api/crm/activity-plans?'+new URLSearchParams({engagementIds:activity});
+ const scoped=await activityList(setTestIdentity(new Request(activityScope),owner));
+ assert.equal(scoped.status,200,JSON.stringify(await scoped.clone().json()));
+ const scopedData=await scoped.json() as {items:Array<{engagementId:string;planVersion:number;priority:string}>;pageInfo:{total:number}};
+ assert.equal(scopedData.pageInfo.total,1);
+ assert.deepEqual(scopedData.items.map(x=>x.engagementId),[activity]);
+ assert.equal(scopedData.items[0].planVersion,2);
+ assert.equal(scopedData.items[0].priority,'high');
+ const upcoming=await activityList(setTestIdentity(new Request(activityScope+'&state=upcoming'),owner));
+ assert.equal(upcoming.status,200,JSON.stringify(await upcoming.clone().json()));
+ assert.equal(((await upcoming.json()) as {pageInfo:{total:number}}).pageInfo.total,1);
+ const scopedOverdue=await activityList(setTestIdentity(new Request(activityScope+'&state=overdue'),owner));
+ assert.equal(scopedOverdue.status,200,JSON.stringify(await scopedOverdue.clone().json()));
+ assert.equal(((await scopedOverdue.json()) as {pageInfo:{total:number}}).pageInfo.total,0);
+ const malformed=await activityList(setTestIdentity(new Request(
+  'http://localhost/api/crm/activity-plans?engagementIds=not-a-uuid'),owner));
+ assert.equal(malformed.status,400);
+ const foreignScoped=await activityList(setTestIdentity(new Request(activityScope),other));
+ assert.equal(((await foreignScoped.json()) as {pageInfo:{total:number}}).pageInfo.total,0);
  const hidden=await activityList(setTestIdentity(new Request('http://localhost/api/crm/activity-plans'),other));
  assert.equal(((await hidden.json()) as {items:unknown[]}).items.length,0);
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM crm_activity_plan_events WHERE engagement_id=$1',
