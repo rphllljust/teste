@@ -518,6 +518,29 @@
   .app[data-layout-system="tier1"] .main > main .metrics > button:nth-child(2) {border-right:0}
   .app[data-layout-system="tier1"] .main > main .metrics > button:nth-child(n+3) {border-top:1px solid var(--cisne-color-border)}
 }
+@media (min-width: 801px) and (max-width: 1180px) {
+  .app[data-layout-system="tier1"] {
+    --cisne-tier1-content-gutter: 20px;
+    --cisne-tier1-content-top: 20px;
+  }
+  .app[data-layout-system="tier1"] .topbar .global-search {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+    justify-content: center;
+    overflow: hidden;
+    font-size: 0;
+  }
+  .app[data-layout-system="tier1"] .topbar .global-search kbd {display:none}
+  .app[data-layout-system="tier1"] .topbar .enterprise-density-control span {display:none}
+  .app[data-layout-system="tier1"] .topbar .enterprise-shortcut-trigger {
+    min-width: 36px;
+    padding: 0 8px;
+  }
+}
+@media (min-width: 801px) and (max-width: 990px) {
+  .app[data-layout-system="tier1"] .topbar .enterprise-shortcut-trigger {display:none}
+}
 @media (max-width: 800px) {
   .app[data-layout-system="tier1"] {
     --cisne-tier1-content-gutter:14px;
