@@ -139,13 +139,13 @@ export async function POST(request:Request){
       const qty=distance*1000n;
       if(qty>BigInt(Number.MAX_SAFE_INTEGER))throw new ApiError(400,'VALIDATION_FAILED','Quilometragem excede limite.');
       const executionId=crypto.randomUUID();
+      await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id)
+       VALUES($1,$2,'report',$3,$4,$5,$6,$1,$7)`,[executionId,orderId,o.rows[0].version,now,ctx!.actorId,hash,ctx!.correlationId]);
       await q(`INSERT INTO execution_entries(id,order_id,kind,resource_kind,description,quantity,unit,resource_reference,
        effective_date,reference,actor_id,created_at)
        VALUES($1,$2,'report','vehicle',$3,$4,'km',$5,$6,$7,$8,$9)`,
        [executionId,orderId,'Transporte: '+String(row.origin)+' → '+String(row.destination),
         Number(qty),String(vehicle.rows[0].code),now.slice(0,10),'TRANS-'+p.id,ctx!.actorId,now]);
-      await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id)
-       VALUES($1,$2,'report',$3,$4,$5,$6,$1,$7)`,[executionId,orderId,o.rows[0].version,now,ctx!.actorId,hash,ctx!.correlationId]);
       await q(`UPDATE transport_jobs SET status='completed',arrival_at=$3,odometer_end_milli=$4,
        execution_entry_id=$5,row_version=row_version+1,updated_at=$3 WHERE id=$1 AND owner_id=$2`,
        [p.id,ctx!.actorId,now,p.odometerMilli,executionId]);
