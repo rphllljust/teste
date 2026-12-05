@@ -14,10 +14,10 @@ type Data={items:Project[];pageInfo:{page:number;total:number;hasMore:boolean};
  warnings:string[];error?:string};
 const money=(value:string)=>value.startsWith('-')?'−'+moneyScaled(value.slice(1)):moneyScaled(value);
 function toScaled(value:string){
- if(!/^\d{1,9}(?:[.,]\d{1,4})?$/.test(value))throw Error('Informe um valor monetário válido.');
+ if(!/^\d{1,15}(?:[.,]\d{1,4})?$/.test(value))throw Error('Informe um valor monetário válido.');
  const [whole,fraction='']=value.split(/[,.]/);
  const amount=BigInt(whole)*10000n+BigInt(fraction.padEnd(4,'0'));
- if(amount<=0n||amount>2147483647n)throw Error('Atribuição fora do limite financeiro.');
+ if(amount<=0n||amount>9223372036854775807n)throw Error('Atribuição excede a capacidade monetária do registro.');
  return amount.toString();
 }
 export default function ProjectCostControlBoard({onOrder,onNavigate}:{

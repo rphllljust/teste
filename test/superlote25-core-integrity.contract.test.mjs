@@ -91,3 +91,22 @@ test('PostgreSQL BIGINT decoder preserves exact values while keeping safe legacy
  assert.equal(parse('-9007199254740992'),'-9007199254740992');
  assert.equal(parse('9223372036854775807'),'9223372036854775807');
 });
+
+test('HML fixes align approval actor IDs, manual fiscal replay and BIGINT cost attribution',()=>{
+ const approvals=file('app/api/workflow/approvals/route.ts');
+ const fiscal=file('app/api/fiscal/documents/route.ts');
+ const controlling=file('app/api/controlling/project-costs/route.ts');
+ assert.match(approvals,/approverId: z\.string\(\)\.trim\(\)\.min\(8\)\.max\(200\)/);
+ assert.match(fiscal,/return \{\.\.\.JSON\.parse\(row\.result\),replayed:true\};/);
+ assert.match(fiscal,/return respond\(result,context,result\.replayed\?200:201\)/);
+ assert.match(fiscal,/Number\.isSafeInteger\(page\)/);
+ assert.match(controlling,/9223372036854775807n/);
+ const board=file('app/ProjectCostControlBoard.tsx');
+ assert.match(board,/9223372036854775807n/);
+ assert.doesNotMatch(board,/2147483647n/);
+ assert.match(controlling,/amountScaled:string/);
+ assert.match(controlling,/amountScaled=String\(row\.amount\)/);
+ assert.doesNotMatch(controlling,/amountScaled=Number\(/);
+ assert.ok(file('drizzle-pg/0055_enterprise_money_bigint.sql')
+  .includes('ALTER TABLE "enterprise_project_cost_allocations"'));
+});

@@ -7,7 +7,8 @@ const listFilters=z.object({box:z.enum(['inbox','outbox','all']).default('inbox'
  state:z.enum(['pending','approved','rejected','all']).default('pending'),
  page:z.coerce.number().int().min(1).max(100000).default(1),
  pageSize:z.coerce.number().int().min(1).max(100).default(25)}).strict();
-const common = { id: z.string().uuid(), entityId: z.string().uuid(), expectedVersion: z.number().int().positive(), approverId: z.string().uuid() };
+// Login actor identifiers are TEXT (8-200 chars); only workflow/target IDs are UUIDs.
+const common = { id: z.string().uuid(), entityId: z.string().uuid(), expectedVersion: z.number().int().positive(), approverId: z.string().trim().min(8).max(200) };
 const submit = z.discriminatedUnion('entityType', [
   z.object({ ...common, entityType: z.literal('finance_period_close'), command: z.literal('close'), payload: z.object({ periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reference: z.string().trim().min(1).max(160) }).strict() }).strict(),
   z.object({ ...common, entityType: z.literal('service_order'), command: z.literal('authorize'), payload: z.object({ reason: z.string().trim().min(3).max(500).optional() }).strict() }).strict(),
