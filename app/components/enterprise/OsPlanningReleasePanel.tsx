@@ -13,7 +13,7 @@ export default function OsPlanningReleasePanel({orderId,orderStatus,onChange}:{o
   const data=await enterpriseApi<Result>('/api/operation/planning-gates?'+new URLSearchParams({orderId}),{signal});
   if(!signal?.aborted)setGate(data.items.find(x=>x.orderId===orderId)??null);
  },[orderId]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Plano indisponível.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
  },[load,revision]);

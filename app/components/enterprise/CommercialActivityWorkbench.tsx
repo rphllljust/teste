@@ -35,7 +35,7 @@ export default function CommercialActivityWorkbench({opportunityId,stage}:{oppor
   setPlans(plan.items.filter(p=>activity.items.some(a=>a.id===p.engagementId)));
   setForecast(activity.forecasts?.find(f=>f.opportunityId===opportunityId)??null);
  },[opportunityId,page]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
   void reload(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Atividades indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});
   return()=>c.abort();

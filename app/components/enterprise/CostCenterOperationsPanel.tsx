@@ -32,7 +32,7 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
   if(signal?.aborted)return;
   setCenters(centers);setCosts(costs);setRentals(rentals.items);setTransport(trips.items);setJournals(journals.items);
  },[centerPage,costPage]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Custos indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
  },[load,revision]);

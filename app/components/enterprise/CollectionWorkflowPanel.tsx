@@ -19,7 +19,7 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
   ]);
   if(!signal?.aborted){setTasks(followup.items);setHasMore(followup.pageInfo.hasMore);setEscalations(escalations.items);}
  },[caseId,page]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Atividades de cobrança indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
  },[load,revision]);

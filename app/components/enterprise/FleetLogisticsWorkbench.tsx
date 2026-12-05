@@ -46,7 +46,7 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
   setOrders(sourceOrders.items??sourceOrders.orders??[]);
   setContracts(sourceContracts.items);setAssets(sourceAssets.items);setDrivers(sourceDrivers.items);
  },[mode,page]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Operação de frota indisponível.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});
   return()=>c.abort();

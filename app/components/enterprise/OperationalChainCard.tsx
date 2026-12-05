@@ -11,7 +11,7 @@ export default function OperationalChainCard({orderId,onOpenOrder}:{orderId:stri
   const result=await enterpriseApi<Result>('/api/enterprise/operational-chain?orderId='+encodeURIComponent(orderId),{signal});
   if(!signal?.aborted)setData(result.items.find(i=>i.id===orderId)??null);
  },[orderId]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
   void fetchChain(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Dossiê operacional indisponível.');})
   .finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
  },[fetchChain,revision]);

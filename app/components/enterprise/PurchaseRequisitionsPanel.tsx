@@ -36,11 +36,11 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
    enterpriseApi<{items:Array<{id:string;title:string;status:string}>}>('/api/orders?page=1&pageSize=50',{signal})]);
   if(!signal?.aborted){setData(r);setOrders(o.items);}
  },[page,status,search]);
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(!c.signal.aborted){setLoading(true);setError('');}});
   void reload(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Requisições indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
  },[reload,revision]);
- useEffect(()=>{const c=new AbortController();if(!selected){setDetail(null);return;}
+ useEffect(()=>{const c=new AbortController();if(!selected)return;
   void enterpriseApi<Detail>('/api/procurement/requisitions/'+encodeURIComponent(selected),{signal:c.signal})
    .then(v=>{if(!c.signal.aborted)setDetail(v);})
    .catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Documento indisponível.');});
