@@ -46,6 +46,16 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     throw new ApiError(409,'RECEIVABLE_NOT_SETTLED','Não é possível encerrar por quitação enquanto houver saldo pendente.');
    if(input.action==='reopen'&&(!closed||!positive))
     throw new ApiError(409,'REOPEN_UNAVAILABLE','A reabertura exige caso encerrado com saldo pendente.');
+   // A fully settled or cancelled collection case may not silently abandon
+   // still-open human follow-ups. Close or cancel tasks with their own immutable
+   // evidence before terminal resolution of the parent.
+   if(input.action==='resolve'||input.action==='cancel'){
+    const unclosed=await query(`SELECT id FROM finance_collection_followups
+      WHERE owner_id=$1 AND case_id=$2 AND status='open' LIMIT 1 FOR UPDATE`,
+      [context!.actorId,id]);
+    if(unclosed.rowCount)throw new ApiError(409,'OPEN_COLLECTION_FOLLOWUPS',
+     'Conclua ou cancele as atividades pendentes antes de encerrar a cobrança.');
+   }
    const next=input.action==='record_promise'?'promised':
     input.action==='resolve'?'settled':input.action==='cancel'?'cancelled':
     input.action==='reopen'?'open':row.status;
