@@ -1,0 +1,582 @@
+/*
+ * CISNE | interface principal com aparência fiel ao HTML de referência.
+ *
+ * Somente apresentação: a origem dos dados permanece nas APIs autenticadas.
+ * Mantém navegação, controle de densidade, acessibilidade, RBAC, formulários,
+ * comandos reais e visualizações responsivas do ERP existente.
+ * Aplicado após a camada global Tier 1 para evitar editar cada workspace.
+ */
+.app[data-layout-system="tier1"] {
+  --ink: #1a2a2c;
+  --muted: #657579;
+  --teal: #0a7c80;
+  --line: #e2e6e2;
+  --nav: #0d2a31;
+  --canvas: #f3f4f1;
+  --radius: 9px;
+  --cisne-color-canvas: #f3f4f1;
+  --cisne-color-surface: #fff;
+  --cisne-color-text: #1a2a2c;
+  --cisne-color-text-secondary: #657579;
+  --cisne-color-border: #e2e6e2;
+  --cisne-color-primary: #0a7c80;
+  --cisne-color-navigation: #0d2a31;
+  --cisne-color-selected: #e4f1ef;
+  --cisne-color-success: #17703f;
+  --cisne-color-warning: #9a5b00;
+  --cisne-color-danger: #b3261e;
+  --cisne-color-info: #1f5f9e;
+  --cisne-font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --cisne-tier1-header: 58px;
+  --cisne-tier1-navigation: 252px;
+  --cisne-tier1-content-max: 1680px;
+  --cisne-tier1-content-gutter: 28px;
+  --cisne-tier1-content-top: 26px;
+  --cisne-tier1-page-heading: 32px;
+  --cisne-tier1-section-heading: 15px;
+  --cisne-tier1-body: 14px;
+  --cisne-tier1-detail: 13px;
+  --cisne-tier1-control: 38px;
+  --cisne-tier1-row: 56px;
+  --cisne-tier1-card-padding: 20px;
+  --cisne-tier1-card-radius: 14px;
+  --cisne-tier1-gap: 18px;
+  --control-height: var(--cisne-tier1-control);
+  --cisne-elevation: 0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30);
+  font-family: var(--cisne-font-family);
+  color: var(--cisne-color-text);
+  background: radial-gradient(900px 300px at 85% -120px,rgba(10,124,128,.07),transparent 70%),var(--cisne-color-canvas);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.app[data-layout-system="tier1"] :is(button, input, select, textarea) {
+  font-family: inherit;
+}
+.app[data-layout-system="tier1"] :is(button,a,input,select,textarea):focus-visible {
+  outline: 2px solid var(--cisne-color-primary);
+  outline-offset: 2px;
+}
+
+/* Sidebar: exact reference proportions, gradient and restrained navigation. */
+.app[data-layout-system="tier1"] > .sidebar {
+  background: linear-gradient(185deg,#12403d 0%,#0c2b2c 50%,#081c1d 100%);
+  border-right: 1px solid rgba(255,255,255,.06);
+  box-shadow: 1px 0 0 rgba(255,255,255,.05);
+  color: #b9cdd2;
+}
+.app[data-layout-system="tier1"] .sidebar .brand {
+  min-height: 70px;
+  height: auto;
+  padding: 20px 20px 14px;
+  gap: 11px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: .4px;
+  line-height: 1.1;
+  border-bottom: none;
+  color: #fff;
+}
+.app[data-layout-system="tier1"] .sidebar .brand-mark {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(145deg,#12979b,#0a5f66);
+  color: #d9fbf5;
+}
+.app[data-layout-system="tier1"] .sidebar .brand-mark svg { width:20px; height:20px; }
+.app[data-layout-system="tier1"] .sidebar .brand small {
+  margin-top: 3px;
+  color: #86a5ac;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.app[data-layout-system="tier1"] .sidebar .company {
+  margin: 4px 14px 10px;
+  padding: 9px 11px;
+  min-height: 54px;
+  gap: 10px;
+  border: 1px solid #234a52;
+  border-radius: 8px;
+  background: transparent;
+  color: #e6f0f2;
+  font-size: 13px;
+}
+.app[data-layout-system="tier1"] .sidebar .company > svg {flex:none;color:#99b7b9}
+.app[data-layout-system="tier1"] .sidebar .company small {
+  margin-top: 2px;
+  color: #86a5ac;
+  font-size: 12px;
+}
+.app[data-layout-system="tier1"] .sidebar nav {scrollbar-width:thin;scrollbar-color:#2d5760 transparent}
+.app[data-layout-system="tier1"] .sidebar .nav-group {padding: 0 10px 2px}
+.app[data-layout-system="tier1"] .sidebar .nav-group p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 10px 5px;
+  color: #8aabb2;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+.app[data-layout-system="tier1"] .sidebar .nav-group p::after {
+  content:"";
+  flex:1;
+  min-width: 12px;
+  height: 1px;
+  background: #1f444b;
+}
+.app[data-layout-system="tier1"] .sidebar .nav-group button {
+  display:flex;
+  align-items:center;
+  width:100%;
+  min-height:36px;
+  padding:8px 10px;
+  margin: 0;
+  gap:11px;
+  border:0;
+  border-radius:7px;
+  font-size:14px;
+  font-weight:400;
+  color:#b9cdd2;
+  transition:background-color .15s;
+}
+.app[data-layout-system="tier1"] .sidebar .nav-group button:hover {background:#16403e;color:#fff}
+.app[data-layout-system="tier1"] .sidebar .nav-group button.active {
+  background: rgba(255,255,255,.08);
+  color:#fff;
+  font-weight:500;
+  box-shadow:inset 2px 0 #5fd0c4;
+}
+.app[data-layout-system="tier1"] .sidebar .nav-group button.active svg {color:#8ee6df}
+.app[data-layout-system="tier1"] .sidebar .nav-count {
+  border-radius:10px;
+  background:rgba(255,255,255,.10);
+  color:#cfe3e6;
+  padding:0 7px;
+  font-size:12px;
+}
+.app[data-layout-system="tier1"] .sidebar .sidebar-bottom {
+  padding:12px 18px;
+  background:transparent;
+  border-top:1px solid #1f444b;
+  color:#86a5ac;
+}
+.app[data-layout-system="tier1"] .sidebar .sidebar-bottom button {min-height:32px;color:#b9cdd2}
+.app[data-layout-system="tier1"] .sidebar .version {color:#86a5ac;font-size:12px}
+
+/* Preserve compact navigation (only expanded sidebar receives full labels). */
+.app[data-layout-system="tier1"][data-navigation="collapsed"] .sidebar .brand {
+  padding-inline:0;
+  justify-content:center;
+}
+.app[data-layout-system="tier1"][data-navigation="collapsed"] .sidebar .company {
+  margin-inline:6px;
+  padding-inline:4px;
+}
+.app[data-layout-system="tier1"][data-navigation="collapsed"] .sidebar .nav-group button {
+  justify-content:center;
+  padding-inline:6px;
+}
+.app[data-layout-system="tier1"][data-navigation="collapsed"] .sidebar .nav-group p::after {display:none}
+
+/* Header inherits original white surface, not synthetic KPIs or badges. */
+.app[data-layout-system="tier1"] > .main {
+  background:transparent;
+}
+.app[data-layout-system="tier1"] > .main > .topbar {
+  background:rgba(255,255,255,.88);
+  border-bottom:1px solid var(--cisne-color-border);
+  backdrop-filter:saturate(1.4) blur(14px);
+  box-shadow:none;
+}
+.app[data-layout-system="tier1"] .topbar .crumb {
+  flex:1 1 auto;
+  gap:8px;
+  overflow:hidden;
+  white-space:nowrap;
+  color:var(--cisne-color-text-secondary);
+  font-size:13px;
+}
+.app[data-layout-system="tier1"] .topbar .crumb strong {
+  color:var(--cisne-color-text);
+  font-weight:500;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.app[data-layout-system="tier1"] .topbar .top-actions {gap:10px}
+.app[data-layout-system="tier1"] .topbar .global-search {
+  width:280px;
+  min-height:36px;
+  padding:0 12px;
+  gap:9px;
+  border:1px solid var(--cisne-color-border);
+  border-radius:8px;
+  background:#f8f9f6;
+  color:var(--cisne-color-text-secondary);
+  font-size:13px;
+  justify-content:flex-start;
+}
+.app[data-layout-system="tier1"] .topbar .global-search kbd {
+  margin-left:auto;
+  font-size:12px;
+  padding:0 5px;
+  border:1px solid var(--cisne-color-border);
+  border-radius:4px;
+  background:#fff;
+}
+.app[data-layout-system="tier1"] .topbar :is(.enterprise-density-control,.enterprise-shortcut-trigger) {
+  min-height:36px;
+  border:1px solid var(--cisne-color-border);
+  border-radius:8px;
+  background:#fff;
+  color:var(--cisne-color-text-secondary);
+  padding:0 10px;
+}
+
+/* Preserve the enterprise domain band from the real system; it is navigational,
+ * not a source of data taken from the HTML demonstration. */
+.app[data-layout-system="tier1"] > .main > .cisne-enterprise-global-domains {
+  border-bottom:1px solid #d6dfdf;
+}
+.app[data-layout-system="tier1"] > .main > main {
+  color:var(--cisne-color-text);
+}
+.app[data-layout-system="tier1"] .main > main :is(.enterprise-page-header,.heading) {
+  border-bottom:1px solid var(--cisne-color-border);
+  padding-bottom:20px;
+  margin-bottom:22px;
+  gap:20px;
+  align-items:flex-end;
+}
+.app[data-layout-system="tier1"] .main > main :is(.enterprise-page-header,.heading) h1 {
+  font-size:32px !important;
+  line-height:1.15;
+  letter-spacing:-1px;
+  font-weight:500;
+  margin:0 0 6px;
+}
+.app[data-layout-system="tier1"] .main > main :is(.enterprise-page-header,.heading) p {
+  font-size:15px;
+  line-height:1.5;
+  color:var(--cisne-color-text-secondary);
+  max-width:64ch;
+}
+.app[data-layout-system="tier1"] .main > main :is(.primary,.secondary) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:38px;
+  padding:0 15px;
+  border:1px solid var(--cisne-color-border);
+  border-radius:9px;
+  font-size:13px;
+  font-weight:500;
+}
+.app[data-layout-system="tier1"] .main > main .primary {
+  border-color:#086266;
+  background:linear-gradient(180deg,#0e8d91,#0a7377);
+  color:#fff;
+  box-shadow:0 8px 16px -10px #0a7c80,inset 0 1px 0 rgba(255,255,255,.18);
+}
+.app[data-layout-system="tier1"] .main > main .secondary {
+  background:#fff;
+  color:var(--cisne-color-text);
+  box-shadow:0 1px 0 rgba(20,40,38,.04);
+}
+.app[data-layout-system="tier1"] .main > main .secondary:hover {background:#f8f9f6}
+.app[data-layout-system="tier1"] .main > main .primary:hover {background:#08666a}
+
+/* Reference card anatomy: white surfaces, thin rules, soft elevation. */
+.app[data-layout-system="tier1"] .main > main :is(
+  .worklist,.work-context,.module-workspace,.enterprise-panel,
+  .enterprise-operations-list .enterprise-smart-grid,.enterprise-operations-toolbar,
+  .enterprise-operations-object,.enterprise-dossier,.erp-experience-page,
+  .enterprise-finance-card,.finance-tier1-card
+) {
+  border:1px solid var(--cisne-color-border);
+  border-radius:14px;
+  background:#fff;
+  box-shadow:var(--cisne-elevation);
+}
+.app[data-layout-system="tier1"] .main > main :is(
+  .metrics,.enterprise-operations-indicators
+) {
+  border:1px solid var(--cisne-color-border);
+  border-radius:14px;
+  background:#fff;
+  box-shadow:var(--cisne-elevation);
+  overflow:hidden;
+}
+.app[data-layout-system="tier1"] .main > main .metrics {
+  gap:0;
+  margin-bottom:18px;
+}
+.app[data-layout-system="tier1"] .main > main .metrics > button {
+  border:0;
+  border-right:1px solid var(--cisne-color-border);
+  border-radius:0;
+  min-height:124px;
+  padding:18px 20px;
+  background:#fff;
+  box-shadow:none;
+}
+.app[data-layout-system="tier1"] .main > main .metrics > button:last-child {border-right:0}
+.app[data-layout-system="tier1"] .main > main .metrics strong {
+  font-size:29px;
+  line-height:1.2;
+  font-weight:300;
+  letter-spacing:-1.1px;
+}
+.app[data-layout-system="tier1"] .main > main .metrics small {font-size:12px;color:var(--cisne-color-text-secondary)}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators {
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:0;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button {
+  display:grid;
+  align-content:center;
+  min-width:0;
+  min-height:114px;
+  border:0;
+  border-right:1px solid var(--cisne-color-border);
+  border-radius:0;
+  box-shadow:none;
+  background:#fff;
+  padding:18px 20px;
+  gap:4px 9px;
+  grid-template-columns:24px 1fr;
+  text-align:left;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button:last-child {border-right:0}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button[aria-pressed="true"] {
+  background:#f2f9f7;
+  box-shadow:inset 0 3px #0a7c80;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators strong {
+  color:var(--cisne-color-text);
+  font-size:29px;
+  font-weight:300;
+  letter-spacing:-1px;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators span {
+  color:var(--cisne-color-text-secondary);
+  font-size:13px;
+  font-weight:400;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators svg {color:var(--cisne-color-primary)}
+.app[data-layout-system="tier1"] .main > main :is(.work-layout,.enterprise-command-center-v2) {
+  gap:18px;
+}
+.app[data-layout-system="tier1"] .main > main .work-layout {
+  grid-template-columns:minmax(0,1fr);
+}
+/* Context is accessible by its existing explicit open action, not a permanent
+ * panel squeezing the reference list surface. */
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-body[data-inspector="closed"] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:0;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-body[data-inspector="closed"] > .enterprise-operations-object {display:none}
+
+/* List Report, filters and tab styling without replacing dynamic columns. */
+.app[data-layout-system="tier1"] .main > main :is(.worklist > .list-title,.enterprise-worklist-header) {
+  padding:18px 20px 12px;
+}
+.app[data-layout-system="tier1"] .main > main :is(.worklist > .list-title,.enterprise-worklist-header) h2 {
+  font-size:15px !important;
+  font-weight:600;
+}
+.app[data-layout-system="tier1"] .main > main :is(.tabs,.cisne-workstation-view-tabs,.enterprise-object-tabs) {
+  gap:22px;
+  border-bottom:1px solid var(--cisne-color-border);
+  overflow-x:auto;
+}
+.app[data-layout-system="tier1"] .main > main :is(.tabs button,.cisne-workstation-view-tabs button) {
+  padding:9px 0 11px;
+  font-size:13px;
+  font-weight:400;
+  color:var(--cisne-color-text-secondary);
+  border-bottom:2px solid transparent;
+  white-space:nowrap;
+  background:transparent;
+}
+.app[data-layout-system="tier1"] .main > main :is(.tabs .selected,.cisne-workstation-view-tabs button[aria-selected="true"]) {
+  border-bottom-color:var(--cisne-color-primary);
+  color:var(--cisne-color-text);
+  font-weight:500;
+  background:transparent;
+}
+.app[data-layout-system="tier1"] .main > main :is(.filters,.enterprise-filter-bar,.enterprise-operations-toolbar) {
+  padding:12px 20px;
+  gap:10px;
+  border-color:var(--cisne-color-border);
+  background:#fff;
+}
+.app[data-layout-system="tier1"] .main > main :is(
+  .filters input,.enterprise-filter-bar input,.enterprise-operations-search input,
+  .enterprise-operations-toolbar select,.select-filter select
+) {
+  min-height:36px;
+  border:1px solid var(--cisne-color-border);
+  border-radius:8px;
+  background:#fff;
+  color:var(--cisne-color-text);
+  font-size:13px;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-toolbar {
+  box-shadow:none;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-toolbar .cisne-workstation-inspector-toggle {
+  border-color:var(--cisne-color-border);
+  border-radius:8px;
+  background:#f8f9f6;
+  color:var(--cisne-color-primary);
+  font-size:13px;
+  font-weight:500;
+}
+.app[data-layout-system="tier1"] .main > main :is(
+  .worklist .table-wrap,.enterprise-smart-scroll,.enterprise-data-grid
+) :is(th) {
+  background:#f8f9f6;
+  border-bottom:1px solid var(--cisne-color-border);
+  color:var(--cisne-color-text-secondary);
+  font-size:12px;
+  font-weight:500;
+  letter-spacing:.2px;
+  padding:11px 16px;
+}
+.app[data-layout-system="tier1"] .main > main :is(
+  .worklist .table-wrap,.enterprise-smart-scroll,.enterprise-data-grid
+) :is(td) {
+  height:56px;
+  border-bottom:1px solid var(--cisne-color-border);
+  color:var(--cisne-color-text);
+  padding:10px 16px;
+  font-size:13px;
+}
+.app[data-layout-system="tier1"] .main > main :is(
+  .worklist .table-wrap,.enterprise-smart-scroll,.enterprise-data-grid
+) :is(tbody tr:hover) {background:#f8f9f6}
+.app[data-layout-system="tier1"] .main > main .enterprise-smart-primary strong {font-weight:500;color:var(--cisne-color-text)}
+.app[data-layout-system="tier1"] .main > main .enterprise-smart-primary small {color:var(--cisne-color-text-secondary);font-size:12px}
+.app[data-layout-system="tier1"] .main > main :is(.worklist .table-footer,.enterprise-operations-pagination) {
+  border-color:var(--cisne-color-border);
+  padding:12px 20px;
+  color:var(--cisne-color-text-secondary);
+  font-size:12px;
+  background:#fff;
+}
+.app[data-layout-system="tier1"] .main > main .enterprise-operations-assurance {
+  color:var(--cisne-color-text-secondary);
+  font-size:12px;
+}
+.app[data-layout-system="tier1"] .main > main .cisne-workstation-tier1 {
+  --work-border:var(--cisne-color-border);
+  --work-text:var(--cisne-color-text);
+  --work-muted:var(--cisne-color-text-secondary);
+  --work-accent:var(--cisne-color-primary);
+}
+.app[data-layout-system="tier1"] .main > main .cisne-workstation-priority-strip >strong {color:var(--cisne-color-text)}
+.app[data-layout-system="tier1"] .main > main .cisne-workstation-view-tabs {padding:0 20px}
+
+/* Real exception center and source navigation retain their original behavior. */
+.app[data-layout-system="tier1"] .main > main :is(
+  .enterprise-command-navigation,.enterprise-exception-center,.enterprise-command-navigation-heading
+) {
+  border-color:var(--cisne-color-border);
+  color:var(--cisne-color-text);
+}
+.app[data-layout-system="tier1"] .main > main :is(
+  .worklist,.enterprise-operations-list,.enterprise-command-center-v2,.cisne-workstation-work-surface
+) {min-width:0;max-width:100%}
+
+/* Adapt widths without changing the ERP's existing mobile menu behavior. */
+@media (max-width: 1440px) {
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button {
+    padding:14px 12px;
+  }
+  .app[data-layout-system="tier1"] .topbar .global-search {width:220px}
+}
+@media (max-width: 1180px) {
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button:nth-child(3) {
+    border-right:0;
+  }
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button:nth-child(n+4) {
+    border-top:1px solid var(--cisne-color-border);
+  }
+  .app[data-layout-system="tier1"] .main > main .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app[data-layout-system="tier1"] .main > main .metrics > button:nth-child(2) {border-right:0}
+  .app[data-layout-system="tier1"] .main > main .metrics > button:nth-child(n+3) {border-top:1px solid var(--cisne-color-border)}
+}
+@media (max-width: 800px) {
+  .app[data-layout-system="tier1"] {
+    --cisne-tier1-content-gutter:14px;
+    --cisne-tier1-content-top:20px;
+    --cisne-tier1-page-heading:24px;
+  }
+  .app[data-layout-system="tier1"] > .sidebar {
+    width:min(86vw,320px);
+    max-width:320px;
+  }
+  .app[data-layout-system="tier1"] .main > main :is(.enterprise-page-header,.heading) {
+    align-items:flex-start;
+    flex-wrap:wrap;
+  }
+  .app[data-layout-system="tier1"] .main > main :is(.enterprise-page-header,.heading) h1 {
+    font-size:24px !important;
+  }
+  .app[data-layout-system="tier1"] .topbar .global-search {
+    width:36px;
+    min-width:36px;
+    padding:0;
+    justify-content:center;
+    overflow:hidden;
+    font-size:0;
+  }
+  .app[data-layout-system="tier1"] .topbar .global-search kbd {display:none}
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button:nth-child(2n) {
+    border-right:0;
+  }
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button:nth-child(3) {
+    border-right:1px solid var(--cisne-color-border);
+  }
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button:nth-child(n+3) {
+    border-top:1px solid var(--cisne-color-border);
+  }
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators strong {font-size:24px}
+  .app[data-layout-system="tier1"] .main > main :is(.filters,.enterprise-filter-bar,.enterprise-operations-toolbar) {
+    padding:12px;
+  }
+  .app[data-layout-system="tier1"] .main > main :is(.primary,.secondary) {padding:0 12px}
+}
+@media (max-width: 480px) {
+  .app[data-layout-system="tier1"] {--cisne-tier1-content-gutter:12px}
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators button {
+    min-height:86px;
+    padding:10px;
+  }
+  .app[data-layout-system="tier1"] .topbar .enterprise-shortcut-trigger {display:none}
+  .app[data-layout-system="tier1"] .main > main .metrics strong {font-size:23px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .app[data-layout-system="tier1"] * {transition:none!important;animation:none!important}
+}
+@media (forced-colors: active) {
+  .app[data-layout-system="tier1"] > .sidebar,
+  .app[data-layout-system="tier1"] .main > main .enterprise-operations-indicators {
+    border:1px solid CanvasText;
+  }
+}
