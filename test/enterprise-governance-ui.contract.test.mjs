@@ -101,7 +101,7 @@ test('stale company and role responses cannot leak across rapid tenant switches'
  assert.match(page,/const detailRequest=useRef\(0\)/);
  assert.match(page,/const request=\+\+detailRequest\.current/);
  assert.match(page,/detailRequest\.current \+= 1/);
- assert.match(page,/if\(request!==detailRequest\.current\)return/);
+ assert.match(page,/if\(request!==detailRequest\.current\|\|!detailsRead\.current\.isCurrent\(controller\)\)return/);
  assert.match(page,/request===detailRequest\.current&&detailsRead\.current\.isCurrent\(controller\)/);
  assert.match(page,/setDetailError\(reason\)/);
  assert.match(page,/if\(request===detailRequest\.current&&detailsRead\.current\.isCurrent\(controller\)\)setLoadingDetail\(false\)/);
