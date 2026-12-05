@@ -13,7 +13,7 @@ type Receipt={ok?:boolean;resource?:{id:string};replayed?:boolean};
 
 const labels:Record<string,string>={call:'Ligação',meeting:'Reunião',visit:'Visita',email:'E-mail',task:'Tarefa',
  low:'Baixa',normal:'Normal',high:'Alta',urgent:'Urgente',open:'Pendente',done:'Concluída',cancelled:'Cancelada'};
-const datetime=(value:string)=>value?new Date(value).toLocaleString('pt-BR',{timeZone:'America/Porto_Velho'}):'Não programado';
+const datetime=(value:string|null)=>value?new Date(value).toLocaleString('pt-BR',{timeZone:'America/Porto_Velho'}):'Não programado';
 export default function CommercialActivityWorkbench({opportunityId,stage}:{opportunityId:string;stage:string}){
  const {run}=useEnterpriseCommand();
  const [page,setPage]=useState(1),[revision,setRevision]=useState(0);
