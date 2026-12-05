@@ -37,7 +37,7 @@ test('CRM engagement/follow-up and forecast share owner-scoped SQL and immutable
  assert.equal((await pool.query('SELECT count(*)::int n FROM crm_pipeline_commands WHERE id=$1',[key])).rows[0].n,1);
  const forbidden=await POST(request(payload,stranger));assert.equal(forbidden.status,409);
  const foreign=await read(stranger);assert.equal(foreign.status,200);
- assert.equal((await foreign.json()).items.length,0,'foreign user sees no task');
+ assert.equal(((await foreign.json()) as {items:unknown[]}).items.length,0,'foreign user sees no task');
  const wrong=await POST(request({action:'completeEngagement',key:randomUUID(),engagementId:activity,expectedVersion:1},stranger));
  assert.equal(wrong.status,404);
  const closed=await POST(request({action:'completeEngagement',key:randomUUID(),engagementId:activity,expectedVersion:1}));
@@ -54,7 +54,7 @@ test('CRM engagement/follow-up and forecast share owner-scoped SQL and immutable
  const updated=await POST(request({...forecast,key:randomUUID(),expectedVersion:1,probabilityBps:6000}));
  assert.equal(updated.status,200);
  const own=await read(actor,'/api/crm/engagements?opportunityId='+opportunity);
- assert.equal(own.status,200);const json=await own.json();
+ assert.equal(own.status,200);const json=(await own.json()) as {items:unknown[];forecasts:Array<{probabilityBps:number;weightedAmountCents:string}>;pageInfo:{total:number}};
  assert.equal(json.items.length,1);assert.equal(json.forecasts[0].probabilityBps,6000);
  assert.equal(json.forecasts[0].weightedAmountCents,'150000.00');
  assert.equal(json.pageInfo.total,1);
