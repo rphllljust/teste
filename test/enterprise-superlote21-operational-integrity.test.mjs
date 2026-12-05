@@ -20,7 +20,8 @@ test('procurement query does not masquerade as empty on failure',()=>{
  const ui=source('app/ProcurementWorkspace.tsx');
  assert.match(ui,/totalQuantity>0/);
  assert.match(ui,/!listLoading&&!listError&&!data\?\.items\.length/);
- assert.match(ui,/\[query,status,page,refresh\]\)/);
+ assert.match(ui,/\[query,status,page,refresh,initialOrderId\]\)/);
+ assert.match(ui,/setListError\(e instanceof Error\?e.message:/);
 });
 test('governance uses a safe API response parser',()=>{
  assert.match(source('app/EnterpriseGovernanceWorkspace.tsx'),/readApiJson<T>\(response,'Operação empresarial indisponível\.'/);
