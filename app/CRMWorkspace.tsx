@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import CommercialActivityWorkbench from './components/enterprise/CommercialActivityWorkbench';
+import {requireCrmReceipt} from '../lib/domain/crm-receipt';
 import { ArrowRight, CheckCircle2, CircleAlert, Plus, RefreshCw, Search, Users, X } from 'lucide-react';
 
 type Lead = {
@@ -170,16 +171,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
         const message=result.error||'O comando não foi confirmado.';
         throw new Error(diagnosticDetails?`${message} (Diagnóstico HML: ${diagnosticDetails}).`:message);
       }
-      const action=String(payload.action??'');
-      const candidate=payload.lead??payload.opportunity;
-      const createdId=candidate&&typeof candidate==='object'&&'id' in candidate?String(candidate.id):undefined;
-      const targetId=action==='createDraftProposal'?String(payload.proposalId??''):
-        createdId??String(payload.leadId??payload.opportunityId??'');
-      const receipt=result.result;
-      if(!receipt||receipt.id!==targetId||receipt.action!==action||
-         !receipt.state||!receipt.resourceType||!Number.isSafeInteger(receipt.rowVersion)||
-         receipt.rowVersion<1)
-        throw Error('O servidor não retornou um recibo transacional verificável. Repita a mesma operação para confirmar o resultado.');
+      const receipt=requireCrmReceipt(payload,result.result);
       setAttempt(null);
       await load();
       setNotice({message:'Operação confirmada: '+receipt.resourceType+' '+receipt.id.slice(0,8)+' · '+receipt.state+' · versão '+receipt.rowVersion+'.',error:false});
