@@ -8,7 +8,7 @@ type Props={
  page:string;
  description?:string;
  navigate:(module:string)=>void;
- children:ReactNode;
+ children?:ReactNode;
 };
 
 /**
