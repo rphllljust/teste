@@ -40,6 +40,15 @@ test('approved cost center dimensions follow real balanced journal, reversal and
  const owned=await pool.query(`SELECT l.cost_center_id,l.debit,l.credit FROM journal_lines l WHERE l.entry_id=$1 ORDER BY l.debit DESC`,[journalId]);
  assert.equal(owned.rowCount,2);assert.equal(owned.rows[0].cost_center_id,cId);
  assert.equal(owned.rows[0].debit,125000);
+ // An unposted journal can hold staged dimension lines, but must never
+ // inflate the booked cost-center debit/credit totals or journal count.
+ const draftId=randomUUID();
+ await pool.query(`INSERT INTO journal_entries(id,effective_date,source_reference,description,status,
+    expected_count,created_at,actor_id,request_hash,correlation_id)
+    VALUES($1,'2096-04-05','CI-UNPOSTED-CENTER','Draft must not affect ledger','draft',1,$2,$3,'ci-draft',$4)`,
+  [draftId,now,owner,randomUUID()]);
+ await pool.query(`INSERT INTO journal_lines(id,entry_id,account_id,debit,credit,cost_center_id)
+    VALUES($1,$2,$3,75000,0,$4)`,[randomUUID(),draftId,a,cId]);
  const page=await getCenter(setTestIdentity(new Request('http://localhost/api/accounting/cost-centers'),owner));
  assert.equal(page.status,200,JSON.stringify(await page.clone().json()));
  const output=(await page.json()) as {items:Array<{id:string;debitScaled:string;creditScaled:string;journalCount:number}>};
@@ -61,6 +70,13 @@ test('approved cost center dimensions follow real balanced journal, reversal and
  const mirrored=await pool.query('SELECT debit,credit,cost_center_id FROM journal_lines WHERE entry_id=$1 ORDER BY credit DESC',[reversedBody.resource.id]);
  assert.equal(mirrored.rowCount,2);assert.equal(mirrored.rows[0].credit,125000);
  assert.equal(mirrored.rows[0].cost_center_id,cId);
+ const afterReversal=await getCenter(setTestIdentity(new Request('http://localhost/api/accounting/cost-centers'),owner));
+ assert.equal(afterReversal.status,200);
+ const reversedTotals=(await afterReversal.json()) as {items:Array<{id:string;debitScaled:string;creditScaled:string;journalCount:number}>};
+ const centerTotals=reversedTotals.items.find(x=>x.id===cId);
+ assert.equal(centerTotals?.debitScaled,'125000','draft does not inflate booked debit');
+ assert.equal(centerTotals?.creditScaled,'125000','reversal preserves cost-center dimension');
+ assert.equal(centerTotals?.journalCount,2,'only original + reversal are posted');
  const before=(await pool.query('SELECT COUNT(*)::int n FROM accounting_cost_center_events WHERE cost_center_id=$1',[cId])).rows[0].n;
  assert.equal(before,3);
  await assert.rejects(pool.query('DELETE FROM accounting_cost_center_events WHERE cost_center_id=$1',[cId]),

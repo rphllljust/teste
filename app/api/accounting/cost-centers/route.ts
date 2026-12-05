@@ -24,14 +24,21 @@ export async function GET(request:Request){
   const result=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
    const n=await q('SELECT COUNT(*)::int n FROM accounting_cost_centers WHERE owner_id=$1',[ctx!.actorId]);
+   // Only posted journals contribute to balances. Draft journal lines are
+   // deliberately excluded and tenant ownership is enforced on the journal.
    const lines=await q(`SELECT c.id,c.code,c.name,c.status,c.row_version AS "rowVersion",
-    c.created_at AS "createdAt",COALESCE(SUM(l.debit),0)::text AS "debitScaled",
-    COALESCE(SUM(l.credit),0)::text AS "creditScaled",
-    COUNT(DISTINCT j.id)::int AS "journalCount"
+    c.created_at AS "createdAt",COALESCE(p.debit_scaled,0)::text AS "debitScaled",
+    COALESCE(p.credit_scaled,0)::text AS "creditScaled",
+    COALESCE(p.journal_count,0)::int AS "journalCount"
     FROM accounting_cost_centers c
-    LEFT JOIN journal_lines l ON l.cost_center_id=c.id
-    LEFT JOIN journal_entries j ON j.id=l.entry_id AND j.actor_id=c.owner_id AND j.status='posted'
-    WHERE c.owner_id=$1 GROUP BY c.id,c.code,c.name,c.status,c.row_version,c.created_at
+    LEFT JOIN LATERAL (
+      SELECT SUM(l.debit) AS debit_scaled,SUM(l.credit) AS credit_scaled,
+        COUNT(DISTINCT j.id)::int AS journal_count
+      FROM journal_lines l
+      JOIN journal_entries j ON j.id=l.entry_id AND j.actor_id=c.owner_id AND j.status='posted'
+      WHERE l.cost_center_id=c.id
+    ) p ON TRUE
+    WHERE c.owner_id=$1
     ORDER BY c.code,c.id LIMIT 25 OFFSET $2`,[ctx!.actorId,(page-1)*25]);
    return {items:lines.rows,total:Number(n.rows[0]?.n??0)};
   });
