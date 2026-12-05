@@ -79,6 +79,7 @@ function fixture(options={}){
     const [area,,shape]=domain;
     if(options.corruptDomain===area)return asJson({broken:true});
     if(shape==='crm')return asJson({leads:[],opportunities:[],clients:[]});
+    if(shape==='orders')return asJson({orders:[],pageInfo:{page:1,limit:50,total:0,hasMore:false}});
     if(shape==='metrics')return asJson({metrics:['receivables.outstanding','receivables.overdue','payables.outstanding','payables.overdue']
       .map(metricId=>({metricId,status:'available',count:0,value:'0'}))});
     if(shape==='integrity')return asJson({readOnly:true,status:options.integrityWarnings?'WARNINGS_OPEN':'NO_DETECTED_MISMATCHES',
@@ -167,6 +168,10 @@ test('malformed domain JSON is rejected, not counted as an empty portfolio',asyn
 });
 
 test('financial, integrity, pagination and CRM projections reject wrong shapes',()=>{
+  assert.equal(evaluateDomain('orders',{orders:[],pageInfo:{page:1,limit:50,total:0,hasMore:false}}).result,'APROVADO');
+  assert.equal(evaluateDomain('orders',{items:[],pageInfo:{page:1,limit:50,total:0,hasMore:false}}).result,'REPROVADO');
+  assert.equal(evaluateDomain('orders',{orders:[{id:order,status:'DRAFT'}],pageInfo:{page:1,limit:50,total:1,hasMore:false}}).result,'APROVADO');
+  assert.equal(evaluateDomain('orders',{orders:[{id:order,status:'DRAFT'}],pageInfo:{page:1,limit:50,total:0,hasMore:false}}).result,'REPROVADO');
   assert.equal(evaluateDomain('items',{items:[{}],total:0}).result,'REPROVADO');
   assert.equal(evaluateDomain('items',{items:[],total:0}).result,'APROVADO');
   assert.equal(evaluateDomain('integrity',{readOnly:false,findings:[]}).result,'REPROVADO');
