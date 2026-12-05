@@ -139,54 +139,25 @@ jobs:
           import { Pool } from 'pg';
           const pool = new Pool({connectionString:process.env.DATABASE_URL});
           const r = await pool.query("SELECT id,COUNT(*)::int AS n FROM _cisne_schema_migrations GROUP BY id ORDER BY id");
-          const expected = [
-            '0000_salty_lilith',
-            '0001_native_crm',
-            '0002_crm_proposal_origin',
-            '0003_finance_audit',
-            '0003_nextcrm_document_bridge',
-            '0004_cash_transfers',
-            '0005_finance_period_closes',
-            '0006_professionals',
-            '0007_assets',
-            '0008_inventory_ledger',
-            '0009_workflow_approvals',
-            '0010_resource_allocations',
-            '0011_inventory_consumption',
-            '0012_field_service_measurements',
-            '0013_workflow_business_commands',
-            '0014_manual_fiscal_documents', '0015_fiscal_bigint_integrity',
-            '0016_field_service_measurement_lifecycle',
-            '0017_enterprise_tenancy_foundation',
-            '0018_accounting_invoice_links',
-            '0019_native_invoice_posting_rules',
-            '0020_receivable_cash_ledger',
-            '0021_chart_accounts_tenant_unique',
-            '0022_native_payable_accounting',
-            '0023_procurement_supplier_three_way_match',
-            '0024_enterprise_owner_query_indexes',
-            '0025_controlling_budgets',
-            '0025_finance_payment_runs',
-            '0026_bank_assisted_match_batches',
-            '0027_finance_collection_cases',
-            '0028_enterprise_project_cost_allocations',
-            '0029_enterprise_os_work_packages',
-            '0030_enterprise_external_references',
-            '0031_enterprise_external_reference_review',
-            '0032_enterprise_cnae_activities',
-            '0033_cisne_dual_owner_declarations',
-            '0034_service_need_to_execution',
-            '0035_service_ops_enterprise_commercial_field',
-            '0036_cisne_individual_auth_and_evidence',
-            '0037_service_plan_revision_and_acceptance',
-            '0038_service_measurement_finance_bridge',
-            '0039_service_material_catalog_binding',
-            '0040_service_enterprise_execution_and_supply',
-          '0041_mrp_approval_revocation',
-          '0042_cash_transfer_reversal_dates',
-          ];
-          if (r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
-              r.rows.some((x, i) => x.id !== expected[i])) process.exitCode=1;
+          // The canonical manifest is already source-reviewed and checked for
+          // immutable historical prefix by the document-first restore rehearsal.
+          // Compare the live PostgreSQL ledger with ALL active migrations,
+          // instead of a stale, hardcoded manifest ending at 0042.
+          const {readFileSync}=await import('node:fs');
+          const {existsSync}=await import('node:fs');
+          const source=readFileSync('scripts/migrate-postgres.mjs','utf8');
+          const active=[...source.matchAll(/\{\s*id:\s*'([^']+)',\s*file:\s*'([^']+)'\s*\}/g)];
+          const ids=active.map(m=>m[1]);
+          if(!ids.length||new Set(ids).size!==ids.length ||
+              active.some(m=>!/^\.\.\/drizzle-pg\/[0-9]{4}_[a-z0-9_]+\.sql$/.test(m[2]) ||
+                !existsSync('drizzle-pg/'+m[2].split('/').at(-1)))) {
+            throw new Error('NO_GO:INVALID_MIGRATION_MANIFEST');
+          }
+          const expected=ids.sort();
+          if(r.rows.length !== expected.length || r.rows.some(x => x.n !== 1) ||
+              r.rows.some((x, i) => x.id !== expected[i])) {
+            throw new Error('NO_GO:ACTUAL_POSTGRES_MIGRATION_LEDGER_MISMATCH');
+          }
           await pool.end();
           JS
       - name: Test NextCRM OS ownership against real ephemeral PostgreSQL
