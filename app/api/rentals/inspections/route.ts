@@ -10,18 +10,20 @@ export async function GET(request:Request){
  let ctx:RequestContext|undefined;
  try{
   ctx=requestContext(request);
-  const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1');
-  if(!Number.isSafeInteger(page)||page<1||page>10000||[...qs.keys()].some(k=>k!=='page'))
+  const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1'),sourceId=qs.get('rentalId');
+  if(!Number.isSafeInteger(page)||page<1||page>10000||(sourceId!==null&&!uuid.safeParse(sourceId).success)||[...qs.keys()].some(k=>!['page','rentalId'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Página inválida.');
   const results=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const total=await q('SELECT COUNT(*)::int n FROM rental_inspections WHERE owner_id=$1',[ctx!.actorId]);
+   const bind=sourceId?[ctx!.actorId,sourceId]:[ctx!.actorId];
+   const where=sourceId?' AND rental_id=$2':'';
+   const total=await q('SELECT COUNT(*)::int n FROM rental_inspections WHERE owner_id=$1'+where,bind);
    const rows=await q(`SELECT i.id,i.rental_id AS "rentalId",r.order_id AS "orderId",
      r.contract_id AS "contractId",i.stage,i.condition,i.notes,
      i.damage_estimate_scaled::text AS "damageEstimateScaled",
      i.meter_milli::text AS "meterMilli",i.created_at AS "createdAt"
      FROM rental_inspections i JOIN rental_jobs r ON r.id=i.rental_id AND r.owner_id=i.owner_id
-     WHERE i.owner_id=$1 ORDER BY i.created_at DESC,i.id DESC LIMIT 25 OFFSET $2`,[ctx!.actorId,(page-1)*25]);
+     WHERE i.owner_id=$1${where} ORDER BY i.created_at DESC,i.id DESC LIMIT 25 OFFSET ${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(total.rows[0]?.n??0)};
   });
   return respond({...results,pageInfo:{page,pageSize:25,total:results.total,hasMore:page*25<results.total},

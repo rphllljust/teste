@@ -11,17 +11,19 @@ export async function GET(request:Request){
  let ctx:RequestContext|undefined;
  try{
   ctx=requestContext(request);
-  const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1');
-  if(!Number.isSafeInteger(page)||page<1||page>10000||[...qs.keys()].some(k=>k!=='page'))
+  const qs=new URL(request.url).searchParams,page=Number(qs.get('page')??'1'),sourceId=qs.get('transportId');
+  if(!Number.isSafeInteger(page)||page<1||page>10000||(sourceId!==null&&!uuid.safeParse(sourceId).success)||[...qs.keys()].some(k=>!['page','transportId'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Página inválida.');
   const result=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const n=await q('SELECT COUNT(*)::int n FROM transport_occurrences WHERE owner_id=$1',[ctx!.actorId]);
+   const bind=sourceId?[ctx!.actorId,sourceId]:[ctx!.actorId];
+   const where=sourceId?' AND transport_id=$2':'';
+   const n=await q('SELECT COUNT(*)::int n FROM transport_occurrences WHERE owner_id=$1'+where,bind);
    const rows=await q(`SELECT x.id,x.transport_id AS "transportId",t.order_id AS "orderId",
     x.kind,x.severity,x.description,x.estimated_cost_scaled::text AS "estimatedCostScaled",
     x.job_version AS "jobVersion",x.created_at AS "createdAt"
     FROM transport_occurrences x JOIN transport_jobs t ON t.id=x.transport_id AND t.owner_id=x.owner_id
-    WHERE x.owner_id=$1 ORDER BY x.created_at DESC,x.id DESC LIMIT 25 OFFSET $2`,[ctx!.actorId,(page-1)*25]);
+    WHERE x.owner_id=$1${where} ORDER BY x.created_at DESC,x.id DESC LIMIT 25 OFFSET ${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.n??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total},

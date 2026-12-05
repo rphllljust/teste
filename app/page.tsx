@@ -1686,7 +1686,7 @@ function HomeView() {
           ) : page === "Profissionais" ? (
             <ProfessionalsWorkspace />
           ) : page === "Frota e ativos" ? (
-            <AssetsWorkspace />
+            <AssetsWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Field Service Cockpit" ? (
             <FieldServiceCockpit
               onNavigate={navigate}

@@ -9,7 +9,7 @@ type Transport={id:string;orderId:string;vehicleId:string;driverId:string;origin
  odometerStartMilli:string|null;odometerEndMilli:string|null;executionEntryId:string|null;operationalCostScaled:string|null};
 type Inspection={id:string;rentalId:string;stage:string;condition:string;notes:string;damageEstimateScaled:string;createdAt:string};
 type Occurrence={id:string;transportId:string;kind:string;severity:string;description:string;createdAt:string};
-type Selectable={id:string;title?:string;name?:string;code?:string;reference?:string;status:string;category?:string};
+type Selectable={id:string;title?:string;name?:string;code?:string;reference?:string;status:string;category?:string;kind?:string};
 type Page<T>={items:T[];orders?:T[];pageInfo:{hasMore:boolean;total?:number}};
 type Receipt={ok?:boolean;resource?:{id:string};executionEntryId?:string};
 const money4=(value:string)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value)/10000);
@@ -172,7 +172,7 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
      <label>Tarifa por hora (R$)<input name="hourlyRate" required inputMode="decimal" placeholder="50,0000"/></label></>}
     {action==='schedule'&&<><label>Veículo<select name="vehicleId" required defaultValue="">
      <option value="" disabled>Selecione veículo</option>
-     {assets.filter(a=>a.status==='active').map(a=><option value={a.id} key={a.id}>{a.code} · {a.name}</option>)}</select></label>
+     {assets.filter(a=>a.status==='active'&&a.kind==='vehicle').map(a=><option value={a.id} key={a.id}>{a.code} · {a.name}</option>)}</select></label>
      <label>Motorista<select name="driverId" required defaultValue="">
      <option value="" disabled>Selecione responsável</option>
      {drivers.filter(d=>d.status==='active').map(d=><option value={d.id} key={d.id}>{d.name??d.id}</option>)}</select></label>
