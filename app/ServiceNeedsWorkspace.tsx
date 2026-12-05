@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
+import {readApiJson} from '../lib/api/client-response';
 import ServiceNeedsCommercialPanel,{type Commercial,type Request as AdditionalRequest} from './ServiceNeedsCommercialPanel';
 import ServiceNeedEmployeeFieldPanel from './ServiceNeedEmployeeFieldPanel';
 import ServiceNeedsReadinessPanel from './ServiceNeedsReadinessPanel';
@@ -27,9 +28,7 @@ type InboxItem={assignmentId:string;needId:string;orderId:string|null;clientName
 const uuid=()=>crypto.randomUUID();
 async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
  const response=await fetch(url,{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
- const parsed=await response.json() as T&{error?:string};
- if(!response.ok)throw new Error(parsed.error||'Operação indisponível.');
- return parsed;
+ return readApiJson<T>(response,'Operação indisponível.');
 }
 export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:'needs'|'inbox';onOpenOrder?:(id:string)=>void}){
  const [tenants,setTenants]=useState<Tenant[]>([]);
@@ -106,21 +105,30 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   return()=>{live=false;controller.abort();};
  },[tenantId,mode,revision,page,appliedSearch]);
  useEffect(()=>{
-  if(!selected||!tenantId){return;}
+  const controller=new AbortController();
   let live=true;
-  void api<Detail>('/api/enterprise/tenants/'+encodeURIComponent(tenantId)+'/service-needs/'+encodeURIComponent(selected))
+  setDetail(null);setAssignmentCandidates(null);
+  if(!selected||!tenantId)return()=>{live=false;controller.abort();};
+  const root='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
+  void api<Detail>(root+'/service-needs/'+encodeURIComponent(selected),undefined,controller.signal)
    .then(async x=>{
-    if(!live)return;
+    if(!live||controller.signal.aborted)return;
+    if(x.need?.id!==selected||!Array.isArray(x.events))
+     throw Error('Detalhe da necessidade divergente ou incompleto.');
     setDetail(x);
     if(x.need.status==='released'&&mode==='needs'){
      try{
       const candidates=await api<{employees:{actorId:string;loginHandle:string;professionalId:string|null}[]}>(
-       '/api/enterprise/tenants/'+encodeURIComponent(tenantId)+'/employee-links');
-      if(live)setAssignmentCandidates(candidates);
-     }catch(e){if(live)setError(e instanceof Error?e.message:'Candidatos indisponíveis.');}
+       root+'/employee-links',undefined,controller.signal);
+      if(!Array.isArray(candidates.employees))throw Error('Candidatos retornados em formato inválido.');
+      if(live&&!controller.signal.aborted)setAssignmentCandidates(candidates);
+     }catch(e){if(live&&!controller.signal.aborted)
+      setError(e instanceof Error?e.message:'Candidatos indisponíveis.');}
     }
-   }).catch(e=>{if(live)setError((e as Error).message);});
-  return()=>{live=false;};
+   }).catch(e=>{if(live&&!controller.signal.aborted){
+    setDetail(null);setError(e instanceof Error?e.message:'Necessidade indisponível.');
+   }});
+  return()=>{live=false;controller.abort();};
  },[tenantId,selected,revision,mode]);
  const submit=async(url:string,body:object,success:string):Promise<boolean>=>{
   if(transactionPending.current)return false;

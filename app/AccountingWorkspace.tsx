@@ -32,7 +32,7 @@ export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:stri
  const [accounts,setAccounts]=useState<Account[]>([]),[entries,setEntries]=useState<Entry[]>([]),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[creatingAccount,setCreatingAccount]=useState(false),[creatingEntry,setCreatingEntry]=useState(false),[saving,setSaving]=useState(false),[accountKey,setAccountKey]=useState(''),[entryKey,setEntryKey]=useState(''),[lines,setLines]=useState<Row[]>([]),[detail,setDetail]=useState<{entry:Entry;lines:JournalLine[]}|null>(null),[reversing,setReversing]=useState<{key:string;originalId:string}|null>(null);
  const load=useCallback(async()=>{
   listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
-  setLoading(true);setError('');
+  setLoading(true);setError('');setAccounts([]);setEntries([]);setHasMore(false);
   try{
    const [ar,jr]=await Promise.all([
     fetch('/api/accounting/accounts',{signal:controller.signal,cache:'no-store'}),
@@ -41,9 +41,14 @@ export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:stri
    const a=await readAccountingJson<{items:Account[];error?:string}>(ar);
    const j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);
    if(!ar.ok||!jr.ok)throw new Error(a.error??j.error??'Consulta contábil indisponível.');
+   if(!Array.isArray(a.items)||!Array.isArray(j.items)||typeof j.pageInfo?.hasMore!=='boolean')
+    throw Error('Carteira contábil incompleta ou divergente.');
    if(controller.signal.aborted)return;
    setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);
-  }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Contabilidade indisponível.');}
+  }catch(e){if(!controller.signal.aborted){
+    setAccounts([]);setEntries([]);setHasMore(false);
+    setError(e instanceof Error?e.message:'Contabilidade indisponível.');
+   }}
   finally{if(!controller.signal.aborted)setLoading(false);}
  },[page]);
  useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>{clearTimeout(t);listRequest.current?.abort();};},[load]);
