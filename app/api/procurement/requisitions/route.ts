@@ -101,6 +101,16 @@ export async function POST(request:Request){
     if(!locked.rowCount)throw new ApiError(404,'NOT_FOUND','Requisição indisponível.');
     const row=locked.rows[0],oldVersion=Number(row.row_version);
     if(oldVersion!==p.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','Requisição mudou.');
+    // A requisition must not authorize new purchasing after the originating
+    // service order has closed. Lock the OS row so closure cannot race approval
+    // or conversion to a supplier order in another transaction.
+    if((p.action==='approve'||p.action==='convert')&&row.service_order_id){
+     const source=await db('SELECT status FROM service_orders WHERE id=$1 AND owner_id=$2 FOR SHARE',
+      [row.service_order_id,ctx!.actorId]);
+     if(!source.rowCount||['completed','cancelled'].includes(String(source.rows[0].status)))
+      throw new ApiError(409,'SERVICE_ORDER_CLOSED',
+       'A OS vinculada foi encerrada; a requisição não pode autorizar nova compra.');
+    }
     if(p.action==='approve'){
      if(row.status!=='draft')throw new ApiError(409,'INVALID_STATE','Somente rascunhos podem ser aprovados.');
      await db(`UPDATE purchase_requisitions SET status='approved',approved_by=$2,

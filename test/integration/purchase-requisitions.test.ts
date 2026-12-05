@@ -45,9 +45,23 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM purchase_requisition_lines WHERE requisition_id=$1',[requisition])).rows[0].n,2);
  assert.equal((await send({...data,key:randomUUID(),id:randomUUID()},foreign)).status,404);
  assert.equal((await send({action:'approve',key:randomUUID(),id:requisition,expectedVersion:1},foreign)).status,404);
+ // The OS state is a transactional precondition, not a one-time snapshot
+ // stored at requisition creation. An already-closed OS must block approval.
+ await pool.query("UPDATE service_orders SET status='completed' WHERE id=$1",[os]);
+ const blockedApproval=await send({action:'approve',key:randomUUID(),id:requisition,expectedVersion:1});
+ assert.equal(blockedApproval.status,409,'closed OS must block requisition approval');
+ assert.equal((await pool.query('SELECT status,row_version FROM purchase_requisitions WHERE id=$1',[requisition])).rows[0].status,'draft');
+ await pool.query("UPDATE service_orders SET status='authorized' WHERE id=$1",[os]);
  const approved=await send({action:'approve',key:randomUUID(),id:requisition,expectedVersion:1});
  assert.equal(approved.status,200,JSON.stringify(await approved.clone().json()));
  const convert={action:'convert',key:randomUUID(),id:requisition,expectedVersion:2,purchaseOrderId:po};
+ // OS closure between approval and PO conversion must also fail atomically.
+ await pool.query("UPDATE service_orders SET status='completed' WHERE id=$1",[os]);
+ const blockedConversion=await send(convert);
+ assert.equal(blockedConversion.status,409,'closed OS must block PO conversion');
+ assert.equal((await pool.query('SELECT status FROM purchase_requisitions WHERE id=$1',[requisition])).rows[0].status,'approved');
+ assert.equal((await pool.query('SELECT COUNT(*)::int n FROM supplier_purchase_orders WHERE id=$1',[po])).rows[0].n,0);
+ await pool.query("UPDATE service_orders SET status='authorized' WHERE id=$1",[os]);
  const [converted,replayed]=await Promise.all([send(convert),send(convert)]);
  assert.deepEqual([converted.status,replayed.status],[200,200]);
  const conversion=(await converted.json()) as {purchaseOrderId:string;purchaseTotalScaled:string};
