@@ -240,3 +240,48 @@ test('a PO with rejected physical units cannot generate a payable even if status
  assert.equal((await expect(result,409,'rejected quantity')).code,'THREE_WAY_RECEIPT_MISMATCH');
  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM procurement_supplier_invoices WHERE order_id=$1',[rejectedOrderId])).rows[0].n,0);
 });
+
+
+test('concurrent identical physical receipts replay one durable fact without duplicate inventory or PO version',async()=>{
+ const batchOrder=randomUUID(),batchLine=randomUUID(),key=randomUUID();
+ await postOrder(batchOrder,[{id:batchLine,itemId:itemA,quantity:'2',unitPrice:'3.00'}]);
+ const route={params:Promise.resolve({id:batchOrder})};
+ const payload={key,version:2,reference:'CI-CONCURRENT-RECEIPT',lines:[
+  {lineId:batchLine,accepted:'2',rejected:'0'},
+ ]};
+ const call=(who:string,input:object)=>receive(req(who,'/api/procurement/'+batchOrder+'/receipts',input),route);
+ const repeatedLine=await call(actor,{...payload,key:randomUUID(),lines:[...payload.lines,...payload.lines]});
+ assert.equal(repeatedLine.status,400,'duplicated physical line is not an independent receipt');
+ const overflow=await call(actor,{...payload,key:randomUUID(),lines:[
+  {lineId:batchLine,accepted:'999999999',rejected:'0'}]});
+ assert.equal(overflow.status,400,'out-of-range physical quantity rejected before SQL mutation');
+ const before=await pool.query('SELECT row_version,status FROM supplier_purchase_orders WHERE id=$1',[batchOrder]);
+ assert.deepEqual(before.rows[0],{row_version:2,status:'approved'});
+ const simultaneous=await Promise.all([call(actor,payload),call(actor,payload)]);
+ const codes=simultaneous.map(x=>x.status).sort((a,b)=>a-b);
+ assert.deepEqual(codes,[200,201],JSON.stringify(await Promise.all(simultaneous.map(x=>x.clone().json()))));
+ const again=await call(actor,payload);
+ assert.equal(again.status,200);
+ assert.equal((await again.json() as {replayed:boolean}).replayed,true);
+ const divergent=await call(actor,{...payload,reference:'DIVERGENT-KEY-REUSE'});
+ assert.equal(divergent.status,409);
+ const foreign=await call(outsider,payload);
+ assert.equal(foreign.status,409,'foreign actor cannot replay the owners receipt key');
+ const physical=await pool.query(
+  'SELECT COUNT(*)::int AS n,COALESCE(SUM(l.accepted_quantity),0)::bigint AS qty '+
+  'FROM procurement_receipt_lines l JOIN procurement_receipts r ON r.id=l.receipt_id WHERE r.order_id=$1',
+  [batchOrder]);
+ assert.equal(physical.rows[0].n,1);
+ assert.equal(String(physical.rows[0].qty),'2000');
+ const stock=await pool.query(
+  'SELECT COUNT(*)::int AS n,COALESCE(SUM(delta),0)::bigint AS qty FROM inventory_movements WHERE procurement_order_id=$1',
+  [batchOrder]);
+ assert.equal(stock.rows[0].n,1);
+ assert.equal(String(stock.rows[0].qty),'2000');
+ const receiptEvents=await pool.query(
+  "SELECT COUNT(*)::int AS n FROM procurement_commands WHERE entity_id=$1 AND command='receive'",
+  [batchOrder]);
+ assert.equal(receiptEvents.rows[0].n,1,'only one persisted receipt command');
+ const after=await pool.query('SELECT status,row_version FROM supplier_purchase_orders WHERE id=$1',[batchOrder]);
+ assert.deepEqual(after.rows[0],{status:'received',row_version:3});
+});
