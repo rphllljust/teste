@@ -57,7 +57,7 @@ export default function StagingLogin(){
     <h1>Acessar o CISNE ERP</h1>
     <p>Identificação exigida para consultar operações, empresas e documentos autorizados.</p>
    </div>
-   {configured===null?<p role="status" aria-live="polite" className="cisne-hml-login-status">Verificando disponibilidade do serviço de autenticação…</p>:
+   {configured===null?<p role="status" aria-live="polite" className="cisne-hml-login-status">Verificando disponibilidade da autenticação individual…</p>:
     configured===false?<div className="cisne-hml-login-status" role="status">
      <strong>Login não disponível neste ambiente</strong>
      <p>Solicite ao administrador a configuração da autenticação de homologação.</p>
