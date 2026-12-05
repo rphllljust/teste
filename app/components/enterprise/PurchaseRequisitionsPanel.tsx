@@ -10,7 +10,22 @@ type Req={id:string;orderId:string|null;supplierId:string;reference:string;justi
 type Detail={requisition:Req;lines:Array<{id:string;itemId:string;sku:string;name:string;
  quantityMilli:number;unitPriceScaled:number}>;history:Array<{id:string;action:string;rowVersion:number;
  reason:string|null;createdAt:string}>;pageInfo:{hasMore:boolean;page:number}};
-type Page={items:Req[];pageInfo:{hasMore:boolean;total:number}};
+type Page={items:Req[];pageInfo:{page:number;pageSize:number;hasMore:boolean;total:number}};
+/** Reject malformed or cross-page list projections instead of presenting false empty states. */
+export function validateRequisitionPage(value:unknown,page:number):value is Page {
+ const report=value as Partial<Page>|null;
+ if(!report||!Array.isArray(report.items)||!report.pageInfo)return false;
+ const info=report.pageInfo;
+ if(info.page!==page||info.pageSize!==25||!Number.isSafeInteger(info.total)||info.total<0||
+  typeof info.hasMore!=='boolean'||report.items.length>25||report.items.length>info.total)return false;
+ if(info.hasMore!==(info.page*info.pageSize<info.total))return false;
+ return report.items.every(row=>row&&typeof row.id==='string'&&!!row.id&&
+  typeof row.reference==='string'&&Number.isSafeInteger(row.rowVersion)&&row.rowVersion>0&&
+  ['draft','approved','converted','cancelled'].includes(row.status));
+}
+export function selectableRequisitionOrder(status:string):boolean {
+ return !['completed','cancelled'].includes(status.toLowerCase());
+}
 type Row={id:string;itemId:string;quantity:string;price:string};
 const blank=():Row=>({id:crypto.randomUUID(),itemId:'',quantity:'',price:''});
 function scaled(s:string,factor:number){
@@ -45,13 +60,27 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
  const [decision,setDecision]=useState<'approve'|'reject'|null>(null),[reason,setReason]=useState('');
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [orders,setOrders]=useState<Array<{id:string;title:string;status:string}>>([]);
+ const [ordersIssue,setOrdersIssue]=useState('');
  const reload=useCallback(async(signal?:AbortSignal)=>{
-  const [r,o]=await Promise.all([enterpriseApi<Page>('/api/procurement/requisitions?'+new URLSearchParams({page:String(page),status,q:search}),{signal}),
-   enterpriseApi<{items:Array<{id:string;title:string;status:string}>}>('/api/orders?page=1&pageSize=50',{signal})]);
-  if(!signal?.aborted){setData(r);setOrders(o.items);}
+  const [requisitions,orderList]=await Promise.allSettled([
+   enterpriseApi<unknown>('/api/procurement/requisitions?'+new URLSearchParams({page:String(page),status,q:search}),{signal}),
+   enterpriseApi<{items:Array<{id:string;title:string;status:string}>}>('/api/orders?page=1&pageSize=50',{signal}),
+  ]);
+  if(signal?.aborted)return;
+  if(requisitions.status==='rejected')throw requisitions.reason;
+  if(!validateRequisitionPage(requisitions.value,page))
+   throw Error('Página de requisições inválida ou divergente. Nenhum documento será presumido.');
+  setData(requisitions.value);
+  if(orderList.status==='fulfilled'&&Array.isArray(orderList.value?.items)){
+   setOrders(orderList.value.items);
+   setOrdersIssue('');
+  }else{
+   setOrders([]);
+   setOrdersIssue('A consulta de ordens vinculáveis falhou. Requisições disponíveis continuam acessíveis, mas a seleção de OS está indisponível.');
+  }
  },[page,status,search]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
-  void reload(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Requisições indisponíveis.');})
+  void reload(c.signal).catch(e=>{if(!c.signal.aborted){setData(null);setError(e instanceof Error?e.message:'Requisições indisponíveis.');}})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});return()=>c.abort();
  },[reload,revision]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;
@@ -112,7 +141,7 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
     <option value="cancelled">Rejeitadas/canceladas</option></select></label>
     <button type="button" className="secondary" disabled={busy} onClick={()=>setRevision(n=>n+1)}>Atualizar</button></div>
   {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {loading?<p role="status">Consultando requisições…</p>:!data?.items.length?<p>Nenhuma requisição para os filtros atuais.</p>:
+  {loading?<p role="status">Consultando requisições…</p>:!data?null:!data.items.length?<p>Nenhuma requisição para os filtros atuais.</p>:
    data.items.map(r=><article className="event-row" key={r.id}>
     <button type="button" className="text-button" onClick={()=>{setSelected(r.id);setDecision(null);}}>
      {r.reference} · {r.status}</button>
@@ -146,8 +175,9 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
    <label>Referência<input name="reference" required minLength={3} maxLength={160}/></label>
    <label>Fornecedor ativo<select name="supplierId" required defaultValue=""><option value="" disabled>Selecione</option>
     {suppliers.map(s=><option value={s.id} key={s.id}>{s.legalName}</option>)}</select></label>
-   <label>OS vinculada (opcional)<select name="orderId"><option value="">Sem OS vinculada</option>
-    {orders.filter(o=>!['completed','cancelled'].includes(o.status)).map(o=><option value={o.id} key={o.id}>{o.title}</option>)}</select></label>
+   {ordersIssue&&<p className="form-error" role="alert">{ordersIssue}</p>}
+   <label>OS vinculada (opcional)<select name="orderId" disabled={!!ordersIssue}><option value="">Sem OS vinculada</option>
+    {orders.filter(o=>selectableRequisitionOrder(o.status)).map(o=><option value={o.id} key={o.id}>{o.title}</option>)}</select></label>
    <label>Data necessária<input type="date" name="expectedOn" required/></label>
    <label>Justificativa<textarea name="justification" required minLength={8} maxLength={1000}/></label>
    <h4>Itens e quantidades autorizáveis</h4>
