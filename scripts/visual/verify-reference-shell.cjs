@@ -10,7 +10,7 @@ const host=process.env.CISNE_HML_ORIGIN||'https://cisne-web-staging-staging.up.r
 const output='artifacts/cisne-reference-visual';
 fs.mkdirSync(output,{recursive:true});
 const viewports=[{width:1700,height:900},{width:1440,height:900},{width:1024,height:800},{width:820,height:850},{width:390,height:850}];
-const modules=['Visão operacional','Resource Planning Board','CRM e Vendas','Clientes e propostas','Propostas e PO','Frota e ativos','Profissionais','Faturamento','Fluxo de caixa','Tesouraria','Contas a pagar','Lotes de pagamentos','Cobrança e inadimplência','Caixa e conciliação','Fiscal e tributos','Contabilidade','Razão contábil','Fechamentos'];
+const modules=['Visão operacional','Dossiês empresariais','Field Service Cockpit','Necessidades de serviço','Visão financeira','Resource Planning Board','CRM e Vendas','Clientes e propostas','Propostas e PO','Frota e ativos','Profissionais','Faturamento','Fluxo de caixa','Tesouraria','Contas a pagar','Lotes de pagamentos','Cobrança e inadimplência','Caixa e conciliação','Fiscal e tributos','Contabilidade','Razão contábil','Fechamentos'];
 const errors=[],results=[];
 const slug=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').toLowerCase();
 const measure=(page,ref)=>page.evaluate(reference=>{
@@ -131,6 +131,33 @@ function check(a,b,width){
        state.falsePreflight||state.falseTotals||state.missingTransactions||state.deadLinks||
        !['rgba(0, 0, 0, 0)','transparent'].includes(state.sectionBg)){
      errors.push({module:name,reason:'Resource Planning reference shell/state invariant',state});
+    }
+    results.push({module:name,state});
+   }
+
+   const domainRefs={
+    'Dossiês empresariais':{root:'.enterprise-dossier-reference',metrics:'.enterprise-dossier-metrics > div',tabs:'.enterprise-dossier-tabs button'},
+    'Necessidades de serviço':{root:'.enterprise-governance-embedded',metrics:'.cisne-needs-kpi-band > div'},
+    'Visão financeira':{root:'.finance-tier1-control-tower',metrics:'.finance-tier1-metric-grid > *',tabs:'.finance-decision-tabs button'},
+    'Field Service Cockpit':{root:'.enterprise-operations-workbench',metrics:'.enterprise-operations-indicators > button'},
+   };
+   if(Object.hasOwn(domainRefs,name)){
+    const expected=domainRefs[name];
+    const state=await page.evaluate(expected=>{
+     const root=document.querySelector(expected.root);
+     const r=root?.getBoundingClientRect();
+     const metricCount=root?.querySelectorAll(expected.metrics).length??0;
+     const tabCount=expected.tabs?(root?.querySelectorAll(expected.tabs).length??0):null;
+     const header=root?.querySelector(':scope > .enterprise-page-header');
+     const headerCount=root?.querySelectorAll(':scope > .enterprise-page-header').length??0;
+     const loginExpanded=Boolean(root?.querySelector('.cisne-dossier-auth-disclosure[open]'));
+     const invalidTotals=Boolean(root?.querySelector('.enterprise-dossier-auth:not(details *)'));
+     return {exists:Boolean(root),width:r?.width,headerCount,hasHeader:Boolean(header),metricCount,tabCount,loginExpanded,invalidTotals};
+    },expected);
+    if(!state.exists||!state.hasHeader||state.headerCount!==1||
+       state.metricCount!==4||(state.tabCount!==null&&state.tabCount<3)||
+       state.loginExpanded||state.invalidTotals){
+     errors.push({module:name,reason:'Canonical enterprise template invariant',state});
     }
     results.push({module:name,state});
    }
