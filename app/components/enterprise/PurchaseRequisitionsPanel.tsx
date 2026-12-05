@@ -24,7 +24,7 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
  suppliers:Supplier[];items:Item[];onOpenPurchaseOrder?:(id:string)=>void;
 }){
  const {run}=useEnterpriseCommand(),purchaseIds=useRef<Record<string,string>>({});
- const [page,setPage]=useState(1),[status,setStatus]=useState('all'),[revision,setRevision]=useState(0);
+ const [page,setPage]=useState(1),[status,setStatus]=useState('all'),[search,setSearch]=useState(''),[revision,setRevision]=useState(0);
  const [data,setData]=useState<Page|null>(null),[selected,setSelected]=useState<string|null>(null);
  const [detail,setDetail]=useState<Detail|null>(null),[rows,setRows]=useState<Row[]>([blank()]);
  const [newId,setNewId]=useState(()=>crypto.randomUUID()),[creating,setCreating]=useState(false);
@@ -32,10 +32,10 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [orders,setOrders]=useState<Array<{id:string;title:string;status:string}>>([]);
  const reload=useCallback(async(signal?:AbortSignal)=>{
-  const [r,o]=await Promise.all([enterpriseApi<Page>('/api/procurement/requisitions?'+new URLSearchParams({page:String(page),status}),{signal}),
+  const [r,o]=await Promise.all([enterpriseApi<Page>('/api/procurement/requisitions?'+new URLSearchParams({page:String(page),status,q:search}),{signal}),
    enterpriseApi<{items:Array<{id:string;title:string;status:string}>}>('/api/orders?page=1&pageSize=50',{signal})]);
   if(!signal?.aborted){setData(r);setOrders(o.items);}
- },[page,status]);
+ },[page,status,search]);
  useEffect(()=>{const c=new AbortController();setLoading(true);setError('');
   void reload(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Requisições indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();
@@ -86,7 +86,7 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
  return <section className="linked-info" aria-label="Requisições de compra e aprovações">
   <div className="list-title"><div><h3>Requisições de compra</h3><p>Necessidade → autorização motivada → pedido → recebimento físico e obrigação documental.</p></div>
    <button type="button" className="primary" onClick={()=>setCreating(v=>!v)} disabled={busy}>Nova requisição</button></div>
-  <div className="worklist-tools"><label>Estado <select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}>
+  <div className="worklist-tools"><label>Buscar referência<input value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Requisição ou justificativa"/></label><label>Estado <select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}>
     <option value="all">Todas</option><option value="draft">Aguardando decisão</option>
     <option value="approved">Aprovadas</option><option value="converted">Pedidos formados</option>
     <option value="cancelled">Rejeitadas/canceladas</option></select></label>
