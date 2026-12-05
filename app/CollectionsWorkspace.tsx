@@ -13,6 +13,9 @@ const name:Record<string,string>={open:'Em acompanhamento',promised:'Promessa re
 export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=>void}={}){
  const [cases,setCases]=useState<Case[]>([]),[candidates,setCandidates]=useState<Candidate[]>([]);
  const [detail,setDetail]=useState<Detail|null>(null);
+ const [casePage,setCasePage]=useState(1),[caseStatus,setCaseStatus]=useState('all');
+ const [caseQuery,setCaseQuery]=useState(''),[appliedCaseQuery,setAppliedCaseQuery]=useState('');
+ const [caseInfo,setCaseInfo]=useState<{page:number;total:number;hasMore:boolean}>({page:1,total:0,hasMore:false});
  const [candidate,setCandidate]=useState(''),[openingNote,setOpeningNote]=useState('');
  const [action,setAction]=useState<'log_contact'|'record_promise'|'resolve'|'reopen'|'cancel'>('log_contact');
  const [note,setNote]=useState(''),[promise,setPromise]=useState('');
@@ -21,13 +24,13 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
  const load=useCallback(async()=>{
   setLoading(true);setError('');
   try{
-   const r=await fetch('/api/finance/collections',{cache:'no-store'});
-   const d=await r.json() as {items:Case[];candidates:Candidate[];error?:string};
+   const r=await fetch('/api/finance/collections?'+new URLSearchParams({page:String(casePage),status:caseStatus,q:appliedCaseQuery}),{cache:'no-store'});
+   const d=await r.json() as {items:Case[];candidates:Candidate[];pageInfo:{page:number;total:number;hasMore:boolean};error?:string};
    if(!r.ok)throw Error(d.error??'Carteira de cobrança indisponível.');
-   setCases(d.items);setCandidates(d.candidates);
+   setCases(d.items);setCandidates(d.candidates);setCaseInfo(d.pageInfo);
   }catch(e){setError(e instanceof Error?e.message:'Carteira de cobrança indisponível.');}
   finally{setLoading(false);}
- },[]);
+ },[casePage,caseStatus,appliedCaseQuery]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
  const inspect=useCallback(async(id:string)=>{
   const r=await fetch('/api/finance/collections/'+encodeURIComponent(id),{cache:'no-store'});
@@ -91,6 +94,15 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
    </section>
    <section className="cisne-collections-panel" aria-label="Casos financeiros persistidos">
     <h3><BookOpenText size={16}/> Acompanhamentos registrados</h3>
+    <form className="form-row" onSubmit={e=>{e.preventDefault();setCasePage(1);setAppliedCaseQuery(caseQuery.trim());}}>
+     <label>Buscar cliente, OS ou caso<input value={caseQuery} maxLength={120}
+      onChange={e=>setCaseQuery(e.target.value)}/></label>
+     <label>Estado<select value={caseStatus} onChange={e=>{setCaseStatus(e.target.value);setCasePage(1);}}>
+      <option value="all">Todos</option><option value="open">Abertos</option>
+      <option value="promised">Com promessa</option><option value="settled">Quitados</option>
+      <option value="cancelled">Encerrados</option></select></label>
+     <button type="submit" className="secondary" disabled={loading}>Pesquisar</button>
+    </form>
     <div className="cisne-collections-case-list">
      {loading?<p role="status">Consultando casos…</p>:cases.length===0?<p>Não existem acompanhamentos registrados nesta empresa.</p>:
       cases.map(c=><button type="button" key={c.id}
@@ -100,6 +112,11 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
        <span><strong>{moneyScaled(c.outstandingScaled)}</strong><small>{name[c.status]??c.status}</small></span>
       </button>)}
     </div>
+    <footer className="pagination">
+     <span>Página {caseInfo.page} · {caseInfo.total} casos</span>
+     <button type="button" className="secondary" disabled={loading||casePage<=1} onClick={()=>setCasePage(p=>p-1)}>Anterior</button>
+     <button type="button" className="secondary" disabled={loading||!caseInfo.hasMore} onClick={()=>setCasePage(p=>p+1)}>Próxima</button>
+    </footer>
    </section>
   </div>
   {detail&&<section className="cisne-collections-detail" aria-label="Inspeção e histórico de cobrança">

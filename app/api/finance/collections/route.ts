@@ -11,12 +11,14 @@ export async function GET(request:Request){
  try{
   context=requestContext(request);
   const params=new URL(request.url).searchParams;
-  const status=params.get('status')??'all',page=Number(params.get('page')??'1');
-  if(!['all','open','promised','settled','cancelled'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)
+  const status=params.get('status')??'all',page=Number(params.get('page')??'1'),search=(params.get('q')??'').trim();
+  if(!['all','open','promised','settled','cancelled'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000||search.length>120||[...params.keys()].some(k=>!['page','status','q'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Filtro de cobrança inválido.');
   const db=database();
-  const where=status==='all'?'':' AND c.status=?';
-  const values=status==='all'?[context.actorId]:[context.actorId,status];
+  const where=(status==='all'?'':' AND c.status=?')+
+   (search?" AND (o.client ILIKE ? OR o.title ILIKE ? OR c.id ILIKE ?)":'');
+  const values:unknown[]=status==='all'?[context.actorId]:[context.actorId,status];
+  if(search)values.push('%'+search+'%','%'+search+'%','%'+search+'%');
   const r=await db.batch([
    db.prepare('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY').bind(),
    db.prepare('SELECT c.id,c.status,c.row_version AS "rowVersion",c.promise_date AS "promiseDate",'+
@@ -28,7 +30,9 @@ export async function GET(request:Request){
     'JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id '+
     'WHERE c.actor_id=? AND o.owner_id=c.actor_id'+where+
     ' ORDER BY c.updated_at DESC,c.id DESC LIMIT 21 OFFSET ?').bind(...values,(page-1)*20),
-   db.prepare('SELECT COUNT(*)::int AS count FROM finance_collection_cases c WHERE c.actor_id=?'+where).bind(...values),
+   db.prepare('SELECT COUNT(*)::int AS count FROM finance_collection_cases c JOIN receivables r ON r.id=c.receivable_id '+
+    'JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id '+
+    'WHERE c.actor_id=? AND o.owner_id=c.actor_id'+where).bind(...values),
    db.prepare('SELECT r.id AS "receivableId",o.client,o.title AS "orderTitle",r.due_date AS "dueDate",'+
     '('+outstandingExpression+')::text AS "outstandingScaled" '+
     'FROM receivables r JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id '+
