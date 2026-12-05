@@ -7,7 +7,8 @@ type Page<T>={items:T[];pageInfo:{total:number;hasMore:boolean}};
 export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{caseId:string;caseStatus:string;onRefresh?:()=>void}){
  const {run}=useEnterpriseCommand();
  const [tasks,setTasks]=useState<Followup[]>([]),[escalations,setEscalations]=useState<Escalation[]>([]);
- const [page,setPage]=useState(1),[revision,setRevision]=useState(0),[hasMore,setHasMore]=useState(false);
+ const [page,setPage]=useState(1),[escalationPage,setEscalationPage]=useState(1);
+ const [revision,setRevision]=useState(0),[hasMore,setHasMore]=useState(false),[escalationMore,setEscalationMore]=useState(false);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [action,setAction]=useState<'task'|'escalation'|null>(null);
  const [newTaskId,setNewTaskId]=useState(()=>crypto.randomUUID()),[escalationId,setEscalationId]=useState(()=>crypto.randomUUID());
@@ -16,11 +17,13 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
  const load=useCallback(async(signal?:AbortSignal)=>{
   const [followup,escalations]=await Promise.all([
    enterpriseApi<Page<Followup>>('/api/finance/collections/'+caseId+'/followups?page='+page,{signal}),
-   enterpriseApi<Page<Escalation>>('/api/finance/collections/escalations?'+new URLSearchParams({caseId,page:'1'}),{signal})
+   enterpriseApi<Page<Escalation>>('/api/finance/collections/escalations?'+new URLSearchParams({caseId,page:String(escalationPage)}),{signal})
   ]);
-  if(!signal?.aborted){setTasks(followup.items);setHasMore(followup.pageInfo.hasMore);setEscalations(escalations.items);}
- },[caseId,page]);
+  if(!signal?.aborted){setTasks(followup.items);setHasMore(followup.pageInfo.hasMore);
+   setEscalations(escalations.items);setEscalationMore(escalations.pageInfo.hasMore);}
+ },[caseId,page,escalationPage]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
+  setTasks([]);setEscalations([]);setHasMore(false);setEscalationMore(false);
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Atividades de cobrança indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});return()=>c.abort();
  },[load,revision]);
@@ -55,7 +58,7 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
    <p>Agendamentos, contatos internos e decisões auditáveis. Nenhum recebimento é presumido.</p></div>
    <button className="secondary" type="button" disabled={busy} onClick={()=>setRevision(n=>n+1)}>Atualizar</button></div>
   {error&&<p role="alert" className="form-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {allowed&&<div className="worklist-tools">
+  {allowed&&!loading&&!error&&<div className="worklist-tools">
    <button className="primary" type="button" disabled={busy} onClick={()=>setAction('task')}>Programar follow-up</button>
    <button className="secondary" type="button" disabled={busy} onClick={()=>setAction('escalation')}>Escalonar cobrança</button>
   </div>}
@@ -67,16 +70,23 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
    </article>)}
   <div className="pagination"><button className="secondary" type="button" disabled={page===1||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button>
    <span>Página {page}</span><button type="button" className="secondary" disabled={!hasMore||loading} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>
-  {escalations.length>0&&<details><summary>Escalonamentos documentados · {escalations.length}</summary>
+  {!loading&&<details><summary>Escalonamentos documentados · página {escalationPage}</summary>
    {escalations.map(e=><article key={e.id} className="event-row"><strong>{e.severity} · {e.status}</strong>
     <p>{e.reason} · prazo {e.dueOn}</p>
     {e.resolution&&<p>{e.resolution}</p>}
-    {e.status==='open'&&<button type="button" className="secondary" disabled={busy} onClick={()=>{
+    {e.status==='open'&&allowed&&<button type="button" className="secondary" disabled={busy} onClick={()=>{
      setResolving(e);setResolution('');
     }}>Resolver escalonamento</button>}
    </article>)}
+   {escalations.length===0&&<p>Nenhum escalonamento registrado nesta página.</p>}
+   <div className="pagination">
+    <button type="button" className="secondary" disabled={busy||loading||escalationPage<=1}
+     onClick={()=>setEscalationPage(p=>p-1)}>Escalonamentos anteriores</button>
+    <button type="button" className="secondary" disabled={busy||loading||!escalationMore}
+     onClick={()=>setEscalationPage(p=>p+1)}>Próximos escalonamentos</button>
+   </div>
   </details>}
-  {resolving&&<form className="linked-info" onSubmit={e=>{e.preventDefault();
+  {resolving&&allowed&&!loading&&!error&&<form className="linked-info" onSubmit={e=>{e.preventDefault();
     void mutate('/api/finance/collections/escalations',{action:'resolve',
       id:resolving.id,expectedVersion:resolving.rowVersion,resolution}).then(done=>{
       if(done){setResolving(null);setResolution('');}
@@ -88,14 +98,14 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
     <footer><button type="button" className="secondary" onClick={()=>setResolving(null)}>Voltar</button>
      <button className="primary" disabled={busy}>Registrar resolução</button></footer>
    </form>}
-   {completion&&<form onSubmit={e=>void complete(e)} className="linked-info">
+   {completion&&allowed&&!loading&&!error&&<form onSubmit={e=>void complete(e)} className="linked-info">
    <h4>Encerrar atividade de cobrança</h4>
    <label>Resultado documentado<textarea required minLength={5} maxLength={1000}
     value={completionNote} onChange={e=>setCompletionNote(e.target.value)}/></label>
    <footer><button type="button" className="secondary" onClick={()=>setCompletion(null)}>Cancelar</button>
     <button className="primary" disabled={busy}>Confirmar conclusão</button></footer>
   </form>}
-  {action&&<form onSubmit={e=>void create(e)} className="linked-info">
+  {action&&allowed&&!loading&&!error&&<form onSubmit={e=>void create(e)} className="linked-info">
    <h4>{action==='task'?'Novo acompanhamento':'Escalonamento do título'}</h4>
    {action==='task'?<><label>Tipo<select name="kind"><option value="call">Ligação</option>
     <option value="email">E-mail</option><option value="meeting">Reunião</option>
