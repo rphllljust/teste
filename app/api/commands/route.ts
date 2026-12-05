@@ -103,7 +103,17 @@ export async function POST(request: Request) {
           await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, p.id, p.command, order.version, now, context!.actorId, requestHash, measurementId, JSON.stringify(eventResult(measurementId, 'measurement', 1)), context!.correlationId]);
           return eventResult(measurementId, 'measurement', 1);
         }
-        const transition = transitions[p.command];
+        // Do not mark a transport OS complete and auto-release its vehicle and
+      // driver while a scheduled or in-transit journey still exists.
+      if (p.command==='complete'||p.command==='cancel') {
+        const pending=await query(
+          "SELECT id FROM transport_jobs WHERE owner_id=$1 AND order_id=$2 AND status IN ('scheduled','in_transit') LIMIT 1 FOR UPDATE",
+          [context!.actorId,p.id],
+        );
+        if(pending.rowCount)throw new ApiError(409,'TRANSPORT_JOURNEY_INCOMPLETE',
+          'Conclua ou cancele o transporte antes de encerrar a OS.');
+      }
+      const transition = transitions[p.command];
         if (!transition || !transition.from.includes(order.status)) throw new ApiError(409, 'INVALID_STATE', 'A transição não é permitida para o estado atual.');
         const nextVersion = order.version + 1;
         const now = new Date().toISOString();
