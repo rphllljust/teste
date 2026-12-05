@@ -43,21 +43,74 @@ export async function GET(request: Request) {
   const db = database();
   if (itemId) {
    if (!id.safeParse(itemId).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Material inválido.');
-   const results = await db.batch([
-    db.prepare(`SELECT id, sku, name, unit, minimum,
-      COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id),0) AS balance,
-      COALESCE((SELECT SUM(quantity-consumed_quantity) FROM inventory_reservations WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id AND status='reserved'),0) AS reserved,
-      COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id),0) -
-      COALESCE((SELECT SUM(quantity-consumed_quantity) FROM inventory_reservations WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id AND status='reserved'),0) AS available
-      FROM inventory_items WHERE owner_id=? AND id=?`).bind(context.actorId, itemId),
-    db.prepare('SELECT m.id, m.delta, m.reference, m.order_id AS "orderId", m.procurement_order_id AS "procurementOrderId", m.procurement_receipt_line_id AS "receiptLineId", o.title AS "orderTitle", m.created_at AS "createdAt" FROM inventory_movements m LEFT JOIN service_orders o ON o.id=m.order_id AND o.owner_id=m.owner_id WHERE m.owner_id=? AND m.item_id=? ORDER BY m.created_at ASC, m.id ASC LIMIT 500').bind(context.actorId, itemId),
-    db.prepare("SELECT id, source_document_type AS \"sourceDocumentType\", source_document_id AS \"sourceDocumentId\", source_reference AS \"sourceReference\", quantity, consumed_quantity AS \"consumedQuantity\", status, created_at AS \"createdAt\" FROM inventory_reservations WHERE owner_id=? AND item_id=? ORDER BY created_at ASC, id ASC LIMIT 500").bind(context.actorId, itemId),
-    db.prepare("SELECT id, title FROM service_orders WHERE owner_id=? AND status='executing' ORDER BY created_at DESC, id DESC LIMIT 50").bind(context.actorId),
-   ]);
-   if (!results[0].results.length) throw new ApiError(404, 'NOT_FOUND', 'Material indisponível.');
-   const item = results[0].results[0] as { balance: number; reserved: number; available: number };
-   const ledger = buildStockLedger(results[1].results as never[]);
-   return respond({ item, movements: results[1].results, reservations: results[2].results, orders: results[3].results, ledger: { entries: ledger.entries, closingBalance: ledger.closingBalance, reconciliation: reconcileStockLedger(ledger, Number(item.balance)) } }, context);
+   const pageToken=url.searchParams.get('page')??'1';
+   if(url.searchParams.getAll('page').length>1||!/^(?:[1-9][0-9]{0,3}|10000)$/.test(pageToken))
+    throw new ApiError(400,'VALIDATION_FAILED','Página do histórico de estoque inválida.');
+   const page=Number(pageToken),limit=500,offset=(page-1)*limit;
+   // A single repeatable-read snapshot reconciles physical stock, every
+   // historical movement and the requested bounded pages. Never certify a
+   // 500-row fragment as the entire append-only inventory ledger.
+   const snapshot=await db.transaction(async run=>{
+    await run('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const item=await run(
+     'SELECT id,sku,name,unit,minimum,'+
+     'COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id),0) AS balance,'+
+     "COALESCE((SELECT SUM(quantity-consumed_quantity) FROM inventory_reservations WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id AND status='reserved'),0) AS reserved,"+
+     'COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id),0)-'+
+     "COALESCE((SELECT SUM(quantity-consumed_quantity) FROM inventory_reservations WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id AND status='reserved'),0) AS available "+
+     'FROM inventory_items WHERE owner_id=$1 AND id=$2',[context!.actorId,itemId]);
+    if(!item.rows.length)throw new ApiError(404,'NOT_FOUND','Material indisponível.');
+    const movements=await run(
+     'SELECT m.id,m.delta,m.reference,m.order_id AS "orderId",m.procurement_order_id AS "procurementOrderId",'+
+     'm.procurement_receipt_line_id AS "receiptLineId",o.title AS "orderTitle",m.created_at AS "createdAt",'+
+     'SUM(m.delta) OVER (ORDER BY m.created_at,m.id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS "balanceAfter" '+
+     'FROM inventory_movements m LEFT JOIN service_orders o ON o.id=m.order_id AND o.owner_id=m.owner_id '+
+     'WHERE m.owner_id=$1 AND m.item_id=$2 ORDER BY m.created_at ASC,m.id ASC LIMIT $3 OFFSET $4',
+     [context!.actorId,itemId,limit,offset]);
+    const movementCount=await run(
+     'SELECT COUNT(*)::int AS total FROM inventory_movements WHERE owner_id=$1 AND item_id=$2',
+     [context!.actorId,itemId]);
+    const negativity=await run(
+     'SELECT MIN(running_balance)::bigint AS minimum FROM ('+
+     'SELECT SUM(delta) OVER (ORDER BY created_at,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_balance '+
+     'FROM inventory_movements WHERE owner_id=$1 AND item_id=$2) AS history',
+     [context!.actorId,itemId]);
+    const reservations=await run(
+     'SELECT id,source_document_type AS "sourceDocumentType",source_document_id AS "sourceDocumentId",'+
+     'source_reference AS "sourceReference",quantity,consumed_quantity AS "consumedQuantity",'+
+     'status,created_at AS "createdAt" FROM inventory_reservations '+
+     'WHERE owner_id=$1 AND item_id=$2 ORDER BY created_at ASC,id ASC LIMIT $3 OFFSET $4',
+     [context!.actorId,itemId,limit,offset]);
+    const reservationCount=await run(
+     'SELECT COUNT(*)::int AS total FROM inventory_reservations WHERE owner_id=$1 AND item_id=$2',
+     [context!.actorId,itemId]);
+    const orders=await run(
+     "SELECT id,title FROM service_orders WHERE owner_id=$1 AND status='executing' "+
+     'ORDER BY created_at DESC,id DESC LIMIT 50',[context!.actorId]);
+    return {
+     item:item.rows[0] as {balance:number;reserved:number;available:number},
+     movements:movements.rows as Array<{id:string;delta:number;balanceAfter:string;reference:string;createdAt:string}>,
+     movementTotal:Number(movementCount.rows[0].total),
+     hadNegative:negativity.rows[0].minimum!==null&&Number(negativity.rows[0].minimum)<0,
+     reservations:reservations.rows,
+     reservationTotal:Number(reservationCount.rows[0].total),
+     orders:orders.rows,
+    };
+   });
+   const {item,movements,reservations,orders,movementTotal,reservationTotal,hadNegative}=snapshot;
+   const opening=movements.length?Number(movements[0].balanceAfter)-Number(movements[0].delta):0;
+   const ledger=buildStockLedger(movements as never[],opening);
+   const movementsHasMore=page*limit<movementTotal;
+   const reservationsHasMore=page*limit<reservationTotal;
+   const snapshotComplete=!movementsHasMore&&(page===1||movements.length>0);
+   const reconciliation=snapshotComplete
+    ?reconcileStockLedger({...ledger,hasNegativeBalance:hadNegative},Number(item.balance))
+    :{status:'partial' as const,delta:null,message:'Histórico paginado: conciliação conclusiva somente após a última página de movimentos.'};
+   return respond({
+    item,movements,reservations,orders,
+    pageInfo:{page,pageSize:limit,movementsTotal:movementTotal,reservationsTotal:reservationTotal,movementsHasMore,reservationsHasMore,snapshotComplete},
+    ledger:{entries:ledger.entries,closingBalance:ledger.closingBalance,reconciliation},
+   },context);
   }
   const query = (url.searchParams.get('q') ?? '').trim().slice(0, 120);
   const page = Number(url.searchParams.get('page') ?? '1');
