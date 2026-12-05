@@ -1,7 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
-import {readApiJson} from '../lib/api/client-response';
+import {ApiResponseError,readApiJson} from '../lib/api/client-response';
+import EnterpriseAccessNotice from './components/enterprise/EnterpriseAccessNotice';
 import ServiceNeedsCommercialPanel,{type Commercial,type Request as AdditionalRequest} from './ServiceNeedsCommercialPanel';
 import ServiceNeedEmployeeFieldPanel from './ServiceNeedEmployeeFieldPanel';
 import ServiceNeedsReadinessPanel from './ServiceNeedsReadinessPanel';
@@ -48,6 +49,7 @@ export function validateEmployeeInbox(value:unknown):InboxItem[]{
 }
 export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:'needs'|'inbox';onOpenOrder?:(id:string)=>void}){
  const [tenants,setTenants]=useState<Tenant[]>([]);
+ const [tenantReadState,setTenantReadState]=useState<'loading'|'ready'|'authentication'|'failure'>('loading');
  const [tenantId,setTenantId]=useState('');
  const [items,setItems]=useState<Need[]>([]);
  const [inbox,setInbox]=useState<InboxItem[]>([]);
@@ -94,10 +96,18 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  useEffect(()=>{
   let live=true;const controller=new AbortController();
   void api<{items:Tenant[]}>('/api/enterprise/tenants',undefined,controller.signal).then(x=>{
-   if(!live)return;setTenants(x.items);setTenantId(prev=>x.items.some(t=>t.id===prev)?prev:x.items[0]?.id??'');
-  }).catch(e=>{if(live)setError((e as Error).message);});
+   if(!live||controller.signal.aborted)return;
+   if(!Array.isArray(x.items))throw Error('Consulta de empresas retornou dados inválidos.');
+   setTenants(x.items);setTenantId(prev=>x.items.some(t=>t.id===prev)?prev:x.items[0]?.id??'');
+   setTenantReadState('ready');setError('');
+  }).catch(e=>{
+   if(!live||controller.signal.aborted)return;
+   setTenants([]);setTenantId('');
+   setTenantReadState(e instanceof ApiResponseError&&(e.status===401||e.status===403)?'authentication':'failure');
+   setError(e instanceof Error?e.message:'Não foi possível consultar as empresas autorizadas.');
+  });
   return()=>{live=false;controller.abort();};
- },[]);
+ },[revision]);
  useEffect(()=>{
   if(!tenantId)return;
   let live=true;const controller=new AbortController();
@@ -194,7 +204,26 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    title={mode==='needs'?'Necessidades de serviço':'Minha caixa de ordens'}
    description={mode==='needs'?'Entrada, análise, aprovação, OS, planejamento, liberação e atribuição com trilha auditável.':'Atribuições recebidas da empresa, confirmação pessoal e início de execução.'}
    actions={<button type="button" className="secondary" onClick={refresh} disabled={pending}>Atualizar</button>}/>
-  <div className="enterprise-governance-panel">
+  {mode==='needs'&&<section className="cisne-needs-kpi-band" aria-label="Indicadores de necessidades autorizadas">
+   <div className="cisne-needs-kpi"><small>Necessidades no filtro</small><strong>{tenantId&&pageInfo&&!error?pageInfo.total.toLocaleString('pt-BR'):'—'}</strong><span>Consulta autenticada</span></div>
+   <div className="cisne-needs-kpi"><small>Nesta página</small><strong>{tenantId&&pageInfo&&!error?items.length.toLocaleString('pt-BR'):'—'}</strong><span>Lista autorizada · até 50 por página</span></div>
+   <div className="cisne-needs-kpi"><small>Com OS vinculada</small><strong>{tenantId&&pageInfo&&!error?items.filter(item=>Boolean(item.orderId)).length.toLocaleString('pt-BR'):'—'}</strong><span>Registros da página atual</span></div>
+   <div className="cisne-needs-kpi"><small>Liberadas</small><strong>{tenantId&&pageInfo&&!error?items.filter(item=>item.status==='released').length.toLocaleString('pt-BR'):'—'}</strong><span>Situação persistida · página atual</span></div>
+  </section>}
+  {tenantReadState==='loading'&&<div className="cisne-enterprise-read-loading" role="status">Verificando vínculo empresarial autorizado…</div>}
+  {tenantReadState==='authentication'&&<EnterpriseAccessNotice mode="authentication"
+   title="Sessão de homologação necessária"
+   description="A consulta de empresas foi negada. Entre com uma identidade autorizada antes de consultar necessidades, atribuições ou documentos."
+   onRetry={refresh}/>}
+  {tenantReadState==='failure'&&<EnterpriseAccessNotice mode="failure"
+   title="Não foi possível verificar o vínculo empresarial"
+   description="A consulta às empresas falhou. Não é possível concluir que esta identidade não tem vínculo enquanto o servidor não responder."
+   onRetry={refresh}/>}
+  {tenantReadState==='ready'&&!tenantId&&<EnterpriseAccessNotice mode="membership"
+   title="Nenhuma empresa ativa vinculada"
+   description="A consulta foi autenticada, mas não encontrou organização ativa associada à identidade. Consulte a governança para verificar a associação empresarial."
+   onRetry={refresh}/>}
+  {tenantReadState==='ready'&&tenantId&&<div className="enterprise-governance-panel cisne-needs-active-context">
    <label>Empresa ativa
     <select value={tenantId} disabled={pending} onChange={e=>{commandAttempts.current.clear();createAttempt.current=null;setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
      {tenants.length===0&&<option value="">Nenhuma empresa vinculada</option>}
@@ -203,8 +232,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    </label>
    {error&&<p role="alert" className="form-error">{error}</p>}
    {notice&&<p role="status" className="linked-info">{notice}</p>}
-   {!tenantId&&<p>É necessário possuir vínculo ativo com uma organização.</p>}
-  </div>
+  </div>}
   {tenantId&&mode==='inbox'&&<div className="enterprise-governance-panel">
    <h2>Ordens atribuídas a esta identidade</h2>
    {!loading&&!error&&!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta. {tenant?.role!=='operator'?'A sessão atual é de controlador: para executar, encerre-a e entre com a conta individual do operador.':'Esta conta de operador ainda não recebeu nenhuma OS liberada.'}</p>}

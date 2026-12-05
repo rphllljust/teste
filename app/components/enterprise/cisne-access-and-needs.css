@@ -1,0 +1,28 @@
+/* CISNE — enterprise access control, reference-aligned KPI band, no simulated business values. */
+#cisne-reference-domain .enterprise-governance-embedded{display:flex;flex-direction:column;gap:18px;min-width:0;max-width:100%;padding:0!important;margin:0;background:transparent;border:0}
+#cisne-reference-domain .enterprise-governance-embedded>.enterprise-page-header{margin-bottom:0!important}
+#cisne-reference-domain .cisne-needs-kpi-band{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid #e2e6e2;border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30)}
+#cisne-reference-domain .cisne-needs-kpi{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;min-height:125px;padding:18px 20px}
+#cisne-reference-domain .cisne-needs-kpi+.cisne-needs-kpi{border-left:1px solid #e2e6e2}
+#cisne-reference-domain .cisne-needs-kpi small{color:#657579;font-size:13px;font-weight:400}
+#cisne-reference-domain .cisne-needs-kpi strong{color:#1a2a2c;font-size:30px;font-weight:300;letter-spacing:-1.2px;line-height:1.2;font-variant-numeric:tabular-nums}
+#cisne-reference-domain .cisne-needs-kpi span{color:#657579;font-size:12px}
+#cisne-reference-domain .cisne-needs-active-context{padding:16px 20px;background:#fff;border:1px solid #e2e6e2;border-radius:14px;box-shadow:none}
+#cisne-reference-domain .cisne-needs-active-context>label{display:grid;gap:7px;color:#657579;font-size:12px;max-width:550px}
+#cisne-reference-domain .cisne-needs-active-context select{height:37px;background:white;border:1px solid #e2e6e2;border-radius:8px;font-size:13px;color:#1a2a2c}
+#cisne-reference-domain .cisne-enterprise-read-loading{padding:24px;border:1px solid #e2e6e2;border-radius:14px;background:white;color:#657579;font-size:13px}
+#cisne-reference-domain .cisne-access-notice{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;padding:26px 28px;background:#fff;border:1px solid #e2e6e2;border-radius:14px;box-shadow:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30)}
+#cisne-reference-domain .cisne-access-notice-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:11px;color:#0a7c80;background:#e4f1ef}
+#cisne-reference-domain .cisne-access-notice-copy{flex:1 1 300px;min-width:0}
+#cisne-reference-domain .cisne-access-notice-copy .eyebrow{font-size:11px;letter-spacing:.07em;color:#657579}
+#cisne-reference-domain .cisne-access-notice-copy h3{font-size:17px;line-height:1.3;margin:7px 0;color:#1a2a2c;font-weight:600}
+#cisne-reference-domain .cisne-access-notice-copy p{font-size:13px;line-height:1.6;margin:0;max-width:85ch;color:#657579}
+#cisne-reference-domain .cisne-access-notice-actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+#cisne-reference-domain .cisne-access-notice-actions :is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 14px;min-height:36px;border-radius:8px;font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap}
+#cisne-reference-domain .cisne-access-primary{background:#0a7c80;color:#fff}
+#cisne-reference-domain .cisne-access-primary:hover,#cisne-reference-domain .cisne-access-primary:focus-visible{background:#076a70;color:white}
+#cisne-reference-domain .cisne-access-failure .cisne-access-notice-icon{color:#9d4b32;background:#fff0e9}
+@media(max-width:1100px){#cisne-reference-domain .cisne-needs-kpi-band{grid-template-columns:repeat(2,minmax(0,1fr))}#cisne-reference-domain .cisne-needs-kpi:nth-child(3){border-left:0;border-top:1px solid #e2e6e2}#cisne-reference-domain .cisne-needs-kpi:nth-child(4){border-top:1px solid #e2e6e2}}
+@media(max-width:700px){#cisne-reference-domain .cisne-needs-kpi-band{grid-template-columns:1fr}#cisne-reference-domain .cisne-needs-kpi{min-height:95px}#cisne-reference-domain .cisne-needs-kpi+.cisne-needs-kpi{border-left:0;border-top:1px solid #e2e6e2}#cisne-reference-domain .cisne-access-notice{padding:19px;gap:13px}#cisne-reference-domain .cisne-access-notice-actions{width:100%}}
+@media(prefers-reduced-motion:reduce){#cisne-reference-domain .cisne-access-notice *{transition:none!important;animation:none!important}}
+@media(forced-colors:active){#cisne-reference-domain .cisne-access-notice{border:1px solid CanvasText}}
