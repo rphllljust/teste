@@ -26,7 +26,7 @@ export async function GET(request:Request){
    });
   if(!p.success||Array.from(url.searchParams.keys()).some(k=>!['page','opportunityId'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Filtros comerciais inválidos.');
-  const db=database(),where='owner_id=$1'+(p.data.opportunityId?' AND opportunity_id=$2':'');
+  const db=database(),where='owner_id=?'+(p.data.opportunityId?' AND opportunity_id=?':'');
   const bind:unknown[]=[ctx.actorId];if(p.data.opportunityId)bind.push(p.data.opportunityId);
   const [engagements,count,forecasts]=await db.batch([
    db.prepare('SELECT id,opportunity_id AS "opportunityId",kind,subject,detail,due_at AS "dueAt",status,row_version AS "rowVersion",created_at AS "createdAt" FROM crm_engagements WHERE '+where+
