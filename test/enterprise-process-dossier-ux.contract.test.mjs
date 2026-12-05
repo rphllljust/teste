@@ -12,7 +12,7 @@ const layout=read('app/layout.tsx');
 
 test('the process dossier is a real globally navigable ERP workspace',()=>{
   assert.match(nav,/item\("enterprise-dossiers","Dossiês empresariais","file"\)/);
-  assert.match(shell,/import EnterpriseDossierWorkspace from "\.\/EnterpriseDossierWorkspace"/);
+  assert.match(shell,/const EnterpriseDossierWorkspace = dynamic\(\(\) => import\("\.\/EnterpriseDossierWorkspace"\)/);
   assert.match(shell,/page === "Dossiês empresariais"/);
   assert.match(shell,/<EnterpriseDossierWorkspace key=\{businessOrder\|\|'dossier-list'\} navigate=\{navigate\}/);
   assert.match(shell,/initialOrderId=\{businessOrder\|\|null\}/);

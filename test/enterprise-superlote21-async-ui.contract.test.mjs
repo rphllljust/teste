@@ -8,7 +8,7 @@ test('list reports cancel superseded authorized requests in seven enterprise dom
   const source=read('app/'+workspace+'Workspace.tsx');
   assert.match(source,/new AbortController\(\)/,workspace);
   assert.match(source,/\.abort\(\)/,workspace);
-  assert.match(source,/signal:controller\.signal/,workspace);
+  assert.match(source,/signal:\s*controller\.signal/,workspace);
   assert.match(source,/controller\.signal\.aborted/,workspace);
  }
 });
