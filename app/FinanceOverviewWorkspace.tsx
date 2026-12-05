@@ -81,7 +81,9 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
    description:'Extratos documentados; não representam conexão bancária em tempo real',
    count:bank,critical:false},
  ];
- const knownIssues=actions.slice(0,3).filter(a=>(a.count??0)>0).length;
+ // Unknown or failed subsidiary queries are not evidence of zero pending work.
+ const knownIssues=actions.slice(0,3).some(action=>action.count===null)?
+  null:actions.slice(0,3).filter(action=>action.count!==null&&action.count>0).length;
  return <section className="enterprise-module finance-enterprise finance-tier1-control-tower">
   <EnterprisePageHeader eyebrow="FINANCEIRO E CONTROLADORIA" title="Visão financeira"
    description="Posição, exceções e decisões com base nos registros autorizados."/>
@@ -126,7 +128,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
     </section>}
    <nav className="finance-decision-tabs" aria-label="Área de gestão financeira">
     <button type="button" aria-pressed={activeArea==='tasks'} className={activeArea==='tasks'?'is-selected':''}
-     onClick={()=>setActiveArea('tasks')}>Pendências <span>{knownIssues} exceção(ões)</span></button>
+     onClick={()=>setActiveArea('tasks')}>Pendências <span>{knownIssues===null?'Contagem indisponível':knownIssues+' exceção(ões)'}</span></button>
     <button type="button" aria-pressed={activeArea==='budget'} className={activeArea==='budget'?'is-selected':''}
      onClick={()=>setActiveArea('budget')}>Orçamento <span>Orçado × realizado</span></button>
     <button type="button" aria-pressed={activeArea==='aging'} className={activeArea==='aging'?'is-selected':''}

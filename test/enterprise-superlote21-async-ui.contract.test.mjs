@@ -20,3 +20,16 @@ test('payment date input uses local calendar days and server-payable pagination 
  assert.match(source,/loadEveryEnterprisePage<Payable>\('\/api\/payables\?state=outstanding',controller\.signal\)/);
  assert.doesNotMatch(source,/new Date\(\)\.toISOString\(\)\.slice/);
 });
+
+test('failed payment-runs queries cannot masquerade as empty financial portfolios',()=>{
+ const source=read('app/PaymentRunsWorkspace.tsx');
+ assert.match(source,/loadError\?<p role="alert">/);
+ assert.match(source,/Boolean\(loadError\)/);
+ assert.match(source,/setLoadError\(e instanceof Error/);
+ assert.match(source,/Histórico temporariamente indisponível/);
+});
+test('finance overview avoids describing missing financial checks as zero exceptions',()=>{
+ const source=read('app/FinanceOverviewWorkspace.tsx');
+ assert.match(source,/some\(action=>action\.count===null\)/);
+ assert.match(source,/knownIssues===null\?'Contagem indisponível'/);
+});
