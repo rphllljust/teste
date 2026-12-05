@@ -56,7 +56,9 @@ test('dossier provides secure signed-session HML login only when the API require
   assert.match(workspace,/response\.status === 403 && value\.code === 'STAGING_PRIVATE_ACCESS_REQUIRED'/);
   assert.match(workspace,/throw new HmlSessionRequired/);
   assert.match(workspace,/if\(cause instanceof HmlSessionRequired\)setNeedsAuth\(true\)/);
-  assert.match(workspace,/needsAuth&&<section className="enterprise-dossier-auth"/);
+  assert.match(workspace,/needsAuth&&<details className="cisne-dossier-auth-disclosure"/);
+  assert.match(workspace,/<section className="enterprise-dossier-auth"/);
+  assert.match(workspace,/<\/section><\/details>\}/);
   assert.match(workspace,/id="enterprise-dossier-auth-title"/);
   assert.match(workspace,/name="passphrase" type="password" minLength=\{hmlMode==='individual'\?32:24\} maxLength=\{160\}/);
   assert.match(workspace,/name="login" type="text" minLength=\{3\}/);
