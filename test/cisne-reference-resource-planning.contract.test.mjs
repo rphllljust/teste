@@ -16,8 +16,9 @@ test('Unauthorized and loading are not rendered as successful zero or empty capa
  assert.match(board,/consultationReady\?count\.toLocaleString\("pt-BR"\):"—"/);
  assert.match(board,/!loading && !error && \(activeResources\.length===0 \|\| openOrders\.length===0\)/);
  assert.match(board,/error\?<div className="planning-calendar-unavailable"/);
- assert.match(board,/\{!error&&<section className="planning-transactions-grid"/);
+ assert.match(board,/\{consultationReady&&<section className="planning-transactions-grid"/);
  assert.match(board,/className="planning-access-notice"/);
+ assert.match(board,/consultationReady\?visible.length.toLocaleString/);
  assert.match(board,/disabled=\{loading\|\|saving\|\|activeResources\.length===0\|\|openOrders\.length===0\}/);
 });
 test('Planning-only CSS implements reference hierarchy, geometry and mobile view',()=>{

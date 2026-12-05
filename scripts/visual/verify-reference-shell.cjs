@@ -107,6 +107,11 @@ function check(a,b,width){
    }else await refPage.screenshot({path:path.join(output,'reference-module-'+slug(name)+'.png')});
 
    if(name==='Resource Planning Board'){
+    await page.waitForFunction(()=>{
+     const board=document.querySelector('.planning-board');
+     const busy=board?.querySelector('.planning-summary')?.getAttribute('aria-busy');
+     return Boolean(board)&&busy==='false';
+    },undefined,{timeout:45000});
     const state=await page.evaluate(()=>{
      const root=document.querySelector('.planning-board');
      const header=root?.querySelector(':scope > .enterprise-page-header');

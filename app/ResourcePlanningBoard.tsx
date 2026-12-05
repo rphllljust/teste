@@ -196,7 +196,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
    <div><small>OS elegíveis</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(openOrders.length)}</strong><span>{error?"Consulta não concluída":"Estados permitidos pelo servidor"}</span></div>
   </section>
   <nav className="planning-reference-tabs" aria-label="Seções do planejamento">
-   <a href="#planning-calendar">Agenda semanal</a>{!error&&<><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a></>}
+   <a href="#planning-calendar">Agenda semanal</a>{!loading&&!error&&<><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a></>}
   </nav>
   <div className="planning-ledger-note" role="note">
    <CalendarDays size={17}/><span>Alocações exibidas são registros reais do PostgreSQL. Um recurso sem agendamento não representa disponibilidade contratual confirmada.</span>
@@ -232,7 +232,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     <select value={typeFilter} onChange={event=>setTypeFilter(event.target.value as typeof typeFilter)} aria-label="Tipo de recurso na agenda">
      <option value="all">Todos os recursos</option><option value="professional">Profissionais</option><option value="asset">Frota e ativos</option>
     </select>
-    <span role="status">{visible.length} recurso(s)</span>
+    <span role="status">{consultationReady?visible.length.toLocaleString("pt-BR"):"—"} recurso(s)</span>
    </div>
    {limited&&<p className="planning-limited" role="alert"><AlertTriangle size={16}/> Agenda parcial: página {allocationPage} de {Math.max(1,Math.ceil(allocationInfo.total/500))} na semana. Não presuma disponibilidade sem consultar o servidor.</p>}
    {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:error?<div className="planning-calendar-unavailable" role="status">A agenda depende de uma consulta autenticada. Nenhum recurso foi considerado disponível.</div>:visible.length===0?<EmptyState
@@ -265,7 +265,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
      </div>
     </div>}
   </section>
-  {!error&&<section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
+  {consultationReady&&<section className="planning-transactions-grid" aria-label="Comandos e alocações da agenda">
    <div id="planning-allocations" className="planning-transactions-panel">
     <header><h2>Alocações confirmadas · página {allocationPage}</h2><small>{allocations.length} nesta página de {allocationInfo.total} no período · fonte PostgreSQL</small></header>
     <nav className="pagination" aria-label="Páginas de alocações da semana">
