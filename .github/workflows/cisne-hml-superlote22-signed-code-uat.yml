@@ -13,8 +13,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prerequisites:
+    name: Preflight — attest signed UAT prerequisites without revealing secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs:
+      personal_ready: ${{ steps.detect.outputs.personal_ready }}
+      domains_ready: ${{ steps.detect.outputs.domains_ready }}
+      journey_ready: ${{ steps.detect.outputs.journey_ready }}
+    env:
+      CISNE_HML_TENANT_ID: ${{ secrets.CISNE_HML_TENANT_ID }}
+      CISNE_HML_UAT_TENANT_ID: ${{ secrets.CISNE_HML_UAT_TENANT_ID }}
+      CISNE_HML_UAT_NEED_ID: ${{ secrets.CISNE_HML_UAT_NEED_ID }}
+      CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+      CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+      CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+      CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+      CISNE_HML_EMPLOYEE_LOGIN: ${{ secrets.CISNE_HML_EMPLOYEE_LOGIN }}
+      CISNE_HML_EMPLOYEE_PASSPHRASE: ${{ secrets.CISNE_HML_EMPLOYEE_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Unit-test fail-closed prerequisite gate
+        run: node --test test/hml-superlote22-preflight.test.mjs
+      - id: detect
+        name: Classify signed UAT as ready or blocked without secret disclosure
+        run: node scripts/hml-superlote22-preflight.mjs
   personal-role-evidence:
     name: Three personal sessions and authorized tenant roles
+    needs: prerequisites
+    if: ${{ needs.prerequisites.outputs.personal_ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -37,6 +69,8 @@ jobs:
 
   signed-domain-coverage:
     name: Two signed owners across enterprise APIs, employee RBAC
+    needs: prerequisites
+    if: ${{ needs.prerequisites.outputs.domains_ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -62,6 +96,8 @@ jobs:
 
   real-26-stage-journey:
     name: Existing persistent service need and 26-step signed journey
+    needs: prerequisites
+    if: ${{ needs.prerequisites.outputs.journey_ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
