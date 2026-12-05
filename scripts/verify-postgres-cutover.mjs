@@ -31,10 +31,12 @@ let client;
 let discrepancies = 0;
 let totalRows = 0;
 // Explicitly reviewed additive columns beyond the immutable 36-table D1 baseline.
-// Allowlisted additive fields from measurement migrations 0011/0016 and the
-// audited MRP approval-revocation migration 0041. Baseline columns remain mandatory.
-// Additive fields containing real rows still block cutover until independently reconciled.
+// Allowlisted fields: measurement migrations 0011/0016, MRP approval
+// revocation 0041, and optional journal cost centers from migration 0051.
+// Baseline columns are still mandatory. Non-null additive data or unknown
+// extra columns still block cutover until independently reconciled.
 const additiveColumns = new Map([
+ ['journal_lines', ['cost_center_id']],
  ['measurements', ['cancelled_at', 'cancelled_by', 'cancellation_reason', 'execution_entry_id', 'submitted_at', 'submitted_by']],
  ['mrp_events', ['reason']],
 ]);

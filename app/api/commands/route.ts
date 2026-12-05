@@ -103,6 +103,40 @@ export async function POST(request: Request) {
           await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, p.id, p.command, order.version, now, context!.actorId, requestHash, measurementId, JSON.stringify(eventResult(measurementId, 'measurement', 1)), context!.correlationId]);
           return eventResult(measurementId, 'measurement', 1);
         }
+        // A booked rental must be explicitly cancelled, or delivered and returned,
+      // before OS completion. Otherwise OS auto-release would strand its contract
+      // in an unreturned state with a false resource availability.
+      if (p.command === 'complete' || p.command === 'cancel') {
+        const openRentals = await query(
+          "SELECT id FROM rental_jobs WHERE owner_id=$1 AND order_id=$2 AND status IN ('reserved','delivered') LIMIT 1 FOR UPDATE",
+          [context!.actorId,p.id],
+        );
+        if (openRentals.rowCount)
+          throw new ApiError(409,'RENTAL_RETURN_REQUIRED','Devolva ou cancele a locação antes de encerrar a OS.');
+      }
+        // Do not mark a transport OS complete and auto-release its vehicle and
+      // driver while a scheduled or in-transit journey still exists.
+      if (p.command==='complete'||p.command==='cancel') {
+        const pending=await query(
+          "SELECT id FROM transport_jobs WHERE owner_id=$1 AND order_id=$2 AND status IN ('scheduled','in_transit') LIMIT 1 FOR UPDATE",
+          [context!.actorId,p.id],
+        );
+        if(pending.rowCount)throw new ApiError(409,'TRANSPORT_JOURNEY_INCOMPLETE',
+          'Conclua ou cancele o transporte antes de encerrar a OS.');
+      }
+        // Do not terminally close an OS while procurement obligations for it
+        // remain undecided. Creating/approving/converting a requisition must
+        // acquire a SHARE lock on this same OS, so the ORDER FOR UPDATE held
+        // above serializes all transitions without locking requisitions here.
+        // Avoid an inverted requisition->OS lock order / deadlock.
+        if(p.command==='complete'||p.command==='cancel'){
+          const pendingPurchase=await query(
+            "SELECT id FROM purchase_requisitions WHERE owner_id=$1 AND service_order_id=$2 AND status IN ('draft','approved') LIMIT 1",
+            [context!.actorId,p.id],
+          );
+          if(pendingPurchase.rowCount)throw new ApiError(409,'PURCHASE_REQUISITIONS_PENDING',
+            'Converta ou cancele as requisições pendentes antes de encerrar a OS.');
+        }
         const transition = transitions[p.command];
         if (!transition || !transition.from.includes(order.status)) throw new ApiError(409, 'INVALID_STATE', 'A transição não é permitida para o estado atual.');
         const nextVersion = order.version + 1;
@@ -145,10 +179,37 @@ export async function POST(request: Request) {
                 JSON.stringify(releaseResult),context!.correlationId,now],
             );
           }
+          // The service-order row is locked before any consumer may proceed.
+          // Releasing unused material capacity does not change physical stock:
+          // consumed quantity and append-only movement facts remain untouched.
+          const remaining=await query(
+            `SELECT id,item_id,quantity,consumed_quantity
+               FROM inventory_reservations
+               WHERE owner_id=$1 AND source_document_type='service-order'
+                AND source_document_id=$2 AND status='reserved' AND quantity>consumed_quantity
+               ORDER BY id FOR UPDATE`,[context!.actorId,p.id]);
+          for(const reservation of remaining.rows as Array<{id:string;item_id:string;quantity:number;consumed_quantity:number}>){
+            const released=Number(reservation.quantity)-Number(reservation.consumed_quantity);
+            const updated=await query(
+              "UPDATE inventory_reservations SET status='released' WHERE id=$1 AND owner_id=$2 AND status='reserved'",
+              [reservation.id,context!.actorId],
+            );
+            if(updated.rowCount!==1)throw new ApiError(409,'RESERVATION_CONFLICT',
+              'Reserva alterada durante o encerramento.');
+            await query(
+              `INSERT INTO inventory_reservation_closeout_events
+               (id,owner_id,order_id,reservation_id,item_id,command_key,action,consumed_quantity_milli,
+                released_quantity_milli,actor_id,correlation_id,created_at)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$2,$10,$11)`,
+              [crypto.randomUUID(),context!.actorId,p.id,reservation.id,reservation.item_id,p.key,
+                p.command==='complete'?'release_on_complete':'release_on_cancel',
+                reservation.consumed_quantity,released,context!.correlationId,now],
+            );
+          }
         }
         const result = eventResult(p.id, 'serviceOrder', nextVersion);
         if (p.command === 'complete' || p.command === 'cancel')
-          result.refreshPolicy.push('resource-planning');
+          result.refreshPolicy.push('resource-planning','inventory.stockLedger');
         await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.key, p.id, p.command, nextVersion, now, context!.actorId, requestHash, p.id, JSON.stringify(result), context!.correlationId]);
         return result;
       }
@@ -173,6 +234,11 @@ export async function POST(request: Request) {
     });
     return respond(result, context, replayed ? 200 : 201);
   } catch (error) {
+    if(error && typeof error==='object' && 'code' in error &&
+       (error as {code?:string}).code==='23514' &&
+       'message' in error && String((error as {message?:unknown}).message).includes('CISNE_OS_WBS_PENDING'))
+      return failure(new ApiError(409,'OS_WORK_PACKAGES_PENDING',
+       'Conclua ou cancele as atividades da OS antes de encerrar o documento.'),context);
     return failure(error, context);
   }
 }
