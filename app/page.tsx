@@ -831,10 +831,10 @@ function HomeView() {
     setBusinessContract("");
     setCommercialOrigin("");
     setDrillFilters({});
-    setBankAccount("");
-    setPayableDrilldown(null);
-    setProcurementDrilldown(null);
-    setLedgerDrilldown(null);
+    setBankAccount(name === "Caixa e conciliação" ? orderId : "");
+    setPayableDrilldown(name === "Contas a pagar" && orderId ? orderId : null);
+    setProcurementDrilldown(name === "Compras" && orderId ? orderId : null);
+    setLedgerDrilldown(name === "Razão contábil" && orderId ? { id:orderId, from:"", to:"" } : null);
     operationGeneration.current++;
     setLinkedViews([]);
     setLinkedMetrics([]);
@@ -845,8 +845,9 @@ function HomeView() {
     setDueFrom("");
     setDueTo("");
     setLinkedLoading(["Medições", "Faturamento", "Financeiro"].includes(name));
-    setBusinessOrder(orderId);
-    if(name==='Execução')setExecutionOrder(orderId);
+    setBusinessOrder(["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"].includes(name) ? orderId : "");
+  setCommercialOrigin(name === "Propostas e PO" ? orderId : "");
+    setExecutionOrder(name === "Execução" ? orderId : "");
     setLinkedNumber(1);
     setPage(name);
     window.history.pushState(null, "", objectHash(name, orderId || undefined));
@@ -877,6 +878,11 @@ function HomeView() {
           setLinkedNumber(1);
         }
         if (name === "Execução") setExecutionOrder(parsed.objectId ?? "");
+      setCommercialOrigin(name === "Propostas e PO" ? parsed.objectId ?? "" : "");
+      setProcurementDrilldown(name === "Compras" ? parsed.objectId : null);
+      setPayableDrilldown(name === "Contas a pagar" ? parsed.objectId : null);
+      setBankAccount(name === "Caixa e conciliação" ? parsed.objectId ?? "" : "");
+      setLedgerDrilldown(name === "Razão contábil" && parsed.objectId ? {id:parsed.objectId,from:"",to:""} : null);
         if (parsed.objectId && name === "Ordens de serviço") void openOrigin(parsed.objectId);
       } else {
         // An invalid module link must not leave the user on stale business data.
@@ -2697,10 +2703,7 @@ function HomeView() {
           ) : page === "CRM e Vendas" ? (
             <CRMWorkspace
               onClients={() => navigate("Clientes e propostas")}
-              onProposals={(id) => {
-                navigate("Propostas e PO");
-                if (id) setCommercialOrigin(id);
-              }}
+              onProposals={(id) => navigate("Propostas e PO", id ?? "")}
             />
           ) : page === "Clientes e propostas" ? (
             <ClientsWorkspace
@@ -2730,10 +2733,7 @@ function HomeView() {
             />
           ) : page === "Contratos" ? (
             <ContractsWorkspace
-              onSource={(id) => {
-                navigate("Propostas e PO");
-                setCommercialOrigin(id);
-              }}
+              onSource={(id) => navigate("Propostas e PO", id)}
               onOrders={(id) => {
                 defaultsApplied.current = true;
                 navigate("Ordens de serviço");
@@ -2755,23 +2755,20 @@ function HomeView() {
             <ProposalsWorkspace initialId={commercialOrigin} />
           ) : page === "Visão financeira" ? (
             <FinanceOverviewWorkspace onDrilldown={drillFinance} onNavigate={name=>navigate(name)}
-              onLedgerAccount={(id,from,to)=>{navigate('Razão contábil');setLedgerDrilldown({id,from,to});}}
+              onLedgerAccount={(id,from,to)=>{navigate('Razão contábil',id);setLedgerDrilldown({id,from,to});}}
               onProjectOrder={id=>navigate('Dossiês empresariais',id)}
-              onProcurementOrder={id=>{navigate('Compras');setProcurementDrilldown(id);}}
-              onProcurementPayable={id=>{navigate('Contas a pagar');setPayableDrilldown(id);}} />
+              onProcurementOrder={id=>navigate('Compras',id)}
+              onProcurementPayable={id=>navigate('Contas a pagar',id)} />
           ) : page === "Fluxo de caixa" ? (
             <CashFlowWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Tesouraria" ? (
             <TreasuryWorkspace
               onImport={()=>navigate('Caixa e conciliação')}
-              onAccount={(account) => {
-                navigate("Caixa e conciliação");
-                setBankAccount(account);
-              }}
+              onAccount={(account) => navigate("Caixa e conciliação", account)}
             />
           ) : page === "Contas a pagar" ? (
             <PayablesWorkspace initialFilters={drillFilters} initialPayableId={payableDrilldown}
-              onOpenProcurement={id=>{navigate("Compras");setProcurementDrilldown(id);}} />
+              onOpenProcurement={id=>navigate("Compras",id)} />
           ) : page === "Lotes de pagamentos" ? (
             <PaymentRunsWorkspace />
           ) : page === "Cobrança e inadimplência" ? (
@@ -2791,7 +2788,7 @@ function HomeView() {
             <CloseCenterWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Compras" ? (
             <ProcurementWorkspace initialOrderId={procurementDrilldown||mrpOrderId}
-              onOpenPayable={id=>{navigate("Contas a pagar");setPayableDrilldown(id);}}
+              onOpenPayable={id=>navigate("Contas a pagar",id)}
               onNavigate={navigate} />
           ) : page === "Estoque e compras" ? (
             <section className="supply-workspace" aria-label="Suprimentos">
