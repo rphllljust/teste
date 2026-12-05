@@ -196,7 +196,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
    <div><small>OS elegíveis</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(openOrders.length)}</strong><span>{error?"Consulta não concluída":"Estados permitidos pelo servidor"}</span></div>
   </section>
   <nav className="planning-reference-tabs" aria-label="Seções do planejamento">
-   <a href="#planning-calendar">Agenda semanal</a><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a>
+   <a href="#planning-calendar">Agenda semanal</a>{!error&&<><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a></>}
   </nav>
   <div className="planning-ledger-note" role="note">
    <CalendarDays size={17}/><span>Alocações exibidas são registros reais do PostgreSQL. Um recurso sem agendamento não representa disponibilidade contratual confirmada.</span>

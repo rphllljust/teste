@@ -10,7 +10,7 @@ const host=process.env.CISNE_HML_ORIGIN||'https://cisne-web-staging-staging.up.r
 const output='artifacts/cisne-reference-visual';
 fs.mkdirSync(output,{recursive:true});
 const viewports=[{width:1700,height:900},{width:1440,height:900},{width:1024,height:800},{width:820,height:850},{width:390,height:850}];
-const modules=['Visão operacional','CRM e Vendas','Clientes e propostas','Propostas e PO','Frota e ativos','Profissionais','Faturamento','Fluxo de caixa','Tesouraria','Contas a pagar','Lotes de pagamentos','Cobrança e inadimplência','Caixa e conciliação','Fiscal e tributos','Contabilidade','Razão contábil','Fechamentos'];
+const modules=['Visão operacional','Resource Planning Board','CRM e Vendas','Clientes e propostas','Propostas e PO','Frota e ativos','Profissionais','Faturamento','Fluxo de caixa','Tesouraria','Contas a pagar','Lotes de pagamentos','Cobrança e inadimplência','Caixa e conciliação','Fiscal e tributos','Contabilidade','Razão contábil','Fechamentos'];
 const errors=[],results=[];
 const slug=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').toLowerCase();
 const measure=(page,ref)=>page.evaluate(reference=>{
@@ -105,6 +105,30 @@ function check(a,b,width){
      await refPage.screenshot({path:path.join(output,'reference-module-'+slug(name)+'.png')});
     }
    }else await refPage.screenshot({path:path.join(output,'reference-module-'+slug(name)+'.png')});
+
+   if(name==='Resource Planning Board'){
+    const state=await page.evaluate(()=>{
+     const root=document.querySelector('.planning-board');
+     const header=root?.querySelector(':scope > .enterprise-page-header');
+     const metrics=root?.querySelectorAll(':scope > .planning-summary > div');
+     const access=Boolean(root?.querySelector('.planning-access-notice'));
+     const numbers=[...(root?.querySelectorAll(':scope > .planning-summary strong')||[])].map(e=>e.textContent?.trim());
+     const sectionBg=header?getComputedStyle(header).backgroundColor:null;
+     const hasCalendar=Boolean(root?.querySelector('#planning-calendar'));
+     const oldError=Boolean(root?.querySelector('.enterprise-data-state'));
+     const falsePreflight=access&&Boolean(root?.querySelector('.planning-preflight'));
+     const falseTotals=access&&numbers.some(n=>n!=='—');
+     const missingTransactions=!access&&!Boolean(root?.querySelector('.planning-transactions-grid'));
+     const deadLinks=[...(root?.querySelectorAll('.planning-reference-tabs a[href^="#"]')||[])].some(a=>!root?.querySelector(a.getAttribute('href')));
+     return {exists:Boolean(root),header:Boolean(header),metrics:metrics?.length,numbers,access,sectionBg,hasCalendar,oldError,falsePreflight,falseTotals,missingTransactions,deadLinks};
+    });
+    if(!state.exists||!state.header||state.metrics!==4||!state.hasCalendar||state.oldError||
+       state.falsePreflight||state.falseTotals||state.missingTransactions||state.deadLinks||
+       !['rgba(0, 0, 0, 0)','transparent'].includes(state.sectionBg)){
+     errors.push({module:name,reason:'Resource Planning reference shell/state invariant',state});
+    }
+    results.push({module:name,state});
+   }
    await page.screenshot({path:path.join(output,'module-'+slug(name)+'.png')});
    if(await page.locator('.cisne-enterprise-global-domains:visible').count())errors.push({module:name,reason:'Blue menu should be absent'});
    if(!await page.locator('.topbar').count())errors.push({module:name,reason:'Missing global header'});
