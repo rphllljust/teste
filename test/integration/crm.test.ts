@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 import { GET, POST } from '../../app/api/crm/route';
 import { GET as proposalDetail } from '../../app/api/proposals/[id]/route';
+import { POST as proposalCommand } from '../../app/api/proposals/[id]/commands/route';
 import { GET as opportunityDetail } from '../../app/api/crm/opportunities/[id]/route';
 
 if (process.env.NODE_ENV !== 'test' || !process.env.DATABASE_URL)
