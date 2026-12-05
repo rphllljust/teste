@@ -207,13 +207,13 @@ async function run() {
     // source-controlled migrations. Previously the frozen 0042 array rejected
     // every legitimate new 0043+ migration as a false upgrade failure.
     const manifest=(await readFile(realRunner,'utf8'));
-    const activeIds=[...manifest.matchAll(/\\{\\s*id:\\s*'([^']+)',\\s*file:\\s*'[^']+'\\s*\\}/g)]
+    const activeIds=[...manifest.matchAll(/\{\s*id:\s*'([^']+)',\s*file:\s*'[^']+'\s*\}/g)]
       .map(match=>match[1]);
     assert.deepEqual(activeIds.slice(0,canonical.length),canonical,
       'Historical migration order changed, or an earlier migration was removed');
     assert.equal(new Set(activeIds).size,activeIds.length,'Migration IDs must be unique');
     const appended=activeIds.slice(canonical.length);
-    assert.ok(appended.every(id=>/^\\d{4}_[a-z0-9_]+$/.test(id)&&Number(id.slice(0,4))>42),
+    assert.ok(appended.every(id=>/^\d{4}_[a-z0-9_]+$/.test(id)&&Number(id.slice(0,4))>42),
       'Only append-only 0043+ migration entries may extend the historical ledger');
     canonical.push(...appended);
     await assertPreserved(scoped,canonical);
