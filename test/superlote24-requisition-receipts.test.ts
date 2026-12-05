@@ -28,7 +28,9 @@ test('purchase requisition list validates page identity, size and authoritative 
  assert.equal(validateRequisitionPage({...base,items:[{...row,rowVersion:0}]},1),false);
  assert.equal(validateRequisitionPage({...base,items:null},1),false);
  assert.equal(validateRequisitionPage({...base,items:[{...row,id:''}]},1),false);
- assert.equal(validateRequisitionPage({items:[],pageInfo:{page:2,pageSize:25,total:26,hasMore:false}},2),true);
+ assert.equal(validateRequisitionPage({items:[],pageInfo:{page:2,pageSize:25,total:26,hasMore:false}},2),false);
+ assert.equal(validateRequisitionPage({items:[row],pageInfo:{page:2,pageSize:25,total:26,hasMore:false}},2),true);
+ assert.equal(validateRequisitionPage({items:[],pageInfo:{page:1,pageSize:25,total:0,hasMore:false}},1),true);
 });
 test('purchase requisition OS selector excludes closed states regardless of server case',()=>{
  assert.equal(selectableRequisitionOrder('COMPLETED'),false);
