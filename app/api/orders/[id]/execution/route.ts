@@ -9,6 +9,7 @@ const query = z.object({
   q: z.string().trim().max(160).default(''),
   resourceKind: z.enum(resourceKinds).optional(),
   state: z.enum(['active', 'corrected']).default('active'),
+  includeMeasured: z.enum(['true','false']).transform(value=>value==='true').default('false'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(50),
 }).strict();
@@ -26,14 +27,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!z.string().uuid().safeParse(id).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Ordem inválida.');
     const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Consulta de execução inválida.');
-    const { page, pageSize, state, q, resourceKind } = parsed.data;
+    const { page, pageSize, state, q, resourceKind, includeMeasured } = parsed.data;
     const offset = (page - 1) * pageSize;
     const from = 'FROM execution_entries e JOIN service_orders o ON o.id=e.order_id WHERE e.order_id=? AND o.owner_id=?';
     // Show all non-reversed reports in the audit history, including those already
     // measured. Eligibility is reported separately; the POST handler still
     // enforces the irreversible measurement source constraint.
     const stateFilter = state === 'active'
-      ? "e.kind='report' AND NOT EXISTS (SELECT 1 FROM execution_entries reversal WHERE reversal.reverses_id=e.id)"
+      ? "e.kind='report' AND NOT EXISTS (SELECT 1 FROM execution_entries reversal WHERE reversal.reverses_id=e.id)" +
+        (includeMeasured ? '' : ' AND NOT EXISTS (SELECT 1 FROM measurements m WHERE m.execution_entry_id=e.id)')
       : "e.kind='report' AND EXISTS (SELECT 1 FROM execution_entries reversal WHERE reversal.reverses_id=e.id)";
     const conditions = [stateFilter];
     const values = [id, context.actorId];
