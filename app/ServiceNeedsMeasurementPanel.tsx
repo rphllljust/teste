@@ -39,7 +39,7 @@ export default function ServiceNeedsMeasurementPanel({tenantId,needId,onRefresh}
  const refresh=useCallback(()=>{setReload(v=>v+1);onRefresh();},[onRefresh]);
  useEffect(()=>{
   const ac=new AbortController();
-  setData(null);setError('');
+  queueMicrotask(()=>{if(!ac.signal.aborted){setData(null);setError('');}});
   void fetch(base(tenantId,needId),{credentials:'same-origin',cache:'no-store',signal:ac.signal})
    .then(async r=>{
     const x=await readApiJson<Dossier>(r,'Dossiê financeiro indisponível.');

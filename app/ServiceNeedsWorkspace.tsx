@@ -107,7 +107,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  useEffect(()=>{
   const controller=new AbortController();
   let live=true;
-  setDetail(null);setAssignmentCandidates(null);
+  queueMicrotask(()=>{if(live&&!controller.signal.aborted){setDetail(null);setAssignmentCandidates(null);}});
   if(!selected||!tenantId)return()=>{live=false;controller.abort();};
   const root='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
   void api<Detail>(root+'/service-needs/'+encodeURIComponent(selected),undefined,controller.signal)
