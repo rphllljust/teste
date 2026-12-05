@@ -13,8 +13,9 @@ const query = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(50),
 }).strict();
 
-function project(row: Record<string, unknown>, corrected: boolean) {
-  return { id: String(row.id), resourceLabel: String(row.resource_kind), description: String(row.description), quantityScaled: String(row.quantity), unit: String(row.unit), resourceReference: row.resource_reference ? String(row.resource_reference) : null, effectiveDate: String(row.effective_date), reference: String(row.reference), state: { code: corrected ? 'corrected' : 'active', label: corrected ? 'Anulado' : 'Ativo' }, availableCommands: corrected ? [] : [{ id: 'void', label: 'Anular apontamento', expectedVersion: 1 }] };
+function project(row: Record<string, unknown>, corrected: boolean, orderExecuting: boolean) {
+  const measured=row.measured===true;
+  return { id: String(row.id), resourceLabel: String(row.resource_kind), description: String(row.description), quantityScaled: String(row.quantity), unit: String(row.unit), resourceReference: row.resource_reference ? String(row.resource_reference) : null, effectiveDate: String(row.effective_date), reference: String(row.reference), state: { code: corrected ? 'corrected' : 'active', label: corrected ? 'Anulado' : 'Ativo' }, measured, measurementEligible: !corrected&&!measured, availableCommands: corrected||measured||!orderExecuting ? [] : [{ id: 'void', label: 'Anular apontamento', expectedVersion: 1 }] };
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,10 +29,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const { page, pageSize, state, q, resourceKind } = parsed.data;
     const offset = (page - 1) * pageSize;
     const from = 'FROM execution_entries e JOIN service_orders o ON o.id=e.order_id WHERE e.order_id=? AND o.owner_id=?';
-    // Active execution rows already consumed by a measurement remain part of
-    // the audit history, but are not eligible as a source for another one.
+    // Show all non-reversed reports in the audit history, including those already
+    // measured. Eligibility is reported separately; the POST handler still
+    // enforces the irreversible measurement source constraint.
     const stateFilter = state === 'active'
-      ? "e.kind='report' AND NOT EXISTS (SELECT 1 FROM execution_entries reversal WHERE reversal.reverses_id=e.id) AND NOT EXISTS (SELECT 1 FROM measurements m WHERE m.execution_entry_id=e.id)"
+      ? "e.kind='report' AND NOT EXISTS (SELECT 1 FROM execution_entries reversal WHERE reversal.reverses_id=e.id)"
       : "e.kind='report' AND EXISTS (SELECT 1 FROM execution_entries reversal WHERE reversal.reverses_id=e.id)";
     const conditions = [stateFilter];
     const values = [id, context.actorId];
@@ -48,13 +50,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const db = database();
     const rows = await db.batch([
       db.prepare('SELECT id,title,client,status,version FROM service_orders WHERE id=? AND owner_id=?').bind(id, context.actorId),
-      db.prepare(`SELECT e.* ${filtered} ORDER BY e.created_at DESC,e.id DESC LIMIT ? OFFSET ?`).bind(...values, pageSize, offset),
+      db.prepare(`SELECT e.*,EXISTS(SELECT 1 FROM measurements m WHERE m.execution_entry_id=e.id) AS "measured" ${filtered} ORDER BY e.created_at DESC,e.id DESC LIMIT ? OFFSET ?`).bind(...values, pageSize, offset),
       db.prepare(`SELECT count(*)::int total ${filtered}`).bind(...values),
       ...(q || resourceKind ? [db.prepare(`SELECT count(*)::int total ${from} AND ${stateFilter}`).bind(id, context.actorId)] : []),
     ]);
     const order = rows[0].results[0] as Record<string, unknown> | undefined;
     if (!order) throw new ApiError(404, 'NOT_FOUND', 'Ordem de serviço não encontrada.');
-    const items = (rows[1].results as Record<string, unknown>[]).map(row=>project(row,state==='corrected'));
+    const items = (rows[1].results as Record<string, unknown>[]).map(row=>project(row,state==='corrected',String(order.status)==='executing'));
     const total = Number((rows[2].results[0] as { total: number }).total);
     const sourceCount = rows[3]?.results[0] as { total: number } | undefined;
     const sourceTotal = sourceCount ? Number(sourceCount.total) : total;
