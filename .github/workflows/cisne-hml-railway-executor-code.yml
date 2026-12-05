@@ -3,9 +3,11 @@ on:
   push:
     branches:
       - audit/cisne-real-signed-uat-20261205
+      - 'feat/cisne-superlote24-*'
   pull_request:
     branches:
-      - feat/cisne-superlote23-frontend-integrado-20261205
+      - feat/cisne-superlote-operacional-0025
+      - main
     paths:
       - 'scripts/hml-real-signed-acceptance.mjs'
       - 'test/hml-real-signed-acceptance.test.mjs'
