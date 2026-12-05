@@ -377,6 +377,8 @@ function HomeView() {
   const [drillFilters, setDrillFilters] = useState<Record<string, string>>({}),
     [bankAccount, setBankAccount] = useState("");
   const [payableDrilldown,setPayableDrilldown]=useState<string|null>(null);
+  const [clientDeepLink,setClientDeepLink]=useState("");
+  const [contractDeepLink,setContractDeepLink]=useState("");
   const [procurementDrilldown,setProcurementDrilldown]=useState<string|null>(null);
   const [ledgerDrilldown,setLedgerDrilldown]=useState<{id:string;from:string;to:string}|null>(null);
   const [orderClient, setOrderClient] = useState<Client | null>(null),
@@ -847,6 +849,8 @@ function HomeView() {
     setLinkedLoading(["Medições", "Faturamento", "Financeiro"].includes(name));
     setBusinessOrder(["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"].includes(name) ? orderId : "");
   setCommercialOrigin(name === "Propostas e PO" ? orderId : "");
+  setClientDeepLink(name === "Clientes e propostas" ? orderId : "");
+  setContractDeepLink(name === "Contratos" ? orderId : "");
     setExecutionOrder(name === "Execução" ? orderId : "");
     setLinkedNumber(1);
     setPage(name);
@@ -879,6 +883,8 @@ function HomeView() {
         }
         if (name === "Execução") setExecutionOrder(parsed.objectId ?? "");
       setCommercialOrigin(name === "Propostas e PO" ? parsed.objectId ?? "" : "");
+      setClientDeepLink(name === "Clientes e propostas" ? parsed.objectId ?? "" : "");
+      setContractDeepLink(name === "Contratos" ? parsed.objectId ?? "" : "");
       setProcurementDrilldown(name === "Compras" ? parsed.objectId : null);
       setPayableDrilldown(name === "Contas a pagar" ? parsed.objectId : null);
       setBankAccount(name === "Caixa e conciliação" ? parsed.objectId ?? "" : "");
@@ -2647,7 +2653,7 @@ function HomeView() {
               onProposals={(id) => navigate("Propostas e PO", id ?? "")}
             />
           ) : page === "Clientes e propostas" ? (
-            <ClientsWorkspace
+            <ClientsWorkspace initialClientId={clientDeepLink}
               onCreateOrder={(client) => {
                 navigate("Ordens de serviço");
                 setOrderContract(null);
@@ -2673,7 +2679,7 @@ function HomeView() {
               }}
             />
           ) : page === "Contratos" ? (
-            <ContractsWorkspace
+            <ContractsWorkspace initialContractId={contractDeepLink}
               onSource={(id) => navigate("Propostas e PO", id)}
               onOrders={(id) => {
                 defaultsApplied.current = true;

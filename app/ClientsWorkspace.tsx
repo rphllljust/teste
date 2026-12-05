@@ -14,34 +14,48 @@ type NextcrmProfile={
 };
 type NextcrmContext={mapped:boolean;state:'synchronized'|'not_linked'|'not_configured'|'unavailable'|'invalid';message?:string;profile?:NextcrmProfile|null;mapping?:{accountId:string;instanceKey:string;verifiedAt:string}};
 type List={items:Client[];pageInfo:{total:number;sourceTotal:number;hasMore:boolean}};
-function ClientsWorkspace({onCreateOrder,onOrders}:{onCreateOrder:(client:Client)=>void;onOrders:(id:string)=>void}){
+function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateOrder:(client:Client)=>void;onOrders:(id:string)=>void;initialClientId?:string}){
  const [result,setResult]=useState<List|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[context,setContext]=useState<Context|null>(null),[contextLoading,setContextLoading]=useState(false),[contextError,setContextError]=useState(''),[nextcrm,setNextcrm]=useState<NextcrmContext|null>(null),[nextcrmLoading,setNextcrmLoading]=useState(false),[nextcrmError,setNextcrmError]=useState(''),[dialog,setDialog]=useState<{key:string;client:Client|null}|null>(null),[saving,setSaving]=useState(false),[commandError,setCommandError]=useState(''),[crmEditing,setCrmEditing]=useState(false);
- const listRequest=useRef<AbortController|null>(null),generation=useRef(0),busy=useRef(false),panel=useRef<HTMLElement>(null),commandAttempt=useRef<{key:string;body:string}|null>(null);
+ const listRequest=useRef<AbortController|null>(null),detailRequest=useRef<AbortController|null>(null),openedInitial=useRef(''),generation=useRef(0),busy=useRef(false),panel=useRef<HTMLElement>(null),commandAttempt=useRef<{key:string;body:string}|null>(null);
  const load=useCallback(async()=>{listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;const g=++generation.current;setLoading(true);setError('');try{const r=await fetch('/api/clients?'+new URLSearchParams({q,...(status?{status}:{}),page:String(page),pageSize:'25',sort:'name.asc'}),{signal:controller.signal,cache:'no-store'});const d=await r.json() as List&{error?:string};if(!r.ok)throw new Error(d.error);if(g===generation.current&&!controller.signal.aborted)setResult(d);}catch(e){if(g===generation.current&&!controller.signal.aborted)setError(e instanceof Error?e.message:'Consulta indisponível.');}finally{if(g===generation.current&&!controller.signal.aborted)setLoading(false);}},[q,status,page]);
  useEffect(()=>{const t=setTimeout(()=>void load(),150);return()=>{clearTimeout(t);listRequest.current?.abort();};},[load]);
  useEffect(()=>{if(!dialog&&!context)return;const before=document.activeElement as HTMLElement|null;const node=panel.current;node?.querySelector<HTMLElement>('input,button')?.focus();function key(e:KeyboardEvent){if(e.key==='Escape'&&!busy.current){setDialog(null);setContext(null);}if(e.key!=='Tab')return;const nodes=node?.querySelectorAll<HTMLElement>('button:not(:disabled),input,select');if(!nodes?.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}document.addEventListener('keydown',key);return()=>{document.removeEventListener('keydown',key);before?.focus();};},[dialog,context,crmEditing]);
  async function open(id:string){
-  setContextLoading(true);setNextcrmLoading(true);setContextError('');setNextcrmError('');setNextcrm(null);setCommandError('');
+  detailRequest.current?.abort();
+  const controller=new AbortController();detailRequest.current=controller;
+  setContext(null);setContextLoading(true);setNextcrmLoading(true);
+  setContextError('');setNextcrmError('');setNextcrm(null);setCommandError('');
   try{
-   const contextResponse=await fetch('/api/clients/'+encodeURIComponent(id),{cache:'no-store'});
+   const contextResponse=await fetch('/api/clients/'+encodeURIComponent(id),{signal:controller.signal,cache:'no-store'});
    const d=await contextResponse.json() as {projection:Context;error?:string};
-   if(!contextResponse.ok)throw new Error(d.error);
+   if(!contextResponse.ok||!d.projection)throw new Error(d.error??'Contexto indisponível.');
+   if(controller.signal.aborted)return;
    setContext(d.projection);
   }catch(e){
+   if(controller.signal.aborted)return;
    setContextError(e instanceof Error?e.message:'Contexto indisponível.');
    setContextLoading(false);setNextcrmLoading(false);return;
   }
-  setContextLoading(false);
+  if(!controller.signal.aborted)setContextLoading(false);
   try{
-   const nextcrmResponse=await fetch('/api/clients/'+encodeURIComponent(id)+'/nextcrm',{cache:'no-store'});
+   const nextcrmResponse=await fetch('/api/clients/'+encodeURIComponent(id)+'/nextcrm',{signal:controller.signal,cache:'no-store'});
    const n=await nextcrmResponse.json() as NextcrmContext&{error?:string};
    if(!nextcrmResponse.ok)throw new Error(n.error||'Contexto NextCRM indisponível.');
-   setNextcrm(n);
+   if(!controller.signal.aborted)setNextcrm(n);
   }catch{
-   setNextcrmError('A integração NextCRM está indisponível no momento.');
-   setNextcrm({mapped:false,state:'unavailable',message:'O cadastro ERP continua operacional; ações dependentes do NextCRM ficam indisponíveis até a integração ser restaurada.'});
-  }finally{setNextcrmLoading(false);}
+   if(!controller.signal.aborted){
+    setNextcrmError('A integração NextCRM está indisponível no momento.');
+    setNextcrm({mapped:false,state:'unavailable',message:'O cadastro ERP continua operacional; ações dependentes do NextCRM ficam indisponíveis até a integração ser restaurada.'});
+   }
+  }finally{if(!controller.signal.aborted)setNextcrmLoading(false);}
  }
+ useEffect(()=>{
+  if(!initialClientId||openedInitial.current===initialClientId)return;
+  openedInitial.current=initialClientId;
+  const timer=setTimeout(()=>void open(initialClientId),0);
+  return()=>clearTimeout(timer);
+ },[initialClientId]);
+ useEffect(()=>()=>detailRequest.current?.abort(),[]);
  async function send(url:string,body:object){const encoded=JSON.stringify(body);const prior=commandAttempt.current;if(prior&&prior.body!==encoded)throw new Error('O conteúdo mudou após uma tentativa. Feche e reabra o comando para gerar uma nova chave.');commandAttempt.current={key:(body as {key?:string}).key??'',body:encoded};const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});const d=await r.json() as {error?:string;data?:unknown};if(!r.ok)throw new Error(d.error);commandAttempt.current=null;return d;}
  async function submit(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy.current||!dialog)return;busy.current=true;setSaving(true);setCommandError('');
