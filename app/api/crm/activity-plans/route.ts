@@ -25,7 +25,7 @@ export async function GET(request:Request){
     state==='upcoming'?" AND e.status='open' AND COALESCE(p.followup_at,e.due_at)>=now()":
     state==='completed'?" AND e.status='done'":'';
    const binds:unknown[]=[ctx!.actorId];
-   const byIds=ids===null?'':(' AND e.id=ANY($2::uuid[])');
+   const byIds=ids===null?'':(' AND e.id=ANY($2::text[])');
    if(ids)binds.push(ids);
    const n=await q(`SELECT COUNT(*)::int n FROM crm_engagements e
     LEFT JOIN crm_activity_plans p ON p.engagement_id=e.id AND p.owner_id=e.owner_id
