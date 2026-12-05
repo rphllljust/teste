@@ -110,12 +110,14 @@ export async function POST(request:Request){
     }else{
      if((await q('SELECT id FROM accounting_operational_costs WHERE reverses_id=$1',[allocationId])).rowCount)
       throw new ApiError(409,'ALREADY_REVERSED','Não contabilize custo estornado.');
-     const journal=await q(`SELECT j.id,COALESCE(SUM(l.debit) FILTER(WHERE l.cost_center_id=$3),0)::text AS debit,
-       COALESCE(SUM(l.credit) FILTER(WHERE l.cost_center_id=$3),0)::text AS credit
-       FROM journal_entries j LEFT JOIN journal_lines l ON l.entry_id=j.id
+     const posted=await q(`SELECT j.id FROM journal_entries j
        WHERE j.id=$1 AND j.actor_id=$2 AND j.status='posted' AND j.reversal_of IS NULL
        AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id)
-       GROUP BY j.id FOR SHARE OF j`,[p.journalId,ctx!.actorId,a.cost_center_id]);
+       FOR SHARE OF j`,[p.journalId,ctx!.actorId]);
+     if(!posted.rowCount)throw new ApiError(409,'JOURNAL_NOT_MATCHED','Diário publicado não disponível.');
+     const journal=await q(`SELECT COALESCE(SUM(debit) FILTER(WHERE cost_center_id=$2),0)::text AS debit,
+       COALESCE(SUM(credit) FILTER(WHERE cost_center_id=$2),0)::text AS credit
+       FROM journal_lines WHERE entry_id=$1`,[p.journalId,a.cost_center_id]);
      if(!journal.rowCount||BigInt(String(journal.rows[0].debit))!==BigInt(String(a.amount_scaled))||
        BigInt(String(journal.rows[0].credit))!==0n)
       throw new ApiError(409,'JOURNAL_NOT_MATCHED','Diário publicado não corresponde ao custo do centro.');
