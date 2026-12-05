@@ -2,6 +2,7 @@
 import {useState} from 'react';
 import {ArrowRight, Map as MapIcon} from 'lucide-react';
 import EnterpriseOperationsWorkbench from './EnterpriseOperationsWorkbench';
+import CisneReferenceHome from './CisneReferenceHome';
 import EnterpriseExceptionCenter from './EnterpriseExceptionCenter';
 type Props={summary:{total:number;drafts:number;planned:number;pendingMeasurements:number};navigate:(name:string,orderId?:string)=>void;onCreate:()=>void;onOpenOrder:(id:string)=>void;onCommandOrder?:(id:string,commandId:string)=>void};
 
@@ -26,7 +27,13 @@ const enterpriseContinuityActions = [
 
 export default function EnterpriseCommandCenter({navigate,onCreate,onOpenOrder,onCommandOrder}:Props){
  const [showMap,setShowMap]=useState(false);
+ const [showAdvanced,setShowAdvanced]=useState(false);
  return <section className="enterprise-command-center enterprise-command-center-v2" aria-label="Centro de comando empresarial">
+  <CisneReferenceHome navigate={navigate} onCreate={onCreate} onOpenOrder={onOpenOrder}
+   onShowAdvanced={()=>setShowAdvanced(value=>!value)}/>
+  {showAdvanced&&<section className="cisne-reference-advanced" aria-label="Painéis empresariais avançados">
+   <div className="cisne-reference-advanced-heading"><h2>Painéis empresariais</h2>
+    <button type="button" className="secondary" onClick={()=>setShowAdvanced(false)}>Recolher painéis</button></div>
   <EnterpriseOperationsWorkbench navigate={navigate} onCreate={onCreate} onOpenOrder={onOpenOrder} onCommandOrder={onCommandOrder}/>
   <EnterpriseExceptionCenter navigate={navigate} onOpenOrder={onOpenOrder}/>
   <section className="enterprise-command-navigation" aria-labelledby="enterprise-command-map-title">
@@ -55,5 +62,6 @@ export default function EnterpriseCommandCenter({navigate,onCreate,onOpenOrder,o
     </div>
    </div>}
   </section>
+  </section>}
  </section>;
 }
