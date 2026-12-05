@@ -85,9 +85,9 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  useEffect(()=>{
   if(!tenantId)return;
   let live=true;const controller=new AbortController();
-  setLoading(true);
   const base='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
   const run=async()=>{
+   setLoading(true);
    try{
     const [queue,assigned]=await Promise.all([
      mode==='needs'?api<{items:Need[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}}>(
