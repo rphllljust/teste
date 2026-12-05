@@ -37,22 +37,31 @@ export async function GET(request:Request){
   const days=(end.valueOf()-begin.valueOf())/86400000;
   if(!Number.isFinite(days)||days<1||days>31||begin.toISOString().slice(0,10)!==p.from||end.toISOString().slice(0,10)!==p.to)
    throw new ApiError(400,'VALIDATION_FAILED','A consulta deve abranger entre 1 e 31 dias.');
-  const rows=await database().prepare(`SELECT a.id,a.order_id,a.resource_type,a.resource_id,
+  // A single repeatable-read snapshot covers both the global count and
+  // the requested page. Never certify completeness from a 501-row lookahead.
+  const {rows,sourceTotal}=await database().transaction(async run=>{
+    await run('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const params=[context!.actorId,end.toISOString(),begin.toISOString(),p.resourceType,p.status];
+    const joins=`FROM resource_allocations a
+      INNER JOIN service_orders o ON o.id=a.order_id AND o.owner_id=a.owner_id`;
+    const predicate=`WHERE a.owner_id=$1 AND a.starts_at<$2 AND a.ends_at>$3
+       AND ($4='all' OR a.resource_type=$4)
+       AND ($5='all' OR a.status=$5)`;
+    const total=await run('SELECT COUNT(*)::bigint AS total '+joins+' '+predicate,params);
+    const pageRows=await run(`SELECT a.id,a.order_id,a.resource_type,a.resource_id,
       a.starts_at,a.ends_at,a.status,a.row_version,a.created_at,
       o.title AS order_title,o.client AS order_client,o.status AS order_status,
-      CASE WHEN a.resource_type='professional' THEN p.name ELSE asset.name END AS resource_name,
-      CASE WHEN a.resource_type='professional' THEN p.registration ELSE asset.code END AS resource_reference
-      FROM resource_allocations a
-      INNER JOIN service_orders o ON o.id=a.order_id AND o.owner_id=a.owner_id
-      LEFT JOIN professionals p ON a.resource_type='professional' AND p.id=a.resource_id AND p.owner_id=a.owner_id
+      CASE WHEN a.resource_type='professional' THEN pr.name ELSE asset.name END AS resource_name,
+      CASE WHEN a.resource_type='professional' THEN pr.registration ELSE asset.code END AS resource_reference
+      ${joins}
+      LEFT JOIN professionals pr ON a.resource_type='professional' AND pr.id=a.resource_id AND pr.owner_id=a.owner_id
       LEFT JOIN assets asset ON a.resource_type='asset' AND asset.id=a.resource_id AND asset.owner_id=a.owner_id
-      WHERE a.owner_id=? AND a.starts_at < ? AND a.ends_at > ?
-        AND (?='all' OR a.resource_type=?)
-        AND (?='all' OR a.status=?)
-      ORDER BY a.starts_at ASC,a.id ASC LIMIT 501 OFFSET ?`)
-   .bind(context.actorId,end.toISOString(),begin.toISOString(),p.resourceType,p.resourceType,p.status,p.status,(page-1)*500)
-   .all<Record<string,unknown>>();
-  const items=rows.results.slice(0,500).map(row=>({
+      ${predicate}
+      ORDER BY a.starts_at ASC,a.id ASC LIMIT 500 OFFSET $6`,
+      [...params,(page-1)*500]);
+    return {rows:pageRows.rows as Record<string,unknown>[],sourceTotal:Number(total.rows[0].total)};
+  });
+  const items=rows.map(row=>({
    id:String(row.id),orderId:String(row.order_id),resourceType:String(row.resource_type),
    resourceId:String(row.resource_id),startsAt:String(row.starts_at),endsAt:String(row.ends_at),
    status:String(row.status),rowVersion:Number(row.row_version),createdAt:String(row.created_at),
@@ -60,8 +69,8 @@ export async function GET(request:Request){
    resourceName:row.resource_name?String(row.resource_name):'Recurso cadastral indisponível',
    resourceReference:row.resource_reference?String(row.resource_reference):null,
   }));
-  const hasMore=rows.results.length>500;
-  return respond({items,limited:hasMore,pageInfo:{page,pageSize:500,hasMore},
+  const hasMore=page*500<sourceTotal;
+  return respond({items,limited:hasMore,pageInfo:{page,pageSize:500,total:sourceTotal,sourceTotal,hasMore},
    range:{from:p.from,to:p.to},source:'postgres_owner_scoped_allocations'},context);
  }catch(err){return failure(err,context);}
 }
