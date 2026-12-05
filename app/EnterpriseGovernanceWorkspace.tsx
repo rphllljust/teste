@@ -3,6 +3,7 @@ import { LegalEntityCnaes } from './components/enterprise/LegalEntityCnaes';
 import EnterpriseCnaeCatalog from './components/enterprise/EnterpriseCnaeCatalog';
 import EnterpriseOwnerDeclarations from './components/enterprise/EnterpriseOwnerDeclarations';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readApiJson } from '../lib/api/client-response';
 
 type Tenant={id:string;slug:string;name:string;role:string;status:string};
 type Company={id:string;code:string;name:string;status:string;taxId?:string|null};
@@ -12,9 +13,7 @@ type PermissionCursor={cursorAt:string;cursorId:string};
 type AuditResponse={items:PermissionEvent[];pageInfo:{pageSize:number;hasMore:boolean;nextCursor:PermissionCursor|null}};
 
 async function read<T>(response:Response):Promise<T>{
- const result=await response.json() as T&{error?:string};
- if(!response.ok)throw new Error(result.error??'Operação empresarial indisponível.');
- return result;
+ return readApiJson<T>(response,'Operação empresarial indisponível.');
 }
 async function post<T>(url:string,payload:unknown){
  return read<T>(await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));
