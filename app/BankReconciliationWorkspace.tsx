@@ -17,6 +17,30 @@ export function confirmedBankReconciliationCommand(value:unknown,key:string):boo
  const receipt=value as {id?:unknown};
  return receipt?.id===key;
 }
+/** A successful HTTP status does not prove the selected bank-to-ledger links were persisted. */
+export function confirmedAssistedMatchReceipt(value:unknown,key:string,statementId:string,
+ submitted:ReadonlyArray<{lineId:string;targetType:'receipt'|'payment';targetId:string}>):boolean {
+ const receipt=value as {id?:unknown;statementId?:unknown;matched?:unknown;links?:unknown};
+ if(receipt?.id!==key||receipt.statementId!==statementId||!submitted.length||
+  receipt.matched!==submitted.length||!Array.isArray(receipt.links)||receipt.links.length!==submitted.length)
+  return false;
+ const expected=new Map<string,string>(),usedTargets=new Set<string>();
+ for(const row of submitted){
+  const target=row.targetType+':'+row.targetId;
+  if(!row.lineId||!row.targetId||expected.has(row.lineId)||usedTargets.has(target))return false;
+  expected.set(row.lineId,target);usedTargets.add(target);
+ }
+ const eventIds=new Set<string>();
+ for(const link of receipt.links){
+  if(!link||typeof link!=='object')return false;
+  const item=link as {id?:unknown;lineId?:unknown;targetType?:unknown;targetId?:unknown};
+  if(typeof item.id!=='string'||!item.id||eventIds.has(item.id)||
+   typeof item.lineId!=='string'||typeof item.targetType!=='string'||typeof item.targetId!=='string'||
+   expected.get(item.lineId)!==item.targetType+':'+item.targetId)return false;
+  eventIds.add(item.id);expected.delete(item.lineId);
+ }
+ return expected.size===0;
+}
 export default function BankReconciliationWorkspace({initialAccountReference=''}:{initialAccountReference?:string}){
  const [statements,setStatements]=useState<Statement[]>([]),[statementId,setStatementId]=useState(''),[workspace,setWorkspace]=useState<Workspace|null>(null),[state,setState]=useState('unmatched'),[page,setPage]=useState(1),[lineId,setLineId]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[importing,setImporting]=useState(false),[saving,setSaving]=useState(false),[importId,setImportId]=useState('');
  const [statementPage,setStatementPage]=useState(1),[statementHasMore,setStatementHasMore]=useState(false),[statementLoading,setStatementLoading]=useState(true);
@@ -130,12 +154,14 @@ export default function BankReconciliationWorkspace({initialAccountReference=''}
     body:JSON.stringify({id:assistedKey,statementId,matches:rows.map(s=>({
      lineId:s.lineId,targetType:s.targetType,targetId:s.targetId,
     }))})});
-   const result=await response.json() as {matched?:number;error?:string;replayed?:boolean};
+   const result=await response.json() as {id?:string;statementId?:string;matched?:number;links?:unknown[];error?:string;replayed?:boolean};
    if(!response.ok)throw Error(result.error??'Lote não conciliado.');
+   if(!confirmedAssistedMatchReceipt(result,assistedKey,statementId,rows))
+    throw Error('Resposta de conciliação assistida incompleta ou divergente. Reconsulte o extrato antes de reenviar.');
    setAssisted(null);setConfirmAssisted(false);setChosen({});setAssistedKey(crypto.randomUUID());
    setLineId('');await Promise.all([loadStatements(),loadWorkspace()]);
    setMessage((result.replayed?'Conciliação reaproveitada: ':'Conciliação confirmada: ')+
-    (result.matched??rows.length)+' correspondência(s) persistida(s).');
+    result.matched+' correspondência(s) persistida(s).');
   }catch(e){setError(e instanceof Error?e.message:'Lote não conciliado.');}
   finally{setSaving(false);}
  }
