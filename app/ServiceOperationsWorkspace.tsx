@@ -19,17 +19,18 @@ function ServiceOperationsWorkspaceView({onCreate,onOpen}:{onCreate:()=>void;onO
   listRequest.current?.abort();
   const controller=new AbortController();
   listRequest.current=controller;
-  setLoading(true);setError('');
+  setLoading(true);setError('');setOrders([]);setPageInfo(null);setSelectedId('');
   try{
    const r=await fetch('/api/orders?'+new URLSearchParams({
     q:query,page:String(page),pageSize:'50',sort,view,category,
    }),{cache:'no-store',signal:controller.signal});
    const d=await readApiJson<{orders?:Order[];pageInfo?:{page:number;limit:number;total:number;hasMore:boolean}}>(r,'Ordens indisponíveis.');
    if(controller.signal.aborted)return;
-   if(!Array.isArray(d.orders)||!d.pageInfo)throw Error('Consulta de OS devolveu página inválida.');
+   if(!Array.isArray(d.orders)||!d.pageInfo||typeof d.pageInfo.hasMore!=='boolean'||
+    !Number.isSafeInteger(d.pageInfo.total)||d.pageInfo.total<0)throw Error('Consulta de OS devolveu página inválida.');
    setOrders(d.orders);setPageInfo(d.pageInfo);
    setSelectedId(current=>current&&d.orders!.some(o=>o.id===current)?current:(d.orders![0]?.id??''));
-  }catch(e){if(!controller.signal.aborted){setError(e instanceof Error?e.message:'Ordens indisponíveis.');setPageInfo(null);}}
+  }catch(e){if(!controller.signal.aborted){setError(e instanceof Error?e.message:'Ordens indisponíveis.');setOrders([]);setSelectedId('');setPageInfo(null);}}
   finally{if(!controller.signal.aborted)setLoading(false);}
  },[query,view,category,sort,page]);
  useEffect(()=>{const t=setTimeout(()=>void load(),160);return()=>{clearTimeout(t);listRequest.current?.abort();};},[load]);

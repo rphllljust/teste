@@ -2,6 +2,8 @@
 import {useEffect,useState} from 'react';
 import {ArrowRight,Building2,CalendarClock,ChevronDown,Landmark,RefreshCw,TriangleAlert,Wallet} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
+import {readApiJson} from '../lib/api/client-response';
+import {verifiedPortfolioSum} from '../lib/ui/financial-portfolio-confidence';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import FinancialAgingBoard from './FinancialAgingBoard';
 import ControllingBudgetBoard from './ControllingBudgetBoard';
@@ -21,8 +23,7 @@ const verifiedCount=(value:unknown):number|null=>
  typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
 async function get<T>(url:string,signal:AbortSignal):Promise<T>{
  const response=await fetch(url,{signal,credentials:'same-origin',cache:'no-store'});
- if(!response.ok)throw Error('Consulta protegida indisponível ('+response.status+').');
- return await response.json() as T;
+ return readApiJson<T>(response,'Consulta financeira protegida indisponível.');
 }
 type Action={label:string;module:string;description:string;count:number|null;critical:boolean};
 export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedgerAccount,onProjectOrder,onProcurementOrder,onProcurementPayable}:{
@@ -63,8 +64,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
  const invoice=verifiedCount(assurance.accounting?.summary?.withoutVerifiedPostingCount);
  const cash=verifiedCount(assurance.cash?.summary?.unpostedEvents);
  const bank=verifiedCount(assurance.treasury?.pageInfo?.sourceTotal);
- const pendingBank=assurance.treasury?.items.every(a=>verifiedCount(a.unmatchedCount)!==null)?
-   assurance.treasury.items.reduce((s,a)=>s+a.unmatchedCount,0):null;
+ const pendingBank=verifiedPortfolioSum(assurance.treasury,a=>verifiedCount(a.unmatchedCount));
  const actions:Action[]=[
   {label:'Faturas sem diário comprovado',module:'Contabilidade',
    description:'Conferir os documentos e os lançamentos de origem, sem presumir escrituração',
@@ -74,8 +74,8 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
    count:cash,critical:true},
   {label:'Linhas bancárias pendentes',module:'Caixa e conciliação',
    description:assurance.treasury?.pageInfo.hasMore?
-    'Contagem limitada à primeira página de contas; consultar a fila completa':
-    'Contagem da página consultada de contas; não presume conciliação integral',
+    'Total indisponível: o backend retornou apenas parte das contas bancárias':
+    'Quantidade conferida nas contas retornadas; consultar o extrato para verificar eventos',
    count:pendingBank,critical:false},
   {label:'Referências bancárias informadas',module:'Tesouraria',
    description:'Extratos documentados; não representam conexão bancária em tempo real',
