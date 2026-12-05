@@ -64,11 +64,13 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
    const r=await fetch('/api/finance/collections',{method:'POST',
     headers:{'content-type':'application/json'},
     body:JSON.stringify({id:openKey,receivableId:candidate,note:openingNote})});
-   const d=await r.json() as {id?:string;error?:string};
-   if(!r.ok||!d.id)throw Error(d.error??'Abertura indisponível.');
-   await Promise.all([load(),inspect(d.id)]);
+   const d=await readApiJson<{id?:string}>(r,'Abertura indisponível.');
+   if(d.id!==openKey)throw Error('Identificador de acompanhamento divergente da solicitação.');
    setCandidate('');setSelectedCandidate(null);setOpeningNote('');setOpenKey(crypto.randomUUID());
-   setMessage('Acompanhamento registrado com origem e trilha de auditoria.');
+   setMessage('Servidor confirmou o registro do acompanhamento com trilha de auditoria.');
+   await load();
+   try{await inspect(d.id);}
+   catch{setError('O acompanhamento foi registrado, mas o detalhe não pôde ser consultado. Atualize a carteira antes de nova operação.');}
   }catch(e){setError(e instanceof Error?e.message:'Abertura indisponível.');}
   finally{setBusy(false);}
  }
@@ -81,11 +83,11 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
     body:JSON.stringify({key:actionKey,expectedVersion:detail.case.rowVersion,action,note,
      ...(action==='record_promise'?{promiseDate:promise}:{})}),
    });
-   const d=await r.json() as {error?:string};
-   if(!r.ok)throw Error(d.error??'Transição indisponível.');
-   await Promise.all([inspect(detail.case.id),load()]);
+   await readApiJson<unknown>(r,'Transição indisponível.');
    setActionKey(crypto.randomUUID());setNote('');setPromise('');
-   setMessage('Evento de cobrança registrado. Nenhuma mensagem foi enviada nem baixa financeira criada.');
+   setMessage('Servidor confirmou o evento de cobrança. Nenhuma mensagem foi enviada nem baixa financeira criada.');
+   try{await Promise.all([inspect(detail.case.id),load()]);}
+   catch{setError('Evento registrado, mas a consulta de histórico falhou. Atualize antes de executar nova ação.');}
   }catch(e){setError(e instanceof Error?e.message:'Transição indisponível.');}
   finally{setBusy(false);}
  }
@@ -134,7 +136,7 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
     <div className="cisne-collections-case-list">
      {loading?<p role="status">Consultando casos…</p>:error?<p role="alert">Não foi possível consultar a carteira de cobrança.</p>:cases.length===0?<p>Não existem acompanhamentos registrados nesta empresa.</p>:
       cases.map(c=><button type="button" key={c.id}
-       aria-current={detail?.case.id===c.id?'true':undefined}
+       disabled={busy} aria-current={detail?.case.id===c.id?'true':undefined}
        onClick={()=>void inspect(c.id).catch(e=>{if(e?.name!=='AbortError')setError(e instanceof Error?e.message:'Caso indisponível.');})}>
        <span><strong>{c.client}</strong><small>{c.orderTitle} · vencimento {c.dueDate}</small></span>
        <span><strong>{moneyScaled(c.outstandingScaled)}</strong><small>{name[c.status]??c.status}</small></span>
