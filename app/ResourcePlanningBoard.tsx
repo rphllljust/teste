@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { CalendarDays, ChevronLeft, ChevronRight, HardHat, RefreshCw, Search, Truck, Plus, X, AlertTriangle } from "lucide-react";
 import { EnterprisePageHeader, ErrorState, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
 import {loadEveryEnterprisePage} from "../lib/api/enterprise-client-pagination";
+import {indexAllocationsByResource} from "../lib/ui/allocation-resource-index";
 
 type Professional={id:string;name:string;registration:string;specialty:string;department:string;status:string};
 type Asset={id:string;code:string;name:string;kind:string;location:string|null;status:string};
@@ -86,9 +87,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
    (r.name+" "+r.reference+" "+r.detail).toLocaleLowerCase("pt-BR").includes(resourceQuery.trim().toLocaleLowerCase("pt-BR"))),[resources,typeFilter,resourceQuery]);
  const openOrders=useMemo(()=>orders.filter(o=>allowedOrder.has(o.status.toLowerCase())),[orders]);
  const allocatedResources=new Set(allocations.map(a=>a.resourceType+":"+a.resourceId));
- const mapped=useMemo(()=>new Map<string,Allocation[]>(resources.map(r=>[
-  r.type+":"+r.id,allocations.filter(a=>a.resourceType===r.type&&a.resourceId===r.id),
- ])),[resources,allocations]);
+ const mapped=useMemo(()=>indexAllocationsByResource(allocations),[allocations]);
  const activeResources=resources.filter(r=>r.status==="active");
  const eligibleResources=activeResources.filter(r=>r.type+":"+r.id===resourceId);
  const selectedResource=eligibleResources[0];
