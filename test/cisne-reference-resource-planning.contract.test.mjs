@@ -12,10 +12,12 @@ test('Reference planning keeps one header, KPI strip and real navigation',()=>{
   assert.ok(board.includes(part),'Native operation removed '+part);
 });
 test('Unauthorized and loading are not rendered as successful zero or empty capacity',()=>{
- assert.match(board,/const consultationReady=!loading&&!error/);
+ assert.match(board,/const consultationReady=!loading&&readSucceeded/);
+ assert.match(board,/setReadSucceeded\(true\)/);
+ assert.match(board,/consultationReady\?"Comando não concluído":"Não foi possível consultar a capacidade"/);
  assert.match(board,/consultationReady\?count\.toLocaleString\("pt-BR"\):"—"/);
- assert.match(board,/!loading && !error && \(activeResources\.length===0 \|\| openOrders\.length===0\)/);
- assert.match(board,/error\?<div className="planning-calendar-unavailable"/);
+ assert.match(board,/consultationReady && \(activeResources\.length===0 \|\| openOrders\.length===0\)/);
+ assert.match(board,/!consultationReady\?<div className="planning-calendar-unavailable"/);
  assert.match(board,/\{consultationReady&&<section className="planning-transactions-grid"/);
  assert.match(board,/className="planning-access-notice"/);
  assert.match(board,/consultationReady\?visible.length.toLocaleString/);

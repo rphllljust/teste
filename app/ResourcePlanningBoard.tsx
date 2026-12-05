@@ -49,6 +49,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const [typeFilter,setTypeFilter]=useState<"all"|"professional"|"asset">("all");
  const [week,setWeek]=useState(currentWeek);
  const [loading,setLoading]=useState(true);
+ const [readSucceeded,setReadSucceeded]=useState(false);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -74,7 +75,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   if(signal?.aborted)controller.abort();
   else signal?.addEventListener('abort',()=>controller.abort(),{once:true});
   if(controller.signal.aborted)return;
-  setLoading(true);setError("");setAllocations([]);setLimited(false);
+  setLoading(true);setReadSucceeded(false);setError("");setAllocations([]);setLimited(false);
   setPeople([]);setAssets([]);setOrders([]);
   try{
    const range=new URLSearchParams({from,to,resourceType:"all",status:"active",page:String(allocationPage)});
@@ -90,10 +91,12 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     setPeople(professionals);setAssets(equipment);setOrders(allOrders);
     setAllocations(allocationsData.items);setAllocationInfo(allocationsData.pageInfo);
     setLimited(allocationsData.pageInfo.hasMore||allocationPage>1);
+    setReadSucceeded(true);
    }
   }catch(cause){if(readScope.current.isCurrent(controller)){
    setPeople([]);setAssets([]);setOrders([]);setAllocations([]);
    setAllocationInfo({page:allocationPage,pageSize:500,total:0,hasMore:false});
+   setReadSucceeded(false);
    setError(cause instanceof Error?cause.message:"Planejamento indisponível.");
   }}
   finally{if(readScope.current.isCurrent(controller))setLoading(false);}
@@ -112,7 +115,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const eligibleResources=activeResources.filter(r=>r.type+":"+r.id===resourceId);
  const selectedResource=eligibleResources[0];
  // Empty arrays are authoritative only after every protected API returned successfully.
- const consultationReady=!loading&&!error;
+ const consultationReady=!loading&&readSucceeded;
  const countLabel=(count:number)=>consultationReady?count.toLocaleString("pt-BR"):"—";
  async function checkAvailability(){
   if(!selectedResource||!openOrders.some(order=>order.id===orderId))
@@ -190,18 +193,18 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     </button>
    </>}/>
   <section className="planning-summary" aria-label="Indicadores de capacidade cadastrada" aria-busy={loading}>
-   <div><small>Recursos cadastrados</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(resources.length)}</strong><span>{error?"Consulta não concluída":"Profissionais e ativos autorizados"}</span></div>
-   <div><small>Recursos ativos</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(activeResources.length)}</strong><span>{error?"Consulta não concluída":"Sem inferir turnos disponíveis"}</span></div>
-   <div><small>Com alocação</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(allocatedResources.size)}</strong><span>{error?"Consulta não concluída":"Vínculos na página consultada"}</span></div>
-   <div><small>OS elegíveis</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(openOrders.length)}</strong><span>{error?"Consulta não concluída":"Estados permitidos pelo servidor"}</span></div>
+   <div><small>Recursos cadastrados</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(resources.length)}</strong><span>{consultationReady?"Profissionais e ativos autorizados":"Consulta não concluída"}</span></div>
+   <div><small>Recursos ativos</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(activeResources.length)}</strong><span>{consultationReady?"Sem inferir turnos disponíveis":"Consulta não concluída"}</span></div>
+   <div><small>Com alocação</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(allocatedResources.size)}</strong><span>{consultationReady?"Vínculos na página consultada":"Consulta não concluída"}</span></div>
+   <div><small>OS elegíveis</small><strong aria-label={consultationReady?undefined:"Consulta não concluída"}>{countLabel(openOrders.length)}</strong><span>{consultationReady?"Estados permitidos pelo servidor":"Consulta não concluída"}</span></div>
   </section>
   <nav className="planning-reference-tabs" aria-label="Seções do planejamento">
-   <a href="#planning-calendar">Agenda semanal</a>{!loading&&!error&&<><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a></>}
+   <a href="#planning-calendar">Agenda semanal</a>{consultationReady&&<><a href="#planning-allocations">Alocações confirmadas</a><a href="#planning-orders">Ordens elegíveis</a></>}
   </nav>
   <div className="planning-ledger-note" role="note">
    <CalendarDays size={17}/><span>Alocações exibidas são registros reais do PostgreSQL. Um recurso sem agendamento não representa disponibilidade contratual confirmada.</span>
   </div>
-  {!loading && !error && (activeResources.length===0 || openOrders.length===0) && <section className="planning-preflight" role="note">
+  {consultationReady && (activeResources.length===0 || openOrders.length===0) && <section className="planning-preflight" role="note">
     <div><strong>{activeResources.length===0?"Cadastre capacidade antes de programar":"Cadastre ou autorize uma OS para alocar"}</strong>
       <p>{activeResources.length===0?"Não existem profissionais ou ativos ativos nesta consulta. As alocações só podem ser registradas para recursos autorizados.":"As alocações exigem uma OS planejada, autorizada ou em execução. Consulte a fila de ordens antes de programar."}</p>
     </div>
@@ -213,7 +216,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
       {openOrders.length===0&&<button type="button" className="secondary" onClick={()=>onNavigate("Ordens de serviço")}>Abrir ordens de serviço</button>}
     </div>
   </section>}
-  {error&&<section className="planning-access-notice" role="alert" aria-label="Consulta de recursos não concluída"><div><span className="planning-access-label">CONSULTA AUTORIZADA</span><strong>Não foi possível consultar a capacidade</strong><p>{error}</p></div><button type="button" className="secondary" onClick={()=>void load()} disabled={loading}>Tentar novamente</button></section>}
+  {error&&<section className="planning-access-notice" role="alert" aria-label={consultationReady?"Comando não concluído":"Consulta de recursos não concluída"}><div><span className="planning-access-label">{consultationReady?"OPERAÇÃO NÃO CONCLUÍDA":"CONSULTA AUTORIZADA"}</span><strong>{consultationReady?"Comando não concluído":"Não foi possível consultar a capacidade"}</strong><p>{error}</p></div>{!consultationReady&&<button type="button" className="secondary" onClick={()=>void load()} disabled={loading}>Tentar novamente</button>}</section>}
   {notice&&<p className="planning-notice" role="status">{notice}</p>}
   
   <section id="planning-calendar" className="planning-calendar-panel" aria-label="Agenda semanal de alocações">
@@ -235,7 +238,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
     <span role="status">{consultationReady?visible.length.toLocaleString("pt-BR"):"—"} recurso(s)</span>
    </div>
    {limited&&<p className="planning-limited" role="alert"><AlertTriangle size={16}/> Agenda parcial: página {allocationPage} de {Math.max(1,Math.ceil(allocationInfo.total/500))} na semana. Não presuma disponibilidade sem consultar o servidor.</p>}
-   {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:error?<div className="planning-calendar-unavailable" role="status">A agenda depende de uma consulta autenticada. Nenhum recurso foi considerado disponível.</div>:visible.length===0?<EmptyState
+   {loading?<LoadingState label="Lendo alocações e recursos reais…"/>:!consultationReady?<div className="planning-calendar-unavailable" role="status">A agenda depende de uma consulta autenticada. Nenhum recurso foi considerado disponível.</div>:visible.length===0?<EmptyState
      title="Nenhum recurso encontrado" description="Cadastre profissionais ou ativos no contexto autenticado para habilitar alocações. A agenda não cria capacidade fictícia."/>:
     <div className="planning-timeline-scroll" role="region" tabIndex={0} aria-label="Grade semanal por recurso">
      <div className="planning-timeline" role="table" aria-label="Agenda de alocações confirmadas">
