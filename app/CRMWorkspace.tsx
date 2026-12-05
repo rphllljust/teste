@@ -294,7 +294,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
    contactEmail:null,source:'manual',status:op.leadStatus,clientId:op.leadClientId,
    rowVersion:op.leadRowVersion,createdAt:op.createdAt,
   });
-  return <section className="cisne-crm" aria-label="CRM nativo do CISNE">
+  return <section className="cisne-crm cisne-reference-native" aria-label="CRM nativo do CISNE">
     <header className="cisne-crm-heading">
       <div>
         <span className="eyebrow">GESTÃO COMERCIAL · CISNE RONDÔNIA</span>
@@ -330,7 +330,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
       <div><span>Oportunidades ganhas</span><strong>{snapshot?snapshot.totals.won:'—'}</strong><small>Concluídas</small></div>
     </div>
 
-    <div className="cisne-crm-toolbar">
+    <div className="cisne-crm-toolbar cisne-reference-filter-stack">
       <div className="cisne-crm-tabs" role="tablist" aria-label="Áreas comerciais">
         <button role="tab" aria-selected={tab==='leads'} className={tab==='leads'?'selected':''}
           onClick={()=>setTab('leads')}>Leads <span>{snapshot?.totals.leads??'—'}</span></button>
