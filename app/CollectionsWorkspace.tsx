@@ -93,10 +93,9 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
   }catch(e){setError(e instanceof Error?e.message:'Transição indisponível.');}
   finally{setBusy(false);}
  }
- return <section className="enterprise-module worklist cisne-collections">
-  <EnterprisePageHeader eyebrow="CONTAS A RECEBER · COBRANÇA"
+ return <div className="cisne-reference-modular-workspace"><EnterprisePageHeader eyebrow="CONTAS A RECEBER · COBRANÇA"
    title="Gestão de cobrança e compromissos"
-   description="Acompanhe títulos persistidos, registre contatos e promessas e acompanhe liquidação com trilha imutável."/>
+   description="Acompanhe títulos persistidos, registre contatos e promessas e acompanhe liquidação com trilha imutável."/><section className="enterprise-module worklist cisne-collections cisne-ref-inner-worklist">
   <div className="list-title"><div><h2>Carteira de recuperação</h2>
    <p>Ações documentais e acompanhamento. Não há envio automático de mensagens, negativação ou registro artificial de recebimento.</p></div>
    <button type="button" className="secondary" onClick={()=>void load()} disabled={busy||loading}>
@@ -188,5 +187,5 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
   </section>}
   {error&&<p className="form-error" role="alert">{error}</p>}
   {message&&<p className="linked-info" role="status">{message}</p>}
- </section>;
+ </section></div>;
 }

@@ -82,7 +82,7 @@ export default function CloseCenterWorkspace({onNavigate}:{onNavigate:(module:st
     finally { setSaving(false); }
   }
 
-  return <section className="worklist" aria-busy={loading}><EnterprisePageHeader eyebrow="CONTABILIDADE / FECHAMENTO" title="Fechamento financeiro" description="Períodos, auditoria e bloqueios transacionais persistidos." />
+  return <div className="cisne-reference-modular-workspace"><EnterprisePageHeader eyebrow="CONTABILIDADE / FECHAMENTO" title="Fechamento financeiro" description="Períodos, auditoria e bloqueios transacionais persistidos." /><section className="worklist cisne-ref-inner-worklist" aria-busy={loading}>
     <div className="list-title"><div><h2>Fechamento financeiro</h2><p>Períodos fechados com auditoria. Baixas, pagamentos, transferências e importações retroativas são bloqueados.</p></div><button className="primary" onClick={() => { setKey(crypto.randomUUID()); setRunning(true); setNotice('');setPreflight(null); }}>Fechar período</button></div>
     <div className="linked-info">O fechamento é idempotente, por proprietário e não permite sobreposição de períodos. Exige faturas com lançamentos conciliados, publicados, não estornados e da mesma competência. A prévia não substitui a validação transacional final.</div>
     {error ? <div className="empty" role="alert">{error}<button className="secondary" onClick={() => void load()}>Tentar novamente</button></div> : loading ? <div className="empty" role="status">Consultando períodos fechados…</div> : items.length ? <div className="table-wrap"><table><thead><tr><th>Período</th><th>Referência</th><th>Fechado em</th><th>Status</th></tr></thead><tbody>{items.map(item => <tr key={item.id}><td>{date(item.periodStart)} a {date(item.periodEnd)}</td><td>{item.reference || '—'}</td><td>{timestamp(item.closedAt)}</td><td><span className="badge">{item.status === 'closed' ? 'Fechado' : item.status}</span></td></tr>)}</tbody></table></div> : <div className="empty"><h3>Nenhum período fechado</h3><p>Feche o primeiro período depois de conferir os lançamentos e a conciliação.</p></div>}
@@ -97,5 +97,5 @@ export default function CloseCenterWorkspace({onNavigate}:{onNavigate:(module:st
    <button type="button" onClick={()=>{setRunning(false);onNavigate(item.module);}}>Regularizar no módulo</button></li>;
  })}</ul>}
  </section>}{notice && <p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={() => setRunning(false)}>Cancelar</button><button type="button" className="secondary" disabled={checking||saving} onClick={e=>void checkReadiness(e)}>{checking?"Verificando…":"Verificar conciliação"}</button><button className="primary" disabled={saving||checking||!preflight?.canClose||!preflight?.tier1Readiness?.ready}>Confirmar fechamento</button></footer></form></section></div>}
-  </section>;
+  </section></div>;
 }

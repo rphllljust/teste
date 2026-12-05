@@ -153,10 +153,9 @@ export default function PaymentRunsWorkspace(){
   }catch(e){setError(e instanceof Error?e.message:'Comando não executado.');}
   finally{setSaving(false);}
  }
- return <section className="enterprise-module worklist cisne-payment-runs">
-  <EnterprisePageHeader eyebrow="TESOURARIA · OPERAÇÕES TRANSACIONAIS"
+ return <div className="cisne-reference-modular-workspace"><EnterprisePageHeader eyebrow="TESOURARIA · OPERAÇÕES TRANSACIONAIS"
    title="Central de lotes de pagamentos"
-   description="Prepare, revise e registre múltiplas baixas de fornecedores em uma transação única, com origem persistida."/>
+   description="Prepare, revise e registre múltiplas baixas de fornecedores em uma transação única, com origem persistida."/><section className="enterprise-module worklist cisne-payment-runs cisne-ref-inner-worklist">
   <div className="list-title"><div><h2>Execução financeira controlada</h2>
    <p>O lote não envia ordens ao banco. Executar registra baixas financeiras e os diários previstos nas políticas contábeis ativas.</p></div>
    <button type="button" className="secondary" disabled={loading||saving} onClick={()=>void load()}>
@@ -288,5 +287,5 @@ export default function PaymentRunsWorkspace(){
   </section>}
   {error&&<p role="alert" className="form-error">{error}</p>}
   {message&&<p role="status" className="linked-info">{message}</p>}
- </section>;
+ </section></div>;
 }
