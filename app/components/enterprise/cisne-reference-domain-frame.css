@@ -324,7 +324,7 @@
 #cisne-reference-domain .cisne-reference-domain-bottom button {
   display:inline-flex;align-items:center;gap:6px;
   border:0;background:transparent;color:var(--acd);
-  font:500 12px/1.4 inherit;cursor:pointer;
+  font-family:inherit;font-weight:500;font-size:12px;line-height:1.4;cursor:pointer;
 }
 #cisne-reference-domain .cisne-reference-domain-bottom button:hover {text-decoration:underline;}
 /* Evitar o painel lateral antigo reduzir toda a área de conteúdo. Os
