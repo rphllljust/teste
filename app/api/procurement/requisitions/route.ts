@@ -44,7 +44,7 @@ export async function GET(request:Request){
      FROM purchase_requisition_lines l WHERE l.requisition_id=r.id) AS "approvedBasisScaled",
     po.status AS "purchaseOrderStatus"
     FROM purchase_requisitions r LEFT JOIN supplier_purchase_orders po ON po.id=r.purchase_order_id AND po.owner_id=r.owner_id
-    WHERE ${where} ORDER BY r.created_at DESC,r.id DESC LIMIT 25 OFFSET ${bind.length+1}`,[...bind,(page-1)*25]);
+    WHERE ${where} ORDER BY r.created_at DESC,r.id DESC LIMIT 25 OFFSET $${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.count??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total},

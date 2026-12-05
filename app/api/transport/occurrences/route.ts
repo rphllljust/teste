@@ -23,7 +23,7 @@ export async function GET(request:Request){
     x.kind,x.severity,x.description,x.estimated_cost_scaled::text AS "estimatedCostScaled",
     x.job_version AS "jobVersion",x.created_at AS "createdAt"
     FROM transport_occurrences x JOIN transport_jobs t ON t.id=x.transport_id AND t.owner_id=x.owner_id
-    WHERE x.owner_id=$1${where} ORDER BY x.created_at DESC,x.id DESC LIMIT 25 OFFSET ${bind.length+1}`,[...bind,(page-1)*25]);
+    WHERE x.owner_id=$1${where} ORDER BY x.created_at DESC,x.id DESC LIMIT 25 OFFSET $${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.n??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total},

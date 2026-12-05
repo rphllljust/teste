@@ -27,7 +27,7 @@ export async function GET(request:Request){
     FROM enterprise_os_execution_gates g JOIN service_orders o ON o.id=g.order_id AND o.owner_id=g.owner_id
     LEFT JOIN enterprise_os_work_packages p ON p.order_id=g.order_id AND p.owner_id=g.owner_id
     WHERE g.owner_id=$1${where} GROUP BY g.order_id,o.title,o.status,g.state,g.row_version,g.note,g.updated_at
-    ORDER BY g.updated_at DESC,g.order_id LIMIT 25 OFFSET ${bind.length+1}`,[...bind,(page-1)*25]);
+    ORDER BY g.updated_at DESC,g.order_id LIMIT 25 OFFSET $${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.n??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total}},ctx);

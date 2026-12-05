@@ -25,7 +25,7 @@ export async function GET(request:Request){
     e.row_version AS "rowVersion",e.created_at AS "createdAt"
     FROM finance_collection_escalations e JOIN finance_collection_cases c
      ON c.id=e.case_id AND c.actor_id=e.owner_id
-    WHERE e.owner_id=$1${where} ORDER BY e.created_at DESC,e.id DESC LIMIT 25 OFFSET ${bind.length+1}`,
+    WHERE e.owner_id=$1${where} ORDER BY e.created_at DESC,e.id DESC LIMIT 25 OFFSET $${bind.length+1}`,
     [...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.n??0)};
   });

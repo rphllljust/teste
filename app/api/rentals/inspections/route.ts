@@ -23,7 +23,7 @@ export async function GET(request:Request){
      i.damage_estimate_scaled::text AS "damageEstimateScaled",
      i.meter_milli::text AS "meterMilli",i.created_at AS "createdAt"
      FROM rental_inspections i JOIN rental_jobs r ON r.id=i.rental_id AND r.owner_id=i.owner_id
-     WHERE i.owner_id=$1${where} ORDER BY i.created_at DESC,i.id DESC LIMIT 25 OFFSET ${bind.length+1}`,[...bind,(page-1)*25]);
+     WHERE i.owner_id=$1${where} ORDER BY i.created_at DESC,i.id DESC LIMIT 25 OFFSET $${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(total.rows[0]?.n??0)};
   });
   return respond({...results,pageInfo:{page,pageSize:25,total:results.total,hasMore:page*25<results.total},
