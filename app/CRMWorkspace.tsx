@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import CommercialActivityWorkbench from './components/enterprise/CommercialActivityWorkbench';
 import { ArrowRight, CheckCircle2, CircleAlert, Plus, RefreshCw, Search, Users, X } from 'lucide-react';
 
 type Lead = {
@@ -367,6 +368,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           <div><dt>Cliente ERP</dt><dd>{selectedOpportunity.client?.legalName??'Sem cliente vinculado'}<small>{selectedOpportunity.client?'Vínculo ativo no Field':'Necessário para gerar proposta'}</small></dd></div>
         </dl></section>
         <section><h3>Proposta</h3>{selectedOpportunity.proposal?<div className="cisne-crm-linked-object"><strong>{selectedOpportunity.proposal.status==='draft'?'Rascunho':selectedOpportunity.proposal.status}</strong><small>{moneyScaled4(selectedOpportunity.proposal.total)} · validade {selectedOpportunity.proposal.validUntil}</small><button className="text-button" onClick={()=>onProposals(selectedOpportunity.proposal!.id)}>Abrir proposta no CISNE <ArrowRight size={12}/></button></div>:<p className="muted">Nenhuma proposta vinculada. Avance a oportunidade para “Proposta” e use a ação de geração.</p>}</section>
+        <CommercialActivityWorkbench key={selectedOpportunity.id} opportunityId={selectedOpportunity.id} stage={selectedOpportunity.stage}/>
         <section><h3>Histórico de comandos</h3>{selectedOpportunity.history.length?selectedOpportunity.history.map((event,index)=><div className="cisne-crm-history-row" key={event.createdAt+'-'+index}><strong>{event.action}</strong><small>{new Date(event.createdAt).toLocaleString('pt-BR')}</small></div>):<p className="muted">Nenhum comando registrado.</p>}</section>
       </aside>
     </div>}

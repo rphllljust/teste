@@ -5,7 +5,7 @@ import {ApiError,failure,fingerprint,jsonBody,requestContext,respond,validDate,t
 export const dynamic='force-dynamic';
 const uuid=z.string().uuid(),version=z.number().int().positive();
 const create=z.object({action:z.literal('createEngagement'),key:uuid,
- engagement:z.object({id:uuid,opportunityId:uuid,kind:z.enum(['call','meeting','email','task']),
+ engagement:z.object({id:uuid,opportunityId:uuid,kind:z.enum(['call','meeting','visit','email','task']),
  subject:z.string().trim().min(3).max(200),detail:z.string().trim().max(3000).default(''),
  dueAt:z.string().datetime({offset:true}).nullable()}).strict()}).strict();
 const forecast=z.object({action:z.literal('setForecast'),key:uuid,opportunityId:uuid,

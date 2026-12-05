@@ -22,13 +22,18 @@ export async function GET(request:Request){
  try{
   ctx=requestContext(request);
   const q=new URL(request.url).searchParams;
-  const pageRaw=q.get('page')??'1';
-  if(q.size>1||(q.size===1&&!q.has('page'))||!/^[1-9][0-9]{0,3}$/.test(pageRaw))
+  const pageRaw=q.get('page')??'1',status=q.get('status')??'all',search=(q.get('q')??'').trim();
+  if([...q.keys()].some(k=>!['page','status','q'].includes(k))||
+   !['all','draft','approved','converted','cancelled'].includes(status)||search.length>120||!/^[1-9][0-9]{0,3}$/.test(pageRaw))
    throw new ApiError(400,'VALIDATION_FAILED','Página inválida.');
   const page=Number(pageRaw);
   const result=await database().transaction(async db=>{
    await db('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const n=await db('SELECT COUNT(*)::int AS count FROM purchase_requisitions WHERE owner_id=$1',[ctx!.actorId]);
+   const bind:unknown[]=[ctx!.actorId];
+   let where='r.owner_id=$1';
+   if(status!=='all'){bind.push(status);where+=' AND r.status=$'+bind.length;}
+   if(search){bind.push('%'+search+'%');where+=' AND (r.reference ILIKE $'+bind.length+' OR r.justification ILIKE $'+bind.length+')';}
+   const n=await db('SELECT COUNT(*)::int AS count FROM purchase_requisitions r WHERE '+where,bind);
    const rows=await db(`SELECT r.id,r.service_order_id AS "orderId",r.supplier_id AS "supplierId",
     r.reference,r.justification,r.status,r.row_version AS "rowVersion",
     r.approved_by AS "approvedBy",r.purchase_order_id AS "purchaseOrderId",r.expected_on AS "expectedOn",
@@ -39,7 +44,7 @@ export async function GET(request:Request){
      FROM purchase_requisition_lines l WHERE l.requisition_id=r.id) AS "approvedBasisScaled",
     po.status AS "purchaseOrderStatus"
     FROM purchase_requisitions r LEFT JOIN supplier_purchase_orders po ON po.id=r.purchase_order_id AND po.owner_id=r.owner_id
-    WHERE r.owner_id=$1 ORDER BY r.created_at DESC,r.id DESC LIMIT 25 OFFSET $2`,[ctx!.actorId,(page-1)*25]);
+    WHERE ${where} ORDER BY r.created_at DESC,r.id DESC LIMIT 25 OFFSET $${bind.length+1}`,[...bind,(page-1)*25]);
    return {items:rows.rows,total:Number(n.rows[0]?.count??0)};
   });
   return respond({...result,pageInfo:{page,pageSize:25,total:result.total,hasMore:page*25<result.total},

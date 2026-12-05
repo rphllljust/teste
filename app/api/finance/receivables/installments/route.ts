@@ -18,14 +18,15 @@ export async function GET(request:Request){
   ctx=requestContext(request);
   const query=new URL(request.url).searchParams;
   const f=z.object({page:z.coerce.number().int().min(1).max(10000).default(1),
-   status:z.enum(['active','cancelled','all']).default('all')}).strict().safeParse(Object.fromEntries(query));
+   status:z.enum(['active','cancelled','all']).default('all'),receivableId:uuid.optional()}).strict().safeParse(Object.fromEntries(query));
   if(!f.success||Array.from(query.keys()).length!==new Set(query.keys()).size)
    throw new ApiError(400,'VALIDATION_FAILED','Filtro de planejamento inválido.');
-  const page=f.data.page,status=f.data.status;
+  const page=f.data.page,status=f.data.status,receivableId=f.data.receivableId;
   const result=await database().transaction(async q=>{
    await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const predicate="p.actor_id=$1"+(status==='all'?'':' AND p.status=$2'),params:unknown[]=[ctx!.actorId];
-   if(status!=='all')params.push(status);
+   let predicate='p.actor_id=$1';const params:unknown[]=[ctx!.actorId];
+   if(status!=='all'){params.push(status);predicate+=' AND p.status=$'+params.length;}
+   if(receivableId){params.push(receivableId);predicate+=' AND p.receivable_id=$'+params.length;}
    const total=await q('SELECT COUNT(*)::int AS n FROM finance_receivable_plans p WHERE '+predicate,params);
    const rows=await q(`SELECT p.id,p.receivable_id AS "receivableId",p.collection_case_id AS "collectionCaseId",
     p.reference,p.status,p.row_version AS "rowVersion",p.total_scaled::text AS "totalPlannedScaled",

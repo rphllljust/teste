@@ -166,7 +166,8 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
     <div className="form-row">
      {['released','executing'].includes(x.status)&&!x.events.includes('viewed')&&<button type="button" disabled={pending} onClick={()=>void command(x.needId,'mark_viewed',{assignmentId:x.assignmentId})}>Confirmar visualização</button>}
      {['released','executing'].includes(x.status)&&x.events.includes('viewed')&&!x.events.includes('received')&&<button type="button" disabled={pending} onClick={()=>void command(x.needId,'mark_received',{assignmentId:x.assignmentId})}>Confirmar recebimento</button>}
-     {x.events.includes('received')&&x.status==='released'&&<button type="button" className="primary" disabled={pending} onClick={()=>void command(x.needId,'start_execution',{assignmentId:x.assignmentId})}>Iniciar execução</button>}
+     {x.orderId&&<button type="button" className="secondary" disabled={pending} onClick={()=>onOpenOrder?.(x.orderId!)}>Abrir OS vinculada</button>}
+      {x.events.includes('received')&&x.status==='released'&&<button type="button" className="primary" disabled={pending} onClick={()=>void command(x.needId,'start_execution',{assignmentId:x.assignmentId})}>Iniciar execução</button>}
      {x.status==='executing'&&<ServiceNeedEmployeeFieldPanel key={x.assignmentId} tenantId={tenantId} needId={x.needId} assignmentId={x.assignmentId} planned={x.planned??[]} onRefresh={refresh}/>}
      {x.status==='review_pending'&&<p role="status">Relatório enviado. Aguardando conferência dos controladores; novos apontamentos estão bloqueados.</p>}
      {x.status==='completed'&&<p role="status">OS concluída após aceite administrativo. Apontamentos encerrados.</p>}

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Search, X } from "lucide-react";
+import FleetLogisticsWorkbench from "./components/enterprise/FleetLogisticsWorkbench";
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from "./components/enterprise/EnterpriseSmartGrid";
 import {
   EnterprisePageHeader,
@@ -36,7 +37,7 @@ const money = (v: number | null) =>
       }).format(v / 100);
 const statusLabel = (v: string) =>
   v === "active" ? "Ativo" : v === "maintenance" ? "Em manutenção" : "Inativo";
-export default function AssetsWorkspace() {
+export default function AssetsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=>void}={}) {
   const [items, setItems] = useState<Asset[]>([]),
     [q, setQ] = useState(""),
     [kind, setKind] = useState(""),
@@ -286,6 +287,7 @@ export default function AssetsWorkspace() {
           </button>
         </div>
       </footer>
+      <FleetLogisticsWorkbench onOpenOrder={onOpenOrder}/>
       {context && (
         <div className="overlay">
           <aside

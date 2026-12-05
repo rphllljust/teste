@@ -1686,7 +1686,7 @@ function HomeView() {
           ) : page === "Profissionais" ? (
             <ProfessionalsWorkspace />
           ) : page === "Frota e ativos" ? (
-            <AssetsWorkspace />
+            <AssetsWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Field Service Cockpit" ? (
             <FieldServiceCockpit
               onNavigate={navigate}
@@ -2655,7 +2655,7 @@ function HomeView() {
           ) : page === "Necessidades de serviço" ? (
             <ServiceNeedsWorkspace onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
           ) : page === "Minha caixa de OS" ? (
-            <ServiceNeedsWorkspace mode="inbox"/>
+            <ServiceNeedsWorkspace mode="inbox" onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
           ) : page === "Governança empresarial" ? (
             <EnterpriseGovernanceWorkspace />
           ) : page === "Dossiês empresariais" ? (
@@ -2742,7 +2742,7 @@ function HomeView() {
           ) : page === "Lotes de pagamentos" ? (
             <PaymentRunsWorkspace />
           ) : page === "Cobrança e inadimplência" ? (
-            <CollectionsWorkspace />
+            <CollectionsWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Caixa e conciliação" ? (
             <BankReconciliationWorkspace
               initialAccountReference={bankAccount}
@@ -2751,7 +2751,7 @@ function HomeView() {
             <LedgerWorkspace onNavigate={name=>navigate(name)}
               initialAccountId={ledgerDrilldown?.id} initialFrom={ledgerDrilldown?.from} initialTo={ledgerDrilldown?.to} />
           ) : page === "Contabilidade" ? (
-            <AccountingWorkspace />
+            <AccountingWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Fiscal e tributos" ? (
             <FiscalWorkspace />
           ) : page === "Fechamentos" ? (
