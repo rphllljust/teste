@@ -20,6 +20,19 @@ function scaled(s:string,factor:number){
   throw Error('Quantidade ou valor fora do limite financeiro.');
  return Math.round(n);
 }
+/** Validate the persisted requisition, its version and any converted purchase order. */
+export function confirmedRequisitionReceipt(value:unknown,body:Record<string,unknown>,decision=false):boolean {
+ const receipt=value as {ok?:unknown;resource?:{type?:unknown;id?:unknown;rowVersion?:unknown;status?:unknown};purchaseOrderId?:unknown};
+ const resource=receipt?.resource;
+ const action=decision?body.decision:body.action;
+ const id=decision?body.requisitionId:body.id;
+ const version=action==='create'?1:Number(body.expectedVersion)+1;
+ const state=action==='create'?'draft':action==='approve'?'approved':
+  action==='reject'||action==='cancel'?'cancelled':action==='convert'?'converted':null;
+ return receipt?.ok===true&&resource?.type==='purchaseRequisition'&&resource.id===id&&
+  Number.isSafeInteger(version)&&resource.rowVersion===version&&resource.status===state&&
+  (action!=='convert'||receipt.purchaseOrderId===body.purchaseOrderId);
+}
 export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchaseOrder}:{
  suppliers:Supplier[];items:Item[];onOpenPurchaseOrder?:(id:string)=>void;
 }){
@@ -55,8 +68,9 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
  const doCommand=async(url:string,body:Record<string,unknown>)=>{
   if(busy)return false;setBusy(true);setError('');setNotice('');
   try{
-   const receipt=await run<{ok?:boolean}>(url,body);
-   if(!receipt.ok)throw Error('Comando não confirmado pelo serviço.');
+   const receipt=await run<unknown>(url,body);
+   if(!confirmedRequisitionReceipt(receipt,body,url==='/api/procurement/requisition-decisions'))
+    throw Error('O servidor não confirmou a identidade, versão e estado da requisição. Consulte o histórico antes de reenviar.');
    setNotice('Decisão registrada com versão e trilha de eventos.');setRevision(n=>n+1);
    return true;
   }catch(e){setError(e instanceof Error?e.message:'Comando recusado.');return false;}

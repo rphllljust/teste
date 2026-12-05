@@ -13,11 +13,16 @@ type Candidate={id:string;kind:'receipt'|'payment';amountScaled:string;counterpa
 type Workspace={statement:Statement;items:Line[];pageInfo:{total:number;hasMore:boolean};summary:{total:number;matched:number;unmatched:number};candidates:Candidate[];warnings:string[];error?:string};
 const signedMoney=(amount:string)=>amount.startsWith('-')?'−'+moneyScaled(amount.slice(1)):moneyScaled(amount);
 const formatDate=(s:string)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'));
+export function confirmedBankReconciliationCommand(value:unknown,key:string):boolean {
+ const receipt=value as {id?:unknown};
+ return receipt?.id===key;
+}
 export default function BankReconciliationWorkspace({initialAccountReference=''}:{initialAccountReference?:string}){
  const [statements,setStatements]=useState<Statement[]>([]),[statementId,setStatementId]=useState(''),[workspace,setWorkspace]=useState<Workspace|null>(null),[state,setState]=useState('unmatched'),[page,setPage]=useState(1),[lineId,setLineId]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[importing,setImporting]=useState(false),[saving,setSaving]=useState(false),[importId,setImportId]=useState('');
  const [statementPage,setStatementPage]=useState(1),[statementHasMore,setStatementHasMore]=useState(false),[statementLoading,setStatementLoading]=useState(true);
  const [batch,setBatch]=useState<BatchSelection[]>([]);
  const lineIds=useRef(new Map<string,string>());
+ const commandKeys=useRef(new Map<string,string>());
  const statementRequest=useRef<AbortController|null>(null),workspaceRequest=useRef<AbortController|null>(null);
  const [importFormat,setImportFormat]=useState<'manual'|'ofx'>('manual'),[ofxPreview,setOfxPreview]=useState<OfxStatement|null>(null),[ofxSource,setOfxSource]=useState('');
  const [assisted,setAssisted]=useState<AssistedResponse|null>(null);
@@ -81,7 +86,27 @@ export default function BankReconciliationWorkspace({initialAccountReference=''}
    setOfxSource(ofx);setOfxPreview(parsed);
   }catch(err){setMessage(err instanceof Error?err.message:'Arquivo OFX inválido.');}
  }
- async function command(line:Line,candidate?:Candidate){setSaving(true);setMessage('');try{const r=await fetch('/api/bank/commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:crypto.randomUUID(),statementId,lineId:line.id,command:candidate?'match':'unmatch',version:line.rowVersion,...(candidate?{targetType:candidate.kind,targetId:candidate.id}:{matchId:line.matchId})})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setLineId('');await Promise.all([loadStatements(),loadWorkspace()]);setMessage(candidate?'Correspondência registrada.':'Correspondência desfeita.');}catch(e){setMessage(e instanceof Error?e.message:'Comando indisponível.');}finally{setSaving(false);}}
+ async function command(line:Line,candidate?:Candidate){
+  if(saving)return;
+  const signature=JSON.stringify({statementId,lineId:line.id,version:line.rowVersion,command:candidate?'match':'unmatch',
+   ...(candidate?{targetType:candidate.kind,targetId:candidate.id}:{matchId:line.matchId})});
+  let key=commandKeys.current.get(signature);
+  if(!key){key=crypto.randomUUID();commandKeys.current.set(signature,key);}
+  setSaving(true);setMessage('');
+  try{
+   const r=await fetch('/api/bank/commands',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({key,statementId,lineId:line.id,command:candidate?'match':'unmatch',version:line.rowVersion,
+     ...(candidate?{targetType:candidate.kind,targetId:candidate.id}:{matchId:line.matchId})})});
+   const d=await r.json() as {id?:string;error?:string};
+   if(!r.ok)throw new Error(d.error);
+   if(!confirmedBankReconciliationCommand(d,key))throw Error('Conciliação sem recibo do comando esperado. Consulte o extrato antes de reenviar.');
+   commandKeys.current.delete(signature);
+   setLineId('');
+   await Promise.all([loadStatements(),loadWorkspace()]);
+   setMessage(candidate?'Correspondência registrada.':'Correspondência desfeita.');
+  }catch(e){setMessage(e instanceof Error?e.message:'Comando indisponível.');}
+  finally{setSaving(false);}
+ }
  async function inspectAssisted(){
   if(!statementId)return;
   setSaving(true);setError('');setMessage('');

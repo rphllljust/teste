@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import './approvals.css';
 type FilterBox='inbox'|'outbox'|'all';
@@ -12,12 +12,17 @@ const types:Record<string,string>={finance_period_close:'Fechamento financeiro',
  service_order:'Autorização de OS',measurement:'Aprovação de medição'};
 const stamp=(raw:string)=>{const d=new Date(raw);return Number.isNaN(d.getTime())?raw:d.toLocaleString('pt-BR');};
 
+export function confirmedApprovalDecision(value:unknown,requestId:string,version:number,command:'approve'|'reject'):boolean {
+ const data=value as {id?:unknown;rowVersion?:unknown;state?:unknown};
+ return data?.id===requestId&&data.rowVersion===version+1&&data.state===(command==='approve'?'approved':'rejected');
+}
 export default function ApprovalsPage(){
  const [box,setBox]=useState<FilterBox>('inbox'),[state,setState]=useState<FilterState>('pending');
  const [page,setPage]=useState(1),[revision,setRevision]=useState(0);
  const [report,setReport]=useState<Report|null>(null),[loading,setLoading]=useState(true);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const [selected,setSelected]=useState<string|null>(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false);
+ const decisionKeys=useRef(new Map<string,string>());
  useEffect(()=>{
   const abort=new AbortController();
   const params=new URLSearchParams({box,state,page:String(page),pageSize:'25'});
@@ -44,15 +49,21 @@ export default function ApprovalsPage(){
   if(!window.confirm(command==='approve'?
    'Confirma a aprovação? Esta decisão poderá executar uma transição empresarial ou financeira.':
    'Confirma a rejeição? A decisão será auditada.'))return;
+  const signature=JSON.stringify({id:item.id,version:item.rowVersion,command,reason:justification});
+  let key=decisionKeys.current.get(signature);
+  if(!key){key=crypto.randomUUID();decisionKeys.current.set(signature,key);}
   setBusy(true);setError('');setNotice('');
   try{
    const response=await fetch('/api/workflow/approvals/'+encodeURIComponent(item.id)+'/commands',{
     method:'POST',credentials:'same-origin',cache:'no-store',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({key:crypto.randomUUID(),version:item.rowVersion,command,reason:justification}),
+    body:JSON.stringify({key,version:item.rowVersion,command,reason:justification}),
    });
-   const data=await response.json() as {state?:string;error?:string};
+   const data=await response.json() as {id?:string;rowVersion?:number;state?:string;error?:string};
    if(!response.ok)throw Error(data.error??'Falha no registro da decisão.');
+   if(!confirmedApprovalDecision(data,item.id,item.rowVersion,command))
+    throw Error('A decisão não confirmou o documento, estado e versão esperados. Consulte o histórico antes de reenviar.');
+   decisionKeys.current.delete(signature);
    setSelected(null);setReason('');setNotice('Decisão registrada e auditada: '+data.state+'.');
    setLoading(true);setReport(null);setRevision(n=>n+1);
   }catch(err){setError(err instanceof Error?err.message:'A decisão não foi registrada.');}

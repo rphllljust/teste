@@ -4,6 +4,11 @@ export type BatchSelection={lineId:string;targetType:'receipt'|'payment';targetI
 type Preview={ready:boolean;count:number;items:Array<{lineId:string;amountScaled:string;effectiveDate:string}>;error?:string};
 type History={items:Array<{id:string;createdAt:string;receipt:{count:number}}>;error?:string};
 const money=(v:string)=>{const n=BigInt(v);return 'R$ '+(n/10000n).toLocaleString('pt-BR')+','+((n%10000n)/100n).toString().padStart(2,'0');};
+export function confirmedBankBatchReceipt(value:unknown,mode:'preview'|'commit',statementId:string,key:string,count:number):boolean {
+ const r=value as {ready?:unknown;ok?:unknown;mode?:unknown;count?:unknown;batchId?:unknown;statementId?:unknown;items?:unknown};
+ return r?.mode===mode&&r.count===count&&Array.isArray(r.items)&&r.items.length===count&&
+  (mode==='preview'?r.ready===true:r.ok===true&&r.batchId===key&&r.statementId===statementId);
+}
 export default function BankReconciliationBatchPanel({statementId,items,onRemove,onCompleted}:{
  statementId:string;items:BatchSelection[];onRemove:(lineId:string)=>void;onCompleted:()=>void;
 }){
@@ -26,8 +31,10 @@ export default function BankReconciliationBatchPanel({statementId,items,onRemove
   try{
    const r=await fetch('/api/bank/reconciliation-batches',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({key:key.current,statementId,mode,items:items.map(({lineId,targetType,targetId})=>({lineId,targetType,targetId}))})});
-   const d=await r.json() as Preview&{error?:string};
+   const d=await r.json() as Preview&{error?:string;ok?:boolean;mode?:string;batchId?:string;statementId?:string};
    if(!r.ok)throw Error(d.error??'Falha no lote de conciliação.');
+   if(!confirmedBankBatchReceipt(d,mode,statementId,key.current,items.length))
+    throw Error('Lote não confirmou a pré-validação ou a escrituração de todos os vínculos.');
    if(mode==='preview'){setVerified(d);setSignature(current);setNotice('Pré-validação sem conflitos. Confira os vínculos e confirme.');}
    else{setVerified(null);key.current=crypto.randomUUID();setReload(n=>n+1);setNotice('Conciliação registrada com integridade atômica.');onCompleted();}
   }catch(e){setVerified(null);setError(e instanceof Error?e.message:'Falha na conciliação.');}

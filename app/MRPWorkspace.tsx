@@ -21,6 +21,15 @@ async function api<T>(url: string, options?: RequestInit) {
 const quantity = (value: number) => (value / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const statusText = { draft: 'Aguardando aprovação', approved: 'Aprovada', rejected: 'Rejeitada', converted: 'Pedido criado' };
 
+export function confirmedMrpDecision(value:unknown,recommendationId:string,previousVersion:number,command:'approve'|'reject'):boolean {
+ const data=value as {recommendationId?:unknown;approvalStatus?:unknown;rowVersion?:unknown};
+ return data?.recommendationId===recommendationId&&data.approvalStatus===(command==='approve'?'approved':'rejected')&&
+  data.rowVersion===previousVersion+1;
+}
+export function confirmedMrpConversion(value:unknown,recommendationId:string,purchaseOrderId:string):boolean {
+ const data=value as {recommendationId?:unknown;purchaseOrderId?:unknown;ok?:unknown};
+ return data?.recommendationId===recommendationId&&data.purchaseOrderId===purchaseOrderId&&data.ok===true;
+}
 export default function MRPWorkspace({
  onMaterial, onPurchaseOrder,
 }: { onMaterial: (id: string) => void; onPurchaseOrder?: (id: string) => void }) {
@@ -46,9 +55,11 @@ export default function MRPWorkspace({
   try {
    const data = await api<{ recommendations: Recommendation[]; runs: Run[];currentProjection:CurrentProjection[] }>('/api/mrp',{signal:controller.signal,cache:'no-store'});
    if(controller.signal.aborted)return;
-   setItems(data.recommendations ?? []);
-   setRuns(data.runs ?? []);
-   setProjection(data.currentProjection??[]);
+   if(!Array.isArray(data.recommendations)||!Array.isArray(data.runs)||!Array.isArray(data.currentProjection))
+    throw Error('Carteira MRP retornou projeção incompleta; não é possível presumir estoque vazio.');
+   setItems(data.recommendations);
+   setRuns(data.runs);
+   setProjection(data.currentProjection);
    setError('');
   } catch (cause) {
    if(!controller.signal.aborted)setError(cause instanceof Error ? cause.message : 'Planejamento indisponível.');
@@ -64,6 +75,10 @@ export default function MRPWorkspace({
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ horizonDays: 30 }),
    });
+   if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(data.runId)||
+     !Number.isSafeInteger(data.shortages)||data.shortages<0||
+     !Number.isSafeInteger(data.recommendations)||data.recommendations<0)
+    throw Error('A rodada do MRP não foi confirmada com identidade e contagens válidas.');
    setNotice(`MRP integrado registrado: ${data.shortages} materiais com demanda/segurança não cobertas, ${data.recommendations} novas recomendações.`);
    await load();
   } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível planejar.'); }
@@ -73,10 +88,12 @@ export default function MRPWorkspace({
   if (busy) return;
   setBusy(true); setError(''); setNotice('');
   try {
-   await api('/api/mrp/commands', { method: 'POST',
+   const receipt=await api<unknown>('/api/mrp/commands', { method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ command, recommendationId: rec.recommendationId, expectedVersion: rec.rowVersion }),
    });
+   if(!confirmedMrpDecision(receipt,rec.recommendationId,rec.rowVersion,command))
+    throw Error('Decisão MRP sem confirmação do estado e da versão da recomendação.');
    setNotice(command === 'approve' ? 'Recomendação aprovada. A compra exige uma decisão separada.' : 'Recomendação rejeitada.');
    await load();
   } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível decidir.'); }
@@ -87,9 +104,11 @@ export default function MRPWorkspace({
   if(!revoking||busy||revokeReason.trim().length<8)return;
   setBusy(true);setError('');setNotice('');
   try{
-   await api('/api/mrp/commands',{method:'POST',headers:{'Content-Type':'application/json'},
+   const receipt=await api<unknown>('/api/mrp/commands',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({command:'reject',recommendationId:revoking.recommendationId,
      expectedVersion:revoking.rowVersion,reason:revokeReason.trim()})});
+   if(!confirmedMrpDecision(receipt,revoking.recommendationId,revoking.rowVersion,'reject'))
+    throw Error('Revogação MRP sem recibo de estado e versão.');
    setNotice('Aprovação revogada com justificativa. Execute novo MRP para recalcular a demanda.');
    setRevoking(null);setRevokeReason('');
    await load();
@@ -125,6 +144,8 @@ export default function MRPWorkspace({
      expectedOn: fields.expectedOn, unitPrice: fields.unitPrice,
     }),
    });
+   if(!confirmedMrpConversion(result,converting.recommendationId,retry.current.orderId))
+    throw Error('Conversão MRP não confirmou a recomendação e o pedido de compra.');
    setConverting(null);
    retry.current = null;
    setNotice('Pedido de compra em rascunho criado. A aprovação do pedido continua no Centro de Compras.');
