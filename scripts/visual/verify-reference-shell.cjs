@@ -33,6 +33,30 @@ function check(a,b,width){
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
+  const targetSha=process.env.CISNE_TARGET_SHA;
+  // Never compare a newly pushed commit against an older Railway release.
+  // /api/health/ready exposes the immutable Railway deploy SHA without auth data.
+  if(targetSha){
+   assert.match(targetSha,/^[0-9a-f]{40}$/i,'expected Git commit SHA');
+   let observed='unavailable',ready=false;
+   for(let attempt=0;attempt<90;attempt++){
+    try{
+     const response=await browser.newPage();
+     const status=await response.request.get(host+'/api/health/ready',{timeout:15000});
+     if(status.ok()){
+      const json=await status.json();
+      observed=String(json.deploymentSha||'not published');
+      if(json.ready===true&&observed.toLowerCase()===targetSha.toLowerCase())ready=true;
+     }else observed='HTTP '+status.status();
+     await response.close();
+     if(ready)break;
+    }catch(e){observed=String(e).slice(0,160);}
+    await new Promise(resolve=>setTimeout(resolve,5000));
+   }
+   if(!ready)throw Error('Expected staging commit '+targetSha+' was not deployed. Observed '+observed+'. Never grade screenshots from a prior release.');
+   console.log('REFERENCE_PARITY_RELEASE '+targetSha);
+  }
+
   for(const vp of viewports){
    const reference=await browser.newPage({viewport:vp});
    const live=await browser.newPage({viewport:vp});
