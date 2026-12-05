@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { database } from '../../../../db/raw';
+import {lockIdempotencyKey} from '../../../../lib/api/transaction-idempotency';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../lib/api/http';
 
 export const dynamic='force-dynamic';
@@ -32,6 +33,7 @@ export async function POST(request:Request){
     const data=parsed.data;
     const hash=await fingerprint({actor:ctx.actorId,scope:'enterprise.tenant.create',data});
     const result=await database().transaction(async query=>{
+      await lockIdempotencyKey(query,'business_commands',data.commandKey);
       const prior=await query(
         'SELECT actor_id,entity_type,request_hash,result FROM business_commands WHERE id=$1 FOR UPDATE',
         [data.commandKey],
