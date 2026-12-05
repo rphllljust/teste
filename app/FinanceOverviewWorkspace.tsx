@@ -118,6 +118,11 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
     <button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>}
    {loading?<div className="finance-tier1-loading" role="status">Consolidando títulos, lançamentos e extratos…</div>:
     <section className="finance-tier1-metric-grid" aria-label="Indicadores financeiros autoritativos">
+     {!snapshot?.metrics.length&&['Caixa documentado','A receber','A pagar','Posição conciliada'].map(label=>
+       <div className="cisne-finance-unavailable-metric" key={label}>
+         <span>{label}</span><strong>—</strong>
+         <small>{error?'Consulta indisponível':'Sem saldo autorizado para exibição'}</small>
+       </div>)}
      {snapshot?.metrics.map((m,i)=><button type="button" key={m.metricId} disabled={m.status!=='available'}
        onClick={()=>onDrilldown(m.drilldown)} title={'Origem: '+m.authority}>
        <span>{i===0||i===1?<Wallet size={16}/>:<CalendarClock size={16}/>}

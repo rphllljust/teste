@@ -2218,7 +2218,43 @@ function HomeView() {
               </div>
             </>
           ) : linkedPage ? (
-            <section className="worklist" aria-busy={linkedLoading}>
+            <>
+              <section
+                className="metrics linked-metrics"
+                aria-label="Totais dos registros filtrados"
+              >
+                {!linkedMetrics.length && (linkedLoading||!!operationError) && (page==='Faturamento'
+                  ? ['Cobranças registradas','Valor registrado','Pendentes de consulta','Documentos vinculados']
+                  : page==='Financeiro'
+                    ? ['Títulos autorizados','Saldo documental','Vencimentos','Recebimentos']
+                    : ['Medições registradas','Valor medido','Aprovações','Ordens vinculadas']
+                ).map(label=><div className="cisne-linked-unavailable-metric" key={label}>
+                  <span>{label}</span><strong>—</strong><small>Consulta autenticada necessária</small>
+                </div>)}
+                {linkedMetrics.map((metric) => (
+                  <button
+                    key={metric.metricId}
+                    disabled={
+                      linkedLoading ||
+                      !!operationError ||
+                      metric.status === "unknown"
+                    }
+                    onClick={() => drillLinked(metric)}
+                    title={"Origem: " + metric.authority}
+                  >
+                    <span>{metric.label}</span>
+                    <strong>
+                      {linkedLoading || operationError || metric.value == null
+                        ? "—"
+                        : metric.scale === 4
+                          ? moneyScaled(String(metric.value))
+                          : String(metric.value)}
+                    </strong>
+                    <small>Consultar registros deste total</small>
+                  </button>
+                ))}
+              </section>
+            <section className="worklist cisne-reference-linked-worklist" aria-busy={linkedLoading}>
               <div className="list-title">
                 <h2>
                   {page === "Medições"
@@ -2402,33 +2438,6 @@ function HomeView() {
                   </button>
                 )}
               </div>
-              <section
-                className="metrics linked-metrics"
-                aria-label="Totais dos registros filtrados"
-              >
-                {linkedMetrics.map((metric) => (
-                  <button
-                    key={metric.metricId}
-                    disabled={
-                      linkedLoading ||
-                      !!operationError ||
-                      metric.status === "unknown"
-                    }
-                    onClick={() => drillLinked(metric)}
-                    title={"Origem: " + metric.authority}
-                  >
-                    <span>{metric.label}</span>
-                    <strong>
-                      {linkedLoading || operationError || metric.value == null
-                        ? "—"
-                        : metric.scale === 4
-                          ? moneyScaled(String(metric.value))
-                          : String(metric.value)}
-                    </strong>
-                    <small>Consultar registros deste total</small>
-                  </button>
-                ))}
-              </section>
               <div className="linked-info">
                 {page === "Medições"
                   ? "A medição registra o valor informado da produção. Aprovação e cobrança preservam sua OS de origem."
@@ -2629,6 +2638,7 @@ function HomeView() {
                 </span>
               </footer>
             </section>
+            </>
           ) : page === "Necessidades de serviço" ? (
             <ServiceNeedsWorkspace onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
           ) : page === "Minha caixa de OS" ? (
