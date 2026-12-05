@@ -19,7 +19,7 @@ test('PostgreSQL serializes concurrent first writers, replays receipts and relea
  let actualInserts=0;
  try {
   await pool.query('CREATE TABLE '+table+' (id text PRIMARY KEY, request_hash text NOT NULL, result text NOT NULL)');
-  const command=async hash=>database().transaction(async query=>{
+  const command=async (hash:string)=>database().transaction(async query=>{
    await lockIdempotencyKey(query,'business_commands',key);
    const existing=await query('SELECT request_hash,result FROM '+table+' WHERE id=$1',[key]);
    if(existing.rows.length){
