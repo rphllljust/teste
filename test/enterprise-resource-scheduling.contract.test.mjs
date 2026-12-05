@@ -15,8 +15,11 @@ test('schedule reads only tenant-authorized PostgreSQL records within bounded re
  assert.match(api,/INNER JOIN service_orders o ON o\.id=a\.order_id AND o\.owner_id=a\.owner_id/);
  assert.match(api,/a\.starts_at < \? AND a\.ends_at > \?/);
  assert.match(api,/days<1\|\|days>31/);
- assert.match(api,/LIMIT 501/);
- assert.match(api,/LIMIT 501 OFFSET \\?/);
+ assert.match(api,/LIMIT 500 OFFSET \\$6/);
+ assert.match(api,/REPEATABLE READ READ ONLY/);
+ assert.match(api,/COUNT\\(\\*\\)::bigint AS total/);
+ assert.match(api,/LEFT JOIN professionals pr/);
+ assert.match(api,/LEFT JOIN assets asset/);
  assert.match(api,/pageInfo:\{page,pageSize:500,hasMore\}/);
  assert.match(integrated,/501 booking rows|501 persisted booking rows|without leaking another owner/);
  assert.match(api,/postgres_owner_scoped_allocations/);
