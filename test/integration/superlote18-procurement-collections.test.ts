@@ -5,7 +5,7 @@ import {Pool} from 'pg';
 import {closeDatabase} from '../../db/raw';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {POST as decide} from '../../app/api/procurement/requisition-decisions/route';
-import {POST as escalate} from '../../app/api/finance/collections/escalations/route';
+import {GET as listEscalations,POST as escalate} from '../../app/api/finance/collections/escalations/route';
 import {POST as supplierCommand} from '../../app/api/procurement/route';
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
  throw Error('SUPERLOTE18_FINANCE_TEST_NEEDS_DISPOSABLE_POSTGRES');
@@ -83,6 +83,18 @@ test('receivable collection escalation preserves outstanding balance, versions a
  assert.equal((await escalate(request('/api/finance/collections/escalations',{
   action:'resolve',key:randomUUID(),id:escalation,expectedVersion:1,
   resolution:'Plano de cobrança reavaliado pela equipe'}))).status,200);
+ const listed=await listEscalations(setTestIdentity(new Request(
+  'http://localhost/api/finance/collections/escalations?caseId='+caseId+'&page=1'),owner));
+ assert.equal(listed.status,200,JSON.stringify(await listed.clone().json()));
+ const page=await listed.json() as {items:Array<{id:string;status:string;caseId:string}>;pageInfo:{hasMore:boolean;total:number}};
+ assert.equal(page.items.length,1);assert.equal(page.items[0].id,escalation);
+ assert.equal(page.items[0].status,'resolved');assert.equal(page.items[0].caseId,caseId);
+ assert.equal(page.pageInfo.total,1);assert.equal(page.pageInfo.hasMore,false);
+ const stranger=await listEscalations(setTestIdentity(new Request(
+  'http://localhost/api/finance/collections/escalations?caseId='+caseId),outsider));
+ assert.equal((await stranger.json() as {items:unknown[]}).items.length,0);
+ assert.equal((await listEscalations(setTestIdentity(new Request(
+  'http://localhost/api/finance/collections/escalations?page=0'),owner))).status,400);
  assert.equal((await pool.query('SELECT amount FROM receivables WHERE id=$1',[title])).rows[0].amount,150000);
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM receivable_settlements WHERE receivable_id=$1',
  [title])).rows[0].n,0);
