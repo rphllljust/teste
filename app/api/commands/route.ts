@@ -124,6 +124,19 @@ export async function POST(request: Request) {
         if(pending.rowCount)throw new ApiError(409,'TRANSPORT_JOURNEY_INCOMPLETE',
           'Conclua ou cancele o transporte antes de encerrar a OS.');
       }
+        // Do not terminally close an OS while procurement obligations for it
+        // remain undecided. Creating/approving/converting a requisition must
+        // acquire a SHARE lock on this same OS, so the ORDER FOR UPDATE held
+        // above serializes all transitions without locking requisitions here.
+        // Avoid an inverted requisition->OS lock order / deadlock.
+        if(p.command==='complete'||p.command==='cancel'){
+          const pendingPurchase=await query(
+            "SELECT id FROM purchase_requisitions WHERE owner_id=$1 AND service_order_id=$2 AND status IN ('draft','approved') LIMIT 1",
+            [context!.actorId,p.id],
+          );
+          if(pendingPurchase.rowCount)throw new ApiError(409,'PURCHASE_REQUISITIONS_PENDING',
+            'Converta ou cancele as requisições pendentes antes de encerrar a OS.');
+        }
         const transition = transitions[p.command];
         if (!transition || !transition.from.includes(order.status)) throw new ApiError(409, 'INVALID_STATE', 'A transição não é permitida para o estado atual.');
         const nextVersion = order.version + 1;

@@ -6,6 +6,7 @@ import {closeDatabase} from '../../db/raw';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {GET,POST} from '../../app/api/procurement/requisitions/route';
 import {POST as procurement} from '../../app/api/procurement/route';
+import {POST as osCommand} from '../../app/api/commands/route';
 import {POST as inventory} from '../../app/api/inventory/route';
 import {POST as approvePurchaseOrder} from '../../app/api/procurement/[id]/commands/route';
 import {POST as receivePurchaseOrder} from '../../app/api/procurement/[id]/receipts/route';
@@ -54,6 +55,11 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
  await pool.query("UPDATE service_orders SET status='authorized' WHERE id=$1",[os]);
  const approved=await send({action:'approve',key:randomUUID(),id:requisition,expectedVersion:1});
  assert.equal(approved.status,200,JSON.stringify(await approved.clone().json()));
+ const started=await osCommand(req('/api/commands',{command:'start',id:os,key:randomUUID(),version:1}));
+ assert.equal(started.status,201,'start linked OS before checking its closeout guard');
+ const blockedClose=await osCommand(req('/api/commands',{command:'complete',id:os,key:randomUUID(),version:2}));
+ assert.equal(blockedClose.status,409,'approved requisition blocks OS closure until converted or cancelled');
+ assert.equal((await pool.query('SELECT status FROM service_orders WHERE id=$1',[os])).rows[0].status,'executing');
  const convert={action:'convert',key:randomUUID(),id:requisition,expectedVersion:2,purchaseOrderId:po};
  // OS closure between approval and PO conversion must also fail atomically.
  await pool.query("UPDATE service_orders SET status='completed' WHERE id=$1",[os]);
@@ -61,7 +67,7 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
  assert.equal(blockedConversion.status,409,'closed OS must block PO conversion');
  assert.equal((await pool.query('SELECT status FROM purchase_requisitions WHERE id=$1',[requisition])).rows[0].status,'approved');
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM supplier_purchase_orders WHERE id=$1',[po])).rows[0].n,0);
- await pool.query("UPDATE service_orders SET status='authorized' WHERE id=$1",[os]);
+ await pool.query("UPDATE service_orders SET status='executing' WHERE id=$1",[os]);
  const [converted,replayed]=await Promise.all([send(convert),send(convert)]);
  assert.deepEqual([converted.status,replayed.status],[200,200]);
  const conversion=(await converted.json()) as {purchaseOrderId:string;purchaseTotalScaled:string};
@@ -72,6 +78,9 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
  assert.equal(purchase.total,485000);assert.equal(purchase.status,'draft');
  assert.equal(purchase.owner_id,actor);assert.equal(purchase.supplier_id,supplier);
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM supplier_purchase_order_lines WHERE order_id=$1',[po])).rows[0].n,2);
+ const closed=await osCommand(req('/api/commands',{command:'complete',id:os,key:randomUUID(),version:2}));
+ assert.equal(closed.status,201,'converted purchasing obligation permits OS closure');
+ assert.equal((await pool.query('SELECT status FROM service_orders WHERE id=$1',[os])).rows[0].status,'completed');
  const stale=await send({...convert,key:randomUUID(),purchaseOrderId:randomUUID()});
  assert.equal(stale.status,409);
  const approval=await approvePurchaseOrder(req('/api/procurement/'+po+'/commands',{
