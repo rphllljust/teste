@@ -1,0 +1,932 @@
+/*
+ * CISNE ERP — 2026-12-05
+ * APARÊNCIA DO HTML DE REFERÊNCIA EM TODOS OS DOMÍNIOS.
+ *
+ * Somente apresentação. Os workspaces React continuam proprietários de seus
+ * dados, filtros, estados, permissões, transições, formulários e APIs.
+ * NÃO utiliza os arrays OS/MOD nem as métricas, pessoas ou valores do HTML.
+ *
+ * O protótipo literal fica isolado em #cisne-reference-home; esta camada
+ * transpõe a MESMA linguagem visual aos componentes empresariais existentes.
+ */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.main > main.cisne-reference-main {
+ --ref-bg:#f3f4f1;
+ --ref-surface:#fff;
+ --ref-surface-alt:#f8f9f6;
+ --ref-text:#1a2a2c;
+ --ref-muted:#657579;
+ --ref-line:#e2e6e2;
+ --ref-accent:#0a7c80;
+ --ref-accent-dark:#08666a;
+ --ref-accent-soft:#e4f1ef;
+ --ref-shadow:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30);
+ --ref-radius:14px;
+ --ref-density:56px;
+ --cisne-color-canvas:#f3f4f1;
+ --cisne-color-surface:#fff;
+ --cisne-color-text:#1a2a2c;
+ --cisne-color-text-secondary:#657579;
+ --cisne-color-border:#e2e6e2;
+ --cisne-color-primary:#0a7c80;
+ --cisne-tier1-content-gutter:28px;
+ --cisne-tier1-content-top:26px;
+ --cisne-tier1-content-max:1680px;
+ --cisne-tier1-page-heading:32px;
+ --cisne-tier1-section-heading:15px;
+ --cisne-tier1-card-radius:14px;
+ --cisne-tier1-card-padding:20px;
+ width:100% !important;
+ max-width:1680px !important;
+ min-width:0;
+ margin-inline:auto !important;
+ padding:26px 28px 40px !important;
+ background:transparent;
+ color:var(--ref-text);
+ font:400 14px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+ font-variant-numeric:tabular-nums;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.main > main.cisne-reference-main *,
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.main > main.cisne-reference-main *::before,
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.main > main.cisne-reference-main *::after {
+ box-sizing:border-box;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.main > main.cisne-reference-main > * {min-width:0;}
+
+/* 01 — TÍTULO, DESCRIÇÃO, AÇÕES: corresponde exatamente à .hd original. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .enterprise-page-header,.heading,.cisne-crm-heading,.inventory-hero,
+ .procurement-hero,.module-header,.assets-workspace > header,
+ .business-object-header
+) {
+ display:flex;
+ align-items:flex-end;
+ justify-content:space-between;
+ gap:20px;
+ min-width:0;
+ padding:0 0 20px;
+ margin:0 0 22px;
+ border-bottom:1px solid var(--ref-line);
+ background:transparent;
+ box-shadow:none;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .enterprise-page-header,.heading,.cisne-crm-heading,.inventory-hero,
+ .procurement-hero,.module-header
+) :is(h1,h2) {
+ margin:0 0 6px;
+ padding:0;
+ font:500 32px/1.15 "IBM Plex Sans","Segoe UI",system-ui,sans-serif !important;
+ letter-spacing:-1px;
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .enterprise-page-header,.heading,.cisne-crm-heading,.inventory-hero,
+ .module-header
+) p {
+ max-width:62ch;
+ margin:0;
+ color:var(--ref-muted);
+ font-size:15px;
+ font-weight:400;
+ line-height:1.5;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.eyebrow,.enterprise-breadcrumb) {
+ color:var(--ref-muted);
+ font-size:11px;
+ font-weight:500;
+ letter-spacing:.035em;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-page-actions,.cisne-crm-actions,.command-buttons,.hero-actions,.enterprise-page-actions-group) {
+ display:flex;
+ align-items:center;
+ justify-content:flex-end;
+ flex-wrap:wrap;
+ gap:10px;
+ min-width:0;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-page-header-copy,.cisne-crm-heading > div:first-child) {
+ min-width:0;
+}
+
+/* 02 — CARTÕES DE CONTEÚDO, WORKLISTS E PAINÉIS (referência .card/.flow). */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .worklist,.work-context,.module-workspace,.enterprise-panel,
+ .enterprise-work-queue,.enterprise-worklist,.enterprise-dossier,
+ .enterprise-analytical-chart,.enterprise-object-section,
+ .finance-tier1-worklist,.finance-tier1-card,.finance-enterprise-card,
+ .finance-compact-toolbar,.finance-tier1-grid > section,
+ .finance-compact-exceptions > section,.finance-source-panel,
+ .cisne-crm-table,.cisne-crm-column,.cisne-crm-deal,
+ .procurement-queue,.procurement-object,.procurement-context > section,
+ .inventory-queue,.inventory-object,.inventory-inspector,
+ .enterprise-execution-intake,.enterprise-resource-panel,
+ .enterprise-financial-panel,.resource-board-panel,.resource-card,
+ .mrp-workspace,.mrp-panel,.object-section,
+ .enterprise-smart-grid,.enterprise-filter-bar,
+ .business-object-header,.enterprise-object-page,
+ .linked-info,.linked-documents
+) {
+ min-width:0;
+ max-width:100%;
+ border:1px solid var(--ref-line);
+ border-radius:var(--ref-radius);
+ background:var(--ref-surface);
+ box-shadow:var(--ref-shadow);
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.finance-compact-toolbar,.enterprise-filter-bar,.linked-info) {
+ box-shadow:none;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .worklist > .list-title,.enterprise-worklist-header,.list-title,
+ .queue-heading,.section-heading,.enterprise-object-section-header,
+ .enterprise-analytical-heading,.enterprise-dossier-section-head
+) {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:12px;
+ min-width:0;
+ padding:18px 20px 12px;
+ margin:0;
+ border-color:var(--ref-line);
+ background:var(--ref-surface);
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .list-title,.enterprise-worklist-header,.queue-heading,.section-heading,
+ .enterprise-object-section-header,.enterprise-analytical-heading
+) :is(h2,h3) {
+ margin:0;
+ color:var(--ref-text);
+ font-size:15px !important;
+ line-height:1.3;
+ font-weight:600;
+ letter-spacing:0;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .list-title,.enterprise-worklist-header,.queue-heading,.section-heading
+) :is(small,span) {
+ color:var(--ref-muted);
+ font-size:12px;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.worklist,.enterprise-work-queue,.enterprise-module,.finance-enterprise,.cisne-crm) {
+ min-width:0;
+ max-width:100%;
+}
+
+/* 03 — KPIs COM OS MESMOS VALORES REAIS DOS COMPONENTES, SEM RÓTULOS FALSOS. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,
+ .procurement-strip,.inventory-strip,.enterprise-operations-indicators,
+ .finance-compact-metrics,.enterprise-analytical-kpis,.finance-kpi-grid,
+ .enterprise-metric-grid,.enterprise-kpi-grid,.linked-metrics
+) {
+ display:grid;
+ grid-template-columns:repeat(4,minmax(0,1fr));
+ gap:0;
+ padding:0;
+ margin:0 0 18px;
+ overflow:hidden;
+ border:1px solid var(--ref-line);
+ border-radius:var(--ref-radius);
+ background:var(--ref-surface);
+ box-shadow:var(--ref-shadow);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,
+ .procurement-strip,.inventory-strip,.enterprise-operations-indicators,
+ .finance-compact-metrics,.enterprise-analytical-kpis,.finance-kpi-grid,
+ .enterprise-metric-grid,.enterprise-kpi-grid,.linked-metrics
+) > :is(button,div,section,article) {
+ display:flex;
+ flex-direction:column;
+ justify-content:center;
+ align-items:flex-start;
+ min-width:0;
+ min-height:108px;
+ margin:0;
+ padding:18px 20px;
+ border:0;
+ border-right:1px solid var(--ref-line);
+ border-radius:0;
+ background:transparent;
+ box-shadow:none;
+ text-align:left;
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,
+ .procurement-strip,.inventory-strip,.enterprise-operations-indicators,
+ .finance-compact-metrics,.enterprise-analytical-kpis,.finance-kpi-grid,
+ .enterprise-metric-grid,.enterprise-kpi-grid,.linked-metrics
+) > :is(button,div,section,article):last-child {border-right:0}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,
+ .procurement-strip,.inventory-strip,.enterprise-operations-indicators,
+ .finance-compact-metrics,.enterprise-analytical-kpis,.finance-kpi-grid,
+ .enterprise-metric-grid,.enterprise-kpi-grid,.linked-metrics
+) > :is(button,div,section,article) > strong {
+ display:block;
+ margin:3px 0 2px;
+ color:var(--ref-text);
+ font-size:30px;
+ font-weight:300;
+ line-height:1.16;
+ letter-spacing:-1.2px;
+ font-variant-numeric:tabular-nums;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,
+ .procurement-strip,.inventory-strip,.enterprise-operations-indicators,
+ .finance-compact-metrics,.enterprise-analytical-kpis,.finance-kpi-grid,
+ .enterprise-metric-grid,.enterprise-kpi-grid,.linked-metrics
+) > :is(button,div,section,article) > :is(span,small) {
+ color:var(--ref-muted);
+ font-size:13px;
+ font-weight:400;
+ line-height:1.5;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .enterprise-kpi-card {
+ min-width:0;
+ min-height:110px;
+ padding:18px 20px;
+ border:1px solid var(--ref-line);
+ border-radius:var(--ref-radius);
+ background:var(--ref-surface);
+ box-shadow:var(--ref-shadow);
+ color:var(--ref-text);
+ text-align:left;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .enterprise-kpi-card > strong {
+ display:block;
+ color:var(--ref-text);
+ font-size:30px;
+ font-weight:300;
+ letter-spacing:-1.2px;
+ line-height:1.16;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .enterprise-kpi-card :is(.enterprise-kpi-label,small,.enterprise-kpi-trend) {
+ color:var(--ref-muted);
+ font-size:13px;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-kpi-card,.cisne-crm-metrics > div,.finance-tier1-metric-grid > button):hover {
+ border-color:#c5d8d5;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .finance-tier1-metric-grid > button:disabled {
+ cursor:not-allowed;
+ opacity:.72;
+}
+
+/* 04 — BARRAS DE FILTROS, BUSCA, SELECTS: dimensões do .tools original. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .filters,.linked-filters,.worklist-tools,.enterprise-filter-bar,
+ .enterprise-worklist-filters,.cisne-crm-toolbar,.finance-compact-toolbar,
+ .finance-compact-toolbar-actions,.procurement-catalog-toolbar,
+ .queue-filters,.finance-tier1-controls,.enterprise-dossier-toolbar
+) {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:10px;
+ min-width:0;
+ padding:12px 20px;
+ border-color:var(--ref-line);
+ background:var(--ref-surface);
+ box-shadow:none;
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .search-input,.queue-search,.cisne-crm-search,.enterprise-operations-search,
+ .enterprise-dossier-search,.finance-compact-toolbar label,.enterprise-worklist-filters label
+) {
+ display:inline-flex;
+ align-items:center;
+ gap:8px;
+ min-width:160px;
+ max-width:100%;
+ min-height:36px;
+ border:1px solid var(--ref-line);
+ border-radius:8px;
+ padding:0 11px;
+ background:var(--ref-surface);
+ color:var(--ref-muted);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .search-input,.queue-search,.cisne-crm-search,.enterprise-operations-search,
+ .enterprise-dossier-search
+) input {
+ flex:1 1 auto;
+ width:100%;
+ min-width:0;
+ min-height:32px;
+ padding:0;
+ margin:0;
+ border:0;
+ box-shadow:none;
+ background:transparent;
+ color:var(--ref-text);
+ font-size:13px;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),select,textarea) {
+ min-height:36px;
+ max-width:100%;
+ border-color:var(--ref-line);
+ border-radius:8px;
+ background:var(--ref-surface);
+ color:var(--ref-text);
+ font-family:inherit;
+ font-size:13px;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main textarea {min-height:84px;line-height:1.5}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main input:disabled,
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main select:disabled {opacity:.7;cursor:not-allowed}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(button,a,input,select,textarea):focus-visible {
+ outline:2px solid var(--ref-accent);
+ outline-offset:2px;
+}
+
+/* 05 — LIST REPORT / GRIDS: geometria, bordas e hover do HTML original. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .table-wrap,.enterprise-data-grid,.enterprise-smart-scroll,
+ .enterprise-foundation-grid,.queue-table,.enterprise-dossier-table-wrap,
+ .cisne-crm-table
+) {
+ min-width:0;
+ max-width:100%;
+ overflow-x:auto;
+ scrollbar-width:thin;
+ scrollbar-color:#c9d6d5 transparent;
+ background:var(--ref-surface);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.table-wrap,.enterprise-data-grid,.enterprise-smart-scroll,.enterprise-foundation-grid,.queue-table,.enterprise-dossier-table-wrap) table {
+ width:100%;
+ border-collapse:collapse;
+ border-spacing:0;
+ background:var(--ref-surface);
+ white-space:nowrap;
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.table-wrap,.enterprise-data-grid,.enterprise-smart-scroll,.enterprise-foundation-grid,.queue-table,.enterprise-dossier-table-wrap) th {
+ height:40px;
+ padding:11px 16px;
+ border:0;
+ border-bottom:1px solid var(--ref-line);
+ background:var(--ref-surface-alt);
+ color:var(--ref-muted);
+ font-size:12px;
+ font-weight:500;
+ line-height:1.4;
+ letter-spacing:.2px;
+ text-transform:none;
+ text-align:left;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.table-wrap,.enterprise-data-grid,.enterprise-smart-scroll,.enterprise-foundation-grid,.queue-table,.enterprise-dossier-table-wrap) td {
+ min-height:var(--ref-density);
+ height:var(--ref-density);
+ padding:11px 16px;
+ border:0;
+ border-bottom:1px solid var(--ref-line);
+ background:transparent;
+ color:var(--ref-text);
+ font-size:13px;
+ font-weight:400;
+ line-height:1.4;
+ vertical-align:middle;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.table-wrap,.enterprise-data-grid,.enterprise-smart-scroll,.enterprise-foundation-grid,.queue-table,.enterprise-dossier-table-wrap) tr:hover td {
+ background:var(--ref-surface-alt);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.table-wrap,.enterprise-data-grid,.enterprise-smart-scroll,.enterprise-foundation-grid,.queue-table,.enterprise-dossier-table-wrap) tbody tr:hover td:first-child {
+ box-shadow:inset 3px 0 var(--ref-accent);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.table-wrap,.enterprise-data-grid,.enterprise-smart-scroll,.enterprise-foundation-grid,.queue-table,.enterprise-dossier-table-wrap) td small {
+ display:block;
+ margin-top:2px;
+ color:var(--ref-muted);
+ font-size:12px;
+ line-height:1.3;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .enterprise-smart-primary strong {
+ color:var(--ref-text);
+ font-weight:500;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.table-footer,.enterprise-worklist-footer,.enterprise-dossier-pagination,.pagination,.enterprise-operations-pagination,.cisne-crm-footer) {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:10px;
+ min-height:48px;
+ padding:12px 20px;
+ border-color:var(--ref-line);
+ border-radius:0 0 var(--ref-radius) var(--ref-radius);
+ background:var(--ref-surface);
+ color:var(--ref-muted);
+ font-size:12px;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.cisne-crm-table-head,.cisne-crm-row) {
+ min-width:0;
+ padding:12px 16px;
+ border-bottom:1px solid var(--ref-line);
+ background:var(--ref-surface);
+ color:var(--ref-text);
+ font-size:13px;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-table-head {
+ background:var(--ref-surface-alt);
+ color:var(--ref-muted);
+ font-size:12px;
+ font-weight:500;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-row:hover {background:var(--ref-surface-alt)}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-row :is(strong,b) {color:var(--ref-text);font-weight:500}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-row small {color:var(--ref-muted);font-size:12px}
+
+/* 06 — TABS: linha fina + indicador turquesa; a escolha existente prevalece. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .tabs,.cisne-crm-tabs,.object-tabs,.enterprise-object-tabs,.object-anchors,
+ .inventory-queue-tabs,.queue-filters,.finance-decision-tabs,.supply-view-tabs,
+ .enterprise-worklist-tabs,.finance-compact-commands,.saved-views
+) {
+ display:flex;
+ align-items:center;
+ flex-wrap:nowrap;
+ gap:22px;
+ max-width:100%;
+ min-width:0;
+ padding:0 20px;
+ margin:0;
+ overflow-x:auto;
+ scrollbar-width:thin;
+ border:0;
+ border-bottom:1px solid var(--ref-line);
+ background:var(--ref-surface);
+ color:var(--ref-muted);
+ box-shadow:none;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .tabs,.cisne-crm-tabs,.object-tabs,.enterprise-object-tabs,.object-anchors,
+ .inventory-queue-tabs,.queue-filters,.finance-decision-tabs,.supply-view-tabs,
+ .enterprise-worklist-tabs,.finance-compact-commands,.saved-views
+) > :is(button,a) {
+ display:inline-flex;
+ flex:0 0 auto;
+ align-items:center;
+ gap:7px;
+ min-height:38px;
+ padding:8px 0 11px;
+ margin:0;
+ border:0;
+ border-bottom:2px solid transparent;
+ border-radius:0;
+ background:transparent;
+ color:var(--ref-muted);
+ font-size:13px;
+ font-weight:400;
+ line-height:1.4;
+ white-space:nowrap;
+ box-shadow:none;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .tabs,.cisne-crm-tabs,.object-tabs,.enterprise-object-tabs,.object-anchors,
+ .inventory-queue-tabs,.queue-filters,.finance-decision-tabs,.supply-view-tabs,
+ .enterprise-worklist-tabs,.finance-compact-commands,.saved-views
+) > :is(button,a):is(
+ .active,.selected,.on,.is-selected,[aria-selected="true"],[aria-pressed="true"],[aria-current="page"]
+) {
+ color:var(--ref-text);
+ border-bottom-color:var(--ref-accent);
+ font-weight:500;
+ background:transparent;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.tabs,.cisne-crm-tabs,.finance-decision-tabs) > button :is(b,span) {
+ font-size:12px;
+ font-weight:400;
+ border-radius:10px;
+ color:var(--ref-muted);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.object-tabs,.finance-decision-tabs,.supply-view-tabs) > button:disabled {
+ opacity:.5;
+ cursor:not-allowed;
+}
+
+/* 07 — COMMANDS: somente aparência; nenhum clique/submissão é alterado. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.primary,.secondary,.enterprise-button,.btn) {
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ gap:8px;
+ min-height:38px;
+ max-width:100%;
+ padding:0 15px;
+ border:1px solid var(--ref-line);
+ border-radius:9px;
+ font-family:inherit;
+ font-size:13px;
+ font-weight:500;
+ line-height:1.4;
+ white-space:normal;
+ text-align:center;
+ box-shadow:0 1px 0 rgba(20,40,38,.04);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .primary {
+ background:linear-gradient(180deg,#0e8d91,#0a7377);
+ border-color:#086266;
+ color:#fff;
+ box-shadow:0 8px 16px -10px #0a7c80,inset 0 1px 0 rgba(255,255,255,.18);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .primary:hover {background:#08666a;border-color:#08666a}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .secondary {background:#fff;color:var(--ref-text)}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .secondary:hover {background:var(--ref-surface-alt);border-color:#c6d4d1}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.primary,.secondary,.enterprise-button):disabled {opacity:.52;cursor:not-allowed}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.text-button,.row-link,.cisne-crm-deal-title) {
+ color:var(--ref-accent-dark);
+ font-size:13px;
+ font-weight:500;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.text-button,.row-link):hover {color:var(--ref-accent);text-decoration:underline}
+
+/* 08 — STATUS: pill discreto, fiel ao documento de referência. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .enterprise-status,.enterprise-dossier-status,.object-status,
+ .cisne-crm-status,.finance-status,.line-state > span,.status-pill
+) {
+ display:inline-flex;
+ align-items:center;
+ gap:6px;
+ max-width:100%;
+ width:max-content;
+ padding:3px 10px;
+ border-radius:12px;
+ font-size:12px;
+ font-weight:500;
+ line-height:1.4;
+ box-shadow:none;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-status-approved,.enterprise-status-completed,.status-completed,.status-approved,.cisne-crm-status.qualified) {
+ background:#e1f3e8;
+ color:#17703f;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-status-warning,.enterprise-status-pending,.status-draft,.status-prepared,.cisne-crm-status.new) {
+ background:#fbefd9;
+ color:#9a5b00;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-status-blocked,.status-cancelled,.status-overdue,.cisne-crm-status.disqualified) {
+ background:#fbe6e3;
+ color:#b3261e;
+}
+
+/* 09 — CRM / FLUXO COMERCIAL: mesmo design para tabela e funil reais. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm {
+ display:grid;
+ gap:18px;
+ min-width:0;
+ background:transparent;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-metrics {margin:0}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-toolbar {border:1px solid var(--ref-line);border-radius:var(--ref-radius);padding:10px 14px}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-tabs {border:0;padding:0;gap:20px}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-pipeline {
+ min-width:0;
+ display:grid;
+ gap:12px;
+ background:transparent;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-column {border-color:var(--ref-line);background:#fff}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-column > header {
+ background:var(--ref-surface-alt);
+ border-bottom:1px solid var(--ref-line);
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .cisne-crm-deal {border-color:var(--ref-line);box-shadow:none;background:#fff}
+
+/* 10 — COMPRAS, ESTOQUE E PLANEJAMENTO: a fila é real, não o array MOD. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.procurement-command-center,.inventory-command-center,.supply-workspace) {
+ display:grid;
+ gap:18px;
+ min-width:0;
+ max-width:100%;
+ background:transparent;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.procurement-layout,.inventory-layout,.module-grid) {
+ min-width:0;
+ max-width:100%;
+ gap:18px;
+ align-items:start;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.procurement-queue,.inventory-queue) {
+ min-width:0;
+ overflow:hidden;
+ padding:0;
+ border-color:var(--ref-line);
+ background:var(--ref-surface);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.procurement-object,.inventory-object) {
+ padding:0;
+ border-color:var(--ref-line);
+ background:var(--ref-surface);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.queue-item,.inventory-queue .queue-list > button) {
+ width:100%;
+ border:0;
+ border-bottom:1px solid var(--ref-line);
+ border-radius:0;
+ background:#fff;
+ color:var(--ref-text);
+ padding:12px 16px;
+ text-align:left;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.queue-item,.inventory-queue .queue-list > button):hover {background:var(--ref-surface-alt)}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .queue-item.selected {background:var(--ref-accent-soft);box-shadow:inset 3px 0 var(--ref-accent)}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.procurement-context,.inventory-inspector) {min-width:0;max-width:100%}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.object-head,.enterprise-dossier-object-head,.inventory-hero,.procurement-hero) {
+ padding:18px 20px;
+ color:var(--ref-text);
+ border-color:var(--ref-line);
+ background:#fff;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.object-head,.enterprise-dossier-object-head) h2 {
+ font-size:20px;
+ font-weight:500;
+ color:var(--ref-text);
+}
+
+/* 11 — FINANCEIRO, FISCAL, CONTÁBIL: superfícies e botões uniformes. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.finance-tier1-control-tower,.finance-enterprise,.finance-report-workspace,.accounting-workspace) {
+ min-width:0;
+ width:100%;
+ max-width:100%;
+ color:var(--ref-text);
+ background:transparent;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.finance-compact-toolbar,.finance-compact-commands) {
+ border-color:var(--ref-line);
+ background:var(--ref-surface);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .finance-compact-commands > button {
+ background:transparent;
+ border-bottom-color:var(--ref-line);
+ color:var(--ref-accent-dark);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.finance-tier1-worklist,.finance-compact-exceptions,.finance-tier1-grid) {
+ gap:18px;
+ border-color:var(--ref-line);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.finance-tier1-worklist,.finance-tier1-task-list) > header {
+ padding:18px 20px 12px;
+ border-color:var(--ref-line);
+ background:#fff;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.finance-tier1-task-list,.enterprise-analytical-bars) > button {
+ border-color:var(--ref-line);
+ border-radius:0;
+ background:#fff;
+ color:var(--ref-text);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main .finance-tier1-task-list > button:hover {background:var(--ref-surface-alt)}
+
+/* 12 — DOSSIE, AUDITORIA E OBJETOS: mesmos cartões e foco. */
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(
+ .enterprise-object-detail,.enterprise-dossier-drawer,.enterprise-dossier-overlay,
+ .enterprise-dossier-stages,.enterprise-dossier-stage,.enterprise-process-rail
+) {border-color:var(--ref-line);color:var(--ref-text)}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-dossier-toolbar,.enterprise-dossier-pagination) {
+ border-color:var(--ref-line);
+ background:#fff;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-dossier-stage,.enterprise-dossier-evidence) {
+ border-color:var(--ref-line);
+ border-radius:9px;
+ background:#fff;
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-empty-state,.module-empty,.enterprise-data-state,.enterprise-error-state) {
+ border-color:var(--ref-line);
+ border-radius:12px;
+ background:var(--ref-surface-alt);
+ padding:24px;
+ color:var(--ref-muted);
+}
+.app[data-layout-system="tier1"]:not([data-workspace="operations"])
+.cisne-reference-main :is(.enterprise-empty-state,.module-empty,.enterprise-data-state) :is(h3,strong) {
+ color:var(--ref-text);
+ font-size:16px;
+ font-weight:500;
+}
+
+/* 13 — MODAL E DRAWER REAIS: visual consistente, interações preservadas. */
+.app[data-layout-system="tier1"] :is(.modal,.drawer,.enterprise-object-detail,.cisne-crm-modal,.inventory-dialog) {
+ border:1px solid #e2e6e2;
+ border-radius:14px;
+ background:#fff;
+ color:#1a2a2c;
+ box-shadow:0 28px 70px rgba(6,20,24,.16);
+ font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+}
+.app[data-layout-system="tier1"] :is(.modal,.drawer,.enterprise-object-detail,.cisne-crm-modal,.inventory-dialog) :is(h2,h3) {
+ color:#1a2a2c;
+ font-weight:500;
+}
+.app[data-layout-system="tier1"] :is(.modal,.drawer,.enterprise-object-detail,.cisne-crm-modal,.inventory-dialog) :is(input,select,textarea) {
+ border-color:#e2e6e2;
+ border-radius:8px;
+ color:#1a2a2c;
+}
+.app[data-layout-system="tier1"] :is(.modal-overlay,.overlay,.context-overlay,.enterprise-dossier-overlay) {
+ backdrop-filter:blur(2px);
+}
+
+/* 14 — DENSIDADE E RESPONSIVIDADE: mantém as barras, filtros e grid utilizáveis. */
+@media(min-width:1181px) {
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics) {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+ }
+}
+@media(min-width:801px) and (max-width:1180px) {
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .main > main.cisne-reference-main {padding:20px !important}
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip) {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip) > :is(button,div,section,article) {
+  border-bottom:1px solid var(--ref-line);
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip) > :is(button,div,section,article):nth-child(2n) {border-right:0}
+}
+@media(max-width:800px) {
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .main > main.cisne-reference-main {padding:20px 14px 40px !important}
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(
+  .enterprise-page-header,.heading,.cisne-crm-heading,.inventory-hero,.module-header
+ ) {
+  flex-direction:column;
+  align-items:flex-start;
+  gap:12px;
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.enterprise-page-header,.heading,.cisne-crm-heading,.inventory-hero,.module-header) :is(h1,h2) {
+  font-size:24px !important;
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip,.enterprise-operations-indicators) {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip,.enterprise-operations-indicators) > :is(button,div,section,article) {
+  min-height:88px;
+  padding:12px;
+  border-bottom:1px solid var(--ref-line);
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip,.enterprise-operations-indicators) > :is(button,div,section,article):nth-child(2n) {border-right:0}
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip,.enterprise-operations-indicators) > :is(button,div,section,article) > strong {
+  font-size:24px;
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.filters,.linked-filters,.worklist-tools,.enterprise-filter-bar,.cisne-crm-toolbar) {
+  padding:12px;
+  gap:8px;
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.tabs,.cisne-crm-tabs,.finance-decision-tabs,.supply-view-tabs) {
+  gap:16px;
+  padding:0 12px;
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.table-wrap,.enterprise-smart-scroll,.enterprise-data-grid,.cisne-crm-table) {
+  overscroll-behavior-inline:contain;
+ }
+}
+@media(max-width:480px) {
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .main > main.cisne-reference-main {padding:16px 12px 30px !important}
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.enterprise-page-header,.heading,.cisne-crm-heading,.inventory-hero,.module-header) :is(h1,h2) {
+  font-size:23px !important;
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.cisne-crm-metrics,.finance-tier1-metric-grid,.metrics,.procurement-strip,.inventory-strip) > :is(button,div,section,article) > strong {
+  font-size:22px;
+ }
+ .app[data-layout-system="tier1"]:not([data-workspace="operations"])
+ .cisne-reference-main :is(.enterprise-page-actions,.cisne-crm-actions,.command-buttons,.hero-actions) {
+  justify-content:flex-start;
+  width:100%;
+ }
+}
+@media(prefers-reduced-motion:reduce) {
+ .app[data-layout-system="tier1"] .cisne-reference-main * {
+  animation-duration:.01ms !important;
+  transition-duration:.01ms !important;
+  scroll-behavior:auto !important;
+ }
+}
+@media(forced-colors:active) {
+ .app[data-layout-system="tier1"] .cisne-reference-main :is(.worklist,.enterprise-panel,.enterprise-kpi-card) {
+  border:1px solid CanvasText;
+ }
+ .app[data-layout-system="tier1"] .cisne-reference-main :is(.tabs,.cisne-crm-tabs,.object-tabs) > button[aria-selected="true"] {
+  border-bottom-color:Highlight;
+ }
+}
