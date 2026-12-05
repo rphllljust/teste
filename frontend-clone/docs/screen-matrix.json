@@ -1,0 +1,486 @@
+[
+  {
+    "id": "operational-view",
+    "label": "Visão operacional",
+    "route": "#Vis%C3%A3o%20operacional",
+    "sources": [
+      "app/page.tsx",
+      "app/EnterpriseCommandCenter.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "enterprise-dossiers",
+    "label": "Dossiês empresariais",
+    "route": "#Dossi%C3%AAs%20empresariais",
+    "sources": [
+      "app/EnterpriseDossierWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "field-service-cockpit",
+    "label": "Field Service Cockpit",
+    "route": "#Field%20Service%20Cockpit",
+    "sources": [
+      "app/FieldServiceCockpit.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "resource-planning",
+    "label": "Resource Planning Board",
+    "route": "#Resource%20Planning%20Board",
+    "sources": [
+      "app/ResourcePlanningBoard.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "service-orders",
+    "label": "Ordens de serviço",
+    "route": "#Ordens%20de%20servi%C3%A7o",
+    "sources": [
+      "app/page.tsx",
+      "app/OrderPreparation.tsx",
+      "app/EnterpriseServiceOrderControlPanel.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "service-needs",
+    "label": "Necessidades de serviço",
+    "route": "#Necessidades%20de%20servi%C3%A7o",
+    "sources": [
+      "app/ServiceNeedsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "employee-inbox",
+    "label": "Minha caixa de OS",
+    "route": "#Minha%20caixa%20de%20OS",
+    "sources": [
+      "app/ServiceNeedsWorkspace.tsx",
+      "app/ServiceNeedEmployeeFieldPanel.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "execution",
+    "label": "Execução",
+    "route": "#Execu%C3%A7%C3%A3o",
+    "sources": [
+      "app/ExecutionWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "measurements",
+    "label": "Medições",
+    "route": "#Medi%C3%A7%C3%B5es",
+    "sources": [
+      "app/page.tsx",
+      "app/MeasurementPreparation.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "crm",
+    "label": "CRM e Vendas",
+    "route": "#CRM%20e%20Vendas",
+    "sources": [
+      "app/CRMWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "clients-proposals",
+    "label": "Clientes e propostas",
+    "route": "#Clientes%20e%20propostas",
+    "sources": [
+      "app/ClientsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "proposals-purchase-orders",
+    "label": "Propostas e PO",
+    "route": "#Propostas%20e%20PO",
+    "sources": [
+      "app/ProposalsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "contracts",
+    "label": "Contratos",
+    "route": "#Contratos",
+    "sources": [
+      "app/ContractsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "purchases",
+    "label": "Compras",
+    "route": "#Compras",
+    "sources": [
+      "app/ProcurementWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "inventory-purchases",
+    "label": "Estoque e compras",
+    "route": "#Estoque%20e%20compras",
+    "sources": [
+      "app/InventoryWorkspace.tsx",
+      "app/ProcurementWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "assets",
+    "label": "Frota e ativos",
+    "route": "#Frota%20e%20ativos",
+    "sources": [
+      "app/AssetsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "professionals",
+    "label": "Profissionais",
+    "route": "#Profissionais",
+    "sources": [
+      "app/ProfessionalsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "billing",
+    "label": "Faturamento",
+    "route": "#Faturamento",
+    "sources": [
+      "app/page.tsx",
+      "app/BillingPreparation.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "finance-overview",
+    "label": "Visão financeira",
+    "route": "#Vis%C3%A3o%20financeira",
+    "sources": [
+      "app/FinanceOverviewWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "finance",
+    "label": "Financeiro",
+    "route": "#Financeiro",
+    "sources": [
+      "app/page.tsx",
+      "app/CollectionsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "cash-flow",
+    "label": "Fluxo de caixa",
+    "route": "#Fluxo%20de%20caixa",
+    "sources": [
+      "app/CashFlowWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "treasury",
+    "label": "Tesouraria",
+    "route": "#Tesouraria",
+    "sources": [
+      "app/TreasuryWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "payables",
+    "label": "Contas a pagar",
+    "route": "#Contas%20a%20pagar",
+    "sources": [
+      "app/PayablesWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "payment-runs",
+    "label": "Lotes de pagamentos",
+    "route": "#Lotes%20de%20pagamentos",
+    "sources": [
+      "app/PaymentRunsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "collections",
+    "label": "Cobrança e inadimplência",
+    "route": "#Cobran%C3%A7a%20e%20inadimpl%C3%AAncia",
+    "sources": [
+      "app/CollectionsWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "bank-reconciliation",
+    "label": "Caixa e conciliação",
+    "route": "#Caixa%20e%20concilia%C3%A7%C3%A3o",
+    "sources": [
+      "app/BankReconciliationWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "fiscal",
+    "label": "Fiscal e tributos",
+    "route": "#Fiscal%20e%20tributos",
+    "sources": [
+      "app/FiscalWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "accounting",
+    "label": "Contabilidade",
+    "route": "#Contabilidade",
+    "sources": [
+      "app/AccountingWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "ledger",
+    "label": "Razão contábil",
+    "route": "#Raz%C3%A3o%20cont%C3%A1bil",
+    "sources": [
+      "app/LedgerWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "close",
+    "label": "Fechamentos",
+    "route": "#Fechamentos",
+    "sources": [
+      "app/CloseCenterWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "enterprise-governance",
+    "label": "Governança empresarial",
+    "route": "#Governan%C3%A7a%20empresarial",
+    "sources": [
+      "app/EnterpriseGovernanceWorkspace.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "workflow-approvals-route",
+    "label": "Aprovações e decisões",
+    "route": "/approvals",
+    "sources": [
+      "app/approvals/page.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "staging-login-route",
+    "label": "Autenticação de homologação",
+    "route": "/staging-login",
+    "sources": [
+      "app/staging-login/page.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  },
+  {
+    "id": "production-login-route",
+    "label": "Autenticação de produção",
+    "route": "/production-login",
+    "sources": [
+      "app/production-login/page.tsx"
+    ],
+    "sourceMirrored": true,
+    "buildVerified": false,
+    "visualParityVerified": false,
+    "filledStatesVerified": false,
+    "actionsVerified": false,
+    "acceptance": "pending"
+  }
+]
