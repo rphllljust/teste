@@ -38,10 +38,14 @@ export default function ExecutionWorkspace({initialOrderId='',onOrder}:{initialO
  },[orderId,q,page,resourceKind,state,includeMeasured]);
  useEffect(()=>{const t=setTimeout(()=>void load(),100);return()=>{clearTimeout(t);executionRequest.current?.abort();};},[load]);
  useEffect(()=>{
-  executionRequest.current?.abort();
-  generation.current++;
-  setOrderId(initialOrderId);setData(null);setError('');setAction(null);
-  setPage(1);setQ('');setState('');setResourceKind('');
+  // Defer route-to-form synchronization until after React commits the new route.
+  const timer=setTimeout(()=>{
+   executionRequest.current?.abort();
+   generation.current++;
+   setOrderId(initialOrderId);setData(null);setError('');setAction(null);
+   setPage(1);setQ('');setState('');setResourceKind('');
+  },0);
+  return()=>clearTimeout(timer);
  },[initialOrderId]);
  useEffect(()=>{const controller=new AbortController(),t=setTimeout(async()=>{setOrdersLoading(true);setOrdersError('');setOrders(null);try{
  const response=await fetch('/api/orders?'+new URLSearchParams({q:orderQuery,page:String(orderPage),pageSize:'25'}),{signal:controller.signal});
