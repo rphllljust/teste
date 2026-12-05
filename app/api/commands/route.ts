@@ -117,7 +117,7 @@ export async function POST(request: Request) {
             [p.id, order.owner_id],
           );
           if (unfinished.rowCount) throw new ApiError(
-            409, 'WORKPLAN_INCOMPLETE',
+            409, 'OS_WORK_PACKAGES_PENDING',
             'Conclua ou cancele as etapas pendentes antes de encerrar a OS.',
           );
         }
