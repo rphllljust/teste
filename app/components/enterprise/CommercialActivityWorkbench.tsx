@@ -26,14 +26,20 @@ export default function CommercialActivityWorkbench({opportunityId,stage}:{oppor
  const [followup,setFollowup]=useState(''),[planNote,setPlanNote]=useState('');
  const [probability,setProbability]=useState(''),[closeOn,setCloseOn]=useState('');
  const reload=useCallback(async(signal?:AbortSignal)=>{
-  const [activity,plan]=await Promise.all([
-   enterpriseApi<Page<Activity>>('/api/crm/engagements?'+new URLSearchParams({page:String(page),opportunityId}),{signal}),
-   enterpriseApi<Page<Priority>>('/api/crm/activity-plans?'+new URLSearchParams({page:'1',state:'all'}),{signal}),
-  ]);
+  const activity=await enterpriseApi<Page<Activity>>(
+   '/api/crm/engagements?'+new URLSearchParams({page:String(page),opportunityId}),{signal});
+  if(signal?.aborted)return;
+  // Do not read the first 25 plans globally: fetch only engagements visible in this page.
+  const plan=activity.items.length?await enterpriseApi<Page<Priority>>(
+   '/api/crm/activity-plans?'+new URLSearchParams({page:'1',state:'all',
+    engagementIds:activity.items.map(a=>a.id).join(',')}),{signal}):null;
   if(signal?.aborted)return;
   setData(activity);
-  setPlans(plan.items.filter(p=>activity.items.some(a=>a.id===p.engagementId)));
-  setForecast(activity.forecasts?.find(f=>f.opportunityId===opportunityId)??null);
+  setPlans(plan?.items??[]);
+  const latest=activity.forecasts?.find(f=>f.opportunityId===opportunityId)??null;
+  setForecast(latest);
+  setProbability(latest?.probabilityBps==null?'':String(latest.probabilityBps/100));
+  setCloseOn(latest?.expectedCloseOn??'');
  },[opportunityId,page]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
   void reload(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Atividades indisponíveis.');})
@@ -98,8 +104,8 @@ export default function CommercialActivityWorkbench({opportunityId,stage}:{oppor
         setSelected(a.id);setPriority(p?.priority??'normal');setFollowup(p?.followupAt?new Date(p.followupAt).toISOString().slice(0,16):'');
         setPlanNote(p?.priority?'Reprogramação documentada da atividade comercial':'Programação de acompanhamento comercial');
        }}>Programar follow-up</button>
-       <button type="button" disabled={busy} onClick={()=>void execute({action:'completeEngagement',engagementId:a.id,expectedVersion:a.rowVersion})}>Concluir</button>
-       <button type="button" className="secondary" disabled={busy} onClick={()=>void execute({action:'cancelEngagement',engagementId:a.id,expectedVersion:a.rowVersion})}>Cancelar</button>
+       <button type="button" disabled={busy||readonly} onClick={()=>void execute({action:'completeEngagement',engagementId:a.id,expectedVersion:a.rowVersion})}>Concluir</button>
+       <button type="button" className="secondary" disabled={busy||readonly} onClick={()=>void execute({action:'cancelEngagement',engagementId:a.id,expectedVersion:a.rowVersion})}>Cancelar</button>
       </div>}
      </article>;
     })}</div>}

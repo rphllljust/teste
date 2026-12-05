@@ -40,6 +40,23 @@ test('CRM follow-up plan persists urgency, version, owner and exact replay',asyn
  const list=await activityList(setTestIdentity(new Request('http://localhost/api/crm/activity-plans'),owner));
  const data=await list.json() as {items:Array<{planVersion:number;priority:string}>};
  assert.equal(data.items.find(x=>x.planVersion===2)?.priority,'high');
+ const scoped=await activityList(setTestIdentity(new Request(
+  'http://localhost/api/crm/activity-plans?engagementIds='+activity),owner));
+ assert.equal(scoped.status,200);
+ const scopedData=await scoped.json() as {items:Array<{engagementId:string;priority:string;planVersion:number}>};
+ assert.equal(scopedData.items.length,1);
+ assert.equal(scopedData.items[0].engagementId,activity);
+ assert.equal(scopedData.items[0].priority,'high');
+ assert.equal(scopedData.items[0].planVersion,2);
+ const malformed=await activityList(setTestIdentity(new Request(
+  'http://localhost/api/crm/activity-plans?engagementIds='+activity+','+activity),owner));
+ assert.equal(malformed.status,400);
+ const overdue=await activityList(setTestIdentity(new Request(
+  'http://localhost/api/crm/activity-plans?state=overdue'),owner));
+ assert.equal(overdue.status,200,'status filter needs joined activity plan in count query');
+ const outsiderScoped=await activityList(setTestIdentity(new Request(
+  'http://localhost/api/crm/activity-plans?engagementIds='+activity),other));
+ assert.equal(((await outsiderScoped.json()) as {items:unknown[]}).items.length,0);
  const hidden=await activityList(setTestIdentity(new Request('http://localhost/api/crm/activity-plans'),other));
  assert.equal(((await hidden.json()) as {items:unknown[]}).items.length,0);
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM crm_activity_plan_events WHERE engagement_id=$1',
