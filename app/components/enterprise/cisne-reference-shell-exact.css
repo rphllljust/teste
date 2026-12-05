@@ -207,6 +207,12 @@
  --bg:#f3f4f1;--sf:#fff;--sf2:#f8f9f6;--tx:#1a2a2c;--mu:#657579;--ln:#e2e6e2;--acs:#e4f1ef;
  --sh:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30)
 }
+/* Reference .hd carries the border and 20px bottom padding above the first card. */
+#cisne-reference-home .hd{
+ padding:0 0 20px!important;border-bottom:1px solid #e2e6e2!important;
+ margin:0 0 22px!important;background:transparent!important;box-shadow:none!important;
+ align-items:flex-end
+}
 #cisne-reference-home .hd h1{font-size:32px!important;font-weight:500!important;letter-spacing:-1px!important}
 #cisne-reference-home .hd p{font-size:15px!important;color:#657579!important}
 #cisne-reference-home .st strong{font-weight:300!important}
