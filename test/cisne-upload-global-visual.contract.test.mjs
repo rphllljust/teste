@@ -8,7 +8,6 @@ const shell=read('app/page.tsx');
 const home=read('app/CisneReferenceHome.tsx');
 const css=read('app/components/enterprise/cisne-reference-global-finish.css');
 const domain=read('app/CisneReferenceDomainFrame.tsx');
-const navigation=read('app/components/enterprise/enterprise-workbench.css');
 const catalog=read('lib/navigation/catalog.ts');
 
 test('uploaded reference is completed as the final visual layer globally',()=>{
@@ -27,7 +26,7 @@ test('reference removes the horizontal domain bar but keeps the real sidebar',()
  const sidebar=read('app/components/enterprise/EnterpriseSidebar.tsx');
  assert.match(sidebar,/aria-label="Módulos empresariais"/);
  assert.match(sidebar,/href="\/approvals"/);
- for(const module of ['CRM e Vendas','Compras','Medições','Faturamento','Contas a pagar','Contabilidade'])
+ for(const moduleLabel of ['CRM e Vendas','Compras','Medições','Faturamento','Contas a pagar','Contabilidade'])
    assert.ok(catalog.includes('"'+module+'"'),module+' remains navigable');
 });
 test('governance panel is closed by default but can be opened with a keyboard-accessible button',()=>{
