@@ -17,5 +17,9 @@ test('each business station has an isolated error boundary that resets on module
  assert.match(shell,/EnterpriseErrorBoundary/);
  assert.match(shell,/<EnterpriseErrorBoundary key=\{page\}>/);
  assert.match(shell,/<\/EnterpriseErrorBoundary>/);
- assert.match(shell,/<main\s+className=\{isWork/);
+ assert.match(shell,/<main\s+className=\{\(isWork/);
+ assert.match(shell,/<CisneReferenceDomainFrame page=\{page\}/);
+ assert.match(shell,/<\/CisneReferenceDomainFrame>/);
+ assert.equal((shell.match(/<main\b/g)||[]).length,1,
+  'One global main remains around the module-scoped boundary and reference frame');
 });
