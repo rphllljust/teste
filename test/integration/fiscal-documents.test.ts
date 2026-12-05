@@ -77,7 +77,7 @@ test('fiscal registration resolves persisted UUIDs and enforces source ownership
 test('manual fiscal identical retry is HTTP 200, replayed=true and leaves one persisted event', async () => {
   const owner=randomUUID(),id=randomUUID(),now=new Date().toISOString().slice(0,10);
   const payload={id,direction:'service',documentType:'service_invoice',
-    number:'CI-REPLAY-'+id,issuedOn:now,period:now.slice(0,7),
+    number:'CI-REPLAY-'+id.slice(0,20),issuedOn:now,period:now.slice(0,7),
     grossAmount:'300000.00',sourceReference:'CI-MANUAL-REPLAY'};
   const send=(data:unknown)=>registerDocument(setTestIdentity(new Request('http://localhost/api/fiscal/documents',{
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)}),owner));
