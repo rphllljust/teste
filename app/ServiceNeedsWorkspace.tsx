@@ -73,6 +73,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [commercialTerms,setCommercialTerms]=useState('');
  const tenant=tenants.find(x=>x.id===tenantId);
  const root='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
+ const invalidateQueue=()=>{setItems([]);setInbox([]);setPageInfo(null);setLoading(true);};
  const refresh=useCallback(()=>setRevision(v=>v+1),[]);
  useEffect(()=>{
   let live=true;const controller=new AbortController();
@@ -178,7 +179,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    actions={<button type="button" className="secondary" onClick={refresh} disabled={pending}>Atualizar</button>}/>
   <div className="enterprise-governance-panel">
    <label>Empresa ativa
-    <select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
+    <select value={tenantId} disabled={pending} onChange={e=>{commandAttempts.current.clear();createAttempt.current=null;setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
      {tenants.length===0&&<option value="">Nenhuma empresa vinculada</option>}
      {tenants.map(t=><option value={t.id} key={t.id}>{t.name} · {t.role}</option>)}
     </select>
@@ -239,10 +240,10 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    {tenant?.role!=='owner'&&<p role="status">Consulta operacional disponível conforme suas permissões. O registro e a aprovação de necessidades exigem identidade de controlador autorizada.</p>}
    <div className="enterprise-governance-panel">
     <h2>Fila de necessidades · {pageInfo?.total??items.length} encontradas</h2>
-    <form className="form-row" onSubmit={e=>{e.preventDefault();setPage(1);setAppliedSearch(search.trim());setLoading(true);}}>
+    <form className="form-row" onSubmit={e=>{e.preventDefault();invalidateQueue();setPage(1);setAppliedSearch(search.trim());}}>
      <label>Buscar cliente, origem ou serviço<input value={search} onChange={e=>setSearch(e.target.value)} maxLength={120} placeholder="Buscar necessidade existente"/></label>
      <button type="submit" disabled={pending}>Pesquisar</button>
-     <button type="button" disabled={pending} onClick={()=>{setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>Limpar busca</button>
+     <button type="button" disabled={pending} onClick={()=>{invalidateQueue();setPage(1);setSearch('');setAppliedSearch('');}}>Limpar busca</button>
     </form>
     {loading&&<p role="status">Consultando necessidades da empresa…</p>}
     {pageInfo&&<p>Mostrando página {pageInfo.page} de {Math.max(1,Math.ceil(pageInfo.total/pageInfo.pageSize))} · {items.length} registros nesta página · {pageInfo.total} registros no filtro.</p>}
@@ -254,8 +255,8 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      </button>)}
     </div>
     {pageInfo&&<div className="form-row">
-     <button type="button" disabled={pending||loading||page<=1} onClick={()=>{setPage(p=>Math.max(1,p-1));setLoading(true);}}>Anterior</button>
-     <button type="button" disabled={pending||loading||!pageInfo.hasMore} onClick={()=>{setPage(p=>p+1);setLoading(true);}}>Próxima página</button>
+     <button type="button" disabled={pending||loading||page<=1} onClick={()=>{invalidateQueue();setPage(p=>Math.max(1,p-1));}}>Anterior</button>
+     <button type="button" disabled={pending||loading||!pageInfo.hasMore} onClick={()=>{invalidateQueue();setPage(p=>p+1);}}>Próxima página</button>
     </div>}
    </div>
    {selected&&detail?.need.id===selected&&<article className="enterprise-governance-panel">
