@@ -71,14 +71,15 @@ test('rental delivery/return inspections and real cost attribution link to a pos
  const centerId=await center(),key=randomUUID(),allocation={action:'allocate',key,sourceKind:'rental',
   sourceId:rentalId,costCenterId:centerId,effectiveOn:'2097-01-08'};
  const posted=await cost(allocation);
- assert.equal(posted.status,201,JSON.stringify(await posted.clone().json()));
+ const postedBody=await posted.json() as {resource:{amountScaled:string}};
+ assert.equal(posted.status,201,JSON.stringify(postedBody));
  assert.equal((await cost(allocation)).status,200);
  assert.equal((await cost({...allocation,key:randomUUID()})).status,409);
  const a=randomUUID(),b=randomUUID(),journal=randomUUID();
  await pool.query(`INSERT INTO chart_accounts(id,code,name,type,created_at,actor_id,request_hash)
  VALUES($1,$1,'Custo operacional E18','expense',$3,$4,'e18'),
        ($2,$2,'Contra custo E18','liability',$3,$4,'e18')`,[a,b,now,owner]);
- const debit=(await posted.json()) as {resource:{amountScaled:string}};
+ const debit=postedBody;
  assert.equal(debit.resource.amountScaled,'150000');
  const entry=await send('/api/accounting/journals',{id:journal,effectiveDate:'2097-01-08',
   sourceReference:'E18-LOC-'+rentalId,description:'Apropriação contábil da locação E18',
