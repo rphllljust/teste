@@ -76,10 +76,10 @@ test('Resource Planning mounts as a section inside the one global ERP main landm
  assert.doesNotMatch(board,/<main\b|<\/main>/,
   'Nested main reactivates legacy .app .main main padding and shifts the board');
  assert.match(board,/<\/section>;\s*\}/);
- assert.match(globalCss,/--cisne-tier1-header: 56px;/);
- assert.match(globalCss,/--cisne-tier1-navigation: 248px;/);
- assert.match(globalCss,/--cisne-tier1-content-gutter: 24px;/);
- assert.match(globalCss,/--cisne-tier1-content-max: 1760px;/);
+ assert.match(globalCss,/--cisne-tier1-header: 58px;/);
+ assert.match(globalCss,/--cisne-tier1-navigation: 252px;/);
+ assert.match(globalCss,/--cisne-tier1-content-gutter: 28px;/);
+ assert.match(globalCss,/--cisne-tier1-content-max: 1680px;/);
  assert.match(globalCss,/\.app\[data-layout-system="tier1"\] > \.main > main/);
  assert.ok(page.includes('data-layout-system="tier1"'));
 });
