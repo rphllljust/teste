@@ -46,8 +46,9 @@ test('widening migration covers monetary chains without re-scaling history',()=>
  assert.ok(ready.includes("'0055_enterprise_money_bigint'"));
  assert.ok(schema.includes("debit:bigint('debit',{mode:'number'})"));
  assert.ok(!file('app/api/accounting/journals/route.ts').includes('2147483647n'));
- for(const reais of [21474836n,21474837n,30000000n,100000000n]){
-  const scaled=reais*10000n;assert.ok(scaled>2147483647n);
+ for(const [text,shouldExceedInteger] of [['214748.36',false],['214748.37',true],['300000.00',true],['1000000.00',true],['10000000.00',true],['100000000.00',true]]){
+  const [whole,cents]=text.split('.');const scaled=BigInt(whole)*10000n+BigInt(cents)*100n;
+  assert.equal(scaled>2147483647n,shouldExceedInteger,text);
   assert.ok(scaled<=9223372036854775807n);
  }
 });
