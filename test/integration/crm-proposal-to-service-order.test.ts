@@ -150,8 +150,8 @@ test('CRM-origin proposal flows through customer PO, contract activation, and li
   const reads=await Promise.all(['leads','opportunities','clients'].map(view=>list(owner,view)));
   assert.deepEqual(reads.map(response=>response.status),[200,200,200]);
   const pages=await Promise.all(reads.map(response=>response.json())) as Parameters<typeof validateCrmPages>[0];
-  assert.doesNotThrow(()=>validateCrmPages(pages),
-   'CRM worklist must consume the same authorized persisted portfolios as its real route');
+  assert.doesNotThrow(()=>validateCrmPages(pages,[1,1,1]),
+   'CRM worklist must consume complete pages from the same authorized real PostgreSQL source');
   assert.ok(pages[0].leads.some(lead=>lead.id===leadId&&lead.clientId===clientId));
   assert.ok(pages[1].opportunities.some(opp=>opp.id===opportunityId&&opp.proposalId===proposalId));
   assert.ok(pages[2].clients.some(client=>client.id===clientId));
@@ -179,7 +179,7 @@ test('CRM-origin proposal flows through customer PO, contract activation, and li
   const foreignLists=await Promise.all(['leads','opportunities','clients'].map(view=>list(outsider,view)));
   assert.deepEqual(foreignLists.map(response=>response.status),[200,200,200]);
   const foreignPages=await Promise.all(foreignLists.map(response=>response.json())) as Parameters<typeof validateCrmPages>[0];
-  assert.doesNotThrow(()=>validateCrmPages(foreignPages));
+  assert.doesNotThrow(()=>validateCrmPages(foreignPages,[1,1,1]));
   assert.equal(foreignPages[0].leads.length,0);
   assert.equal(foreignPages[1].opportunities.length,0);
   assert.equal(foreignPages[2].clients.length,0);
