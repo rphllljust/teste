@@ -16,8 +16,8 @@ Candidato: PR #553, branch `feat/cisne-superlote24-isolation-evidence`. Esta mat
 | 10 | Descoberta autorizada da empresa | BLOQUEADA | Não há sessões reais para consultar empresas autorizadas. |
 | 11 | Rbac positivo e negativo | BLOQUEADA | Sem sessões reais para RBAC positivo e negativo. |
 | 12 | Isolamento entre atores e empresas | BLOQUEADA | Sem titularidade por documento e três sessões para provar isolamento. |
-| 13 | Crm real | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
-| 14 | Clientes | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
+| 13 | Crm real | EM EXECUÇÃO | CRM: buscas/filtros/páginas invalidam snapshots, validam carteiras e descartam respostas atrasadas; teste dirigido 2/2. |
+| 14 | Clientes | EM EXECUÇÃO | Clientes: lista e requisições antigas invalidadas em filtro, paginação e refresh; teste dirigido 2/2. |
 | 15 | Propostas | EM EXECUÇÃO | Consultas e comandos de propostas corrigidos; sem consulta autenticada a documentos. |
 | 16 | Pedidos comerciais | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
 | 17 | Contratos | EM EXECUÇÃO | Contratos corrigidos e vínculo contrato→ordem verificado no frontend. |
@@ -34,12 +34,12 @@ Candidato: PR #553, branch `feat/cisne-superlote24-isolation-evidence`. Esta mat
 | 28 | Estoque | EM EXECUÇÃO | Navegação compra→estoque no frontend corrigida; saldo persistido não homologado. |
 | 29 | Mrp e necessidades de materiais | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
 | 30 | Cadeia de suprimentos | EM EXECUÇÃO | Cadeia compras→estoque parcialmente corrigida e testada no frontend. |
-| 31 | Medição | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
+| 31 | Medição | EM EXECUÇÃO | Medição: confirmação do documento na cobrança conferida; consulta persistida pendente. |
 | 32 | Aprovações | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
-| 33 | Faturamento e recebíveis | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
+| 33 | Faturamento e recebíveis | EM EXECUÇÃO | Faturamento: recibo exige medição, OS, fatura e recebível relacionados; teste dirigido 1/1. |
 | 34 | Contas a pagar e tesouraria | EM EXECUÇÃO | Recibos de pagamento/estorno e atualização de pagáveis corrigidos. |
 | 35 | Conciliação bancária | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
-| 36 | Contabilidade e fechamento | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
+| 36 | Contabilidade e fechamento | EM EXECUÇÃO | Razão: consulta cancela respostas tardias, valida conta e forma de dados; 3 testes; fechamento ainda pendente. |
 | 37 | Jornada de 26 etapas | EM EXECUÇÃO | Runner valida 26 etapas, vínculo e estados; execução real pendente. |
 | 38 | Conciliação entre apis | NÃO INICIADA | Sem intervenção ou evidência suficiente nesta campanha; permanece pendente. |
 | 39 | Falhas intermediárias | EM EXECUÇÃO | Frontend distingue confirmação e falha de refresh em pagáveis; demais falhas não cobertas. |
@@ -55,7 +55,7 @@ Candidato: PR #553, branch `feat/cisne-superlote24-isolation-evidence`. Esta mat
 
 ## Evidência e limites
 
-- Código em `app/ProposalsWorkspace.tsx`, `app/ContractsWorkspace.tsx`, `app/ExecutionWorkspace.tsx`, `app/ServiceNeedsWorkspace.tsx`, `app/ProcurementWorkspace.tsx`, `app/PayablesWorkspace.tsx` e runner; ver diff do PR #553.
+- Código em `app/ProposalsWorkspace.tsx`, `app/ContractsWorkspace.tsx`, `app/ExecutionWorkspace.tsx`, `app/ServiceNeedsWorkspace.tsx`, `app/ProcurementWorkspace.tsx`, `app/PayablesWorkspace.tsx`, `app/CRMWorkspace.tsx`, `app/ClientsWorkspace.tsx`, `app/BillingPreparation.tsx`, `app/LedgerWorkspace.tsx` e runner; ver diff do PR #553.
 - Testes dirigidos em `test/hml-real-signed-acceptance.test.mjs`, `test/payables-command-receipt.test.ts`, `test/superlote24-execution-receipt.test.ts`, `test/superlote24-procurement-chain.test.mjs`, `test/enterprise-journey-links.contract.test.mjs`.
 - Railway conectado mostra `nextcrm-hml-isolado` e `genuine-renewal`; não apresenta `cisne-web-staging` ou runner auxiliar. Nenhum deploy ou operação de banco foi feito.
 - Reclassificar cada frente somente após integração do HEAD final, testes aplicáveis e, quando requerida, consulta autenticada do staging.
