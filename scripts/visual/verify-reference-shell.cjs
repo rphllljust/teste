@@ -13,7 +13,7 @@ const modules=['Visão operacional','CRM e Vendas','Clientes e propostas','Propo
 const errors=[],results=[];
 const slug=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').toLowerCase();
 const measure=(page,ref)=>page.evaluate(reference=>{
- const rect=(selector)=>{const e=document.querySelector(selector);if(!e)return null;const r=e.getBoundingClientRect(),style=getComputedStyle(e);return {x:r.x,width:r.width,height:r.height,paddingLeft:parseFloat(style.paddingLeft),paddingTop:parseFloat(style.paddingTop),display:style.display,color:style.backgroundColor}};
+ const rect=(selector)=>{const e=document.querySelector(selector);if(!e)return null;const r=e.getBoundingClientRect(),style=getComputedStyle(e);return {x:r.x,width:r.width,height:r.height,paddingLeft:parseFloat(style.paddingLeft),paddingTop:parseFloat(style.paddingTop),display:style.display,color:style.backgroundColor,backgroundImage:style.backgroundImage}};
  return reference?{sidebar:rect('.side'),main:rect('.main'),top:rect('.top'),page:rect('.page'),canvas:getComputedStyle(document.body).backgroundColor}:
  {sidebar:rect('.app>.sidebar'),main:rect('.app>.main'),top:rect('.app>.main>.topbar'),page:rect('#cisne-reference-home>.page'),canvas:getComputedStyle(document.querySelector('.app>.main')).backgroundColor,blueMenuVisible:[...document.querySelectorAll('.cisne-enterprise-global-domains')].some(e=>getComputedStyle(e).display!=='none')};
 },ref);
@@ -23,7 +23,7 @@ function check(a,b,width){
   const actual=a[k][prop],expected=b[k][prop];
   if(Math.abs(actual-expected)>2)errors.push({width,selector:k,property:prop,actual,expected});
  }
- if(width>820){if(Math.abs(a.sidebar.width-b.sidebar.width)>1)errors.push({width,selector:'sidebar',property:'width',actual:a.sidebar.width,expected:b.sidebar.width});if(a.sidebar.color!==b.sidebar.color)errors.push({width,selector:'sidebar',property:'background',actual:a.sidebar.color,expected:b.sidebar.color});}
+ if(width>820){if(Math.abs(a.sidebar.width-b.sidebar.width)>1)errors.push({width,selector:'sidebar',property:'width',actual:a.sidebar.width,expected:b.sidebar.width});if(a.sidebar.backgroundImage!==b.sidebar.backgroundImage)errors.push({width,selector:'sidebar',property:'background-image',actual:a.sidebar.backgroundImage,expected:b.sidebar.backgroundImage});}
  else if(a.sidebar.display!=='none')errors.push({width,selector:'sidebar',property:'mobile visibility',actual:a.sidebar.display});
  if(a.top.color!==b.top.color)errors.push({width,selector:'topbar',property:'background',actual:a.top.color,expected:b.top.color});
  if(a.canvas!==b.canvas)errors.push({width,selector:'canvas',property:'background',actual:a.canvas,expected:b.canvas});

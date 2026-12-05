@@ -17,15 +17,15 @@
   --cisne-tier1-content-max: 1680px;
   --cisne-tier1-content-gutter: 28px;
   --cisne-tier1-content-top: 26px;
-  --cisne-tier1-page-heading: 28px;
+  --cisne-tier1-page-heading: 32px;
   --cisne-tier1-section-heading: 16px;
   --cisne-tier1-body: 14px;
   --cisne-tier1-detail: 12px;
   --cisne-tier1-eyebrow: 10px;
   --cisne-tier1-control: 36px;
-  --cisne-tier1-row: 52px;
+  --cisne-tier1-row: 56px;
   --cisne-tier1-card-padding: 20px;
-  --cisne-tier1-card-radius: 12px;
+  --cisne-tier1-card-radius: 14px;
   --cisne-tier1-gap: 18px;
 }
 
@@ -46,7 +46,7 @@
 }
 .app[data-layout-system="tier1"][data-density="comfortable"] {
   --cisne-tier1-control: 40px;
-  --cisne-tier1-row: 52px;
+  --cisne-tier1-row: 56px;
   --cisne-tier1-card-padding: 20px;
 }
 
