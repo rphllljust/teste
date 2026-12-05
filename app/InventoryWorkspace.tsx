@@ -542,7 +542,7 @@ function InventoryWorkspaceView({
                 <AlertTriangle size={15} />
                 <div>
                   <strong>{detail?.ledger?.reconciliation.status==='partial'?'Conciliação parcial — histórico paginado':'Exceção de reconciliação'}</strong>
-                  <p>{detail.ledger.reconciliation.message}</p>
+                  <p>{detail?.ledger?.reconciliation.message??'Conciliação não confirmada.'}</p>
                 </div>
               </>
             ) : (
