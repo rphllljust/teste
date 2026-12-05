@@ -33,3 +33,12 @@ test('finance overview avoids describing missing financial checks as zero except
  assert.match(source,/some\(action=>action\.count===null\)/);
  assert.match(source,/knownIssues===null\?'Contagem indisponível'/);
 });
+
+test('service needs and personal inbox cancel obsolete tenant-scoped GET queries',()=>{
+ const source=read('app/ServiceNeedsWorkspace.tsx');
+ assert.match(source,/async function api<T>\(url:string,body\?:object,signal\?:AbortSignal\)/);
+ assert.match(source,/fetch\(url,\{signal,method:/);
+ assert.match(source,/base\+'\/employee-inbox',undefined,controller\.signal/);
+ assert.match(source,/return\(\)=>\{live=false;controller\.abort\(\);\}/);
+ assert.match(source,/setLoading\(true\)/);
+});

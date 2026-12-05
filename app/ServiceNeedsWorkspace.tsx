@@ -25,8 +25,8 @@ type Event={event:string;actorId:string;reason:string|null;createdAt:string};
 type Detail={need:Need;planHistory?:PlanRevision[];workReports?:WorkReport[];executionVariance?:{kind:string;resourceRef:string;unit:string;plannedMilli:string;actualMilli:string;varianceMilli:string}[];events:Event[];planned:{kind:string;resourceRef:string;quantityMilli:number;unit:string}[];actual:{kind:string;resourceRef:string;quantityMilli:number;unit:string}[];assignments:{id:string;employeeActorId:string;events:string[]}[];financials?:{estimatedCostCents:number;marginBps:number}|null;commercial?:Commercial;additionalRequests?:AdditionalRequest[];fieldEvents?:{id:string;eventType:string;description:string;quantityMilli:string|null;unit:string|null;evidenceRef:string|null;actorId:string;createdAt:string}[]};
 type InboxItem={assignmentId:string;needId:string;orderId:string|null;clientName:string;serviceDescription:string;location:string;requestedDate:string;status:string;events:string[];workReview?:{reportId:string;submittedAt:string;status:string;reason:string|null}|null;planned:{kind:string;resourceRef:string;quantityMilli:string;unit:string}[]};
 const uuid=()=>crypto.randomUUID();
-async function api<T>(url:string,body?:object):Promise<T>{
- const response=await fetch(url,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
+ const response=await fetch(url,{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
  const parsed=await response.json() as T&{error?:string};
  if(!response.ok)throw new Error(parsed.error||'Operação indisponível.');
  return parsed;
@@ -76,23 +76,24 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const root='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
  const refresh=useCallback(()=>setRevision(v=>v+1),[]);
  useEffect(()=>{
-  let live=true;
-  void api<{items:Tenant[]}>('/api/enterprise/tenants').then(x=>{
+  let live=true;const controller=new AbortController();
+  void api<{items:Tenant[]}>('/api/enterprise/tenants',undefined,controller.signal).then(x=>{
    if(!live)return;setTenants(x.items);setTenantId(prev=>x.items.some(t=>t.id===prev)?prev:x.items[0]?.id??'');
   }).catch(e=>{if(live)setError((e as Error).message);});
-  return()=>{live=false;};
+  return()=>{live=false;controller.abort();};
  },[]);
  useEffect(()=>{
   if(!tenantId)return;
-  let live=true;
+  let live=true;const controller=new AbortController();
+  setLoading(true);
   const base='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
   const run=async()=>{
    try{
     const [queue,assigned]=await Promise.all([
      mode==='needs'?api<{items:Need[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}}>(
-      base+'/service-needs?page='+page+'&pageSize=50&q='+encodeURIComponent(appliedSearch)
+      base+'/service-needs?page='+page+'&pageSize=50&q='+encodeURIComponent(appliedSearch),undefined,controller.signal
      ):Promise.resolve({items:[] as Need[],pageInfo:null}),
-     mode==='inbox'?api<{items:InboxItem[]}>(base+'/employee-inbox'):Promise.resolve({items:[] as InboxItem[]})
+     mode==='inbox'?api<{items:InboxItem[]}>(base+'/employee-inbox',undefined,controller.signal):Promise.resolve({items:[] as InboxItem[]})
     ]);
     if(!live)return;
     setItems(queue.items);setInbox(assigned.items);
@@ -102,7 +103,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    finally{if(live)setLoading(false);}
   };
   void run();
-  return()=>{live=false;};
+  return()=>{live=false;controller.abort();};
  },[tenantId,mode,revision,page,appliedSearch]);
  useEffect(()=>{
   if(!selected||!tenantId){return;}
