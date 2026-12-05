@@ -70,7 +70,7 @@ function fixture(options={}){
     if(shape==='integrity')return asJson({readOnly:true,findings:[]});
     if(shape==='items'){
       const scoped=['procurement','inventory','payables','collections'].includes(area);
-      return asJson({items:scoped?[{id:who==='owner_a'?itemA:itemB}]:[],total:scoped?1:0});
+      return asJson({items:scoped?[{id:options.sharedOwnerDocument?itemA:who==='owner_a'?itemA:itemB}]:[],total:scoped?1:0});
     }
     return asJson({ok:true,items:[]});
   };
@@ -94,17 +94,25 @@ test('precondition fails closed without credentials and makes no HTTP requests',
   assert.ok(!logs.some(line=>line.includes(secret)));
 });
 
-test('three signed personas, 30 domains each and persisted enterprise journey pass with valid evidence',async()=>{
+test('three signed personas and journey preserve unresolved actor ownership evidence',async()=>{
   const x=await execute();
-  assert.equal(x.summary.result,'APROVADO');
+  assert.equal(x.summary.result,'BLOQUEADO');
   assert.equal(x.summary.authenticatedRoles,3);
   assert.ok(x.summary.approved>=75,'must provide broad code-only actual domain evidence');
   assert.equal(x.summary.businessMutations,0);
   assert.equal(x.requests.filter(x=>x.method==='POST').length,3,'only personal sign-ins may POST');
   assert.ok(x.requests.filter(x=>x.method==='POST').every(x=>x.path==='/api/auth/staging-login'));
   assert.equal(x.reports.filter(x=>x.area==='two-owners/persisted-26-stage-journey'&&x.result==='APROVADO').length,1);
+  assert.equal(x.reports.find(x=>x.area==='actor-isolation/procurement').result,'BLOQUEADO');
   for(const value of [secret,tenant,need,itemA,itemB,'subject-owner-a'])
     assert.ok(x.logs.every(line=>!line.includes(value)),'sensitive evidence must never be logged');
+});
+
+test('shared owner document does not constitute evidence of a data leak',async()=>{
+  const x=await execute({sharedOwnerDocument:true});
+  assert.equal(x.summary.result,'BLOQUEADO');
+  assert.equal(x.reports.find(x=>x.area==='actor-isolation/procurement').result,'BLOQUEADO');
+  assert.equal(x.summary.failed,0);
 });
 
 test('deployment mismatch is refused before any personal credentials are sent',async()=>{
