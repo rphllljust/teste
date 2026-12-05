@@ -33,11 +33,11 @@ test('the same reference palette is used for CRM, purchase, resources, finance, 
  ]){
   assert.ok(css.includes(root),'Module visual selector not covered: '+root);
  }
- for(const module of ['CRM e Vendas','Clientes e propostas','Contratos','Propostas e PO',
+ for(const moduleName of ['CRM e Vendas','Clientes e propostas','Contratos','Propostas e PO',
  'Compras','Estoque e compras','Frota e ativos','Profissionais','Financeiro',
  'Contas a pagar','Contabilidade','Razão contábil','Fiscal e tributos','Medições',
  'Faturamento','Execução','Dossiês empresariais','Governança empresarial']){
-  assert.ok(nav.includes('"'+module+'"'),'Missing existing business module: '+module);
+  assert.ok(nav.includes('"'+moduleName+'"'),'Missing existing business module: '+moduleName);
  }
 });
 
