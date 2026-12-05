@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {CircleCheck,ClipboardCheck,FileClock,RefreshCw,ShieldAlert,Wallet,ArrowRight} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
-import {loadEveryEnterprisePage} from '../lib/api/enterprise-client-pagination';
+import {updatePayableSelection,buildPaymentRunDraft} from '../lib/ui/payment-run-selection';
 import {scaled4ToInput} from '../lib/ui/scaled-money';
 type Payable={id:string;supplier:string;sourceReference:string;outstandingScaled:string;dueDate:string};
 type Run={id:string;reference:string;effectiveDate:string;status:'prepared'|'posted'|'cancelled';
@@ -27,8 +27,12 @@ export default function PaymentRunsWorkspace(){
  const [runs,setRuns]=useState<Run[]>([]);
  const [runPage,setRunPage]=useState(1),[runsInfo,setRunsInfo]=useState<{total:number;hasMore:boolean}>({total:0,hasMore:false});
  const [payables,setPayables]=useState<Payable[]>([]);
+ const [payablesPage,setPayablesPage]=useState(1);
+ const [payablesInfo,setPayablesInfo]=useState<{total:number;hasMore:boolean}>({total:0,hasMore:false});
+ const [payablesQuery,setPayablesQuery]=useState('');
+ const [appliedPayablesQuery,setAppliedPayablesQuery]=useState('');
  const [amounts,setAmounts]=useState<Record<string,string>>({});
- const [selected,setSelected]=useState<Record<string,boolean>>({});
+ const [selectedPayables,setSelectedPayables]=useState<Record<string,Payable>>({});
  const [reference,setReference]=useState('');
  const [date,setDate]=useState(currentDate);
  const [detail,setDetail]=useState<Detail|null>(null);
@@ -41,22 +45,34 @@ export default function PaymentRunsWorkspace(){
  const [preflightLoading,setPreflightLoading]=useState(false);
  const [preflightError,setPreflightError]=useState('');
  const listRequest=useRef<AbortController|null>(null);
+ useEffect(()=>{
+  const timer=setTimeout(()=>setAppliedPayablesQuery(payablesQuery.trim()),250);
+  return()=>clearTimeout(timer);
+ },[payablesQuery]);
  const load=useCallback(async()=>{
   listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
   setLoading(true);setLoadError('');setError('');
   try{
-   const [response,allPayables]=await Promise.all([
+   const payableParams=new URLSearchParams({state:'outstanding',q:appliedPayablesQuery,
+    page:String(payablesPage),pageSize:'50',sort:'dueDate.asc'});
+   const [response,payableResponse]=await Promise.all([
     fetch('/api/finance/payment-runs?page='+runPage,{signal:controller.signal,cache:'no-store',credentials:'same-origin'}),
-    loadEveryEnterprisePage<Payable>('/api/payables?state=outstanding',controller.signal),
+    fetch('/api/payables?'+payableParams,{signal:controller.signal,cache:'no-store',credentials:'same-origin'}),
    ]);
-   const data=await response.json() as {items?:Run[];pageInfo?:{total:number;hasMore:boolean};error?:string};
+   const [data,payableData]=await Promise.all([
+    response.json() as Promise<{items?:Run[];pageInfo?:{total:number;hasMore:boolean};error?:string}>,
+    payableResponse.json() as Promise<{items?:Payable[];pageInfo?:{total:number;hasMore:boolean};error?:string}>,
+   ]);
    if(!response.ok||!Array.isArray(data.items)||!data.pageInfo)
     throw Error(data.error??'Histórico de lotes indisponível.');
+   if(!payableResponse.ok||!Array.isArray(payableData.items)||!payableData.pageInfo)
+    throw Error(payableData.error??'Carteira de obrigações indisponível.');
    if(controller.signal.aborted)return;
-   setRuns(data.items);setRunsInfo(data.pageInfo);setPayables(allPayables);
+   setRuns(data.items);setRunsInfo(data.pageInfo);
+   setPayables(payableData.items);setPayablesInfo(payableData.pageInfo);
   }catch(e){if(!controller.signal.aborted)setLoadError(e instanceof Error?e.message:'Consulta indisponível.');}
   finally{if(!controller.signal.aborted)setLoading(false);}
- },[runPage]);
+ },[runPage,payablesPage,appliedPayablesQuery]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>{clearTimeout(timer);listRequest.current?.abort();};},[load]);
  const inspectPreflight=useCallback(async(id:string)=>{
   setPreflight(null);setPreflightError('');setPreflightLoading(true);
@@ -77,9 +93,8 @@ export default function PaymentRunsWorkspace(){
   setDetail(data);setConfirm(false);setExecuteKey(crypto.randomUUID());
   await inspectPreflight(id);
  },[inspectPreflight]);
- const draft=useMemo(()=>payables.filter(p=>selected[p.id]).map(p=>({
-  payableId:p.id,amount:amounts[p.id]??scaled4ToInput(p.outstandingScaled),
- })),[payables,selected,amounts]);
+ const draft=useMemo(()=>buildPaymentRunDraft(selectedPayables,amounts,scaled4ToInput),
+  [selectedPayables,amounts]);
  async function prepare(e:React.FormEvent){
   e.preventDefault();if(!draft.length)return;
   setSaving(true);setMessage('');setError('');
@@ -89,7 +104,7 @@ export default function PaymentRunsWorkspace(){
     body:JSON.stringify({id:key,reference,effectiveDate:date,items:draft})});
    const data=await response.json() as {id?:string;error?:string};
    if(!response.ok||!data.id)throw Error(data.error??'Preparação não autorizada.');
-   await load();await open(data.id);setKey(crypto.randomUUID());setSelected({});
+   await load();await open(data.id);setKey(crypto.randomUUID());setSelectedPayables({});setAmounts({});
    setMessage('Lote preparado. Nenhum pagamento foi registrado ou transmitido.');
   }catch(e){setError(e instanceof Error?e.message:'Falha ao preparar lote.');}
   finally{setSaving(false);}
@@ -132,22 +147,44 @@ export default function PaymentRunsWorkspace(){
       <label>Data efetiva<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>
      </div>
      <div className="cisne-payment-run-source">
-      <strong>Obrigações em aberto · consulta paginada completa do PostgreSQL</strong><p className="muted">Carteira completa para seleção, com limite transacional de 50 títulos por lote.</p>
+      <strong>Obrigações em aberto · consulta paginada do PostgreSQL</strong>
+      <p className="muted">Busque e selecione títulos por página. A seleção de até 50 títulos permanece ao mudar a consulta, sem carregar toda a carteira na memória.</p>
+      <label>Buscar fornecedor ou referência
+       <input type="search" value={payablesQuery} placeholder="Fornecedor, documento ou ID"
+        onChange={e=>{setPayablesQuery(e.target.value);setPayablesPage(1);}}
+        onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/>
+      </label>
       {loading?<p role="status">Consultando títulos…</p>:
        loadError?<p role="alert">{loadError} <button type="button" onClick={()=>void load()}>Tentar novamente</button></p>:
-       payables.length===0?<p>Não há títulos em aberto na consulta autorizada. Cadastre ou consulte as obrigações antes de preparar um lote.</p>:
+       payables.length===0?<p>Não há títulos em aberto nesta consulta autorizada. Ajuste o filtro ou consulte as obrigações.</p>:
        <div className="cisne-payment-run-items">
         {payables.map(p=><div key={p.id} className="cisne-payment-run-source-row">
-         <label><input type="checkbox" checked={Boolean(selected[p.id])}
-          disabled={!selected[p.id]&&draft.length>=50} onChange={e=>setSelected(s=>({...s,[p.id]:e.target.checked}))}/>
+         <label><input type="checkbox" checked={Boolean(selectedPayables[p.id])}
+          disabled={!selectedPayables[p.id]&&draft.length>=50}
+          onChange={e=>setSelectedPayables(previous=>updatePayableSelection(previous,p,e.target.checked))}/>
           <span><strong>{p.supplier}</strong><small>{p.sourceReference} · vence {p.dueDate}</small></span></label>
          <span>Saldo: <strong>{money(p.outstandingScaled)}</strong></span>
-         <label>Valor (R$)<input aria-label={'Valor a pagar · '+p.supplier}
-          disabled={!selected[p.id]} inputMode="decimal" required={Boolean(selected[p.id])}
-          placeholder="0.0000" value={amounts[p.id]??scaled4ToInput(p.outstandingScaled)}
-          onChange={e=>setAmounts(a=>({...a,[p.id]:e.target.value}))}/></label>
         </div>)}
        </div>}
+      {!loadError&&<nav className="pagination" aria-label="Páginas de obrigações em aberto">
+       <button type="button" className="secondary" disabled={loading||payablesPage===1}
+        onClick={()=>setPayablesPage(p=>Math.max(1,p-1))}>Obrigações anteriores</button>
+       <span role="status">Página {payablesPage} · {payablesInfo.total} título(s) na consulta</span>
+       <button type="button" className="secondary" disabled={loading||!payablesInfo.hasMore}
+        onClick={()=>setPayablesPage(p=>p+1)}>Próximas obrigações</button>
+      </nav>}
+      {draft.length>0&&<fieldset className="cisne-payment-run-items">
+       <legend>Revisão dos {draft.length} títulos selecionados, inclusive de outras páginas</legend>
+       {Object.values(selectedPayables).map(p=><div key={p.id} className="cisne-payment-run-source-row">
+        <span><strong>{p.supplier}</strong><small>{p.sourceReference} · saldo de referência {money(p.outstandingScaled)}</small></span>
+        <label>Valor (R$)<input aria-label={'Valor a pagar · '+p.supplier}
+         inputMode="decimal" required placeholder="0.0000"
+         value={amounts[p.id]??scaled4ToInput(p.outstandingScaled)}
+         onChange={e=>setAmounts(previous=>({...previous,[p.id]:e.target.value}))}/></label>
+        <button type="button" className="secondary"
+         onClick={()=>setSelectedPayables(previous=>updatePayableSelection(previous,p,false))}>Retirar</button>
+       </div>)}
+      </fieldset>}
      </div>
      <div className="cisne-payment-run-foot">
       <span>{draft.length} de até 50 título(s) por lote · execução sujeita à conferência dos saldos</span>
