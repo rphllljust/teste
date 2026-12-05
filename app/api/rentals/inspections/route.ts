@@ -49,7 +49,7 @@ export async function POST(request:Request){
    if(!rental.rowCount)throw new ApiError(404,'NOT_FOUND','Locação não encontrada.');
    const r=rental.rows[0];
    if(Number(r.row_version)!==p.expectedRentalVersion)throw new ApiError(409,'VERSION_CONFLICT','Locação alterada.');
-   if((p.stage==='delivery'&&r.status!=='delivered')||(p.stage==='return'&&r.status!=='returned'))
+   if((p.stage==='delivery'&&!['delivered','returned'].includes(String(r.status)))||(p.stage==='return'&&r.status!=='returned'))
     throw new ApiError(409,'INVALID_STATE','Vistoria exige a transição física correspondente.');
    if(p.condition!=='damaged'&&p.damageEstimateScaled!==0)
     throw new ApiError(400,'VALIDATION_FAILED','Valor de avaria exige condição danificada.');
@@ -62,6 +62,7 @@ export async function POST(request:Request){
    if(duplicate.rowCount)throw new ApiError(409,'INSPECTION_EXISTS','Essa etapa já possui vistoria definitiva.');
    const meter=p.stage==='delivery'?r.delivery_meter_milli:r.return_meter_milli;
    const receipt={ok:true,resource:{type:'rentalInspection',id:p.key,rentalId:p.rentalId,stage:p.stage,
+    retrospective:p.stage==='delivery'&&r.status==='returned',
     condition:p.condition,damageEstimateScaled:p.damageEstimateScaled}};
    await q(`INSERT INTO rental_inspections(id,owner_id,rental_id,stage,condition,notes,damage_estimate_scaled,
      meter_milli,actor_id,request_hash,result,correlation_id,created_at)

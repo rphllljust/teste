@@ -27,6 +27,7 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
  const [selectedRental,setSelectedRental]=useState<string|null>(null),[selectedTrip,setSelectedTrip]=useState<string|null>(null);
  const [inspections,setInspections]=useState<Inspection[]>([]),[occurrences,setOccurrences]=useState<Occurrence[]>([]);
  const [action,setAction]=useState<'reserve'|'schedule'|'deliver'|'return'|'cancel'|'inspect'|'depart'|'arrive'|'incident'|null>(null);
+ const [inspectionStage,setInspectionStage]=useState<'delivery'|'return'>('delivery');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [draft,setDraft]=useState(()=>({id:crypto.randomUUID(),allocation:crypto.randomUUID(),driverAllocation:crypto.randomUUID()}));
  const refresh=()=>setRevision(n=>n+1);
@@ -88,7 +89,7 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
     await request('/api/rentals',{action,id:activeRental.id,expectedVersion:activeRental.rowVersion,meterMilli:meter(val('meter'))});
    }else if(action==='inspect'&&activeRental){
     await request('/api/rentals/inspections',{rentalId:activeRental.id,expectedRentalVersion:activeRental.rowVersion,
-     stage:activeRental.status==='delivered'?'delivery':'return',condition:val('condition'),
+     stage:inspectionStage,condition:val('condition'),
      notes:val('notes'),damageEstimateScaled:val('condition')==='damaged'?nonnegativeCost(val('damageCost')):0});
    }else if(['depart','arrive'].includes(action)&&activeTrip){
     await request('/api/transport',{action,id:activeTrip.id,expectedVersion:activeTrip.rowVersion,odometerMilli:meter(val('meter'))});
@@ -124,10 +125,18 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
    {onOpenOrder&&<button type="button" className="secondary" onClick={()=>onOpenOrder(r.orderId)}>Abrir OS e medição</button>}
    {selectedRental===r.id&&<div className="worklist-tools">
     {r.status==='reserved'&&<button type="button" disabled={busy} onClick={()=>setAction('deliver')}>Registrar entrega</button>}
-    {r.status==='delivered'&&<button type="button" disabled={busy} onClick={()=>setAction('return')}>Registrar devolução</button>}
+    {r.status==='delivered'&&inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+     <button type="button" disabled={busy} onClick={()=>setAction('return')}>Registrar devolução</button>}
+    {r.status==='delivered'&&!inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+     <small>Registre a vistoria de entrega para prosseguir com a devolução nesta jornada.</small>}
     {r.status==='reserved'&&<button type="button" className="secondary" disabled={busy} onClick={()=>setAction('cancel')}>Cancelar reserva</button>}
-    {(r.status==='delivered'||r.status==='returned')&&
-     <button type="button" className="secondary" onClick={()=>setAction('inspect')}>Registrar vistoria de {r.status==='delivered'?'entrega':'devolução'}</button>}
+    {(r.status==='delivered'||r.status==='returned')&&!inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+     <button type="button" className="secondary" onClick={()=>{setInspectionStage('delivery');setAction('inspect');}}>
+      {r.status==='delivered'?'Registrar vistoria de entrega':'Documentar vistoria de entrega anterior'}</button>}
+    {r.status==='returned'&&inspections.some(i=>i.rentalId===r.id&&i.stage==='delivery')&&
+      !inspections.some(i=>i.rentalId===r.id&&i.stage==='return')&&
+     <button type="button" className="secondary" onClick={()=>{setInspectionStage('return');setAction('inspect');}}>
+      Registrar vistoria de devolução</button>}
     {r.executionEntryId&&<small>Apontamento real: {r.executionEntryId.slice(0,8)}</small>}
     <details><summary>Vistorias documentadas</summary>
      {inspections.filter(i=>i.rentalId===r.id).map(i=><p key={i.id}>{i.stage} · {i.condition} · {i.notes}</p>)}
@@ -185,7 +194,8 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
    </>}
    {['deliver','return','depart','arrive'].includes(action)&&
     <label>{mode==='rental'?'Leitura horímetro':'Leitura odômetro'}<input name="meter" inputMode="decimal" placeholder="125,000" required/></label>}
-   {action==='inspect'&&<><label>Condição<select name="condition">
+   {action==='inspect'&&<><p>Vistoria de {inspectionStage==='delivery'?'entrega':'devolução'}.
+   {inspectionStage==='delivery'&&activeRental?.status==='returned'?' Registro documental retrospectivo: a data de criação permanecerá auditável.':''}</p><label>Condição<select name="condition">
     <option value="good">Boa</option><option value="worn">Desgaste</option><option value="damaged">Avariado</option></select></label>
     <label>Descrição da vistoria<textarea name="notes" minLength={8} maxLength={2000} required/></label>
     <label>Valor estimado de avaria, somente se avariado (R$)<input name="damageCost" inputMode="decimal" defaultValue="0"/></label></>}
