@@ -143,6 +143,10 @@ function check(a,b,width){
    };
    if(Object.hasOwn(domainRefs,name)){
     const expected=domainRefs[name];
+    await page.waitForFunction(spec=>{
+     const root=document.querySelector(spec.root);
+     return Boolean(root)&&root.querySelectorAll(spec.metrics).length===spec.expectedCount;
+    },{...expected,expectedCount:name==='Field Service Cockpit'?5:4},{timeout:45000});
     const state=await page.evaluate(expected=>{
      const root=document.querySelector(expected.root);
      const r=root?.getBoundingClientRect();
