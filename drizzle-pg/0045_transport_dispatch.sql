@@ -16,6 +16,7 @@ CREATE TABLE transport_jobs (
  driver_allocation_id text NOT NULL UNIQUE REFERENCES resource_allocations(id),
  origin text NOT NULL CHECK(length(trim(origin)) BETWEEN 3 AND 200),
  destination text NOT NULL CHECK(length(trim(destination)) BETWEEN 3 AND 200),
+ cost_per_km_scaled integer NOT NULL CHECK(cost_per_km_scaled>=0),
  planned_start_at timestamptz NOT NULL,
  planned_end_at timestamptz NOT NULL,
  status text NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','in_transit','completed','cancelled')),
