@@ -24,6 +24,7 @@ const casePost=(body:unknown,actor=owner)=>caseCommand(setTestIdentity(new Reque
  {params:Promise.resolve({id:caseId})});
 test('real receivable collection follow-ups cannot be orphaned by case closure; changes are audited and isolated',async()=>{
  assert.equal((await pool.query("SELECT id FROM _cisne_schema_migrations WHERE id='0048_finance_collection_followups'")).rowCount,1);
+ assert.equal((await pool.query("SELECT id FROM _cisne_schema_migrations WHERE id='0052_finance_collection_command_receipts'")).rowCount,1);
  const now=new Date().toISOString();
  await pool.query(`INSERT INTO service_orders(id,owner_id,title,client,category,description,created_at)
  VALUES($1,$2,'OS Cobrança CI','Cliente Teste','Serviços','Fatura sintética',$3)`,[order,owner,now]);
@@ -60,9 +61,24 @@ test('real receivable collection follow-ups cannot be orphaned by case closure; 
  const foreign=await GET(setTestIdentity(new Request('http://localhost/api/finance/collections/'+caseId+'/followups'),outsider),
  {params:Promise.resolve({id:caseId})});
  assert.equal(foreign.status,404);
- const finish=await casePost({action:'cancel',key:randomUUID(),expectedVersion:1,note:'Encerramento administrativo do caso'});
+ const cancelCase={action:'cancel',key:randomUUID(),expectedVersion:1,note:'Encerramento administrativo do caso'};
+ const finish=await casePost(cancelCase);
  assert.equal(finish.status,201,JSON.stringify(await finish.clone().json()));
  assert.equal((await pool.query('SELECT status FROM finance_collection_cases WHERE id=$1',[caseId])).rows[0].status,'cancelled');
+ const stored=await pool.query('SELECT command_result FROM finance_collection_events WHERE id=$1',[cancelCase.key]);
+ assert.equal(stored.rows[0].command_result.status,'cancelled');
+ assert.equal(stored.rows[0].command_result.rowVersion,2);
+ const reopened=await casePost({action:'reopen',key:randomUUID(),expectedVersion:2,note:'Saldo ainda pendente após cancelamento'});
+ assert.equal(reopened.status,201);
+ assert.equal((await pool.query('SELECT status,row_version FROM finance_collection_cases WHERE id=$1',[caseId])).rows[0].status,'open');
+ const pastCancel=await casePost(cancelCase);
+ assert.equal(pastCancel.status,200,'exact replay must remain idempotent after a newer command');
+ const historical=(await pastCancel.json()) as {status:string;rowVersion:number;replayed:boolean};
+ assert.deepEqual(historical,{id:caseId,status:'cancelled',rowVersion:2,replayed:true} as typeof historical,
+  'replay returns the original immutable receipt, not the currently open state');
+ assert.equal((await pool.query('SELECT status,row_version FROM finance_collection_cases WHERE id=$1',[caseId])).rows[0].row_version,3);
+ const reclosed=await casePost({action:'cancel',key:randomUUID(),expectedVersion:3,note:'Novo encerramento administrativo'});
+ assert.equal(reclosed.status,201);
  assert.equal((await invoke({...created,key:randomUUID(),id:randomUUID()})).status,409,'closed case rejects new task');
  const count=await pool.query('SELECT COUNT(*)::int n FROM finance_collection_followup_events WHERE followup_id=$1',[task]);
  assert.equal(count.rows[0].n,2);

@@ -66,6 +66,7 @@ const migrations = [
   { id: '0049_receivable_installment_plans', file: '../drizzle-pg/0049_receivable_installment_plans.sql' },
   { id: '0050_service_order_wbs_terminal', file: '../drizzle-pg/0050_service_order_wbs_terminal.sql' },
   { id: '0051_accounting_cost_centers', file: '../drizzle-pg/0051_accounting_cost_centers.sql' },
+  { id: '0052_finance_collection_command_receipts', file: '../drizzle-pg/0052_finance_collection_command_receipts.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
