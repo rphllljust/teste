@@ -101,6 +101,9 @@ test('HML fixes align approval actor IDs, manual fiscal replay and BIGINT cost a
  assert.match(fiscal,/return respond\(result,context,result\.replayed\?200:201\)/);
  assert.match(fiscal,/Number\.isSafeInteger\(page\)/);
  assert.match(controlling,/9223372036854775807n/);
+ const board=file('app/ProjectCostControlBoard.tsx');
+ assert.match(board,/9223372036854775807n/);
+ assert.doesNotMatch(board,/2147483647n/);
  assert.match(controlling,/amountScaled:string/);
  assert.match(controlling,/amountScaled=String\(row\.amount\)/);
  assert.doesNotMatch(controlling,/amountScaled=Number\(/);
