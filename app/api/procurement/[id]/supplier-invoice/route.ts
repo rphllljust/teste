@@ -11,7 +11,7 @@ export const dynamic='force-dynamic';
 const money=z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,4})?$/)
  .transform(value=>{const [whole,fraction='']=value.split(/[,.]/);
   return Number(whole)*10000+Number(fraction.padEnd(4,'0'));})
- .refine(value=>Number.isSafeInteger(value)&&value>0&&value<=2147483647);
+ .refine(value=>Number.isSafeInteger(value)&&value>0&&value<=Number.MAX_SAFE_INTEGER);
 const command=z.object({
  key:z.string().uuid(),
  supplierId:z.string().uuid(),
@@ -143,7 +143,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    }
    const expectedTotal=subtotal+BigInt(number(po.freight))+BigInt(number(po.additional_costs));
    if(expectedTotal!==BigInt(number(po.total))||expectedTotal!==BigInt(data.amount)||
-      expectedTotal<=0n||expectedTotal>2147483647n)
+      expectedTotal<=0n||expectedTotal>BigInt(Number.MAX_SAFE_INTEGER))
     throw new ApiError(409,'THREE_WAY_AMOUNT_MISMATCH',
      'Documento deve corresponder exatamente ao valor do pedido aprovado, incluindo tributos, descontos e despesas.');
    const now=new Date().toISOString();
