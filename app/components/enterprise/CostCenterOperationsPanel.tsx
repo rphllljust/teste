@@ -13,9 +13,10 @@ type Page<T>={items:T[];pageInfo:{total?:number;hasMore:boolean}};
 const money=(s:string)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(s)/10000);
 export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpenOrder?:(id:string)=>void;onChange?:()=>void}){
  const {run}=useEnterpriseCommand();
- const [centerPage,setCenterPage]=useState(1),[costPage,setCostPage]=useState(1),[revision,setRevision]=useState(0);
+ const [centerPage,setCenterPage]=useState(1),[costPage,setCostPage]=useState(1),[sourcePage,setSourcePage]=useState(1),[revision,setRevision]=useState(0);
  const [centers,setCenters]=useState<Page<Center>|null>(null),[costs,setCosts]=useState<Page<Cost>|null>(null);
  const [rentals,setRentals]=useState<Source[]>([]),[transport,setTransport]=useState<Source[]>([]);
+ const [rentalMore,setRentalMore]=useState(false),[transportMore,setTransportMore]=useState(false);
  const [journals,setJournals]=useState<Journal[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [action,setAction]=useState<'new'|'allocate'|'reverse'|'link'|null>(null);
@@ -26,13 +27,14 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
   const [centers,costs,rentals,trips,journals]=await Promise.all([
    enterpriseApi<Page<Center>>('/api/accounting/cost-centers?page='+centerPage,{signal}),
    enterpriseApi<Page<Cost>>('/api/accounting/operational-costs?page='+costPage,{signal}),
-   enterpriseApi<Page<Source>>('/api/rentals?page=1',{signal}),
-   enterpriseApi<Page<Source>>('/api/transport?page=1',{signal}),
+   enterpriseApi<Page<Source>>('/api/rentals?page='+sourcePage,{signal}),
+   enterpriseApi<Page<Source>>('/api/transport?page='+sourcePage,{signal}),
    enterpriseApi<Page<Journal>>('/api/accounting/journals?page=1',{signal}),
   ]);
   if(signal?.aborted)return;
   setCenters(centers);setCosts(costs);setRentals(rentals.items);setTransport(trips.items);setJournals(journals.items);
- },[centerPage,costPage]);
+  setRentalMore(rentals.pageInfo.hasMore);setTransportMore(trips.pageInfo.hasMore);
+ },[centerPage,costPage,sourcePage]);
  useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Custos indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});return()=>c.abort();
@@ -137,11 +139,16 @@ export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpen
    <h4>Custos realizados de locação ou transporte</h4>
    <label>Centro ativo<select name="costCenterId" required defaultValue=""><option value="" disabled>Selecione</option>
     {centers?.items.filter(c=>c.status==='active').map(c=><option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
-   <label>Origem<select name="kind" required value={sourceKind} onChange={e=>setSourceKind(e.target.value as typeof sourceKind)}><option value="rental">Locação devolvida</option>
+   <label>Origem<select name="kind" required value={sourceKind} onChange={e=>{setSourceKind(e.target.value as typeof sourceKind);setSourcePage(1);}}><option value="rental">Locação devolvida</option>
     <option value="transport">Transporte concluído</option></select></label>
    <label>Documento operacional<select name="sourceId" key={sourceKind} required defaultValue=""><option value="" disabled>Selecione</option>
     {sourceKind==='rental'?rentals.filter(r=>r.status==='returned').map(r=><option key={r.id} value={r.id}>Locação {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>):
     transport.filter(r=>r.status==='completed').map(r=><option key={r.id} value={r.id}>Transporte {r.id.slice(0,8)} · OS {r.orderId.slice(0,8)}</option>)}</select></label>
+   <div className="pagination"><span>Documentos operacionais · página {sourcePage}</span>
+    <button type="button" className="secondary" disabled={loading||sourcePage<=1}
+     onClick={()=>setSourcePage(p=>p-1)}>Anteriores</button>
+    <button type="button" className="secondary" disabled={loading||!(sourceKind==='rental'?rentalMore:transportMore)}
+     onClick={()=>setSourcePage(p=>p+1)}>Próximos</button></div>
    <label>Data de competência<input type="date" name="effectiveOn" required/></label>
    <p>O servidor apura o valor do documento concluído, impede duplicações e verifica competência aberta.</p>
    <footer><button type="button" className="secondary" onClick={()=>setAction(null)}>Voltar</button>

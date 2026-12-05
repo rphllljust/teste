@@ -26,7 +26,8 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
  const {run}=useEnterpriseCommand(),purchaseIds=useRef<Record<string,string>>({});
  const [page,setPage]=useState(1),[status,setStatus]=useState('all'),[search,setSearch]=useState(''),[revision,setRevision]=useState(0);
  const [data,setData]=useState<Page|null>(null),[selected,setSelected]=useState<string|null>(null);
- const [detail,setDetail]=useState<Detail|null>(null),[rows,setRows]=useState<Row[]>([blank()]);
+ const [detail,setDetail]=useState<Detail|null>(null),[detailLoading,setDetailLoading]=useState(false);
+ const [rows,setRows]=useState<Row[]>([blank()]);
  const [newId,setNewId]=useState(()=>crypto.randomUUID()),[creating,setCreating]=useState(false);
  const [decision,setDecision]=useState<'approve'|'reject'|null>(null),[reason,setReason]=useState('');
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -40,10 +41,15 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
   void reload(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Requisições indisponíveis.');})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});return()=>c.abort();
  },[reload,revision]);
- useEffect(()=>{const c=new AbortController();if(!selected)return;
+ useEffect(()=>{const c=new AbortController();
+  setDetail(null);setDecision(null);
+  if(!selected){setDetailLoading(false);return()=>c.abort();}
+  setDetailLoading(true);
   void enterpriseApi<Detail>('/api/procurement/requisitions/'+encodeURIComponent(selected),{signal:c.signal})
-   .then(v=>{if(!c.signal.aborted)setDetail(v);})
-   .catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Documento indisponível.');});
+   .then(v=>{if(v.requisition?.id!==selected)throw Error('Requisição divergente devolvida pelo servidor.');
+    if(!c.signal.aborted)setDetail(v);})
+   .catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Documento indisponível.');})
+   .finally(()=>{if(!c.signal.aborted)setDetailLoading(false);});
   return()=>c.abort();
  },[selected,revision]);
  const doCommand=async(url:string,body:Record<string,unknown>)=>{
@@ -71,7 +77,7 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
   }catch(e){setError(e instanceof Error?e.message:'Requisição inválida.');}
  }
  async function decide(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!detail||!decision)return;
+  e.preventDefault();if(busy||detailLoading||detail?.requisition.id!==selected||!decision)return;
   const done=await doCommand('/api/procurement/requisition-decisions',{
    requisitionId:detail.requisition.id,expectedVersion:detail.requisition.rowVersion,decision,reason});
   if(done){setDecision(null);setReason('');}
@@ -82,7 +88,7 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
    action:'convert',id:r.id,expectedVersion:r.rowVersion,purchaseOrderId});
   if(done){delete purchaseIds.current[r.id];onOpenPurchaseOrder?.(purchaseOrderId);}
  }
- const current=data?.items.find(x=>x.id===selected)??detail?.requisition??null;
+ const current=detail?.requisition.id===selected?detail.requisition:(data?.items.find(x=>x.id===selected)??null);
  return <section className="linked-info" aria-label="Requisições de compra e aprovações">
   <div className="list-title"><div><h3>Requisições de compra</h3><p>Necessidade → autorização motivada → pedido → recebimento físico e obrigação documental.</p></div>
    <button type="button" className="primary" onClick={()=>setCreating(v=>!v)} disabled={busy}>Nova requisição</button></div>
@@ -103,7 +109,8 @@ export default function PurchaseRequisitionsPanel({suppliers,items,onOpenPurchas
   <footer className="pagination"><span>Página {page} · {data?.pageInfo.total??0} requisições</span>
    <button type="button" className="secondary" disabled={page===1||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button>
    <button type="button" className="secondary" disabled={loading||!data?.pageInfo.hasMore} onClick={()=>setPage(p=>p+1)}>Próxima</button></footer>
-  {current&&detail&&detail.requisition.id===current.id&&<details open className="linked-info">
+  {selected&&detailLoading&&<p role="status">Carregando itens e versão atual da requisição…</p>}
+   {current&&detail&&!detailLoading&&detail.requisition.id===current.id&&<details open className="linked-info">
    <summary>Objeto de negócio · {detail.requisition.reference}</summary>
    <p>{detail.requisition.justification}</p>
    <p>Fornecedor: {suppliers.find(x=>x.id===detail.requisition.supplierId)?.legalName??detail.requisition.supplierId}</p>

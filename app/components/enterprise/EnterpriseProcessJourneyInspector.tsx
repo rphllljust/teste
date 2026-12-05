@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {ArrowRight,CheckCircle2,ChevronRight,GitBranch,RefreshCw,ShieldCheck,TriangleAlert} from 'lucide-react';
+import {enterpriseApi} from './useEnterpriseCommand';
 
 type Evidence={id:string;reference:string;state:string;createdAt:string|null;module:string};
 type Stage={key:string;title:string;module:string;state:'linked'|'not_linked';items:Evidence[];truncated:boolean};
@@ -26,13 +27,11 @@ export default function EnterpriseProcessJourneyInspector({orderId,revision,navi
  useEffect(()=>{
   const abort=new AbortController();
   const timer=window.setTimeout(async()=>{
-   setLoading(true);setError('');setDossier(null);setSelectedStage('order');
+   setLoading(true);setError('');setDossier(null);
    try{
-    const response=await fetch('/api/enterprise/journeys/'+encodeURIComponent(orderId),{
-     cache:'no-store',credentials:'same-origin',signal:abort.signal,
+    const result=await enterpriseApi<Dossier>('/api/enterprise/journeys/'+encodeURIComponent(orderId),{
+     signal:abort.signal,
     });
-    if(!response.ok)throw Error('Jornada autorizada indisponível (HTTP '+response.status+').');
-    const result=await response.json() as Dossier;
     if(result.order?.id!==orderId||result.provenance?.ownerScoped!==true||
        result.provenance?.consistency!=='repeatable_read'||!Array.isArray(result.stages))
      throw Error('Não foi possível comprovar a autorização e consistência da jornada.');
@@ -71,7 +70,7 @@ export default function EnterpriseProcessJourneyInspector({orderId,revision,navi
     <div className="cisne-integrated-stage-actions">
      {stage.key==='order'?
       <button type="button" onClick={()=>onOpenOrder(orderId)}>Abrir OS <ArrowRight size={13}/></button>:
-      <button type="button" onClick={()=>navigate(stage.module,['Execução','Medições','Faturamento','Financeiro'].includes(stage.module)?orderId:undefined)}>Abrir {stage.module} <ArrowRight size={13}/></button>}
+      <button type="button" onClick={()=>navigate(stage.module,orderId)}>Abrir {stage.module} <ArrowRight size={13}/></button>}
      <button type="button" onClick={()=>onDossier(orderId)}>Dossiê desta OS <ArrowRight size={13}/></button>
     </div>
    </div>}

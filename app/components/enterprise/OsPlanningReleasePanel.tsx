@@ -21,7 +21,9 @@ export default function OsPlanningReleasePanel({orderId,orderStatus,onChange}:{o
   e.preventDefault();if(saving)return;
   setSaving(true);setError('');setNotice('');
   try{
-   await run('/api/operation/planning-gates',{action,orderId,...(action!=='prepare'?{expectedVersion:gate!.rowVersion}:{}),note:reason});
+   const receipt=await run<{ok?:boolean}>('/api/operation/planning-gates',{
+     action,orderId,...(action!=='prepare'?{expectedVersion:gate!.rowVersion}:{}),note:reason});
+    if(receipt.ok!==true)throw Error('O servidor não confirmou o registro de planejamento.');
    setReason('');setNotice('Decisão operacional registrada no PostgreSQL.');setRevision(v=>v+1);onChange?.();
   }catch(e){setError(e instanceof Error?e.message:'Ação recusada. Atualize o planejamento.');}
   finally{setSaving(false);}
@@ -35,7 +37,7 @@ export default function OsPlanningReleasePanel({orderId,orderStatus,onChange}:{o
     {gate?' Etapas '+gate.packageCount+' · rascunhos '+gate.draftPackages+' · em execução '+gate.runningPackages+'.':''}</p>}
   {error&&<p role="alert" className="form-error">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
-  {allowed&&!loading&&<form onSubmit={e=>void submit(e,action)}>
+  {allowed&&!loading&&!error&&<form onSubmit={e=>void submit(e,action)}>
    <label>Justificativa de {action==='release'?'liberação':action==='replan'?'replanejamento':'preparação'}
     <textarea required minLength={8} maxLength={1200} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    <button type="submit" className="primary" disabled={saving}>{saving?'Registrando…':
