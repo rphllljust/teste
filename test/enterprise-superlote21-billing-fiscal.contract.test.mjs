@@ -20,3 +20,12 @@ test('manual fiscal workspace preserves factual identity and civil issuance date
  assert.match(ui,/!Array\.isArray\(d\.items\)/);
  assert.match(ui,/FISCAL_MANUAL_NOTICE/);
 });
+
+test('fiscal list fails closed when API rejects refresh and detail anchors preserve ERP routes',()=>{
+ const ui=read('FiscalWorkspace');
+ assert.match(ui,/error\?<div className="empty" role="alert">/);
+ assert.match(ui,/EnterpriseObjectSectionNavigation rootSelector="\.modal"/);
+ assert.match(ui,/id="fiscal-detail"/);
+ assert.match(ui,/id="fiscal-audit"/);
+ assert.doesNotMatch(ui,/<a href="#fiscal-detail">/);
+});
