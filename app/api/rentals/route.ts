@@ -115,14 +115,14 @@ export async function POST(request:Request){
       const scaled=difference*1000n;
       if(scaled>BigInt(Number.MAX_SAFE_INTEGER))throw new ApiError(400,'VALIDATION_FAILED','Leitura do horímetro excede limite.');
       const entryId=crypto.randomUUID(),resourceKind=asset.rows[0].kind==='vehicle'?'vehicle':'equipment';
+      await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id)
+       SELECT $1,$2,'report',version,$3,$4,$5,$1,$6 FROM service_orders WHERE id=$2 AND owner_id=$4`,
+       [entryId,orderId,now,ctx!.actorId,hash,ctx!.correlationId]);
       await q(`INSERT INTO execution_entries(id,order_id,kind,resource_kind,description,quantity,unit,
          resource_reference,effective_date,reference,actor_id,created_at)
         VALUES($1,$2,'report',$3,$4,$5,'hora',$6,$7,$8,$9,$10)`,
        [entryId,orderId,resourceKind,'Locação: '+String(asset.rows[0].name),Number(scaled),
         String(asset.rows[0].code),now.slice(0,10),'LOC-'+p.id,ctx!.actorId,now]);
-      await q(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id)
-       SELECT $1,$2,'report',version,$3,$4,$5,$1,$6 FROM service_orders WHERE id=$2 AND owner_id=$4`,
-       [entryId,orderId,now,ctx!.actorId,hash,ctx!.correlationId]);
       await q(`UPDATE rental_jobs SET status='returned',return_meter_milli=$3,return_at=$4,
         execution_entry_id=$5,row_version=row_version+1,updated_at=$4 WHERE id=$1 AND owner_id=$2`,
        [p.id,ctx!.actorId,p.meterMilli,now,entryId]);
