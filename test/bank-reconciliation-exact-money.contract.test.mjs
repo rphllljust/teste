@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('manual bank statements parse scaled amounts exactly and enforce PostgreSQL integer capacity', () => {
+test('manual bank statements parse scaled amounts exactly and enforce BIGINT safe-number capacity', () => {
   const source = read('app/api/bank/statements/route.ts');
   assert.match(source, /BigInt\(whole\)\s*\*\s*10000n/);
-  assert.match(source, /postgresIntegerMin\s*=\s*-2147483648n/);
-  assert.match(source, /postgresIntegerMax\s*=\s*2147483647n/);
+  assert.match(source, /postgresIntegerMin\\s*=\\s*-BigInt\\(Number\\.MAX_SAFE_INTEGER\\)/);
+  assert.match(source, /postgresIntegerMax\\s*=\\s*BigInt\\(Number\\.MAX_SAFE_INTEGER\\)/);
   assert.match(source, /BigInt\(data\.openingBalance\)\s*\+\s*movementTotal\s*!==\s*BigInt\(data\.closingBalance\)/);
   assert.doesNotMatch(source, /Number\(whole\)\s*\*\s*10000/);
 });
