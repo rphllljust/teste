@@ -50,6 +50,8 @@ test('new frame visual CSS is valid and is loaded last, with responsive and acce
  assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-header\.hd/);
  assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-workarea/,
   'O CSS deve cobrir a área de conteúdo sem barra duplicada');
+ assert.doesNotMatch(css,/cisne-reference-domain-tabs/,
+  'Nenhuma regra visual órfã pode manter a faixa redundante');
  assert.match(css,/@media\(max-width:820px\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/@media\(forced-colors:active\)/);
