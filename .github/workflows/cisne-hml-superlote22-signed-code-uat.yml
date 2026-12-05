@@ -1,0 +1,171 @@
+name: CISNE HML — Superlote 22 signed code-only read-only UAT
+on:
+  push:
+    branches:
+      - audit/cisne-superlote22-signed-hml-20261205
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cisne-superlote22-signed-code-uat
+  cancel-in-progress: false
+
+jobs:
+  prerequisites:
+    name: Preflight — attest signed UAT prerequisites without revealing secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs:
+      personal_ready: ${{ steps.detect.outputs.personal_ready }}
+      domains_ready: ${{ steps.detect.outputs.domains_ready }}
+      journey_ready: ${{ steps.detect.outputs.journey_ready }}
+    env:
+      CISNE_HML_TENANT_ID: ${{ secrets.CISNE_HML_TENANT_ID }}
+      CISNE_HML_UAT_TENANT_ID: ${{ secrets.CISNE_HML_UAT_TENANT_ID }}
+      CISNE_HML_UAT_NEED_ID: ${{ secrets.CISNE_HML_UAT_NEED_ID }}
+      CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+      CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+      CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+      CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+      CISNE_HML_EMPLOYEE_LOGIN: ${{ secrets.CISNE_HML_EMPLOYEE_LOGIN }}
+      CISNE_HML_EMPLOYEE_PASSPHRASE: ${{ secrets.CISNE_HML_EMPLOYEE_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Unit-test fail-closed prerequisite gate
+        run: node --test test/hml-superlote22-preflight.test.mjs
+      - id: detect
+        name: Classify signed UAT as ready or blocked without secret disclosure
+        run: node scripts/hml-superlote22-preflight.mjs
+  personal-role-evidence:
+    name: Three personal sessions and authorized tenant roles
+    needs: prerequisites
+    if: ${{ needs.prerequisites.outputs.personal_ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CISNE_HML_BASE_URL: https://cisne-web-staging-staging.up.railway.app
+      CISNE_HML_TENANT_ID: ${{ secrets.CISNE_HML_TENANT_ID }}
+      CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+      CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+      CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+      CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+      CISNE_HML_EMPLOYEE_LOGIN: ${{ secrets.CISNE_HML_EMPLOYEE_LOGIN }}
+      CISNE_HML_EMPLOYEE_PASSPHRASE: ${{ secrets.CISNE_HML_EMPLOYEE_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - run: node test/hml-personal-multi-role.mjs
+
+  signed-domain-coverage:
+    name: Two signed owners across enterprise APIs, employee RBAC
+    needs: prerequisites
+    if: ${{ needs.prerequisites.outputs.domains_ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CISNE_HML_SIGNED_READONLY_CONFIRM: SIGNED_READONLY_STAGING_ONLY
+      CISNE_HML_EXPECT_SHA: fc4d3c3c5d28658bd4a3b389ccf805a6f070a21c
+      CISNE_HML_TENANT_ID: ${{ secrets.CISNE_HML_TENANT_ID }}
+      CISNE_HML_UAT_TENANT_ID: ${{ secrets.CISNE_HML_UAT_TENANT_ID }}
+      CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+      CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+      CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+      CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+      CISNE_HML_EMPLOYEE_LOGIN: ${{ secrets.CISNE_HML_EMPLOYEE_LOGIN }}
+      CISNE_HML_EMPLOYEE_PASSPHRASE: ${{ secrets.CISNE_HML_EMPLOYEE_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Verify code-only signed domain coverage without business writes
+        run: node test/hml-superlote22-authenticated-readonly.mjs
+
+  real-26-stage-journey:
+    name: Existing persistent service need and 26-step signed journey
+    needs: prerequisites
+    if: ${{ needs.prerequisites.outputs.journey_ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CISNE_HML_INDIVIDUAL_UAT_REQUIRED: '1'
+      CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+      CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+      CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+      CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+      CISNE_HML_EMPLOYEE_LOGIN: ${{ secrets.CISNE_HML_EMPLOYEE_LOGIN }}
+      CISNE_HML_EMPLOYEE_PASSPHRASE: ${{ secrets.CISNE_HML_EMPLOYEE_PASSPHRASE }}
+      CISNE_HML_UAT_TENANT_ID: ${{ secrets.CISNE_HML_UAT_TENANT_ID }}
+      CISNE_HML_UAT_NEED_ID: ${{ secrets.CISNE_HML_UAT_NEED_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Read 26-stage journey with three signed personas
+        run: node test/hml-strict-three-persona-uat.mjs
+
+  fictitious-erp-p2p:
+    name: Fictitious ERP P2P — disposable PostgreSQL ${{ matrix.postgres }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ['16', '18']
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: cisne_test
+          POSTGRES_PASSWORD: cisne_test
+          POSTGRES_DB: cisne_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cisne_test -d cisne_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://cisne_test:cisne_test@localhost:5432/cisne_test
+      NODE_ENV: test
+      CISNE_TEST_POSTGRES_MAJOR: ${{ matrix.postgres }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - name: Guard — only ephemeral PostgreSQL; never Railway database
+        run: |
+          node -e "const u=new URL(process.env.DATABASE_URL); if(u.hostname!=='localhost'||u.username!=='cisne_test'||u.pathname!=='/cisne_test'||process.env.NODE_ENV!=='test') process.exit(1)"
+      - name: Install pinned dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Rehearse migration histories in disposable databases only
+        run: |
+          node scripts/rehearse-nextcrm-dual-lineage.mjs
+          node scripts/rehearse-rc-document-first-finance-upgrade.mjs
+      - name: Initialize only ephemeral CI schema
+        run: pnpm db:migrate
+      - name: Run real ERP handlers with fictional client, OS, procurement, measurement, billing, cash, accounting and close
+        run: node --import tsx --test test/integration/order-to-cash-fictitious-journey.test.ts
