@@ -2,7 +2,7 @@
    The sidebar remains a full accessible navigation when collapsed on desktop.
    Only a stable context bar remains above document workspaces; module shortcuts
    appear on demand. No business data, commands or server permissions are changed. */
-.app { --cisne-workbench-top:54px; --cisne-workbench-side:236px; }
+.app { --cisne-workbench-top:58px; --cisne-workbench-side:252px; }
 .app .main { min-width:0; position:relative; }
 .app .topbar {
   min-height:var(--cisne-workbench-top);
