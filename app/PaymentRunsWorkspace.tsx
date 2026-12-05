@@ -3,6 +3,7 @@ import {useCallback,useEffect,useMemo,useState} from 'react';
 import {CircleCheck,ClipboardCheck,FileClock,RefreshCw,ShieldAlert,Wallet,ArrowRight} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
+import {loadEveryEnterprisePage} from '../lib/api/enterprise-client-pagination';
 type Payable={id:string;supplier:string;sourceReference:string;outstandingScaled:string;dueDate:string};
 type Run={id:string;reference:string;effectiveDate:string;status:'prepared'|'posted'|'cancelled';
  rowVersion:number;itemCount:number;totalScaled:string;createdAt:string};
@@ -35,14 +36,14 @@ export default function PaymentRunsWorkspace(){
  const load=useCallback(async()=>{
   setLoading(true);setError('');
   try{
-   const [r,p]=await Promise.all([
-    fetch('/api/finance/payment-runs',{cache:'no-store'}),
-    fetch('/api/payables?state=outstanding&page=1&pageSize=50',{cache:'no-store'}),
+   const [response,allPayables]=await Promise.all([
+    fetch('/api/finance/payment-runs',{cache:'no-store',credentials:'same-origin'}),
+    loadEveryEnterprisePage<Payable>('/api/payables?state=outstanding'),
    ]);
-   const [rd,pd]=await Promise.all([r.json(),p.json()]) as [
-    {items:Run[];error?:string},{items:Payable[];error?:string}];
-   if(!r.ok||!p.ok)throw Error(rd.error??pd.error??'Carteira indisponível.');
-   setRuns(rd.items);setPayables(pd.items);
+   const data=await response.json() as {items?:Run[];error?:string};
+   if(!response.ok||!Array.isArray(data.items))
+    throw Error(data.error??'Histórico de lotes indisponível.');
+   setRuns(data.items);setPayables(allPayables);
   }catch(e){setError(e instanceof Error?e.message:'Consulta indisponível.');}
   finally{setLoading(false);}
  },[]);
@@ -121,9 +122,9 @@ export default function PaymentRunsWorkspace(){
       <label>Data efetiva<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>
      </div>
      <div className="cisne-payment-run-source">
-      <strong>Obrigações em aberto · primeira página autorizada (máximo 50)</strong>
+      <strong>Obrigações em aberto · consulta paginada completa do PostgreSQL</strong>
       {loading?<p role="status">Consultando títulos…</p>:
-       payables.length===0?<p>Não há títulos em aberto nesta página. Cadastre ou consulte as obrigações antes de preparar um lote.</p>:
+       payables.length===0?<p>Não há títulos em aberto na consulta autorizada. Cadastre ou consulte as obrigações antes de preparar um lote.</p>:
        <div className="cisne-payment-run-items">
         {payables.map(p=><div key={p.id} className="cisne-payment-run-source-row">
          <label><input type="checkbox" checked={Boolean(selected[p.id])}
@@ -139,7 +140,7 @@ export default function PaymentRunsWorkspace(){
      </div>
      <div className="cisne-payment-run-foot">
       <span>{draft.length} título(s) selecionado(s) · execução sujeita à conferência dos saldos</span>
-      <button className="primary" type="submit" disabled={saving||!draft.length}>
+      <button className="primary" type="submit" disabled={saving||loading||Boolean(error)||!draft.length}>
        <ClipboardCheck size={15}/> Preparar lote</button>
      </div>
     </form>
