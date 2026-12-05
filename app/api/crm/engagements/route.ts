@@ -26,23 +26,29 @@ export async function GET(request:Request){
    });
   if(!p.success||Array.from(url.searchParams.keys()).some(k=>!['page','opportunityId'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Filtros comerciais inválidos.');
-  const db=database(),where='owner_id=?'+(p.data.opportunityId?' AND opportunity_id=?':'');
+  const where='owner_id=$1'+(p.data.opportunityId?' AND opportunity_id=$2':'');
   const bind:unknown[]=[ctx.actorId];if(p.data.opportunityId)bind.push(p.data.opportunityId);
-  const [engagements,count,forecasts]=await db.batch([
-   db.prepare('SELECT id,opportunity_id AS "opportunityId",kind,subject,detail,due_at AS "dueAt",status,row_version AS "rowVersion",created_at AS "createdAt" FROM crm_engagements WHERE '+where+
-   ' ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?').bind(...bind,(p.data.page-1)*25),
-   db.prepare('SELECT COUNT(*)::int AS total FROM crm_engagements WHERE '+where).bind(...bind),
-   db.prepare(`SELECT o.id AS "opportunityId",o.title,o.stage,o.amount_cents::text AS "amountCents",
-    f.probability_bps AS "probabilityBps",f.expected_close_on AS "expectedCloseOn",
-    f.row_version AS "rowVersion",
+  const result=await database().transaction(async q=>{
+   await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   const activities=await q(`SELECT id,opportunity_id AS "opportunityId",kind,subject,detail,
+    due_at AS "dueAt",status,row_version AS "rowVersion",created_at AS "createdAt"
+    FROM crm_engagements WHERE ${where} ORDER BY created_at DESC,id DESC
+    LIMIT 25 OFFSET $${bind.length+1}`,[...bind,(p.data.page-1)*25]);
+   const count=await q('SELECT COUNT(*)::int AS total FROM crm_engagements WHERE '+where,bind);
+   const forecastWhere='o.owner_id=$1'+(p.data.opportunityId?' AND o.id=$2':'');
+   const forecasts=await q(`SELECT o.id AS "opportunityId",o.title,o.stage,
+    o.amount_cents::text AS "amountCents",f.probability_bps AS "probabilityBps",
+    f.expected_close_on AS "expectedCloseOn",f.row_version AS "rowVersion",
     CASE WHEN f.opportunity_id IS NULL THEN NULL ELSE
     ((o.amount_cents::numeric*f.probability_bps)/10000)::numeric(30,2)::text END AS "weightedAmountCents"
-    FROM crm_opportunities o LEFT JOIN crm_forecast_settings f ON f.opportunity_id=o.id AND f.owner_id=o.owner_id
-    WHERE o.owner_id=? ${p.data.opportunityId?'AND o.id=?':''} ORDER BY o.created_at DESC,o.id DESC LIMIT 100`).bind(...bind),
-  ]);
-  const total=Number((count.results[0] as {total?:number})?.total??0);
-  return respond({items:engagements.results,forecasts:forecasts.results,
-   pageInfo:{page:p.data.page,pageSize:25,total,hasMore:p.data.page*25<total},
+    FROM crm_opportunities o LEFT JOIN crm_forecast_settings f ON f.opportunity_id=o.id
+      AND f.owner_id=o.owner_id WHERE ${forecastWhere}
+    ORDER BY o.created_at DESC,o.id DESC LIMIT 100`,bind);
+   return {items:activities.rows,forecasts:forecasts.rows,
+    total:Number(count.rows[0]?.total??0)};
+  });
+  return respond({items:result.items,forecasts:result.forecasts,
+   pageInfo:{page:p.data.page,pageSize:25,total:result.total,hasMore:p.data.page*25<result.total},
    forecastDisclosure:'Probabilidade não cadastrada permanece NULL, nunca presumida.'},ctx);
  }catch(e){return failure(e,ctx);}
 }
