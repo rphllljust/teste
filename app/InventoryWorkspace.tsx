@@ -209,7 +209,7 @@ function InventoryWorkspaceView({
         tone: m.delta > 0 ? "positive" : "neutral",
       })) || [];
   return (
-    <div className="inventory-command-center">
+    <div className="inventory-command-center cisne-reference-native">
       {notice && (
         <div className="notice">
           <Check size={15} />
@@ -268,7 +268,7 @@ function InventoryWorkspaceView({
           <small>movimentos preservam origem e auditoria</small>
         </div>
       </div>
-      <div className="inventory-layout">
+      <div className="inventory-layout cisne-reference-list-detail">
         <aside className="inventory-queue">
           <div className="queue-heading">
             <div>
@@ -470,7 +470,7 @@ function InventoryWorkspaceView({
             </div>
           )}
         </section>
-        <aside className="inventory-inspector">
+        <details className="cisne-reference-context-fold"><summary>Governança e rastreabilidade do material</summary><aside className="inventory-inspector">
           <section>
             <div className="context-title">
               <Activity size={16} />
@@ -567,7 +567,7 @@ function InventoryWorkspaceView({
               </>
             )}
           </section>
-        </aside>
+        </aside></details>
       </div>
       <dialog
         ref={dialog}
