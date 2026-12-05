@@ -1,0 +1,76 @@
+'use strict';
+/* Read-only shell parity proof: never authenticates or changes ERP records. */
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(path.resolve('.visual-deps/node_modules/playwright'));
+const host=process.env.CISNE_HML_ORIGIN||'https://cisne-web-staging-staging.up.railway.app';
+const output='artifacts/cisne-reference-visual';
+fs.mkdirSync(output,{recursive:true});
+const viewports=[{width:1700,height:900},{width:1440,height:900},{width:1024,height:800},{width:820,height:850},{width:390,height:850}];
+const modules=['Visão operacional','CRM e Vendas','Clientes e propostas','Propostas e PO','Frota e ativos','Profissionais','Faturamento','Fluxo de caixa','Tesouraria','Contas a pagar','Lotes de pagamentos','Cobrança e inadimplência','Caixa e conciliação','Fiscal e tributos','Contabilidade','Razão contábil','Fechamentos'];
+const errors=[],results=[];
+const slug=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').toLowerCase();
+const measure=(page,ref)=>page.evaluate(reference=>{
+ const rect=(selector)=>{const e=document.querySelector(selector);if(!e)return null;const r=e.getBoundingClientRect(),style=getComputedStyle(e);return {x:r.x,width:r.width,height:r.height,paddingLeft:parseFloat(style.paddingLeft),paddingTop:parseFloat(style.paddingTop),display:style.display,color:style.backgroundColor}};
+ return reference?{sidebar:rect('.side'),main:rect('.main'),top:rect('.top'),page:rect('.page'),canvas:getComputedStyle(document.body).backgroundColor}:
+ {sidebar:rect('.app>.sidebar'),main:rect('.app>.main'),top:rect('.app>.main>.topbar'),page:rect('#cisne-reference-home>.page'),canvas:getComputedStyle(document.querySelector('.app>.main')).backgroundColor,blueMenuVisible:[...document.querySelectorAll('.cisne-enterprise-global-domains')].some(e=>getComputedStyle(e).display!=='none')};
+},ref);
+function check(a,b,width){
+ for(const k of ['sidebar','main','top','page'])assert.ok(a[k]&&b[k],width+'px missing '+k);
+ for(const [k,prop] of [['main','x'],['top','x'],['top','height'],['page','x'],['page','width'],['page','paddingLeft'],['page','paddingTop']]){
+  const actual=a[k][prop],expected=b[k][prop];
+  if(Math.abs(actual-expected)>2)errors.push({width,selector:k,property:prop,actual,expected});
+ }
+ if(width>820){if(Math.abs(a.sidebar.width-b.sidebar.width)>1)errors.push({width,selector:'sidebar',property:'width',actual:a.sidebar.width,expected:b.sidebar.width});if(a.sidebar.color!==b.sidebar.color)errors.push({width,selector:'sidebar',property:'background',actual:a.sidebar.color,expected:b.sidebar.color});}
+ else if(a.sidebar.display!=='none')errors.push({width,selector:'sidebar',property:'mobile visibility',actual:a.sidebar.display});
+ if(a.top.color!==b.top.color)errors.push({width,selector:'topbar',property:'background',actual:a.top.color,expected:b.top.color});
+ if(a.canvas!==b.canvas)errors.push({width,selector:'canvas',property:'background',actual:a.canvas,expected:b.canvas});
+ if(a.blueMenuVisible)errors.push({width,selector:'blue global menu',property:'visibility',actual:true,expected:false});
+ results.push({width,reference:b,application:a});
+}
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const vp of viewports){
+   const reference=await browser.newPage({viewport:vp});
+   const live=await browser.newPage({viewport:vp});
+   await reference.goto(pathToFileURL(path.resolve('public/cisne-erp-layout-exato.html')).href,{waitUntil:'domcontentloaded'});
+   await reference.locator('.page').waitFor({timeout:15000});
+   let ready=false,last='';
+   for(let attempt=0;attempt<24;attempt++){
+    try{
+     await live.goto(host+'/',{waitUntil:'domcontentloaded',timeout:45000});
+     await live.locator('#cisne-reference-home>.page').waitFor({timeout:12000});
+     const m=await measure(live,false);
+     if(vp.width<=820||Math.round(m.sidebar?.width)===252){ready=true;break}
+     last='Legacy sidebar width: '+m.sidebar?.width;
+    }catch(e){last=String(e)}
+    await new Promise(resolve=>setTimeout(resolve,5000));
+   }
+   if(!ready)throw Error('Could not verify deployed canonical shell: '+last);
+   await reference.screenshot({path:path.join(output,'reference-'+vp.width+'.png')});
+   await live.screenshot({path:path.join(output,'erp-'+vp.width+'.png')});
+   check(await measure(live,false),await measure(reference,true),vp.width);
+   await reference.close();await live.close();
+  }
+  const page=await browser.newPage({viewport:viewports[0]});
+  await page.goto(host+'/',{waitUntil:'domcontentloaded'});
+  await page.locator('.app[data-layout-system="tier1"]').waitFor({timeout:15000});
+  for(const name of modules){
+   if(name!=='Visão operacional'){
+    await page.locator('.sidebar button[aria-label="'+name+'"]').click({timeout:15000});
+    await page.waitForFunction(value=>document.querySelector('.crumb strong')?.textContent?.trim()===value,name,{timeout:16000});
+   }
+   await page.screenshot({path:path.join(output,'module-'+slug(name)+'.png')});
+   if(await page.locator('.cisne-enterprise-global-domains:visible').count())errors.push({module:name,reason:'Blue menu should be absent'});
+   if(!await page.locator('.topbar').count())errors.push({module:name,reason:'Missing global header'});
+  }
+  await page.close();
+ }finally{await browser.close()}
+ fs.writeFileSync(path.join(output,'parity-report.json'),JSON.stringify({host,at:new Date().toISOString(),viewports:results,modules,errors},null,2));
+ console.log('REFERENCE_PARITY viewports='+results.length+' modules='+modules.length+' differences='+errors.length);
+ for(const e of errors)console.error('REFERENCE_PARITY_MISMATCH '+JSON.stringify(e));
+ if(errors.length)process.exitCode=1;
+})().catch(e=>{console.error('REFERENCE_PARITY_ERROR',e.stack||e);process.exitCode=1});
