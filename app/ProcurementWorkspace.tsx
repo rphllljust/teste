@@ -5,6 +5,7 @@ import { EnterprisePageHeader, EmptyState } from './components/enterprise/Enterp
 import ProcureToPayDossierBoard from './ProcureToPayDossierBoard';
 import PurchaseRequisitionsPanel from './components/enterprise/PurchaseRequisitionsPanel';
 import { readApiJson } from '../lib/api/client-response';
+import { createEnterpriseReadScope } from '../lib/api/enterprise-read-scope';
 import { formatCivilDatePTBR } from '../lib/ui/civil-date';
 
 type Order={id:string;supplierId:string;reference:string;total:number;expectedOn:string;status:'draft'|'approved'|'received'|'cancelled';rowVersion:number;supplier:string;lineCount:number;quantity:number;receivedQuantity:number};
@@ -27,6 +28,9 @@ function ProcurementWorkspaceView({initialOrderId,onOpenPayable,onNavigate}:{ini
   [catalogMore,setCatalogMore]=useState(false),[catalogLoading,setCatalogLoading]=useState(false),
   [catalogError,setCatalogError]=useState('');
  const [listLoading,setListLoading]=useState(true),[listError,setListError]=useState('');
+ const detailRead=useRef(createEnterpriseReadScope());
+ const invoiceRead=useRef(createEnterpriseReadScope());
+ useEffect(()=>()=>{detailRead.current.cancel();invoiceRead.current.cancel();},[]);
  const [extraSuppliers,setExtraSuppliers]=useState<Supplier[]>([]),[extraItems,setExtraItems]=useState<Item[]>([]);
  const supplierOptions=[...(data?.suppliers??[]),...extraSuppliers.filter(s=>!(data?.suppliers??[]).some(x=>x.id===s.id))];
  const itemOptions=[...(data?.inventoryItems??[]),...extraItems.filter(s=>!(data?.inventoryItems??[]).some(x=>x.id===s.id))];
@@ -53,9 +57,38 @@ function ProcurementWorkspaceView({initialOrderId,onOpenPayable,onNavigate}:{ini
  },[catalogKind,catalogQuery,catalogPage,refresh]);
  useEffect(()=>{if(initialOrderId)setSelectedId(initialOrderId)},[initialOrderId]);
  useEffect(()=>{setActiveTab('overview')},[selectedId]);
- useEffect(()=>{const c=new AbortController();setListLoading(true);setListError('');setData(undefined);api<Data>('/api/procurement?'+new URLSearchParams({q:query,page:String(page),...(status?{status}:{})}),{signal:c.signal,cache:'no-store'}).then(d=>{if(c.signal.aborted)return;if(!Array.isArray(d.items))throw Error('Página de compras inválida.');setData(d);setSelectedId(current=>current||(d.items[0]?.id??''));}).catch(e=>{if(!c.signal.aborted){setData(undefined);setListError(e instanceof Error?e.message:'Pedidos indisponíveis.');}}).finally(()=>{if(!c.signal.aborted)setListLoading(false);});return()=>c.abort()},[query,status,page,refresh]);
- useEffect(()=>{if(!selectedId)return;const c=new AbortController();api<Detail>('/api/procurement/'+encodeURIComponent(selectedId),{signal:c.signal,cache:'no-store'}).then(d=>{if(c.signal.aborted)return;if(d.order.id!==selectedId)throw Error('Pedido divergente.');setDetail(d)}).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[selectedId,refresh]);
- useEffect(()=>{if(!selectedId){setInvoiceView(undefined);return;}const c=new AbortController();setInvoiceView(undefined);api<InvoiceView>('/api/procurement/'+selectedId+'/supplier-invoice',{signal:c.signal}).then(d=>{if(!c.signal.aborted)setInvoiceView(d)}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Documento indisponível.')});return()=>c.abort()},[selectedId,refresh]);
+ useEffect(()=>{const c=new AbortController();setListLoading(true);setListError('');setData(undefined);api<Data>('/api/procurement?'+new URLSearchParams({q:query,page:String(page),...(status?{status}:{})}),{signal:c.signal,cache:'no-store'}).then(d=>{if(c.signal.aborted)return;if(!Array.isArray(d.items))throw Error('Página de compras inválida.');setData(d);setSelectedId(current=>current&&(current===initialOrderId||d.items.some(o=>o.id===current))?current:(d.items[0]?.id??''));}).catch(e=>{if(!c.signal.aborted){setData(undefined);setListError(e instanceof Error?e.message:'Pedidos indisponíveis.');}}).finally(()=>{if(!c.signal.aborted)setListLoading(false);});return()=>c.abort()},[query,status,page,refresh]);
+ useEffect(()=>{
+ if(!selectedId){detailRead.current.cancel();setDetail(undefined);return;}
+ const controller=detailRead.current.begin();
+ setDetail(undefined);setError('');
+ void api<Detail>('/api/procurement/'+encodeURIComponent(selectedId),{signal:controller.signal,cache:'no-store'})
+  .then(result=>{
+   if(!detailRead.current.isCurrent(controller))return;
+   if(!result.order||result.order.id!==selectedId||!Array.isArray(result.lines))
+    throw Error('Pedido divergente ou incompleto.');
+   setDetail(result);
+  }).catch(cause=>{
+   if(detailRead.current.isCurrent(controller)){
+    setDetail(undefined);
+    setError(cause instanceof Error?cause.message:'Pedido indisponível.');
+   }
+  });
+ return()=>controller.abort();
+},[selectedId,refresh]);
+ useEffect(()=>{
+ if(!selectedId){invoiceRead.current.cancel();setInvoiceView(undefined);return;}
+ const controller=invoiceRead.current.begin();
+ setInvoiceView(undefined);
+ void api<InvoiceView>('/api/procurement/'+encodeURIComponent(selectedId)+'/supplier-invoice',
+  {signal:controller.signal,cache:'no-store'})
+  .then(result=>{if(invoiceRead.current.isCurrent(controller))setInvoiceView(result)})
+  .catch(cause=>{
+   if(invoiceRead.current.isCurrent(controller))
+    setError(cause instanceof Error?cause.message:'Documento indisponível.');
+  });
+ return()=>controller.abort();
+},[selectedId,refresh]);
  useEffect(()=>{if(action&&!dialog.current?.open)dialog.current?.showModal();if(!action&&dialog.current?.open)dialog.current.close()},[action]);
  function open(a:Action){retry.current=null;setError('');if(a.type==='order')setLines([fresh()]);setAction(a)}
  async function receive(o:Order){try{const latest=await api<Detail>('/api/procurement/'+encodeURIComponent(o.id),{cache:'no-store'});
