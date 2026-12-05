@@ -31,3 +31,15 @@ test('no-progress page contract rejects rather than creating an infinite loop',a
  globalThis.fetch=async()=>Response.json({items:[],pageInfo:{page:1,hasMore:true}});
  await assert.rejects(loadEveryEnterprisePage('/api/orders'),/sem avanço/);
 });
+
+test('duplicate cross-page data is treated as an inconsistent query result',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ globalThis.fetch=async input=>{
+  const page=Number(new URL(String(input),'http://localhost').searchParams.get('page'));
+  return Response.json({
+   items:page===1?[{id:'duplicated'}]:[{id:'duplicated'}],
+   pageInfo:{page,hasMore:page===1},
+  });
+ };
+ await assert.rejects(loadEveryEnterprisePage('/api/assets'),/registro repetido/);
+});
