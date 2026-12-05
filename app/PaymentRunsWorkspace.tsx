@@ -5,6 +5,8 @@ import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import {updatePayableSelection,buildPaymentRunDraft} from '../lib/ui/payment-run-selection';
 import {scaled4ToInput} from '../lib/ui/scaled-money';
+import {readApiJson} from '../lib/api/client-response';
+import {createEnterpriseReadScope} from '../lib/api/enterprise-read-scope';
 type Payable={id:string;supplier:string;sourceReference:string;outstandingScaled:string;dueDate:string};
 type Run={id:string;reference:string;effectiveDate:string;status:'prepared'|'posted'|'cancelled';
  rowVersion:number;itemCount:number;totalScaled:string;createdAt:string};
@@ -45,13 +47,17 @@ export default function PaymentRunsWorkspace(){
  const [preflightLoading,setPreflightLoading]=useState(false);
  const [preflightError,setPreflightError]=useState('');
  const listRequest=useRef<AbortController|null>(null);
+ const detailRead=useRef(createEnterpriseReadScope());
+ const preflightRead=useRef(createEnterpriseReadScope());
+ useEffect(()=>()=>{detailRead.current.cancel();preflightRead.current.cancel();},[]);
  useEffect(()=>{
   const timer=setTimeout(()=>setAppliedPayablesQuery(payablesQuery.trim()),250);
   return()=>clearTimeout(timer);
  },[payablesQuery]);
  const load=useCallback(async()=>{
   listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
-  setLoading(true);setLoadError('');setError('');
+  setLoading(true);setLoadError('');setError('');setRuns([]);setPayables([]);
+   setRunsInfo({total:0,hasMore:false});setPayablesInfo({total:0,hasMore:false});
   try{
    const payableParams=new URLSearchParams({state:'outstanding',q:appliedPayablesQuery,
     page:String(payablesPage),pageSize:'50',sort:'dueDate.asc'});
@@ -60,13 +66,13 @@ export default function PaymentRunsWorkspace(){
     fetch('/api/payables?'+payableParams,{signal:controller.signal,cache:'no-store',credentials:'same-origin'}),
    ]);
    const [data,payableData]=await Promise.all([
-    response.json() as Promise<{items?:Run[];pageInfo?:{total:number;hasMore:boolean};error?:string}>,
-    payableResponse.json() as Promise<{items?:Payable[];pageInfo?:{total:number;hasMore:boolean};error?:string}>,
+    readApiJson<{items?:Run[];pageInfo?:{total:number;hasMore:boolean}}>(response,'Histórico de lotes indisponível.'),
+    readApiJson<{items?:Payable[];pageInfo?:{total:number;hasMore:boolean}}>(payableResponse,'Carteira de obrigações indisponível.'),
    ]);
-   if(!response.ok||!Array.isArray(data.items)||!data.pageInfo)
-    throw Error(data.error??'Histórico de lotes indisponível.');
-   if(!payableResponse.ok||!Array.isArray(payableData.items)||!payableData.pageInfo)
-    throw Error(payableData.error??'Carteira de obrigações indisponível.');
+   if(!Array.isArray(data.items)||typeof data.pageInfo?.hasMore!=='boolean')
+    throw Error('Histórico de lotes incompleto.');
+   if(!Array.isArray(payableData.items)||typeof payableData.pageInfo?.hasMore!=='boolean')
+    throw Error('Carteira de obrigações incompleta.');
    if(controller.signal.aborted)return;
    setRuns(data.items);setRunsInfo(data.pageInfo);
    setPayables(payableData.items);setPayablesInfo(payableData.pageInfo);
@@ -75,38 +81,55 @@ export default function PaymentRunsWorkspace(){
  },[runPage,payablesPage,appliedPayablesQuery]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>{clearTimeout(timer);listRequest.current?.abort();};},[load]);
  const inspectPreflight=useCallback(async(id:string)=>{
+  const controller=preflightRead.current.begin();
   setPreflight(null);setPreflightError('');setPreflightLoading(true);
   try{
    const response=await fetch('/api/finance/payment-runs/'+encodeURIComponent(id)+'/preflight',
-    {cache:'no-store',credentials:'same-origin'});
-   const body=await response.json() as Preflight;
-   if(!response.ok||typeof body.canExecute!=='boolean')
-    throw Error(body.error??'Pré-validação indisponível.');
+    {cache:'no-store',credentials:'same-origin',signal:controller.signal});
+   const body=await readApiJson<Preflight>(response,'Pré-validação indisponível.');
+   if(!preflightRead.current.isCurrent(controller))return;
+   if(typeof body.canExecute!=='boolean'||body.runId!==id||
+    !Number.isSafeInteger(body.rowVersion)||!Array.isArray(body.blockers))
+    throw Error('Pré-validação divergente do lote selecionado.');
    setPreflight(body);
-  }catch(e){setPreflightError(e instanceof Error?e.message:'Pré-validação indisponível.');}
-  finally{setPreflightLoading(false);}
+  }catch(cause){
+   if(preflightRead.current.isCurrent(controller))
+    setPreflightError(cause instanceof Error?cause.message:'Pré-validação indisponível.');
+  }finally{
+   if(preflightRead.current.isCurrent(controller))setPreflightLoading(false);
+  }
  },[]);
  const open=useCallback(async(id:string)=>{
-  const response=await fetch('/api/finance/payment-runs/'+encodeURIComponent(id),{cache:'no-store'});
-  const data=await response.json() as Detail&{error?:string};
-  if(!response.ok)throw Error(data.error??'Lote indisponível.');
-  setDetail(data);setConfirm(false);setExecuteKey(crypto.randomUUID());
+  const controller=detailRead.current.begin();
+  preflightRead.current.cancel();
+  setDetail(null);setPreflight(null);setPreflightError('');setPreflightLoading(false);
+  setConfirm(false);
+  const response=await fetch('/api/finance/payment-runs/'+encodeURIComponent(id),
+   {cache:'no-store',credentials:'same-origin',signal:controller.signal});
+  const data=await readApiJson<Detail>(response,'Lote indisponível.');
+  if(!detailRead.current.isCurrent(controller))return;
+  if(data.run?.id!==id||!Array.isArray(data.items)||!Array.isArray(data.history))
+   throw Error('Detalhes financeiros divergentes do lote solicitado.');
+  setDetail(data);setExecuteKey(crypto.randomUUID());
   await inspectPreflight(id);
  },[inspectPreflight]);
  const draft=useMemo(()=>buildPaymentRunDraft(selectedPayables,amounts,scaled4ToInput),
   [selectedPayables,amounts]);
  async function prepare(e:React.FormEvent){
-  e.preventDefault();if(!draft.length)return;
+  e.preventDefault();if(!draft.length||saving)return;
   setSaving(true);setMessage('');setError('');
   try{
    const response=await fetch('/api/finance/payment-runs',{method:'POST',
     headers:{'content-type':'application/json'},
     body:JSON.stringify({id:key,reference,effectiveDate:date,items:draft})});
-   const data=await response.json() as {id?:string;error?:string};
-   if(!response.ok||!data.id)throw Error(data.error??'Preparação não autorizada.');
-   await load();await open(data.id);setKey(crypto.randomUUID());setSelectedPayables({});setAmounts({});
-   setMessage('Lote preparado. Nenhum pagamento foi registrado ou transmitido.');
-  }catch(e){setError(e instanceof Error?e.message:'Falha ao preparar lote.');}
+   const data=await readApiJson<{id?:string}>(response,'Preparação não autorizada.');
+   if(!data.id)throw Error('Servidor não confirmou o identificador do lote.');
+   setKey(crypto.randomUUID());setSelectedPayables({});setAmounts({});
+   setMessage('Lote preparado no servidor. Nenhum pagamento foi registrado ou transmitido.');
+   await load();
+   try{await open(data.id);}
+   catch{setError('O lote foi preparado, mas o detalhe não pôde ser consultado. Atualize antes de nova operação.');}
+  }catch(cause){setError(cause instanceof Error?cause.message:'Falha ao preparar lote.');}
   finally{setSaving(false);}
  }
  async function command(action:'execute'|'cancel'){
@@ -119,12 +142,12 @@ export default function PaymentRunsWorkspace(){
     method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({key:executeKey,action,expectedVersion:detail.run.rowVersion}),
    });
-   const data=await response.json() as {error?:string;status?:string};
-   if(!response.ok)throw Error(data.error??'Comando não executado.');
-   await Promise.all([open(detail.run.id),load()]);
+   await readApiJson<{status?:string}>(response,'Comando não executado.');
    setMessage(action==='execute'?
-    'Lote lançado integralmente no livro financeiro local. Não ocorreu transferência bancária.':
-    'Lote cancelado sem novos pagamentos.');
+    'Servidor confirmou a execução do lote. Não ocorreu transferência bancária.':
+    'Servidor confirmou o cancelamento do lote.');
+   try{await Promise.all([open(detail.run.id),load()]);}
+   catch{setError('Comando confirmado, mas a atualização do histórico falhou. Consulte novamente antes de outra ação.');}
   }catch(e){setError(e instanceof Error?e.message:'Comando não executado.');}
   finally{setSaving(false);}
  }
@@ -203,7 +226,7 @@ export default function PaymentRunsWorkspace(){
     <div className="cisne-payment-run-history">
      {loadError?<p role="alert">Histórico temporariamente indisponível. Atualize a consulta para recuperar os lotes.</p>:
       runs.length===0?<p>Nenhum lote criado nesta empresa.</p>:
-      runs.map(run=><button key={run.id} type="button"
+      runs.map(run=><button key={run.id} type="button" disabled={saving}
        aria-current={detail?.run.id===run.id?'true':undefined}
        onClick={()=>void open(run.id).catch(e=>setError(String(e)))}>
        <span><strong>{run.reference}</strong><small>{run.effectiveDate} · {run.itemCount} título(s)</small></span>
