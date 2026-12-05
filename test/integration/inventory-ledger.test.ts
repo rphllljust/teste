@@ -184,3 +184,28 @@ test('501 persistent stock movements paginate without fabricating a full-history
   await clean(owner);await clean(foreign);
  }
 });
+
+test('warehouse lowOnly filter is server-paginated and isolated to the authenticated owner',async()=>{
+ const owner=randomUUID(),outsider=randomUUID(),low=randomUUID(),healthy=randomUUID();
+ try{
+  for(const [itemId,tag] of [[low,'LOW'],[healthy,'OK']]){
+   const created=await inventoryCommand(req('/api/inventory','POST',{
+    type:'create',id:itemId,sku:tag+'-'+itemId.slice(0,8),name:tag+' inventory fixture',unit:'un',minimum:'1'
+   },owner));
+   assert.equal(created.status,201);
+  }
+  assert.equal((await inventoryCommand(req('/api/inventory','POST',{
+   type:'move',id:randomUUID(),itemId:healthy,direction:'in',quantity:'5',
+   reference:'Physical inventory fixture',orderId:null
+  },owner))).status,201);
+  const read=(actor:string,q:string)=>getInventory(setTestIdentity(
+   new Request('http://localhost/api/inventory?'+q),actor));
+  const page=await read(owner,'lowOnly=true&page=1');
+  assert.equal(page.status,200,JSON.stringify(await page.clone().json()));
+  const body=await page.json() as {items:Array<{id:string}>};
+  assert.equal(body.items.some(x=>x.id===low),true);
+  assert.equal(body.items.some(x=>x.id===healthy),false);
+  assert.equal(((await (await read(outsider,'lowOnly=true&page=1')).json()) as {items:unknown[]}).items.length,0);
+  assert.equal((await read(owner,'lowOnly=bogus')).status,400);
+ }finally{await clean(owner);await clean(outsider);}
+});

@@ -28,6 +28,8 @@ type Item = {
   unit: string;
   minimum: number;
   balance: number;
+  reserved?: number;
+  available?: number;
 };
 type Inventory = {
   items: Item[];
@@ -41,19 +43,26 @@ type Detail = {
     delta: number;
     reference: string;
     orderTitle: string | null;
+    orderId:string|null;
+    procurementOrderId:string|null;
+    receiptLineId:string|null;
     createdAt: string;
   }[];
+  reservations:Array<{id:string;sourceDocumentType:string;sourceDocumentId:string;
+    sourceReference:string;quantity:number;consumedQuantity:number;status:string;createdAt:string}>;
+  pageInfo:{page:number;pageSize:number;movementsTotal:number;reservationsTotal:number;
+    movementsHasMore:boolean;reservationsHasMore:boolean;snapshotComplete:boolean};
   orders: { id: string; title: string }[];
   ledger?: {
     closingBalance: number;
     reconciliation: {
-      status: "reconciled" | "exception";
+      status: "reconciled" | "exception" | "partial";
       delta: number;
       message: string;
     };
   };
 };
-type Action = "create" | "in" | "out";
+type Action = "create" | "in" | "out" | "reserve" | "consume";
 const fmt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }),
   date = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
@@ -71,11 +80,16 @@ async function api<T>(query: URLSearchParams, options?: RequestInit) {
   return d;
 }
 function InventoryWorkspaceView({
-  initialMaterialId,
+  initialMaterialId,onOpenPurchaseOrder,onOpenOrder,
 }: {
   initialMaterialId?: string;
+  onOpenPurchaseOrder?:(id:string)=>void;
+  onOpenOrder?:(id:string)=>void;
 }) {
   const [query, setQuery] = useState(""),
+    [queuePage,setQueuePage]=useState(1),
+    [detailPage,setDetailPage]=useState(1),
+    [view,setView]=useState<'overview'|'movements'|'origins'>('overview'),
     [list, setList] = useState<Inventory>(),
     [selected, setSelected] = useState(""),
     [detail, setDetail] = useState<Detail>(),
@@ -89,27 +103,32 @@ function InventoryWorkspaceView({
   useEffect(() => {
     if (initialMaterialId) setSelected(initialMaterialId);
   }, [initialMaterialId]);
-  useEffect(() => {
-    const c = new AbortController();
-    const q = selected
-      ? new URLSearchParams({ item: selected })
-      : new URLSearchParams({ q: query === "__low__" ? "" : query, page: "1" });
-    api<Detail | Inventory>(q, { signal: c.signal })
-      .then((d) => {
-        if (selected) setDetail(d as Detail);
-        else setList(d as Inventory);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
-    return () => c.abort();
-  }, [query, selected, refresh]);
+  useEffect(()=>{
+    const c=new AbortController();
+    const q=new URLSearchParams({q:query==="__low__"?"":query,page:String(queuePage),
+      ...(query==="__low__"?{lowOnly:'true'}:{})});
+    void api<Inventory>(q,{signal:c.signal,cache:'no-store'})
+     .then(d=>{if(!c.signal.aborted)setList(d);})
+     .catch(e=>{if(!c.signal.aborted){setList(undefined);setError(e instanceof Error?e.message:'Lista indisponível.');}});
+    return()=>c.abort();
+  },[query,queuePage,refresh]);
+  useEffect(()=>{
+    const c=new AbortController();
+    if(selected)void api<Detail>(new URLSearchParams({item:selected,page:String(detailPage)}),
+      {signal:c.signal,cache:'no-store'})
+     .then(d=>{
+      if(d.item?.id!==selected)throw Error('O serviço devolveu outro material.');
+      if(!c.signal.aborted)setDetail(d);
+     }).catch(e=>{if(!c.signal.aborted){setDetail(undefined);setError(e instanceof Error?e.message:'Material indisponível.');}});
+    return()=>c.abort();
+  },[selected,detailPage,refresh]);
   useEffect(() => {
     if (action && !dialog.current?.open) dialog.current?.showModal();
     if (!action && dialog.current?.open) dialog.current.close();
   }, [action]);
   function open(id: string) {
     setSelected(id);
+    setDetailPage(1);setView('overview');
     setDetail(undefined);
     setError("");
   }
@@ -117,10 +136,20 @@ function InventoryWorkspaceView({
     e.preventDefault();
     if (!action || saving) return;
     const f = Object.fromEntries(new FormData(e.currentTarget));
+    const reservation=action==='consume'?detail?.reservations.find(r=>
+      r.id===String(f.reservationId)&&r.status==='reserved'&&r.sourceDocumentType==='service-order'&&
+      Number(r.quantity)>Number(r.consumedQuantity)):null;
+    if(action==='consume'&&!reservation){setError('Selecione uma reserva de OS vigente e ainda não consumida.');return;}
     const data =
       action === "create"
         ? { type: "create", ...f }
-        : {
+        : action==='reserve'?{
+            type:'reserve',itemId:selected,sourceDocumentType:'service-order',
+            sourceDocumentId:f.orderId,quantity:f.quantity,reference:f.reference,
+          }:action==='consume'?{
+            type:'consume',itemId:selected,orderId:reservation!.sourceDocumentId,
+            reservationId:reservation!.id,quantity:f.quantity,reference:f.reference,
+          }:{
             type: "move",
             itemId: selected,
             direction: action,
@@ -138,10 +167,13 @@ function InventoryWorkspaceView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...data, id: retry.current.id }),
       });
+      if(r.id!==retry.current.id)throw Error('Servidor não confirmou o identificador da transação.');
       setAction(undefined);
       setNotice(
         action === "create"
           ? "Material cadastrado."
+          : action==='reserve'?"Reserva vinculada à OS e persistida."
+          : action==='consume'?"Consumo da reserva registrado na OS."
           : "Movimentação registrada.",
       );
       if (action === "create") open(r.id);
@@ -210,12 +242,12 @@ function InventoryWorkspaceView({
         </button>
       </header>
       <div className="inventory-strip">
-        <button onClick={() => setQuery("")}>
+        <button onClick={() => {setQuery("");setQueuePage(1);}}>
           <span>Materiais monitorados</span>
           <strong>{list?.summary.total ?? "—"}</strong>
           <small>catálogo operacional</small>
         </button>
-        <button onClick={() => setQuery("__low__")}>
+        <button onClick={() => {setQuery("__low__");setQueuePage(1);}}>
           <span>Exigem intervenção</span>
           <strong>{list?.summary.low ?? "—"}</strong>
           <small>
@@ -245,7 +277,7 @@ function InventoryWorkspaceView({
               aria-label="Buscar material"
               placeholder="Buscar SKU ou material"
               value={query === "__low__" ? "" : query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {setQuery(e.target.value);setQueuePage(1);}}
             />
           </label>
           <div className="inventory-queue-tabs">
@@ -296,6 +328,11 @@ function InventoryWorkspaceView({
               </div>
             )}
           </div>
+          <div className="pagination" aria-label="Paginação de materiais">
+           <button type="button" disabled={queuePage<=1} onClick={()=>setQueuePage(p=>p-1)}>Materiais anteriores</button>
+           <span>Página {queuePage}</span>
+           <button type="button" disabled={!list?.hasMore} onClick={()=>setQueuePage(p=>p+1)}>Próximos materiais</button>
+          </div>
         </aside>
         <section className="inventory-object" aria-label="Detalhes do material">
           {item ? (
@@ -313,9 +350,17 @@ function InventoryWorkspaceView({
                   <button
                     className="secondary"
                     onClick={() => setAction("out")}
-                    disabled={item.balance <= 0}
+                    disabled={(item.available??item.balance)<=0}
                   >
                     <ArrowUpFromLine size={15} /> Registrar saída
+                  </button>
+                  <button className="secondary" onClick={() => setAction("reserve")}
+                    disabled={(item.available??item.balance)<=0||!detail?.orders.length}>
+                    Reservar para OS
+                  </button>
+                  <button className="secondary" onClick={() => setAction("consume")}
+                    disabled={!detail?.reservations.some(r=>r.status==='reserved'&&r.sourceDocumentType==='service-order'&&Number(r.quantity)>Number(r.consumedQuantity))}>
+                    Consumir reserva
                   </button>
                   <button className="primary" onClick={() => setAction("in")}>
                     <ArrowDownToLine size={15} /> Registrar entrada
@@ -353,12 +398,18 @@ function InventoryWorkspaceView({
                   />
                 </div>
               </div>
-              <nav className="object-tabs">
-                <button className="active">Visão geral</button>
-                <button>Movimentos</button>
-                <button>Compras relacionadas</button>
+              <nav className="object-tabs" aria-label="Seções do material">
+                <button type="button" className={view==='overview'?'active':''} aria-pressed={view==='overview'} onClick={()=>setView('overview')}>Visão geral</button>
+                <button type="button" className={view==='movements'?'active':''} aria-pressed={view==='movements'} onClick={()=>setView('movements')}>Movimentos</button>
+                <button type="button" className={view==='origins'?'active':''} aria-pressed={view==='origins'} onClick={()=>setView('origins')}>Compras e documentos</button>
               </nav>
-              <section className="inventory-object-section">
+              {view==='overview'&&<section className="inventory-object-section">
+               <h3>Saldos e compromissos</h3>
+               <p>Físico: {qty(item.balance)} {item.unit} · reservado: {qty(item.reserved??0)} {item.unit}
+                · disponível: <strong>{qty(item.available??item.balance)} {item.unit}</strong></p>
+               <p>{detail?.pageInfo?.reservationsTotal??0} reserva(s) · {detail?.pageInfo?.movementsTotal??0} movimentação(ões) persistidas.</p>
+              </section>}
+              {view==='movements'&&<section className="inventory-object-section">
                 <div className="section-heading">
                   <div>
                     <span className="eyebrow">HISTÓRICO OPERACIONAL</span>
@@ -370,7 +421,37 @@ function InventoryWorkspaceView({
                   entries={timeline}
                   emptyLabel="Nenhuma movimentação registrada para este material."
                 />
-              </section>
+                <div className="pagination">
+                 <button type="button" disabled={detailPage<=1} onClick={()=>setDetailPage(p=>p-1)}>Movimentos anteriores</button>
+                 <span>Página {detailPage} · {detail?.pageInfo.movementsTotal??0} fatos</span>
+                 <button type="button" disabled={!detail?.pageInfo.movementsHasMore}
+                  onClick={()=>setDetailPage(p=>p+1)}>Próximos movimentos</button>
+                </div>
+              </section>}
+              {view==='origins'&&<section className="inventory-object-section">
+               <h3>Documentos de origem</h3>
+               {detail?.movements.filter(m=>m.procurementOrderId||m.orderId).map(m=><article className="event-row" key={m.id}>
+                <strong>{m.reference}</strong><small>{qty(m.delta)} {item.unit} · {m.createdAt}</small>
+                {m.procurementOrderId&&<p>Pedido: {m.procurementOrderId}
+                 {onOpenPurchaseOrder&&<button type="button" className="text-button" onClick={()=>onOpenPurchaseOrder(m.procurementOrderId!)}>Abrir pedido</button>}</p>}
+                {m.orderId&&<p>OS: {m.orderId}
+                 {onOpenOrder&&<button type="button" className="text-button" onClick={()=>onOpenOrder(m.orderId!)}>Abrir OS</button>}</p>}
+               </article>)}
+               {!detail?.movements.some(m=>m.procurementOrderId||m.orderId)&&<p>Sem documentos vinculados nesta página.</p>}
+               <h4>Reservas reais</h4>
+               {detail?.reservations.map(r=><article className="event-row" key={r.id}>
+                <strong>{r.sourceReference||r.sourceDocumentType}</strong>
+                <small>{r.status} · reserva {qty(Number(r.quantity))} {item.unit} · utilizado {qty(Number(r.consumedQuantity))} {item.unit}</small>
+                {r.sourceDocumentType==='service-order'&&onOpenOrder&&<button type="button" className="text-button" onClick={()=>onOpenOrder(r.sourceDocumentId)}>Abrir OS</button>}
+               </article>)}
+               {!detail?.reservations.length&&<p>Sem reservas nesta página.</p>}
+               <div className="pagination">
+                <button type="button" disabled={detailPage<=1} onClick={()=>setDetailPage(p=>p-1)}>Documentos anteriores</button>
+                <span>Página {detailPage}</span>
+                <button type="button" disabled={!detail?.pageInfo.reservationsHasMore&&!detail?.pageInfo.movementsHasMore}
+                 onClick={()=>setDetailPage(p=>p+1)}>Próximos documentos</button>
+               </div>
+              </section>}
             </>
           ) : (
             <div className="object-empty">
@@ -451,17 +532,17 @@ function InventoryWorkspaceView({
           </section>
           <section
             className={
-              detail?.ledger?.reconciliation.status === "exception"
+              detail?.ledger?.reconciliation.status !== "reconciled"
                 ? "inspector-warning"
                 : "inspector-ok"
             }
           >
-            {detail?.ledger?.reconciliation.status === "exception" ? (
+            {detail?.ledger?.reconciliation.status !== "reconciled" ? (
               <>
                 <AlertTriangle size={15} />
                 <div>
-                  <strong>Exceção de reconciliação</strong>
-                  <p>{detail.ledger.reconciliation.message}</p>
+                  <strong>{detail?.ledger?.reconciliation.status==='partial'?'Conciliação parcial — histórico paginado':'Exceção de reconciliação'}</strong>
+                  <p>{detail?.ledger?.reconciliation.message??'Conciliação não confirmada.'}</p>
                 </div>
               </>
             ) : (
@@ -496,11 +577,8 @@ function InventoryWorkspaceView({
               <div>
                 <span className="eyebrow">TRANSAÇÃO DE ESTOQUE</span>
                 <h2>
-                  {action === "create"
-                    ? "Cadastrar material"
-                    : action === "in"
-                      ? "Registrar entrada"
-                      : "Registrar saída"}
+                  {action === "create"?"Cadastrar material":action==="in"?"Registrar entrada":
+                    action==="reserve"?"Reservar para OS":action==="consume"?"Consumir reserva":"Registrar saída"}
                 </h2>
               </div>
               <button
@@ -556,11 +634,11 @@ function InventoryWorkspaceView({
                       placeholder="Ex.: NF, ajuste ou OS"
                     />
                   </label>
-                  {action === "out" && (
+                  {(action === "out"||action==='reserve') && (
                     <label>
                       OS em execução
-                      <select name="orderId">
-                        <option value="">Sem vínculo com OS</option>
+                      <select name="orderId" required={action==='reserve'}>
+                        <option value="">{action==='reserve'?'Selecione OS':'Sem vínculo com OS'}</option>
                         {detail?.orders.map((o) => (
                           <option key={o.id} value={o.id}>
                             {o.title}
@@ -569,6 +647,15 @@ function InventoryWorkspaceView({
                       </select>
                     </label>
                   )}
+                  {action==='consume'&&<label>Reserva vigente da OS
+                   <select name="reservationId" required defaultValue="">
+                    <option value="">Selecione reserva</option>
+                    {detail?.reservations.filter(r=>r.status==='reserved'&&r.sourceDocumentType==='service-order'&&
+                      Number(r.quantity)>Number(r.consumedQuantity)).map(r=><option key={r.id} value={r.id}>
+                      {r.sourceReference||r.sourceDocumentId} · restante {qty(Number(r.quantity)-Number(r.consumedQuantity))} {item?.unit}
+                    </option>)}
+                   </select>
+                  </label>}
                 </>
               )}
               <footer>
@@ -592,6 +679,8 @@ function InventoryWorkspaceView({
 }
 export default function InventoryWorkspace(props: {
   initialMaterialId?: string;
+  onOpenPurchaseOrder?:(id:string)=>void;
+  onOpenOrder?:(id:string)=>void;
 }) {
   return <InventoryWorkspaceView {...props} />;
 }

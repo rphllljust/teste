@@ -2796,7 +2796,9 @@ function HomeView() {
                 }
               >
                 {supplyView === "inventory" ? (
-                  <InventoryWorkspace initialMaterialId={mrpMaterialId} />
+                  <InventoryWorkspace initialMaterialId={mrpMaterialId}
+                    onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}}
+                    onOpenPurchaseOrder={id=>{navigate('Compras');setProcurementDrilldown(id);}} />
                 ) : (
                   <MRPWorkspace
                     onMaterial={(id) => {
