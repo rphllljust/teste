@@ -210,7 +210,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
 
    <section className="kpis" aria-label="Indicadores operacionais reais">
     {kpis.map(item=><button type="button" className="kpi" key={item.label} onClick={item.action}>
-     <small>{item.label}</small><strong>{counter(item.value)}</strong><span>{item.detail}</span>
+     <small>{item.label}</small><strong>{item.value}</strong><span>{item.detail}</span>
      <span className="kpi-foot" aria-label="Série histórica não consolidada nesta consulta">Sem série histórica verificada</span>
     </button>)}
    </section>
