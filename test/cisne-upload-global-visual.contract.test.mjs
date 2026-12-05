@@ -27,7 +27,7 @@ test('reference removes the horizontal domain bar but keeps the real sidebar',()
  assert.match(sidebar,/aria-label="Módulos empresariais"/);
  assert.match(sidebar,/href="\/approvals"/);
  for(const moduleLabel of ['CRM e Vendas','Compras','Medições','Faturamento','Contas a pagar','Contabilidade'])
-   assert.ok(catalog.includes('"'+module+'"'),module+' remains navigable');
+   assert.ok(catalog.includes('"'+moduleLabel+'"'),moduleLabel+' remains navigable');
 });
 test('governance panel is closed by default but can be opened with a keyboard-accessible button',()=>{
   assert.match(home,/const \[governanceOpen,setGovernanceOpen\]=useState\(false\)/);
