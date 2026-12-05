@@ -17,13 +17,15 @@ export const HML_ROLES = Object.freeze([
 
 // Explicit, read-only endpoints. Do NOT dynamically derive paths from response values
 // except UUID-validated enterprise and service need IDs.
+const allocationFrom=new Date().toISOString().slice(0,10);
+const allocationTo=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
 export const HML_OWNER_DOMAINS = Object.freeze([
   ['crm', '/api/crm', 'crm'],
   ['clients', '/api/clients', 'items'],
   ['proposals', '/api/proposals', 'items'],
   ['contracts', '/api/contracts', 'items'],
   ['orders', '/api/orders', 'items'],
-  ['execution', '/api/operation?kind=execution', 'json'],
+  ['enterprise-operations', '/api/enterprise/operations', 'json'],
   ['measurements', '/api/operation?kind=measurements', 'json'],
   ['inventory', '/api/inventory', 'items'],
   ['procurement', '/api/procurement', 'items'],
@@ -40,7 +42,7 @@ export const HML_OWNER_DOMAINS = Object.freeze([
   ['accounting-journals', '/api/accounting/journals', 'json'],
   ['accounting-reconciliation', '/api/accounting/reconciliation', 'json'],
   ['fiscal-manual', '/api/fiscal/documents', 'json'],
-  ['resources', '/api/resources/allocations', 'json'],
+  ['resource-allocations', `/api/resources/allocations?from=${allocationFrom}&to=${allocationTo}`, 'items'],
   ['professionals', '/api/professionals', 'json'],
   ['assets', '/api/assets', 'json'],
   ['treasury', '/api/treasury', 'json'],
