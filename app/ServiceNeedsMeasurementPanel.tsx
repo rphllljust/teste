@@ -57,11 +57,13 @@ export default function ServiceNeedsMeasurementPanel({tenantId,needId,onRefresh}
   if(inFlight.current)return;
   inFlight.current=true;
   // A retry after a timeout must replay the SAME original command and key.
-  const normalized={...payload,commandKey:'<stable>',...(payload.action==='prepare'?{id:'<stable>'}:{})};
+  const normalized={...payload,...(payload.command==='invoice'?{key:'<stable>'}:{commandKey:'<stable>'}),
+   ...(payload.action==='prepare'?{id:'<stable>'}:{})};
   const signature=JSON.stringify({url,payload:normalized});
   let attempt=attempts.current.get(signature);
   if(!attempt){attempt={commandKey:crypto.randomUUID(),id:crypto.randomUUID()};attempts.current.set(signature,attempt);}
-  const body={...payload,commandKey:attempt.commandKey,...(payload.action==='prepare'?{id:attempt.id}:{})};
+  const body={...payload,...(payload.command==='invoice'?{key:attempt.commandKey}:{commandKey:attempt.commandKey}),
+   ...(payload.action==='prepare'?{id:attempt.id}:{})};
   setPending(true);setError('');setNotice('');
   try{
    const r=await fetch(url,{method:'POST',credentials:'same-origin',
