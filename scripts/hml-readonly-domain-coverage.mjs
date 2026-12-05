@@ -164,6 +164,59 @@ try{
   assert.ok(Number(rows[0].n)>=1);
   return 'bank statement detail verified; persisted lines='+rows[0].n;
  });
+
+ // #508 live proof: signed API pages must reconstruct the exact owner-scoped
+ // PostgreSQL result in deterministic (starts_at,id) order, with no omissions.
+ // Do not write fixtures to staging; disclose when its population is too small.
+ const ownerA=env.CISNE_HML_OWNER_A_ACTOR_ID;
+ const sample=await sql('SELECT starts_at FROM resource_allocations WHERE owner_id=$1 ORDER BY starts_at DESC LIMIT 1',[ownerA]);
+ if(!sample.length){
+  step('ALLOCATION_PAGING_SIGNED_SQL','NÃO_VERIFICADO','no existing owner-A allocation; 501-row proof remains CI-only');
+ }else{
+  await verify('ALLOCATION_PAGING_SIGNED_SQL',async()=>{
+   const stamp=new Date(sample[0].starts_at);
+   assert.ok(Number.isFinite(stamp.getTime()),'invalid persisted allocation start');
+   const from=stamp.toISOString().slice(0,10);
+   const to=new Date(Date.parse(from+'T00:00:00.000Z')+86400000).toISOString().slice(0,10);
+   const begin=from+'T00:00:00.000Z',end=to+'T00:00:00.000Z';
+   const path='/api/resources/allocations?from='+from+'&to='+to+'&status=all&resourceType=all';
+   const owned=await sql(
+    'SELECT a.id FROM resource_allocations a JOIN service_orders o ON o.id=a.order_id AND o.owner_id=a.owner_id '+
+    'WHERE a.owner_id=$1 AND a.starts_at<$2 AND a.ends_at>$3 '+
+    'ORDER BY a.starts_at ASC,a.id ASC',[ownerA,end,begin]);
+   assert.ok(owned.length>0,'no joined owner-A allocation available for positive proof');
+   const ids=owned.map(x=>String(x.id));
+   const pages=Math.max(2,Math.ceil(ids.length/500));
+   assert.ok(pages<=5,'live paging exceeds five-page safety cap; use disposable PostgreSQL');
+   const received=[];
+   for(let page=1;page<=pages;page++){
+    const body=await api('ownerA',path+'&page='+page);
+    assert.equal(body.pageInfo?.page,page);
+    assert.equal(body.pageInfo?.pageSize,500);
+    assert.equal(body.pageInfo?.hasMore,page*500<ids.length);
+    assert.equal(body.limited,body.pageInfo?.hasMore);
+    assert.equal(body.source,'postgres_owner_scoped_allocations');
+    assert.ok(Array.isArray(body.items),'missing allocation items');
+    received.push(...body.items.map(x=>String(x.id)));
+   }
+   assert.deepEqual(received,ids,'owner-A SQL/API page sequence mismatch');
+   assert.equal(new Set(received).size,received.length,'duplicate allocation between pages');
+   for(const role of ['ownerB','employee']){
+    const actor=env[roles.find(r=>r[0]===role)[3]];
+    const b=await api(role,path+'&page=1');
+    const expected=await sql(
+     'SELECT a.id FROM resource_allocations a JOIN service_orders o ON o.id=a.order_id AND o.owner_id=a.owner_id '+
+     'WHERE a.owner_id=$1 AND a.starts_at<$2 AND a.ends_at>$3 ORDER BY a.starts_at ASC,a.id ASC LIMIT 500',
+     [actor,end,begin]);
+    assert.deepEqual(b.items.map(x=>String(x.id)),expected.map(x=>String(x.id)));
+    assert.ok(b.items.every(x=>!ids.includes(String(x.id))),'cross-owner allocation leaked');
+   }
+   await api('ownerA',path+'&page=0',400);
+   await api('ownerA',path+'&page=10001',400);
+   await api('ownerA',path+'&page=1&page=1',400);
+   return 'positive PG rows='+ids.length+' pages='+pages+' exact ordering, ownership, no duplicates; 501+ live='+String(ids.length>500);
+  });
+ }
  await verify('REJECT_INVALID_FILTERS',async()=>{
   const who=available[0]?.[0];
   assert.ok(who);
@@ -174,9 +227,10 @@ try{
   return 'four rejected GET filters; no business writes';
  });
  const failed=statuses.filter(x=>x.status==='REPROVADO');
+ const unverified=statuses.filter(x=>x.status==='NÃO_VERIFICADO');
  console.log('CISNE_HML_COVERAGE_VERDICT '+JSON.stringify({runId,verifiedSha,
-  checks:statuses.length,approved:statuses.length-failed.length,failed:failed.length,
-  result:failed.length?'REPROVADO':'APROVADO',readonly:true}));
+  checks:statuses.length,approved:statuses.length-failed.length-unverified.length,failed:failed.length,unverified:unverified.length,
+  result:failed.length?'REPROVADO':unverified.length?'PARCIAL':'APROVADO',readonly:true}));
  if(failed.length)process.exitCode=1;
 }catch(error){
  step('PRECONDITION','BLOQUEADO',String(error?.message||error));
