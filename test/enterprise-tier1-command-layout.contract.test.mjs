@@ -112,8 +112,10 @@ test('cross-module stage navigation preserves the selected OS for scoped views',
  const dossier=read('app/EnterpriseDossierWorkspace.tsx');
  assert.match(journey,/navigate\(stage\.module,\['Execução','Medições','Faturamento','Financeiro'\]/);
  assert.match(dossier,/navigate\(stage\.module,\['Execução','Medições','Faturamento','Financeiro'\]/);
- assert.match(shell,/if\(name==='Execução'\)setExecutionOrder\(orderId\)/);
- assert.match(shell,/setBusinessOrder\(orderId\)/);
+ assert.match(shell,/setExecutionOrder\(name === "Execução" \? orderId : ""\)/);
+ assert.match(shell,/setBusinessOrder\(\["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"\]\.includes\(name\) \? orderId : ""\)/);
+ assert.match(shell,/setBusinessOrder\(parsed\.objectId \?\? ""\)/);
+ assert.match(shell,/if \(name === "Execução"\) setExecutionOrder\(parsed\.objectId \?\? ""\)/);
  assert.match(shell,/initialOrderId=\{businessOrder\|\|null\}/);
 });
 
