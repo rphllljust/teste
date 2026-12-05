@@ -12,6 +12,7 @@ test('canonical styling tracks the user-supplied HTML values, not an alternate p
  }
  assert.match(html,/\.page\{padding:26px 28px 40px;max-width:1680px;margin:auto\}/);
  assert.match(html,/\.hd h1\{font-size:28px/);
+ assert.match(css,/#cisne-reference-home \.hd h1\{font-size:28px/);
  assert.match(html,/\.card\{[^}]*border-radius:12px/);
  assert.match(css,/--cisne-tier1-page-heading:28px/);
  assert.match(css,/--cisne-tier1-card-radius:12px/);
