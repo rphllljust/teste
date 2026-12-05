@@ -21,8 +21,8 @@ test("malformed escapes fail closed without breaking the workspace shell", () =>
 
 // Superlote 22 — Document references are first-class route context, not ephemeral component state.
 test("cross-module document links preserve identity for commercial and financial stations", () => {
-  for (const module of ["Propostas e PO", "Compras", "Contas a pagar", "Caixa e conciliação", "Razão contábil"]) {
-    const route = parseObjectHash(objectHash(module, "document/123?ref=1"));
-    assert.deepEqual(route, { module, objectId: "document/123?ref=1" });
+  for (const moduleName of ["Propostas e PO", "Compras", "Contas a pagar", "Caixa e conciliação", "Razão contábil"]) {
+    const route = parseObjectHash(objectHash(moduleName, "document/123?ref=1"));
+    assert.deepEqual(route, { module:moduleName, objectId: "document/123?ref=1" });
   }
 });
