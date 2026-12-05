@@ -54,3 +54,14 @@ test('active business list queries cancel obsolete reads without changing their 
   assert.match(src,/\.abort\(\)/,file);
  }
 });
+
+test('professional catalog uses server pagination and only real detail actions',()=>{
+ const source=read('app/ProfessionalsWorkspace.tsx');
+ assert.match(source,/page: String\(page\), pageSize: "25"/);
+ assert.match(source,/setPageInfo\(d\.pageInfo\)/);
+ assert.match(source,/aria-label="Páginas de profissionais"/);
+ assert.match(source,/setPage\(value=>value\+1\)/);
+ assert.match(source,/!context\.availableCommands\.length/);
+ assert.match(source,/detailTab==="history"/);
+ assert.doesNotMatch(source,/<button>Alocações<\/button>/);
+});
