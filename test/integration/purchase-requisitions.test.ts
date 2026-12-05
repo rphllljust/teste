@@ -10,6 +10,7 @@ import {POST as osCommand} from '../../app/api/commands/route';
 import {POST as inventory} from '../../app/api/inventory/route';
 import {POST as approvePurchaseOrder} from '../../app/api/procurement/[id]/commands/route';
 import {POST as receivePurchaseOrder} from '../../app/api/procurement/[id]/receipts/route';
+import {confirmedRequisitionReceipt,validateRequisitionPage} from '../../app/components/enterprise/PurchaseRequisitionsPanel';
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
  throw Error('REQUISITION_REQUIRES_DISPOSABLE_POSTGRES');
 if(!['localhost','127.0.0.1','::1'].includes(new URL(process.env.DATABASE_URL).hostname))
@@ -42,6 +43,10 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
     unitPriceScaled:40000,discountScaled:0,taxScaled:0}]};
  const [first,again]=await Promise.all([send(data),send(data)]);
  assert.deepEqual([first.status,again.status],[201,201]);
+ assert.equal(confirmedRequisitionReceipt(await first.clone().json(),data),true,
+  'the actual persisted requisition creation must satisfy the frontend receipt contract');
+ assert.equal(confirmedRequisitionReceipt(await again.clone().json(),data),true,
+  'idempotent concurrent creation must identify the same requisition and version');
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM purchase_requisitions WHERE id=$1',[requisition])).rows[0].n,1);
  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM purchase_requisition_lines WHERE requisition_id=$1',[requisition])).rows[0].n,2);
  assert.equal((await send({...data,key:randomUUID(),id:randomUUID()},foreign)).status,404);
@@ -53,8 +58,11 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
  assert.equal(blockedApproval.status,409,'closed OS must block requisition approval');
  assert.equal((await pool.query('SELECT status,row_version FROM purchase_requisitions WHERE id=$1',[requisition])).rows[0].status,'draft');
  await pool.query("UPDATE service_orders SET status='authorized' WHERE id=$1",[os]);
- const approved=await send({action:'approve',key:randomUUID(),id:requisition,expectedVersion:1});
+ const approvalCommand={action:'approve',key:randomUUID(),id:requisition,expectedVersion:1};
+ const approved=await send(approvalCommand);
  assert.equal(approved.status,200,JSON.stringify(await approved.clone().json()));
+ assert.equal(confirmedRequisitionReceipt(await approved.clone().json(),approvalCommand),true,
+  'approval must match the requisition identity, authorized transition and new rowVersion');
  const started=await osCommand(req('/api/commands',{command:'start',id:os,key:randomUUID(),version:1}));
  assert.equal(started.status,201,'start linked OS before checking its closeout guard');
  const blockedClose=await osCommand(req('/api/commands',{command:'complete',id:os,key:randomUUID(),version:2}));
@@ -71,6 +79,10 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
  const [converted,replayed]=await Promise.all([send(convert),send(convert)]);
  assert.deepEqual([converted.status,replayed.status],[200,200]);
  const conversion=(await converted.json()) as {purchaseOrderId:string;purchaseTotalScaled:string};
+ assert.equal(confirmedRequisitionReceipt(conversion,convert),true,
+  'the real PO conversion must satisfy the UI contract and preserve purchaseOrderId');
+ assert.equal(confirmedRequisitionReceipt(await replayed.json(),convert),true,
+  'a concurrent conversion replay cannot point the UI at another purchase order');
  assert.equal(conversion.purchaseOrderId,po);assert.equal(conversion.purchaseTotalScaled,'485000');
  const row=(await pool.query('SELECT status,row_version,purchase_order_id FROM purchase_requisitions WHERE id=$1',[requisition])).rows[0];
  assert.deepEqual(row,{status:'converted',row_version:3,purchase_order_id:po});
@@ -104,8 +116,27 @@ test('requisition approval commits exact supplier PO valuation, receipts and inv
  assert.equal(balances.find(x=>x.item_id===itemA)?.n,3000);
  assert.equal(balances.find(x=>x.item_id===itemB)?.n,2000);
  assert.equal((await pool.query('SELECT status FROM supplier_purchase_orders WHERE id=$1',[po])).rows[0].status,'received');
- const ours=(await (await GET(setTestIdentity(new Request('http://localhost/api/procurement/requisitions'),actor))).json()) as
+ const lineage=await pool.query(`SELECT pol.item_id,pol.quantity::int AS ordered,
+  COALESCE(SUM(rl.accepted_quantity),0)::int AS accepted,
+  COALESCE(SUM(m.delta),0)::int AS physical
+  FROM supplier_purchase_order_lines pol
+  LEFT JOIN procurement_receipt_lines rl ON rl.order_line_id=pol.id
+  LEFT JOIN inventory_movements m ON m.procurement_receipt_line_id=rl.id
+   AND m.procurement_order_id=$1 AND m.owner_id=$2
+  WHERE pol.order_id=$1 AND pol.owner_id=$2
+  GROUP BY pol.item_id,pol.quantity ORDER BY pol.item_id`,[po,actor]);
+ assert.deepEqual(lineage.rows.map(row=>({itemId:row.item_id,ordered:row.ordered,
+  accepted:row.accepted,physical:row.physical})).sort((x,y)=>x.itemId.localeCompare(y.itemId)),
+  [{itemId:itemA,ordered:3000,accepted:3000,physical:3000},
+   {itemId:itemB,ordered:2000,accepted:2000,physical:2000}]
+   .sort((x,y)=>x.itemId.localeCompare(y.itemId)),
+  'every requisition line must become the same PO quantity, accepted physical receipt and owner-scoped stock movement');
+ const ownedResponse=await GET(setTestIdentity(new Request('http://localhost/api/procurement/requisitions?page=1') ,actor));
+ const ours=(await ownedResponse.json()) as
   {items:Array<{purchaseOrderId:string;status:string;approvedBasisScaled:string;purchaseOrderStatus:string}>};
+ assert.equal(ownedResponse.status,200);
+ assert.equal(validateRequisitionPage(ours,1),true,
+  'a real owner-scoped PostgreSQL requisition list must satisfy the exact frontend pagination contract');
  assert.equal(ours.items[0].status,'converted');
  assert.equal(ours.items[0].purchaseOrderId,po);
  assert.equal(ours.items[0].approvedBasisScaled,'485000');

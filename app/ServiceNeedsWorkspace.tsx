@@ -30,6 +30,22 @@ async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
  const response=await fetch(url,{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
  return readApiJson<T>(response,'Operação indisponível.');
 }
+/** Refuse malformed personal inboxes rather than replacing assigned work with a false empty state. */
+export function validateEmployeeInbox(value:unknown):InboxItem[]{
+ const data=value as {items?:Array<Omit<InboxItem,'events'>&{events:string[]|null}>}|null;
+ if(!Array.isArray(data?.items))throw Error('Caixa pessoal retornou atribuições inválidas.');
+ // PostgreSQL array_agg returns NULL for an assignment with no events yet.
+ // This is a valid new assignment, not a missing or failed authorization.
+ return data.items.map(item=>{
+  const events=item?.events===null?[]:item?.events;
+  if(typeof item?.assignmentId!=='string'||!item.assignmentId||
+   typeof item.needId!=='string'||!item.needId||!Array.isArray(events)||
+   !events.every(event=>typeof event==='string')||
+   typeof item.status!=='string')
+   throw Error('Caixa pessoal retornou atribuições inválidas.');
+  return {...item,events};
+ });
+}
 export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:'needs'|'inbox';onOpenOrder?:(id:string)=>void}){
  const [tenants,setTenants]=useState<Tenant[]>([]);
  const [tenantId,setTenantId]=useState('');
@@ -73,6 +89,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
  const [commercialTerms,setCommercialTerms]=useState('');
  const tenant=tenants.find(x=>x.id===tenantId);
  const root='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
+ const invalidateQueue=()=>{setItems([]);setInbox([]);setPageInfo(null);setLoading(true);};
  const refresh=useCallback(()=>setRevision(v=>v+1),[]);
  useEffect(()=>{
   let live=true;const controller=new AbortController();
@@ -95,7 +112,8 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      mode==='inbox'?api<{items:InboxItem[]}>(base+'/employee-inbox',undefined,controller.signal):Promise.resolve({items:[] as InboxItem[]})
     ]);
     if(!live)return;
-    setItems(queue.items);setInbox(assigned.items);
+    if(mode==='needs'&&!Array.isArray(queue.items))throw Error('Carteira de necessidades retornou itens inválidos.');
+    setItems(queue.items);setInbox(mode==='inbox'?validateEmployeeInbox(assigned):[]);
     setPageInfo(queue.pageInfo);
     setError('');
    }catch(e){if(live){setError((e as Error).message);setItems([]);setInbox([]);setPageInfo(null);}}
@@ -178,7 +196,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    actions={<button type="button" className="secondary" onClick={refresh} disabled={pending}>Atualizar</button>}/>
   <div className="enterprise-governance-panel">
    <label>Empresa ativa
-    <select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
+    <select value={tenantId} disabled={pending} onChange={e=>{commandAttempts.current.clear();createAttempt.current=null;setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
      {tenants.length===0&&<option value="">Nenhuma empresa vinculada</option>}
      {tenants.map(t=><option value={t.id} key={t.id}>{t.name} · {t.role}</option>)}
     </select>
@@ -189,7 +207,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   </div>
   {tenantId&&mode==='inbox'&&<div className="enterprise-governance-panel">
    <h2>Ordens atribuídas a esta identidade</h2>
-   {!loading&&!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta. {tenant?.role!=='operator'?'A sessão atual é de controlador: para executar, encerre-a e entre com a conta individual do operador.':'Esta conta de operador ainda não recebeu nenhuma OS liberada.'}</p>}
+   {!loading&&!error&&!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta. {tenant?.role!=='operator'?'A sessão atual é de controlador: para executar, encerre-a e entre com a conta individual do operador.':'Esta conta de operador ainda não recebeu nenhuma OS liberada.'}</p>}
    {inbox.map(x=><article key={x.assignmentId} className="enterprise-governance-panel">
     <strong>{x.clientName}</strong><p>{x.serviceDescription}</p>
     <p>{x.location} · {x.requestedDate} · {x.status} · {x.events.join(' → ')}</p>
@@ -239,14 +257,14 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    {tenant?.role!=='owner'&&<p role="status">Consulta operacional disponível conforme suas permissões. O registro e a aprovação de necessidades exigem identidade de controlador autorizada.</p>}
    <div className="enterprise-governance-panel">
     <h2>Fila de necessidades · {pageInfo?.total??items.length} encontradas</h2>
-    <form className="form-row" onSubmit={e=>{e.preventDefault();setPage(1);setAppliedSearch(search.trim());setLoading(true);}}>
+    <form className="form-row" onSubmit={e=>{e.preventDefault();invalidateQueue();setPage(1);setAppliedSearch(search.trim());}}>
      <label>Buscar cliente, origem ou serviço<input value={search} onChange={e=>setSearch(e.target.value)} maxLength={120} placeholder="Buscar necessidade existente"/></label>
      <button type="submit" disabled={pending}>Pesquisar</button>
-     <button type="button" disabled={pending} onClick={()=>{setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>Limpar busca</button>
+     <button type="button" disabled={pending} onClick={()=>{invalidateQueue();setPage(1);setSearch('');setAppliedSearch('');}}>Limpar busca</button>
     </form>
     {loading&&<p role="status">Consultando necessidades da empresa…</p>}
     {pageInfo&&<p>Mostrando página {pageInfo.page} de {Math.max(1,Math.ceil(pageInfo.total/pageInfo.pageSize))} · {items.length} registros nesta página · {pageInfo.total} registros no filtro.</p>}
-    {!loading&&!items.length&&<p role="status">{appliedSearch?'Nenhuma necessidade corresponde à pesquisa. Limpe o filtro para consultar todas as necessidades.':'Nenhuma necessidade disponível para esta identidade nesta empresa. '+(tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.')}</p>}
+    {!loading&&!error&&!items.length&&<p role="status">{appliedSearch?'Nenhuma necessidade corresponde à pesquisa. Limpe o filtro para consultar todas as necessidades.':'Nenhuma necessidade disponível para esta identidade nesta empresa. '+(tenant?.role==='owner'?'Para iniciar o fluxo, abra Nova necessidade de serviço e registre uma solicitação real.':'Caso espere registros, confirme com o controlador sua associação à empresa e o acesso autorizado.')}</p>}
     <div role="list" className="enterprise-governance-layout">
      {items.map(n=><button type="button" role="listitem" key={n.id} disabled={pending} aria-pressed={selected===n.id} className={selected===n.id?'primary':'secondary'}
       onClick={()=>{setSelected(n.id);setDetail(null);setAssignmentCandidates(null);setEmployeeId('');setNotice('');}}>
@@ -254,8 +272,8 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      </button>)}
     </div>
     {pageInfo&&<div className="form-row">
-     <button type="button" disabled={pending||loading||page<=1} onClick={()=>{setPage(p=>Math.max(1,p-1));setLoading(true);}}>Anterior</button>
-     <button type="button" disabled={pending||loading||!pageInfo.hasMore} onClick={()=>{setPage(p=>p+1);setLoading(true);}}>Próxima página</button>
+     <button type="button" disabled={pending||loading||page<=1} onClick={()=>{invalidateQueue();setPage(p=>Math.max(1,p-1));}}>Anterior</button>
+     <button type="button" disabled={pending||loading||!pageInfo.hasMore} onClick={()=>{invalidateQueue();setPage(p=>p+1);}}>Próxima página</button>
     </div>}
    </div>
    {selected&&detail?.need.id===selected&&<article className="enterprise-governance-panel">

@@ -23,6 +23,26 @@ type Snapshot = {
 };
 type PageInfo={page:number;pageSize:number;total:number;hasMore:boolean};
 type CRMPage=Snapshot&{pageInfo:PageInfo};
+/** Reject a valid-looking CRM page from a different query/page before state is presented.
+ * Each of the three independent portfolios remains scoped to its exact server page.
+ */
+export function validateCrmPages(data:CRMPage[],expectedPages?:readonly [number,number,number]){
+  if(data.length!==3||data.some((page,i)=>{
+    const info=page?.pageInfo,items=i===0?page?.leads:i===1?page?.opportunities:page?.clients;
+    if(!Array.isArray(items)||!info||!Number.isSafeInteger(info.page)||info.page<1||
+      !Number.isSafeInteger(info.pageSize)||info.pageSize<1||
+      !Number.isSafeInteger(info.total)||info.total<items.length||typeof info.hasMore!=='boolean')
+      return true;
+    if(!expectedPages)return false;
+    const expected=expectedPages[i],remaining=Math.max(0,info.total-(expected-1)*25);
+    return info.page!==expected||info.pageSize!==25||
+      info.hasMore!==(expected*25<info.total)||
+      items.length!==Math.min(25,remaining)||
+      items.some(item=>!item||typeof item.id!=='string'||!item.id)||
+      new Set(items.map(item=>item.id)).size!==items.length;
+  }))throw Error('Contrato de paginação do CRM inválido ou resposta de outra página.');
+  return data;
+}
 type Notice = {message:string;error:boolean};
 type OpportunityProjection = {
   id:string; leadId:string; title:string; amountCents:string; stage:string;
@@ -72,7 +92,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
   const [opportunityLoading,setOpportunityLoading]=useState(false);
   const [qualifyClient,setQualifyClient]=useState('');
   const [attempt,setAttempt]=useState<{key:string;encoded:string}|null>(null);
-  const busy=useRef(false),opportunityRequest=useRef<AbortController|null>(null);
+  const busy=useRef(false),opportunityRequest=useRef<AbortController|null>(null),listRequest=useRef<AbortController|null>(null),listGeneration=useRef(0);
+  function invalidateList(){listRequest.current?.abort();listGeneration.current++;setSnapshot(null);setPages(null);setLoading(true);setError('');}
   useEffect(()=>()=>opportunityRequest.current?.abort(),[]);
   async function openOpportunity(id:string){
     opportunityRequest.current?.abort();
@@ -89,7 +110,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
     }finally{if(!controller.signal.aborted)setOpportunityLoading(false);}
   }
   const load=useCallback(async(signal?:AbortSignal)=>{
-    if(!signal?.aborted){setLoading(true);setError('');}
+    const generation=++listGeneration.current;
+    if(!signal?.aborted){setSnapshot(null);setPages(null);setLoading(true);setError('');}
     try{
       const url=(view:string,page:number,filters:Record<string,string>)=>
        '/api/crm?'+new URLSearchParams({view,page:String(page),pageSize:'25',...filters});
@@ -102,26 +124,27 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
       const failed=responses.findIndex(response=>!response.ok);
       if(failed!==-1){
        if(responses[failed].status===401||responses[failed].status===403){
+        if(signal?.aborted||generation!==listGeneration.current)return;
         setNeedsAuth(true);
         void fetch('/api/auth/staging-login',{cache:'no-store'}).then(x=>x.json()).then((v:unknown)=>{
-          const auth=v as {authMode?:string};setAuthMode(auth?.authMode==='individual'?'individual':'shared');
+          const auth=v as {authMode?:string};if(!signal?.aborted&&generation===listGeneration.current)setAuthMode(auth?.authMode==='individual'?'individual':'shared');
         }).catch(()=>{});
        }
        throw Error(data[failed]?.error||'CRM indisponível.');
       }
-      if(data.some((p,i)=>!p.pageInfo||!Array.isArray(i===0?p.leads:i===1?p.opportunities:p.clients)))
-       throw Error('Contrato de paginação do CRM inválido.');
-      if(!signal?.aborted){
+      validateCrmPages(data,[leadPage,opportunityPage,clientPage]);
+      if(!signal?.aborted&&generation===listGeneration.current){
        setNeedsAuth(false);
        setSnapshot({leads:data[0].leads,opportunities:data[1].opportunities,clients:data[2].clients,
         totals:data[0].totals,limits:data[0].limits});
        setPages({leads:data[0].pageInfo,opportunities:data[1].pageInfo,clients:data[2].pageInfo});
       }
-    }catch(e){if(!signal?.aborted)setError(e instanceof Error?e.message:'Consulta CRM indisponível.');}
-    finally{if(!signal?.aborted)setLoading(false);}
+    }catch(e){if(!signal?.aborted&&generation===listGeneration.current)setError(e instanceof Error?e.message:'Consulta CRM indisponível.');}
+    finally{if(!signal?.aborted&&generation===listGeneration.current)setLoading(false);}
   },[leadPage,opportunityPage,clientPage,query,leadStatus,opportunityStage,sortMode,clientQuery]);
   useEffect(()=>{
    const controller=new AbortController();
+   listRequest.current=controller;
    const timer=window.setTimeout(()=>{void load(controller.signal);},250);
    return ()=>{window.clearTimeout(timer);controller.abort();};
   },[load]);
@@ -263,8 +286,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
   const currentPage=pages?.[tab];
   const clientPager=<div role="group" aria-label="Páginas de clientes">
    <span>{pages?.clients.total??0} cliente(s) · página {clientPage}</span>
-   <button type="button" className="secondary" disabled={clientPage<=1||loading} onClick={()=>setClientPage(p=>Math.max(1,p-1))}>Anteriores</button>
-   <button type="button" className="secondary" disabled={!pages?.clients.hasMore||loading} onClick={()=>setClientPage(p=>p+1)}>Mais clientes</button>
+   <button type="button" className="secondary" disabled={clientPage<=1||loading} onClick={()=>{invalidateList();setClientPage(p=>Math.max(1,p-1))}}>Anteriores</button>
+   <button type="button" className="secondary" disabled={!pages?.clients.hasMore||loading} onClick={()=>{invalidateList();setClientPage(p=>p+1)}}>Mais clientes</button>
   </div>;
   const asLead=(op:Opportunity):Lead=>({
    id:op.leadId,contactName:op.leadContactName,companyName:op.leadCompanyName,
@@ -315,15 +338,15 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
           onClick={()=>setTab('opportunities')}>Oportunidades <span>{snapshot?.totals.opportunities??'—'}</span></button>
       </div>
       <label className="cisne-crm-search"><Search size={16}/><input aria-label="Buscar registros comerciais"
-        placeholder="Buscar por nome ou empresa..." value={query} onChange={e=>{setQuery(e.target.value);setLeadPage(1);setOpportunityPage(1);}}/></label>
+        placeholder="Buscar por nome ou empresa..." value={query} onChange={e=>{invalidateList();setQuery(e.target.value);setLeadPage(1);setOpportunityPage(1);}}/></label>
       <label className="cisne-crm-filter">Estado
         <select aria-label="Filtrar por estado" value={tab==='leads'?leadStatus:opportunityStage}
-          onChange={e=>{if(tab==='leads'){setLeadStatus(e.target.value as typeof leadStatus);setLeadPage(1);}else{setOpportunityStage(e.target.value as typeof opportunityStage);setOpportunityPage(1);}}}>
+          onChange={e=>{invalidateList();if(tab==='leads'){setLeadStatus(e.target.value as typeof leadStatus);setLeadPage(1);}else{setOpportunityStage(e.target.value as typeof opportunityStage);setOpportunityPage(1);}}}>
           {tab==='leads'?<><option value="all">Todos</option><option value="new">Novo</option><option value="qualified">Qualificado</option><option value="disqualified">Descartado</option></>:<><option value="all">Todas as etapas</option>{stages.map(stage=><option key={stage} value={stage}>{stageLabel[stage]}</option>)}</>}
         </select>
       </label>
       <label className="cisne-crm-filter">Ordenar
-        <select aria-label="Ordenar registros" value={sortMode} onChange={e=>{setSortMode(e.target.value as typeof sortMode);setLeadPage(1);setOpportunityPage(1);}}>
+        <select aria-label="Ordenar registros" value={sortMode} onChange={e=>{invalidateList();setSortMode(e.target.value as typeof sortMode);setLeadPage(1);setOpportunityPage(1);}}>
           <option value="recent">Mais recentes</option><option value="value">{tab==='leads'?'Empresa (A–Z)':'Maior valor'}</option>
         </select>
       </label>
@@ -387,8 +410,8 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
 
     {snapshot&&currentPage&&<nav aria-label="Paginação comercial" className="cisne-crm-toolbar">
      <span role="status">Página {selectedPage} de {Math.max(1,Math.ceil(currentPage.total/currentPage.pageSize))} · {currentPage.total} registros</span>
-     <button className="secondary" type="button" disabled={selectedPage<=1||loading} onClick={()=>setSelectedPage(p=>Math.max(1,p-1))}>Anterior</button>
-     <button className="secondary" type="button" disabled={!currentPage.hasMore||loading} onClick={()=>setSelectedPage(p=>p+1)}>Próxima</button>
+     <button className="secondary" type="button" disabled={selectedPage<=1||loading} onClick={()=>{invalidateList();setSelectedPage(p=>Math.max(1,p-1))}}>Anterior</button>
+     <button className="secondary" type="button" disabled={!currentPage.hasMore||loading} onClick={()=>{invalidateList();setSelectedPage(p=>p+1)}}>Próxima</button>
     </nav>}
     <footer className="cisne-crm-footer">
       <span><Users size={15}/> O CRM utiliza o mesmo proprietário e o PostgreSQL do Field.</span>
@@ -436,7 +459,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
           <label>Resultado<select name="outcome" defaultValue="qualified">
             <option value="qualified">Qualificado</option><option value="disqualified">Descartado</option>
           </select></label>
-          <label>Pesquisar cliente ERP<input aria-label="Pesquisar clientes para qualificação" value={clientQuery} onChange={e=>{setClientQuery(e.target.value);setClientPage(1);}}/></label>
+          <label>Pesquisar cliente ERP<input aria-label="Pesquisar clientes para qualificação" value={clientQuery} onChange={e=>{invalidateList();setClientQuery(e.target.value);setClientPage(1);}}/></label>
            <label>Vincular a cliente existente (opcional)<select value={qualifyClient} onChange={e=>setQualifyClient(e.target.value)}>
             <option value="">Ainda não vincular</option>
             {snapshot?.clients.map(c=><option key={c.id} value={c.id}>{c.legalName}</option>)}
@@ -447,7 +470,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
         </form>}
         {linkClientLead&&<form onSubmit={e=>void submitClientLink(e)}>
           <p>{linkClientLead.companyName} · {linkClientLead.contactName}</p>
-          <label>Pesquisar cliente ERP<input aria-label="Pesquisar clientes para vincular" value={clientQuery} onChange={e=>{setClientQuery(e.target.value);setClientPage(1);}}/></label>
+          <label>Pesquisar cliente ERP<input aria-label="Pesquisar clientes para vincular" value={clientQuery} onChange={e=>{invalidateList();setClientQuery(e.target.value);setClientPage(1);}}/></label>
            <label>Cliente ativo<select name="clientId" defaultValue="" required>
             <option value="" disabled>Selecione um cliente</option>
             {snapshot?.clients.map(c=><option key={c.id} value={c.id}>{c.legalName}</option>)}

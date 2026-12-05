@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
-import {POST as crmCommand} from '../../app/api/crm/route';
+import {GET as crmList,POST as crmCommand} from '../../app/api/crm/route';
+import {GET as crmOpportunity} from '../../app/api/crm/opportunities/[id]/route';
+import {GET as serviceOrderRead} from '../../app/api/orders/[id]/route';
+import {validateCrmPages} from '../../app/CRMWorkspace';
 import {POST as registerClient} from '../../app/api/clients/route';
 import {POST as proposalCommand} from '../../app/api/proposals/[id]/commands/route';
 import {POST as registerPurchaseOrder} from '../../app/api/purchase-orders/route';
@@ -15,7 +18,7 @@ if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
   throw new Error('CRM-to-service-order integration requires NODE_ENV=test and disposable PostgreSQL');
 
 const db=new Pool({connectionString:process.env.DATABASE_URL,max:4});
-const owner=randomUUID(),leadId=randomUUID(),opportunityId=randomUUID(),unlinkedLeadId=randomUUID(),unlinkedOpportunityId=randomUUID();
+const owner=randomUUID(),outsider=randomUUID(),leadId=randomUUID(),opportunityId=randomUUID(),unlinkedLeadId=randomUUID(),unlinkedOpportunityId=randomUUID();
 const clientId=randomUUID(),proposalId=randomUUID(),purchaseOrderId=randomUUID();
 const contractId=randomUUID(),serviceOrderId=randomUUID();
 
@@ -141,6 +144,46 @@ test('CRM-origin proposal flows through customer PO, contract activation, and li
       (SELECT count(*)::int FROM service_orders WHERE contract_id=$2) AS service_orders`,
     [proposalId,contractId]);
   assert.deepEqual(counts.rows[0],{origin_links:1,customer_pos:1,contracts:1,service_orders:1});
+  // Replay the same real PostgreSQL documents through the actual CRM UI's three independent page contracts.
+  const list=(who:string,view:string)=>crmList(setTestIdentity(new Request(
+   'http://localhost/api/crm?'+new URLSearchParams({view,page:'1',pageSize:'25'})),who));
+  const reads=await Promise.all(['leads','opportunities','clients'].map(view=>list(owner,view)));
+  assert.deepEqual(reads.map(response=>response.status),[200,200,200]);
+  const pages=await Promise.all(reads.map(response=>response.json())) as Parameters<typeof validateCrmPages>[0];
+  assert.doesNotThrow(()=>validateCrmPages(pages,[1,1,1]),
+   'CRM worklist must consume complete pages from the same authorized real PostgreSQL source');
+  assert.ok(pages[0].leads.some(lead=>lead.id===leadId&&lead.clientId===clientId));
+  assert.ok(pages[1].opportunities.some(opp=>opp.id===opportunityId&&opp.proposalId===proposalId));
+  assert.ok(pages[2].clients.some(client=>client.id===clientId));
+  const opportunityRequest=(who:string)=>crmOpportunity(setTestIdentity(new Request(
+   'http://localhost/api/crm/opportunities/'+opportunityId),who),params(opportunityId));
+  const projection=await opportunityRequest(owner);
+  assert.equal(projection.status,200);
+  const detail=await projection.json() as {projection:{id:string;leadId:string;client:{id:string}|null;
+   proposal:{id:string;status:string;total:string}|null;history:Array<{action:string}>}};
+  assert.equal(detail.projection.id,opportunityId);
+  assert.equal(detail.projection.leadId,leadId);
+  assert.equal(detail.projection.client?.id,clientId);
+  assert.equal(detail.projection.proposal?.id,proposalId);
+  assert.equal(detail.projection.proposal?.status,'accepted');
+  assert.equal(detail.projection.proposal?.total,'12505000');
+  assert.ok(detail.projection.history.length>0,'opportunity must retain persisted command history');
+  const osRead=await serviceOrderRead(setTestIdentity(new Request(
+   'http://localhost/api/orders/'+serviceOrderId),owner),params(serviceOrderId));
+  assert.equal(osRead.status,200,'the linked OS must be navigable as a real owner-scoped object');
+  assert.equal((await opportunityRequest(outsider)).status,404,
+   'foreign user may not read CRM opportunity documents even knowing their UUID');
+  assert.equal((await serviceOrderRead(setTestIdentity(new Request(
+   'http://localhost/api/orders/'+serviceOrderId),outsider),params(serviceOrderId))).status,404,
+   'foreign user may not access downstream OS through a commercial document ID');
+  const foreignLists=await Promise.all(['leads','opportunities','clients'].map(view=>list(outsider,view)));
+  assert.deepEqual(foreignLists.map(response=>response.status),[200,200,200]);
+  const foreignPages=await Promise.all(foreignLists.map(response=>response.json())) as Parameters<typeof validateCrmPages>[0];
+  assert.doesNotThrow(()=>validateCrmPages(foreignPages,[1,1,1]));
+  assert.equal(foreignPages[0].leads.length,0);
+  assert.equal(foreignPages[1].opportunities.length,0);
+  assert.equal(foreignPages[2].clients.length,0);
+  console.log('CISNE_S24_CRM_CLIENT_PO_CONTRACT_OS_DOCUMENT_LINEAGE_AND_AUTHORIZED_UI_PAGES_PG_PASS');
 });
 
 test('a qualified CRM lead without a client can be linked later without stranding its opportunity',async()=>{

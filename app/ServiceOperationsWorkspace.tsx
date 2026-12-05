@@ -11,6 +11,10 @@ type Order={id:string;title:string;client:string;category:string;description:str
 
 const statusLabel:Record<string,string>={DRAFT:'Rascunho',PREPARED:'Preparada',IN_PROGRESS:'Em execução',COMPLETED:'Concluída',CANCELLED:'Cancelada'};
 
+/** Keep the selected OS only while it belongs to the new server-authorized page. */
+export function retainServiceOrderSelection(current:string,authorized:ReadonlyArray<{id:string}>):string{
+ return current&&authorized.some(order=>order.id===current)?current:(authorized[0]?.id??'');
+}
 function ServiceOperationsWorkspaceView({onCreate,onOpen}:{onCreate:()=>void;onOpen:(id:string)=>void}){
  const [orders,setOrders]=useState<Order[]>([]),[selectedId,setSelectedId]=useState(''),[query,setQuery]=useState(''),[view,setView]=useState('Todas as ordens'),[category,setCategory]=useState('Todas as atividades'),[sort,setSort]=useState('createdAt.desc'),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [page,setPage]=useState(1),[pageInfo,setPageInfo]=useState<{page:number;limit:number;total:number;hasMore:boolean}|null>(null);
@@ -19,7 +23,7 @@ function ServiceOperationsWorkspaceView({onCreate,onOpen}:{onCreate:()=>void;onO
   listRequest.current?.abort();
   const controller=new AbortController();
   listRequest.current=controller;
-  setLoading(true);setError('');setOrders([]);setPageInfo(null);setSelectedId('');
+  setLoading(true);setError('');setOrders([]);setPageInfo(null);
   try{
    const r=await fetch('/api/orders?'+new URLSearchParams({
     q:query,page:String(page),pageSize:'50',sort,view,category,
@@ -29,7 +33,7 @@ function ServiceOperationsWorkspaceView({onCreate,onOpen}:{onCreate:()=>void;onO
    if(!Array.isArray(d.orders)||!d.pageInfo||typeof d.pageInfo.hasMore!=='boolean'||
     !Number.isSafeInteger(d.pageInfo.total)||d.pageInfo.total<0)throw Error('Consulta de OS devolveu página inválida.');
    setOrders(d.orders);setPageInfo(d.pageInfo);
-   setSelectedId(current=>current&&d.orders!.some(o=>o.id===current)?current:(d.orders![0]?.id??''));
+   setSelectedId(current=>retainServiceOrderSelection(current,d.orders!));
   }catch(e){if(!controller.signal.aborted){setError(e instanceof Error?e.message:'Ordens indisponíveis.');setOrders([]);setSelectedId('');setPageInfo(null);}}
   finally{if(!controller.signal.aborted)setLoading(false);}
  },[query,view,category,sort,page]);
