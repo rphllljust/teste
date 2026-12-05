@@ -11,7 +11,7 @@ type Source={id:string;orderId:string;status:string};
 type Journal={id:string;sourceReference:string;effectiveDate:string;status:string;debitScaled:string;creditScaled:string};
 type Page<T>={items:T[];pageInfo:{total?:number;hasMore:boolean}};
 const money=(s:string)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(s)/10000);
-export default function CostCenterOperationsPanel({onOpenOrder}:{onOpenOrder?:(id:string)=>void}){
+export default function CostCenterOperationsPanel({onOpenOrder,onChange}:{onOpenOrder?:(id:string)=>void;onChange?:()=>void}){
  const {run}=useEnterpriseCommand();
  const [centerPage,setCenterPage]=useState(1),[costPage,setCostPage]=useState(1),[revision,setRevision]=useState(0);
  const [centers,setCenters]=useState<Page<Center>|null>(null),[costs,setCosts]=useState<Page<Cost>|null>(null);
@@ -42,7 +42,7 @@ export default function CostCenterOperationsPanel({onOpenOrder}:{onOpenOrder?:(i
    const result=await run<{ok?:boolean}>(url,body);
    if(!result.ok)throw Error('Transação não confirmada.');
    setNotice('Transação confirmada, com vínculo documental e histórico persistidos.');
-   setRevision(v=>v+1);return true;
+   setRevision(v=>v+1);onChange?.();return true;
   }catch(e){setError(e instanceof Error?e.message:'Transação recusada.');return false;}
   finally{setBusy(false);}
  };

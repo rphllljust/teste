@@ -2751,7 +2751,7 @@ function HomeView() {
             <LedgerWorkspace onNavigate={name=>navigate(name)}
               initialAccountId={ledgerDrilldown?.id} initialFrom={ledgerDrilldown?.from} initialTo={ledgerDrilldown?.to} />
           ) : page === "Contabilidade" ? (
-            <AccountingWorkspace />
+            <AccountingWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Fiscal e tributos" ? (
             <FiscalWorkspace />
           ) : page === "Fechamentos" ? (
