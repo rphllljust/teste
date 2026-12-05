@@ -16,14 +16,16 @@ test('every real module, not only Visão operacional, has the same HTML referenc
  assert.match(app,/<CisneReferenceDomainFrame page=\{page\}/);
  assert.match(app,/<\/CisneReferenceDomainFrame>/);
  assert.match(frame,/page==='Visão operacional'/);
- assert.match(frame,/className="cisne-reference-domain-header hd"/);
+ assert.doesNotMatch(frame,/cisne-reference-domain-header|<h1>|<h2>/,
+  'O clone não pode desenhar título duplicado em cada módulo');
  assert.doesNotMatch(frame,/<nav className="cisne-reference-domain-tabs tabs"/,
   'O clone não deve duplicar as abas existentes dos módulos');
  assert.match(app,/<EnterpriseSidebar groups=\{modules\}/,
   'A navegação real permanece no menu lateral ERP');
  assert.match(frame,/className="cisne-reference-domain-workarea"/);
  assert.match(frame,/\{children\}/);
- assert.match(frame,/moduleGroups\.find/);
+ assert.match(app,/<EnterpriseGlobalDomainNav currentPage=\{page\}/,
+  'A navegação original continua funcional e única');
  assert.match(frame,/onClick=\{\(\)=>navigate\('Visão operacional'\)\}/,
   'O retorno à visão operacional deve continuar funcional');
  assert.match(catalog,/moduleGroups:/);
@@ -49,7 +51,12 @@ test('real workspaces and actions are not replaced with HTML fixtures',()=>{
 test('new frame visual CSS is valid and is loaded last, with responsive and accessibility support',()=>{
  assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);
  assert.match(layout,/import "\.\/components\/enterprise\/cisne-reference-all-modules\.css";\s*import "\.\/components\/enterprise\/cisne-reference-domain-frame\.css";/);
- assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-header\.hd/);
+ assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-workarea \.enterprise-page-header-copy/,
+  'Os títulos originais dos workspaces precisam permanecer visíveis');
+ assert.doesNotMatch(css,/> \.enterprise-page-header-copy \{display:none;\}/,
+  'O CSS não pode ocultar o cabeçalho real do módulo');
+ assert.match(css,/#cisne-reference-domain \.cisne-crm > \.cisne-crm-heading > div:first-child \{\s*display:block;/,
+  'O título do CRM deve permanecer visível');
  assert.match(css,/#cisne-reference-domain \.cisne-reference-domain-workarea/,
   'O CSS deve cobrir a área de conteúdo sem barra duplicada');
  assert.doesNotMatch(css,/cisne-reference-domain-tabs/,
