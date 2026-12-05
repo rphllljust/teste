@@ -8,8 +8,6 @@ const create=z.object({action:z.literal('createEngagement'),key:uuid,
  engagement:z.object({id:uuid,opportunityId:uuid,kind:z.enum(['call','meeting','email','task']),
  subject:z.string().trim().min(3).max(200),detail:z.string().trim().max(3000).default(''),
  dueAt:z.string().datetime({offset:true}).nullable()}).strict()}).strict();
-const finish=z.object({action:z.enum(['completeEngagement','cancelEngagement']),key:uuid,
- engagementId:uuid,expectedVersion:version}).strict();
 const forecast=z.object({action:z.literal('setForecast'),key:uuid,opportunityId:uuid,
  expectedVersion:z.number().int().min(0),probabilityBps:z.number().int().min(0).max(10000),
  expectedCloseOn:z.string().refine(validDate)}).strict();
@@ -42,8 +40,8 @@ export async function GET(request:Request){
     FROM crm_opportunities o LEFT JOIN crm_forecast_settings f ON f.opportunity_id=o.id AND f.owner_id=o.owner_id
     WHERE o.owner_id=? ${p.data.opportunityId?'AND o.id=?':''} ORDER BY o.created_at DESC,o.id DESC LIMIT 100`).bind(...bind),
   ]);
-  const total=Number((count[0]?.results[0] as {total?:number})?.total??0);
-  return respond({items:engagements[0]?.results??[],forecasts:forecasts[0]?.results??[],
+  const total=Number((count.results[0] as {total?:number})?.total??0);
+  return respond({items:engagements.results,forecasts:forecasts.results,
    pageInfo:{page:p.data.page,pageSize:25,total,hasMore:p.data.page*25<total},
    forecastDisclosure:'Probabilidade não cadastrada permanece NULL, nunca presumida.'},ctx);
  }catch(e){return failure(e,ctx);}
