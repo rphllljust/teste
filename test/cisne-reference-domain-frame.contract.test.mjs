@@ -26,8 +26,10 @@ test('every real module, not only Visão operacional, has the same HTML referenc
  assert.match(frame,/\{children\}/);
  assert.match(app,/<EnterpriseGlobalDomainNav currentPage=\{page\}/,
   'A navegação original continua funcional e única');
- assert.match(frame,/onClick=\{\(\)=>navigate\('Visão operacional'\)\}/,
-  'O retorno à visão operacional deve continuar funcional');
+ assert.doesNotMatch(frame,/cisne-reference-domain-bottom|Voltar à visão operacional/,
+  'O clone não deve duplicar rodapé e navegação do sistema');
+ assert.match(app,/<EnterpriseGlobalDomainNav currentPage=\{page\}/,
+  'A navegação original deve continuar acessível');
  assert.match(catalog,/moduleGroups:/);
  assert.match(layout,/import "\.\/components\/enterprise\/cisne-reference-domain-frame\.css"/);
 });
@@ -61,6 +63,8 @@ test('new frame visual CSS is valid and is loaded last, with responsive and acce
   'O CSS deve cobrir a área de conteúdo sem barra duplicada');
  assert.doesNotMatch(css,/cisne-reference-domain-tabs/,
   'Nenhuma regra visual órfã pode manter a faixa redundante');
+ assert.doesNotMatch(css,/cisne-reference-domain-bottom/,
+  'Nenhuma regra órfã pode manter a barra inferior redundante');
  assert.doesNotMatch(referenceCss,/\.cisne-enterprise-global-domains\s*\{\s*display\s*:\s*none\s*;?/,
   'A barra azul global não pode estar escondida');
  assert.match(enterpriseBand,/\.cisne-enterprise-global-domains\{display:flex/,
