@@ -1,7 +1,8 @@
 'use client';
-import {useCallback,useEffect,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {formatServiceCentsBRL} from '../lib/domain/service-money.mjs';
 import {readApiJson} from '../lib/api/client-response';
+import {verifyServiceNeedFinancialReceipt} from '../lib/ui/service-need-financial-receipt';
 
 type Snapshot={
  pricingMode:string;baseSaleCents:string;approvedAdditionalSaleCents:string;
@@ -36,6 +37,8 @@ export default function ServiceNeedsMeasurementPanel({tenantId,needId,onRefresh}
  const [dueDate,setDueDate]=useState('');
  const [receiptAmount,setReceiptAmount]=useState(''),[receiptReference,setReceiptReference]=useState('');
  const [receiptDate,setReceiptDate]=useState(()=>new Date().toISOString().slice(0,10));
+ const attempts=useRef(new Map<string,{commandKey:string;id:string}>());
+ const inFlight=useRef(false);
  const refresh=useCallback(()=>{setReload(v=>v+1);onRefresh();},[onRefresh]);
  useEffect(()=>{
   const ac=new AbortController();
@@ -50,15 +53,25 @@ export default function ServiceNeedsMeasurementPanel({tenantId,needId,onRefresh}
    }).catch(e=>{if(!ac.signal.aborted){setData(null);setError(e instanceof Error?e.message:'Consulta indisponível.');}});
   return()=>ac.abort();
  },[tenantId,needId,reload]);
- async function command(url:string,payload:object,success:string){
+ async function command(url:string,payload:Record<string,unknown>,success:string){
+  if(inFlight.current)return;
+  inFlight.current=true;
+  // A retry after a timeout must replay the SAME original command and key.
+  const normalized={...payload,commandKey:'<stable>',...(payload.action==='prepare'?{id:'<stable>'}:{})};
+  const signature=JSON.stringify({url,payload:normalized});
+  let attempt=attempts.current.get(signature);
+  if(!attempt){attempt={commandKey:crypto.randomUUID(),id:crypto.randomUUID()};attempts.current.set(signature,attempt);}
+  const body={...payload,commandKey:attempt.commandKey,...(payload.action==='prepare'?{id:attempt.id}:{})};
   setPending(true);setError('');setNotice('');
   try{
-   const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-   const d=await r.json() as {error?:string};
-   if(!r.ok)throw Error(d.error??'Transição financeira recusada.');
+   const r=await fetch(url,{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const receipt=await readApiJson<unknown>(r,'Transição financeira não confirmada.');
+   verifyServiceNeedFinancialReceipt(url,body,receipt);
+   attempts.current.delete(signature);
    setNotice(success);refresh();
-  }catch(e){setError(e instanceof Error?e.message:'Falha ao processar o comando.');}
-  finally{setPending(false);}
+  }catch(e){setError(e instanceof Error?e.message:'Transição não confirmada. Consulte o histórico antes de reenviar.');}
+  finally{inFlight.current=false;setPending(false);}
  }
  function prepare(e:FormEvent<HTMLFormElement>){
   e.preventDefault();const amountCents=cents(amount);
@@ -108,7 +121,7 @@ export default function ServiceNeedsMeasurementPanel({tenantId,needId,onRefresh}
     <label>Justificativa da aprovação<input required minLength={3} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}
      placeholder="Relatório e valor conferidos contra autorização comercial"/></label>
     <button type="button" disabled={pending||reason.trim().length<3} className="primary" onClick={()=>void command(base(tenantId,needId),{
-     action:'approve',measurementId:current.measurementId,commandKey:crypto.randomUUID(),expectedVersion:1,reason:reason.trim(),
+     action:'approve',measurementId:current.measurementId,commandKey:crypto.randomUUID(),expectedVersion:current.version,reason:reason.trim(),
     },'Medição aprovada. Faturamento requer comando específico.')}>Aprovar medição (segundo controlador)</button>
    </div>}
    {current.approvedByActorId&&<p>Aprovada por {current.approvedByActorId} · {current.approvalReason} · {current.approvedAt}</p>}
