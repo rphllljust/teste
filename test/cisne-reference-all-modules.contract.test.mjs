@@ -59,5 +59,5 @@ test('reference stylesheet has balanced declarations and preserves layout varian
  assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
  assert.match(css,/grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
  assert.match(css,/\.cisne-reference-main :is\(\.primary,\.secondary,\.enterprise-button,\.btn\)/);
- assert.match(css,/\.cisne-reference-main :is\(\.tabs,\.cisne-crm-tabs/);
+ assert.match(css,/\.cisne-reference-main :is\(\s*\.tabs,\.cisne-crm-tabs/);
 });
