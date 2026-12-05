@@ -70,7 +70,7 @@ export default function EnterpriseProcessJourneyInspector({orderId,revision,navi
     <div className="cisne-integrated-stage-actions">
      {stage.key==='order'?
       <button type="button" onClick={()=>onOpenOrder(orderId)}>Abrir OS <ArrowRight size={13}/></button>:
-      <button type="button" onClick={()=>navigate(stage.module,orderId)}>Abrir {stage.module} <ArrowRight size={13}/></button>}
+      <button type="button" onClick={()=>navigate(stage.module,['Execução','Medições','Faturamento','Financeiro'].includes(stage.module)?orderId:undefined)}>Abrir {stage.module} <ArrowRight size={13}/></button>}
      <button type="button" onClick={()=>onDossier(orderId)}>Dossiê desta OS <ArrowRight size={13}/></button>
     </div>
    </div>}
