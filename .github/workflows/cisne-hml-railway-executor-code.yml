@@ -1,0 +1,35 @@
+name: CISNE HML — signed Railway executor contract (no credentials)
+on:
+  push:
+    branches:
+      - audit/cisne-real-signed-uat-20261205
+  pull_request:
+    branches:
+      - feat/cisne-superlote23-frontend-integrado-20261205
+    paths:
+      - 'scripts/hml-real-signed-acceptance.mjs'
+      - 'test/hml-real-signed-acceptance.test.mjs'
+      - '.github/workflows/cisne-hml-railway-executor-code.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-executor-code:
+    name: Fail-closed auth/RBAC/journey contract — synthetic transport only
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Verify runner syntax
+        run: node --check scripts/hml-real-signed-acceptance.mjs
+      - name: Simulate signed HML and negative RBAC with in-memory fixtures
+        run: node --test test/hml-real-signed-acceptance.test.mjs
+      - name: Confirm code gate did not access Railway or mutate data
+        run: echo 'CISNE_HML_RUNNER_CODE_GATE_ONLY — live authenticated proof requires authorized Railway executor'

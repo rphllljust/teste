@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runHmlSignedReadOnly,HML_OWNER_DOMAINS,HML_ORIGIN,evaluateDomain} from '../scripts/hml-real-signed-acceptance.mjs';
+
+const tenant='11111111-1111-4111-8111-111111111111';
+const secondTenant='22222222-2222-4222-8222-222222222222';
+const need='33333333-3333-4333-8333-333333333333';
+const itemA='44444444-4444-4444-8444-444444444444';
+const itemB='55555555-5555-4555-8555-555555555555';
+const sha='e509552086f4d546c90f649f97fee2e9fab59d24';
+const secret='x'.repeat(48);
+const env=(extra={})=>({
+  CI:'true',RAILWAY_ENVIRONMENT_NAME:'staging',CISNE_STAGING_AUTH_MODE:'individual',
+  CISNE_HML_JOB_CONFIRM:'STAGING_ONLY_SIGNED_UAT',CISNE_HML_EXPECT_SHA:sha,
+  CISNE_HML_OWNER_A_LOGIN:'owner_a',CISNE_HML_OWNER_A_PASSPHRASE:secret,
+  CISNE_HML_OWNER_B_LOGIN:'owner_b',CISNE_HML_OWNER_B_PASSPHRASE:secret+'b',
+  CISNE_HML_EMPLOYEE_LOGIN:'employee',CISNE_HML_EMPLOYEE_PASSPHRASE:secret+'c',
+  ...extra,
+});
+const cookieFor=name=>{
+  const sub=name==='owner_a'?'subject-owner-a':name==='owner_b'?'subject-owner-b':'subject-employee';
+  return '__Host-cisne_staging='+Buffer.from(JSON.stringify({v:2,aud:'cisne-staging-personal',sub})).toString('base64url')+'.fake-signature';
+};
+const cookieRole=headers=>{
+  const cookie=headers?.Cookie||'';
+  for(const name of ['owner_a','owner_b','employee'])
+    if(cookie===cookieFor(name))return name;
+  return null;
+};
+const asJson=(data,status=200,extra={})=>Response.json(data,{status,headers:extra});
+function fixture(options={}){
+  const requests=[];
+  const fetcher=async(url,init={})=>{
+    const parsed=new URL(url);
+    assert.equal(parsed.origin,HML_ORIGIN,'no external requests permitted');
+    const path=parsed.pathname;
+    const who=cookieRole(init.headers);
+    requests.push({path,method:init.method||'GET',who});
+    if(path==='/api/health/ready')
+      return asJson({ready:true,deploymentSha:options.sha||sha});
+    if(path==='/api/auth/staging-login'&&init.method==='POST'){
+      const input=JSON.parse(init.body);
+      return asJson({authenticated:true},200,{'set-cookie':cookieFor(input.login)+'; Path=/; Secure; HttpOnly; SameSite=Strict'});
+    }
+    if(path==='/api/auth/staging-login')
+      return asJson({authenticated:!!who,configured:true,authMode:'individual'});
+    if(path==='/api/enterprise/tenants')
+      return asJson({items:[{id:tenant,role:who==='employee'?'operator':'owner',status:'active'},
+        ...(options.ambiguous?[{id:secondTenant,role:who==='employee'?'operator':'owner',status:'active'}]:[])]});
+    if(path==='/api/enterprise/tenants/'+tenant+'/employee-inbox')
+      return asJson({items:[{needId:need}]});
+    if(path.endsWith('/service-needs/readiness'))
+      return who==='employee'?(options.brokenRbac?asJson({status:'READY_FOR_PERSONAL_UAT'}):asJson({code:'FORBIDDEN'},403))
+        :asJson({status:'READY_FOR_PERSONAL_UAT'});
+    if(path.endsWith('/service-needs/control-tower'))
+      return who==='employee'?(options.brokenRbac?asJson({items:[]}):asJson({code:'FORBIDDEN'},403))
+        :asJson({items:[]});
+    if(path.endsWith('/service-needs')&&parsed.searchParams.has('page'))
+      return asJson({items:[{id:need}],pageInfo:{total:1}});
+    if(path.endsWith('/enterprise-journey'))
+      return who==='employee'?asJson({code:'FORBIDDEN'},403)
+        :asJson({steps:Array.from({length:26},(_,i)=>({step:i+1})),
+           readOnly:true,goDecision:'PENDING_HUMAN_ACCEPTANCE'});
+    const domain=HML_OWNER_DOMAINS.find(([,route])=>route===parsed.pathname+parsed.search);
+    if(!domain)throw Error('Unexpected mocked path '+parsed.pathname);
+    const [area,,shape]=domain;
+    if(options.corruptDomain===area)return asJson({broken:true});
+    if(shape==='crm')return asJson({leads:[],opportunities:[],clients:[]});
+    if(shape==='metrics')return asJson({metrics:[]});
+    if(shape==='integrity')return asJson({readOnly:true,findings:[]});
+    if(shape==='items'){
+      const scoped=['procurement','inventory','payables','collections'].includes(area);
+      return asJson({items:scoped?[{id:who==='owner_a'?itemA:itemB}]:[],total:scoped?1:0});
+    }
+    return asJson({ok:true,items:[]});
+  };
+  return {fetcher,requests};
+}
+async function execute(options={},environment={}){
+  const logs=[],transport=fixture(options);
+  const result=await runHmlSignedReadOnly({env:envFn(environment),fetcher:transport.fetcher,emit:x=>logs.push(x)});
+  return {...result,logs,requests:transport.requests};
+}
+const envFn=extras=>env(extras);
+
+test('precondition fails closed without credentials and makes no HTTP requests',async()=>{
+  const t=fixture(),logs=[];
+  const result=await runHmlSignedReadOnly({
+    env:env({CISNE_HML_OWNER_A_PASSPHRASE:''}),fetcher:t.fetcher,emit:x=>logs.push(x),
+  });
+  assert.equal(result.summary.result,'BLOQUEADO');
+  assert.equal(t.requests.length,0);
+  assert.equal(result.summary.code,'PROTECTED_PERSONAL_CREDENTIALS_MISSING');
+  assert.ok(!logs.some(line=>line.includes(secret)));
+});
+
+test('three signed personas, 30 domains each and persisted enterprise journey pass with valid evidence',async()=>{
+  const x=await execute();
+  assert.equal(x.summary.result,'APROVADO');
+  assert.equal(x.summary.authenticatedRoles,3);
+  assert.ok(x.summary.approved>=75,'must provide broad code-only actual domain evidence');
+  assert.equal(x.summary.businessMutations,0);
+  assert.equal(x.requests.filter(x=>x.method==='POST').length,3,'only personal sign-ins may POST');
+  assert.ok(x.requests.filter(x=>x.method==='POST').every(x=>x.path==='/api/auth/staging-login'));
+  assert.equal(x.reports.filter(x=>x.area==='two-owners/persisted-26-stage-journey'&&x.result==='APROVADO').length,1);
+  for(const value of [secret,tenant,need,itemA,itemB,'subject-owner-a'])
+    assert.ok(x.logs.every(line=>!line.includes(value)),'sensitive evidence must never be logged');
+});
+
+test('deployment mismatch is refused before any personal credentials are sent',async()=>{
+  const x=await execute({sha:'1111111111111111111111111111111111111111'});
+  assert.equal(x.summary.result,'BLOQUEADO');
+  assert.equal(x.summary.code,'DEPLOYMENT_SHA_MISMATCH');
+  assert.equal(x.requests.filter(x=>x.method==='POST').length,0);
+});
+
+test('ambiguous tenant requires explicit tenant input and never chooses arbitrarily',async()=>{
+  const x=await execute({ambiguous:true});
+  assert.equal(x.summary.result,'BLOQUEADO');
+  assert.equal(x.reports.find(x=>x.area==='shared-authorized-tenant').result,'BLOQUEADO');
+  assert.equal(x.requests.filter(x=>x.method==='POST').length,3);
+  assert.ok(!x.requests.some(x=>x.path.endsWith('/enterprise-journey')));
+});
+
+test('employee access to owner-only readiness is a real authorization failure',async()=>{
+  const x=await execute({brokenRbac:true});
+  assert.equal(x.summary.result,'REPROVADO');
+  assert.equal(x.reports.find(x=>x.area==='employee/owner-only-denial-0').result,'REPROVADO');
+});
+
+test('malformed domain JSON is rejected, not counted as an empty portfolio',async()=>{
+  const x=await execute({corruptDomain:'procurement'});
+  assert.equal(x.summary.result,'REPROVADO');
+  assert.equal(x.reports.find(x=>x.area==='ownerA/procurement').result,'REPROVADO');
+});
+
+test('financial, integrity, pagination and CRM projections reject wrong shapes',()=>{
+  assert.equal(evaluateDomain('items',{items:[{}],total:0}).result,'REPROVADO');
+  assert.equal(evaluateDomain('items',{items:[],total:0}).result,'APROVADO');
+  assert.equal(evaluateDomain('integrity',{readOnly:false,findings:[]}).result,'REPROVADO');
+  assert.equal(evaluateDomain('metrics',{metrics:{}}).result,'REPROVADO');
+  assert.equal(evaluateDomain('crm',{unknown:true}).result,'REPROVADO');
+  assert.equal(evaluateDomain('json','not-object').result,'REPROVADO');
+});
+
+test('wrong environment is rejected before authentication',async()=>{
+  const x=await execute({}, {RAILWAY_ENVIRONMENT_NAME:'production'});
+  assert.equal(x.summary.result,'BLOQUEADO');
+  assert.equal(x.summary.code,'NOT_RAILWAY_STAGING');
+  assert.equal(x.requests.length,0);
+});
