@@ -31,7 +31,7 @@ const data=(reference:string,title:string,dependsOnId:string|null=null)=>({
  responsibleProfessionalId:worker,dependsOnId,
 });
 const create=(packageId:string,record:ReturnType<typeof data>)=>({
- action:'create',key:randomUUID(),packageId,data:record
+ action:'create' as const,key:randomUUID(),packageId,data:record
 });
 const step=(packageId:string,action:string,expectedVersion:number,evidenceReference?:string)=>({
  action,key:randomUUID(),packageId,expectedVersion,
