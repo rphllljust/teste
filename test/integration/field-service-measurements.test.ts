@@ -67,7 +67,11 @@ test('execution is auditable and measurement creation/submission is execution-li
  const listed=await listMeasurements(setTestIdentity(new Request(`http://localhost/api/orders/${orderId}/measurements`),actor),orderParams);assert.equal(listed.status,200);const item=((await json(listed)) as unknown as {items:Array<{status:string;executionId:string;version:number;availableCommands:unknown[]}>}).items[0];assert.deepEqual({status:item.status,executionId:item.executionId,version:item.version},{status:'submitted',executionId:executionBody.resource.id,version:2});assert.equal(item.availableCommands.length,0);
  // A measured execution must remain visible in the operational audit list
  // even though it can never be voided or measured a second time.
- const evidenceHistory=await listReports('state=active&page=1&pageSize=25');
+ const defaultSelector=await listReports('state=active&page=1&pageSize=25');
+ assert.equal(defaultSelector.status,200);
+ assert.ok(!((await json(defaultSelector) as {items:Array<{id:string}>}).items)
+  .some(x=>x.id===executionBody.resource.id),'default selection excludes measured evidence');
+ const evidenceHistory=await listReports('state=active&includeMeasured=true&page=1&pageSize=25');
  assert.equal(evidenceHistory.status,200);
  const evidenceBody=await json(evidenceHistory) as {
   items:Array<{id:string;measured:boolean;measurementEligible:boolean;availableCommands:unknown[]}>;
