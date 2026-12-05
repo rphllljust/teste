@@ -1,0 +1,57 @@
+/* CISNE ERP | Tokens e composição tirados do HTML original enviado pelo usuário.
+   A camada corrige dimensões; nunca injeta informações, simulações ou mudanças de API. */
+.app[data-layout-system="tier1"]{
+ --cisne-upload-canvas:#edf1f2;--cisne-upload-surface:#fff;--cisne-upload-soft:#f6f9f9;
+ --cisne-upload-ink:#13303a;--cisne-upload-muted:#587078;--cisne-upload-line:#d8e2e5;
+ --cisne-color-canvas:#edf1f2;--cisne-color-surface:#fff;--cisne-color-text:#13303a;
+ --cisne-color-text-secondary:#587078;--cisne-color-border:#d8e2e5;
+ --cisne-color-primary:#0a7c80;--cisne-color-selected:#e0f1f0;
+ --cisne-tier1-content-gutter:28px;--cisne-tier1-content-top:26px;
+ --cisne-tier1-page-heading:28px;--cisne-tier1-row:52px;--cisne-tier1-card-radius:12px;
+ --cisne-reference-shadow:none;
+ color:#13303a;font:400 14px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif
+}
+.app[data-layout-system="tier1"]>.sidebar{background:#0d2a31!important;color:#b9cdd2}
+.app[data-layout-system="tier1"]>.main{background:#edf1f2!important}
+.app[data-layout-system="tier1"]>.main>.topbar{background:#fff!important;border-bottom:1px solid #d8e2e5!important;box-shadow:none!important;backdrop-filter:none!important}
+.app[data-layout-system="tier1"]>.main>.topbar :is(input,button){border-radius:8px}
+#cisne-reference-domain{--bg:#edf1f2!important;--sf:#fff!important;--sf2:#f6f9f9!important;--tx:#13303a!important;--mu:#587078!important;--ln:#d8e2e5!important;--ac:#0a7c80;--acd:#08666a;--acs:#e0f1f0!important;--sh:none!important}
+#cisne-reference-domain .cisne-reference-domain-workarea>.enterprise-module,#cisne-reference-domain .cisne-reference-domain-workarea>.cisne-reference-modular-workspace{margin:0!important;padding:0!important;max-width:100%;background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important}
+#cisne-reference-domain .cisne-reference-modular-workspace{display:flex;flex-direction:column;gap:18px;min-width:0}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:0 0 20px!important;margin:0!important;background:transparent!important;border:0!important;border-bottom:1px solid #d8e2e5!important;border-radius:0!important;box-shadow:none!important}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header h1{font-size:28px!important;font-weight:600!important;letter-spacing:-.5px!important;line-height:1.15;color:#13303a!important;margin:0 0 6px}
+#cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header p{font-size:14px!important;color:#587078!important;max-width:62ch}
+#cisne-reference-domain .cisne-reference-modular-workspace>.cisne-ref-inner-worklist{display:block;min-width:0;margin:0!important;padding:0!important;border:1px solid #d8e2e5!important;border-radius:12px!important;box-shadow:none!important;background:#fff!important;overflow:hidden}
+#cisne-reference-domain .cisne-reference-modular-workspace>.cisne-ref-inner-worklist>.list-title{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:62px;padding:18px 20px 12px!important;margin:0!important;background:#fff!important;border:0!important}
+#cisne-reference-domain .cisne-ref-inner-worklist>.list-title h2{font-size:15px!important;font-weight:600!important;line-height:1.3;color:#13303a!important}
+#cisne-reference-domain .cisne-ref-inner-worklist>.list-title p{color:#587078!important;font-size:12px!important;max-width:85ch}
+#cisne-reference-domain .cisne-ref-inner-worklist>.object-anchors{display:flex;gap:22px;align-items:center;overflow:auto;padding:0 20px!important;margin:0!important;min-height:41px;border-top:1px solid #d8e2e5;border-bottom:1px solid #d8e2e5;background:#fff}
+#cisne-reference-domain .cisne-ref-inner-worklist>.object-anchors a{padding:9px 0 10px!important;white-space:nowrap;font-size:13px;color:#587078!important}
+#cisne-reference-domain .cisne-ref-inner-worklist>.filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px 20px!important;margin:0!important;background:#fff!important;border:0!important;border-bottom:1px solid #d8e2e5!important;border-radius:0!important}
+#cisne-reference-domain .cisne-ref-inner-worklist>.filters :is(input,select){min-height:36px;height:36px;border:1px solid #d8e2e5;border-radius:8px!important;background:#fff;color:#13303a}
+#cisne-reference-domain .cisne-ref-inner-worklist>.filters label{font-size:12px;color:#587078}
+#cisne-reference-domain .cisne-ref-inner-worklist>.empty{min-height:110px;padding:25px 20px;border:0;border-radius:0;background:#fff;color:#587078}
+#cisne-reference-domain .cisne-ref-inner-worklist>.table-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px!important;background:#fff!important;border-top:1px solid #d8e2e5!important;color:#587078;font-size:12px}
+#cisne-reference-domain .cisne-ref-inner-worklist>.table-wrap{max-width:100%;overflow:auto;border:0}
+#cisne-reference-domain .cisne-ref-inner-worklist>.table-wrap table{border-collapse:collapse;width:100%}
+#cisne-reference-domain .cisne-ref-inner-worklist>.table-wrap th{height:36px;font-size:12px;font-weight:500;color:#587078;background:#f6f9f9;border-block:1px solid #d8e2e5;padding:9px 16px}
+#cisne-reference-domain .cisne-ref-inner-worklist>.table-wrap td{height:52px;font-size:13px;color:#13303a;background:white;border-bottom:1px solid #d8e2e5;padding:0 16px}
+#cisne-reference-domain .cisne-ref-verified-metrics,#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0!important;border:1px solid #d8e2e5!important;border-radius:12px!important;background:#fff!important;box-shadow:none!important;overflow:hidden}
+#cisne-reference-domain .cisne-ref-verified-kpi,#cisne-reference-domain .cisne-ref-metric-placeholder{display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0;padding:18px 20px;min-height:115px;border:0;border-radius:0;background:#fff}
+#cisne-reference-domain .cisne-ref-verified-kpi+.cisne-ref-verified-kpi,#cisne-reference-domain .cisne-ref-metric-placeholder+.cisne-ref-metric-placeholder{border-left:1px solid #d8e2e5}
+#cisne-reference-domain .cisne-ref-verified-kpi small,#cisne-reference-domain .cisne-ref-metric-placeholder span{font-size:13px;font-weight:400;color:#587078}
+#cisne-reference-domain .cisne-ref-verified-kpi strong,#cisne-reference-domain .cisne-ref-metric-placeholder strong{font-size:26px;font-weight:500;letter-spacing:-.7px;color:#13303a;line-height:1.2}
+#cisne-reference-domain .cisne-ref-verified-kpi span,#cisne-reference-domain .cisne-ref-metric-placeholder small{font-size:12px;color:#587078}
+#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics>button{padding:18px 20px!important;min-height:115px;background:#fff;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics>button+button{border-left:1px solid #d8e2e5}
+#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics>button span{font-size:13px;color:#587078}
+#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics>button strong{font-size:26px;line-height:1.3;color:#13303a;font-weight:500}
+#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics>button small{font-size:12px;color:#587078}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-page-header,.cisne-crm-heading) h1{font-size:28px!important;font-weight:600!important;letter-spacing:-.5px!important;color:#13303a!important}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-page-header,.cisne-crm-heading) p{color:#587078}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.worklist,.enterprise-worklist,.enterprise-work-queue,.enterprise-panel,.finance-tier1-worklist,.cisne-crm-table,.procurement-queue,.inventory-queue,.cisne-payment-run-panel,.enterprise-dossier-board){border-color:#d8e2e5!important;border-radius:12px!important;box-shadow:none!important}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.metrics,.cisne-crm-metrics,.enterprise-kpi-grid,.finance-tier1-metric-grid,.enterprise-dossier-metrics,.procurement-strip,.inventory-strip){border-color:#d8e2e5!important;border-radius:12px!important;box-shadow:none!important}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-data-grid,.table-wrap,.enterprise-smart-scroll) th{color:#587078;background:#f6f9f9;border-color:#d8e2e5;font-size:12px;font-weight:500}
+#cisne-reference-domain .cisne-reference-domain-workarea :is(.enterprise-data-grid,.table-wrap,.enterprise-smart-scroll) td{color:#13303a;border-color:#d8e2e5;font-size:13px}
+@media(max-width:1150px){#cisne-reference-domain .cisne-ref-verified-metrics,#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#cisne-reference-domain .cisne-ref-verified-kpi:nth-child(3),#cisne-reference-domain .cisne-ref-metric-placeholder:nth-child(3){border-left:0;border-top:1px solid #d8e2e5}}
+@media(max-width:700px){#cisne-reference-domain .cisne-ref-verified-metrics,#cisne-reference-domain .cisne-reference-modular-workspace>.linked-metrics{grid-template-columns:1fr}#cisne-reference-domain .cisne-ref-verified-kpi+.cisne-ref-verified-kpi,#cisne-reference-domain .cisne-ref-metric-placeholder+.cisne-ref-metric-placeholder{border-left:0;border-top:1px solid #d8e2e5}#cisne-reference-domain .cisne-ref-inner-worklist>.list-title{align-items:flex-start;flex-direction:column}}
