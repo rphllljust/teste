@@ -4,7 +4,7 @@ Candidato: PR #553, branch `feat/cisne-superlote24-isolation-evidence`. Esta mat
 
 | Nº | Frente | Engenharia | Homologação | Implementação / evidência e pendência |
 |---:|---|---|---|---|
-| 01 | Reconstrução dos contratos de consulta | EM EXECUÇÃO | NÃO EXECUTADA | Filtros e listas em propostas, contratos, compras, operações e pagáveis; conferir testes de comportamento. |
+| 01 | Reconstrução dos contratos de consulta | IMPLEMENTADA, SEM TESTE SUFICIENTE | NÃO EXECUTADA | CRM: três carteiras independentes agora exigem página exata, pageSize=25, contagem autoritativa, número de itens completo, hasMore consistente e IDs únicos; controles de requisição, MRP e operações também são verificados. Gates do HEAD final ainda pendentes. |
 | 02 | Contexto multiempresa | EM EXECUÇÃO | NÃO EXECUTADA | Troca de empresa na carteira de necessidades; validação completa multiempresa depende do staging. |
 | 03 | Navegação entre documentos | EM EXECUÇÃO | NÃO EXECUTADA | Cadeia CRM → cliente → proposta aceita → PO comercial → contrato ativo → OS é reconciliada por JOINs PostgreSQL e IDs reais, e retornada por consultas protegidas dos documentos; novos testes aguardam CI. |
 | 04 | Componentes empresariais transacionais | EM EXECUÇÃO | NÃO EXECUTADA | Ordenação estável de tabelas e validação de recibos em requisições, aprovações, MRP e banco; teste do HEAD obrigatório. |
@@ -16,7 +16,7 @@ Candidato: PR #553, branch `feat/cisne-superlote24-isolation-evidence`. Esta mat
 | 10 | Descoberta autorizada da empresa | EM EXECUÇÃO | BLOQUEADA | A descoberta de empresas autorizadas depende de autenticação real por identidade; não comprovada com documentos persistidos. |
 | 11 | Rbac positivo e negativo | EM EXECUÇÃO | BLOQUEADA | A verificação RBAC positiva/negativa das três identidades não foi executada. |
 | 12 | Isolamento entre atores e empresas | EM EXECUÇÃO | BLOQUEADA | Segregação empresarial por documento não executada em staging; exigir titularidade, empresa e resposta de autorização. |
-| 13 | Crm real | EM EXECUÇÃO | NÃO EXECUTADA | CRM PostgreSQL com lead, qualificação e oportunidade, projeções de três carteiras reais, detalhes e histórico; testes cruzam resposta e contrato de UI, sem certificação de 16 requisitos empresariais restantes. |
+| 13 | Crm real | IMPLEMENTADA, SEM TESTE SUFICIENTE | NÃO EXECUTADA | CRM PostgreSQL com lead, qualificação, oportunidade e proposta, consulta real a três worklists, detalhe/histórico e negação externa; frontend rejeita página parcial, cruzada ou duplicada. Os 16 requisitos corporativos originais não foram integralmente implementados/homologados. |
 | 14 | Clientes | EM EXECUÇÃO | NÃO EXECUTADA | Clientes: lista e requisições antigas invalidadas em filtro, paginação e refresh; teste dirigido 2/2. |
 | 15 | Propostas | EM EXECUÇÃO | NÃO EXECUTADA | Consultas e comandos de propostas corrigidos; sem consulta autenticada a documentos. |
 | 16 | Pedidos comerciais | EM EXECUÇÃO | NÃO EXECUTADA | Comandos de proposta e PO conferem a versão exata do documento; teste dirigido da criação de PO. |
@@ -48,7 +48,7 @@ Candidato: PR #553, branch `feat/cisne-superlote24-isolation-evidence`. Esta mat
 | 42 | Auditoria, rastreabilidade e consistência | EM EXECUÇÃO | BLOQUEADA | Auditoria documental persistida e segregação dependem de UAT autenticada; verificações locais de recibos não constituem prova completa. |
 | 43 | Matriz postgresql descartável | EM EXECUÇÃO | NÃO EXECUTADA | As novas provas estão em test/integration/*.test.ts, executadas pelo pnpm test:integration dos jobs PostgreSQL 16/18 no workflow fullstack; o HEAD final ainda não tem gate aprovado. |
 | 44 | Homologação autenticada no staging | EM EXECUÇÃO | BLOQUEADA | Railway genuine-renewal/staging: cisne-web-staging permanece no SHA 9600ccb7; executor assinado read-only segue STAGED-CREATE, sem deploy. UAT dos três indivíduos não autorizada/executada. |
-| 45 | Testes de regressão frontend | IMPLEMENTADA, SEM TESTE SUFICIENTE | NÃO EXECUTADA | Regressões de interface agora ligadas a handlers e PostgreSQL para CRM, planejamento OS, requisições, MRP e banco; executor da jornada canônica testado com mutações adversariais; aguardando CI final. |
+| 45 | Testes de regressão frontend | IMPLEMENTADA, SEM TESTE SUFICIENTE | NÃO EXECUTADA | Regressões frontend associadas a handlers reais e PostgreSQL em CRM (inclusive dados de página), WBS, requisições, MRP, banco, dossiê AP e jornada de 26 etapas. Tipagem do teste WBS corrigida após falha real do CI; gates finais aguardam conclusão. |
 | 46 | Integração ci/cd | EM EXECUÇÃO | NÃO EXECUTADA | Quality, PostgreSQL-only e executor do SHA de referência eefa3098 estavam verdes; nova campanha altera o SHA, portanto Full-stack/PostgreSQL 16/18, Quality e executor do HEAD final precisam de novo SUCCESS. |
 | 47 | Consolidação git e release | EM EXECUÇÃO | NÃO EXECUTADA | PR #553 Draft recebe trabalho em 4 macrogrupos e testes de integração real; sem merge/deploy. Integrar apenas após verificação do HEAD e revisão da matriz. |
 | 48 | Homologação final e aceite | EM EXECUÇÃO | BLOQUEADA | Aceite final NO-GO: falta CI no HEAD final, 3 identidades reais, autorização de staging, jornadas autenticadas e aceite assinado. Nenhum serviço auxiliar ativado. |
@@ -85,3 +85,6 @@ A suíte existente `pnpm test:integration` é executada contra PostgreSQL 16 e 1
 | Jornada canônica HML de 26 etapas | `scripts/hml-real-signed-acceptance.mjs` e `test/hml-real-signed-acceptance.test.mjs` | Validação da sequência empresarial, estados e metadados, origem da OS, negação individual, revisão por dois proprietários | Executor de leitura não assina homologação humana |
 
 **Veredito desta matriz:** engenharia e testes adicionados; ainda não promovidos a CONCLUÍDA TECNICAMENTE até confirmação dos gates do HEAD. O deployment do Railway permanece na versão anterior, sem alteração de backend ou PostgreSQL persistente.
+
+### Critério CRM adicionado
+A validação da carteira comercial não se limita a `pageInfo` existente: o frontend agora confronta `leads`, `opportunities` e `clients` com a página originalmente solicitada, rejeita respostas truncadas, IDs repetidos, `hasMore` incoerente e preserva o zero legítimo. Evidências em `app/CRMWorkspace.tsx`, `test/superlote24-crm-pagination.test.ts` e `test/integration/crm-proposal-to-service-order.test.ts`. Isso não comprova forecast, metas, automações ou demais capacidades CRM Tier 1 ausentes.
