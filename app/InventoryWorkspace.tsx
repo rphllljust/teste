@@ -28,6 +28,8 @@ type Item = {
   unit: string;
   minimum: number;
   balance: number;
+  reserved?: number;
+  available?: number;
 };
 type Inventory = {
   items: Item[];
@@ -41,19 +43,26 @@ type Detail = {
     delta: number;
     reference: string;
     orderTitle: string | null;
+    orderId:string|null;
+    procurementOrderId:string|null;
+    receiptLineId:string|null;
     createdAt: string;
   }[];
+  reservations:Array<{id:string;sourceDocumentType:string;sourceDocumentId:string;
+    sourceReference:string;quantity:number;consumedQuantity:number;status:string;createdAt:string}>;
+  pageInfo:{page:number;pageSize:number;movementsTotal:number;reservationsTotal:number;
+    movementsHasMore:boolean;reservationsHasMore:boolean;snapshotComplete:boolean};
   orders: { id: string; title: string }[];
   ledger?: {
     closingBalance: number;
     reconciliation: {
-      status: "reconciled" | "exception";
+      status: "reconciled" | "exception" | "partial";
       delta: number;
       message: string;
     };
   };
 };
-type Action = "create" | "in" | "out";
+type Action = "create" | "in" | "out" | "reserve" | "consume";
 const fmt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }),
   date = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
@@ -71,11 +80,16 @@ async function api<T>(query: URLSearchParams, options?: RequestInit) {
   return d;
 }
 function InventoryWorkspaceView({
-  initialMaterialId,
+  initialMaterialId,onOpenPurchaseOrder,onOpenOrder,
 }: {
   initialMaterialId?: string;
+  onOpenPurchaseOrder?:(id:string)=>void;
+  onOpenOrder?:(id:string)=>void;
 }) {
   const [query, setQuery] = useState(""),
+    [queuePage,setQueuePage]=useState(1),
+    [detailPage,setDetailPage]=useState(1),
+    [view,setView]=useState<'overview'|'movements'|'origins'>('overview'),
     [list, setList] = useState<Inventory>(),
     [selected, setSelected] = useState(""),
     [detail, setDetail] = useState<Detail>(),
@@ -89,27 +103,32 @@ function InventoryWorkspaceView({
   useEffect(() => {
     if (initialMaterialId) setSelected(initialMaterialId);
   }, [initialMaterialId]);
-  useEffect(() => {
-    const c = new AbortController();
-    const q = selected
-      ? new URLSearchParams({ item: selected })
-      : new URLSearchParams({ q: query === "__low__" ? "" : query, page: "1" });
-    api<Detail | Inventory>(q, { signal: c.signal })
-      .then((d) => {
-        if (selected) setDetail(d as Detail);
-        else setList(d as Inventory);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
-    return () => c.abort();
-  }, [query, selected, refresh]);
+  useEffect(()=>{
+    const c=new AbortController();
+    const q=new URLSearchParams({q:query==="__low__"?"":query,page:String(queuePage),
+      ...(query==="__low__"?{lowOnly:'true'}:{})});
+    void api<Inventory>(q,{signal:c.signal,cache:'no-store'})
+     .then(d=>{if(!c.signal.aborted)setList(d);})
+     .catch(e=>{if(!c.signal.aborted){setList(undefined);setError(e instanceof Error?e.message:'Lista indisponível.');}});
+    return()=>c.abort();
+  },[query,queuePage,refresh]);
+  useEffect(()=>{
+    const c=new AbortController();
+    if(selected)void api<Detail>(new URLSearchParams({item:selected,page:String(detailPage)}),
+      {signal:c.signal,cache:'no-store'})
+     .then(d=>{
+      if(d.item?.id!==selected)throw Error('O serviço devolveu outro material.');
+      if(!c.signal.aborted)setDetail(d);
+     }).catch(e=>{if(!c.signal.aborted){setDetail(undefined);setError(e instanceof Error?e.message:'Material indisponível.');}});
+    return()=>c.abort();
+  },[selected,detailPage,refresh]);
   useEffect(() => {
     if (action && !dialog.current?.open) dialog.current?.showModal();
     if (!action && dialog.current?.open) dialog.current.close();
   }, [action]);
   function open(id: string) {
     setSelected(id);
+    setDetailPage(1);setView('overview');
     setDetail(undefined);
     setError("");
   }
