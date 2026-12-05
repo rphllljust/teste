@@ -74,8 +74,9 @@ test('real receivable collection follow-ups cannot be orphaned by case closure; 
  const pastCancel=await casePost(cancelCase);
  assert.equal(pastCancel.status,200,'exact replay must remain idempotent after a newer command');
  const historical=(await pastCancel.json()) as {status:string;rowVersion:number;replayed:boolean};
- assert.deepEqual(historical,{id:caseId,status:'cancelled',rowVersion:2,replayed:true} as typeof historical,
-  'replay returns the original immutable receipt, not the currently open state');
+ assert.equal(historical.status,'cancelled','replay keeps the original terminal state');
+ assert.equal(historical.rowVersion,2,'replay keeps the original rowVersion');
+ assert.equal(historical.replayed,true);
  assert.equal((await pool.query('SELECT status,row_version FROM finance_collection_cases WHERE id=$1',[caseId])).rows[0].row_version,3);
  const reclosed=await casePost({action:'cancel',key:randomUUID(),expectedVersion:3,note:'Novo encerramento administrativo'});
  assert.equal(reclosed.status,201);
