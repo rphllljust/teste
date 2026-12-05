@@ -767,3 +767,24 @@
  #cisne-reference-domain .planning-board .planning-analytical-card>.planning-reference-tabs{gap:18px!important}
  #cisne-reference-domain .planning-board .planning-analytical-footer{flex-direction:column;align-items:flex-start}
 }
+
+
+/* Measured against the original HTML at 1700px: KPI card y=193..371,
+   analytics worklist begins y=392. Prior React card was y=189..328. */
+#cisne-reference-domain .planning-board>.planning-analytical-workspace{
+ margin-top:4px!important;
+}
+#cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div{
+ min-height:178px!important;
+}
+#cisne-reference-domain .planning-board .planning-analytical-trend{
+ height:38px!important;flex-basis:38px!important;
+}
+#cisne-reference-domain .planning-board .planning-analytical-no-trend{
+ height:38px!important;
+}
+@media(max-width:620px){
+ #cisne-reference-domain .planning-board .planning-analytical-workspace>.planning-summary>div{
+  min-height:138px!important;
+ }
+}
