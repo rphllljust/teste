@@ -12,3 +12,10 @@ test('enterprise shell splits inactive business stations without touching their 
  assert.match(shell,/role="status" aria-live="polite"/);
  assert.match(shell,/ssr: false/);
 });
+
+test('each business station has an isolated error boundary that resets on module navigation',()=>{
+ assert.match(shell,/EnterpriseErrorBoundary/);
+ assert.match(shell,/<EnterpriseErrorBoundary key=\{page\}>/);
+ assert.match(shell,/<\/EnterpriseErrorBoundary>/);
+ assert.match(shell,/<main\s+className=\{isWork/);
+});

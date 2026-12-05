@@ -38,7 +38,7 @@ import ServiceOperationsAgenda from "./ServiceOperationsAgenda";
 import EnterpriseServiceOrderExceptionQueue from "./EnterpriseServiceOrderExceptionQueue";
 import FieldServiceCockpit from "./FieldServiceCockpit";
 
-import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader } from "./components/enterprise/EnterprisePrimitives";
+import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader, EnterpriseErrorBoundary } from "./components/enterprise/EnterprisePrimitives";
 import type { LucideIcon } from "lucide-react";
 import { moduleGroups, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
 import { objectHash, parseObjectHash } from "../lib/navigation/object-routes";
@@ -1490,6 +1490,7 @@ function HomeView() {
           className={isWork ? "operational-workspace" : "business-workspace"}
           data-os-mode={page === "Ordens de serviço" ? (creating ? "create" : "list") : undefined}
         >
+          <EnterpriseErrorBoundary key={page}>
           {["Dossiês empresariais","Execução","Medições","Faturamento","Financeiro"].includes(page)&&
            (page==="Execução"?executionOrder:businessOrder)&&
             <EnterpriseOrderContextRibbon
@@ -2920,6 +2921,7 @@ function HomeView() {
             </span>
             <span>Operação com contexto e rastreabilidade</span>
           </footer>
+          </EnterpriseErrorBoundary>
         </main>
       </div>
       {receivableContext && (
