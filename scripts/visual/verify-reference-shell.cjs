@@ -83,15 +83,33 @@ function check(a,b,width){
   const page=await browser.newPage({viewport:viewports[0]});
   await page.goto(host+'/',{waitUntil:'domcontentloaded'});
   await page.locator('.app[data-layout-system="tier1"]').waitFor({timeout:15000});
+  const refPage=await browser.newPage({viewport:viewports[0]});
+  await refPage.goto(pathToFileURL(path.resolve('public/cisne-erp-layout-exato.html')).href,{waitUntil:'domcontentloaded'});
   for(const name of modules){
    if(name!=='Visão operacional'){
     await page.locator('.sidebar button[aria-label="'+name+'"]').click({timeout:15000});
     await page.waitForFunction(value=>document.querySelector('.crumb strong')?.textContent?.trim()===value,name,{timeout:16000});
-   }
+    try{
+     await page.waitForFunction(()=>{
+      const area=document.querySelector('#cisne-reference-domain .cisne-reference-domain-workarea');
+      if(!area)return false;
+      if((area.textContent||'').includes('Carregando estação empresarial'))return false;
+      return Boolean(area.querySelector('.enterprise-page-header h1,.cisne-crm-heading h2,.list-title h2,.enterprise-page-header h2'));
+     },undefined,{timeout:25000});
+    }catch{
+     errors.push({module:name,reason:'Enterprise module content did not finish rendering'});
+    }
+    const original=refPage.locator('.nav button[data-m]').filter({has:refPage.locator('span').filter({hasText:name})}).first();
+    if(await original.count()){
+     await refPage.locator('.nav button[data-m="'+name+'"]').click({timeout:10000}).catch(()=>{});
+     await refPage.screenshot({path:path.join(output,'reference-module-'+slug(name)+'.png')});
+    }
+   }else await refPage.screenshot({path:path.join(output,'reference-module-'+slug(name)+'.png')});
    await page.screenshot({path:path.join(output,'module-'+slug(name)+'.png')});
    if(await page.locator('.cisne-enterprise-global-domains:visible').count())errors.push({module:name,reason:'Blue menu should be absent'});
    if(!await page.locator('.topbar').count())errors.push({module:name,reason:'Missing global header'});
   }
+  await refPage.close();
   await page.close();
  }finally{await browser.close()}
  fs.writeFileSync(path.join(output,'parity-report.json'),JSON.stringify({host,at:new Date().toISOString(),viewports:results,modules,errors},null,2));
