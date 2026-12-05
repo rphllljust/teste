@@ -7,6 +7,59 @@
  */
 export const HML_ORIGIN = 'https://cisne-web-staging-staging.up.railway.app';
 export const HML_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** Canonical codes from the deployed 26-stage PostgreSQL service enterprise journey contract. */
+export const HML_JOURNEY_STAGE_CODES=Object.freeze([
+ 'NEED_REGISTERED','OWNER_DECISION','PRICING_TERMS','NATIVE_SOURCE','ORDER_CONVERTED',
+ 'ORDER_AUTHORIZED','PLAN_REVISED','SKUS_MAPPED','PO_ALLOCATIONS','STOCK_RESERVED',
+ 'CAPACITY_ALLOCATED','EMPLOYEE_RECEIVED','EXECUTION_STARTED','TIMESHEETS_REVIEWED',
+ 'QUALITY_CLEARED','WORK_REPORT_ACCEPTED','CANONICAL_OS_COMPLETED','MEASUREMENT_VERIFIED',
+ 'INVOICE_RECEIVABLE','MANUAL_FISCAL_REFERENCE','REVENUE_GL','RECEIPTS_POSTED',
+ 'BANK_MATCH','RECEIVABLE_SETTLED','COST_ALLOCATION','REAL_UAT_SIGNOFF',
+]);
+const optionalStages=new Set(['SKUS_MAPPED','PO_ALLOCATIONS','STOCK_RESERVED','COST_ALLOCATION']);
+const dependencies=Object.freeze([
+ ['ORDER_AUTHORIZED','ORDER_CONVERTED'],
+ ['EMPLOYEE_RECEIVED','ORDER_AUTHORIZED'],
+ ['EXECUTION_STARTED','EMPLOYEE_RECEIVED'],
+ ['CANONICAL_OS_COMPLETED','EXECUTION_STARTED'],
+ ['MEASUREMENT_VERIFIED','CANONICAL_OS_COMPLETED'],
+ ['INVOICE_RECEIVABLE','MEASUREMENT_VERIFIED'],
+ ['REVENUE_GL','INVOICE_RECEIVABLE'],
+ ['RECEIPTS_POSTED','INVOICE_RECEIVABLE'],
+ ['BANK_MATCH','RECEIPTS_POSTED'],
+ ['RECEIVABLE_SETTLED','RECEIPTS_POSTED'],
+]);
+/** Reject fabricated, shuffled or contradictory journeys, not just a set of 26 rows. */
+export function validateHmlJourneyEnvelope(response,needId){
+ const b=response?.body,steps=b?.steps;
+ if(response?.status!==200||b?.readOnly!==true||b.needId!==needId||
+  b.source!=='postgres_tenant_owner_scoped_26_stage_live_journey'||
+  b.goDecision!=='PENDING_HUMAN_ACCEPTANCE'||!Array.isArray(steps)||
+  steps.length!==HML_JOURNEY_STAGE_CODES.length)return false;
+ for(let i=0;i<steps.length;i++){
+  const s=steps[i],code=HML_JOURNEY_STAGE_CODES[i];
+  if(!s||s.number!==i+1||s.code!==code||
+   typeof s.domain!=='string'||!s.domain.trim()||
+   typeof s.label!=='string'||!s.label.trim()||
+   typeof s.detail!=='string'||!s.detail.trim()||
+   !['VERIFIED','PENDING','NOT_APPLICABLE'].includes(s.state)||
+   (s.state==='NOT_APPLICABLE'&&!optionalStages.has(code)))
+   return false;
+ }
+ const states=new Map(steps.map(s=>[s.code,s.state]));
+ if(states.get('REAL_UAT_SIGNOFF')!=='PENDING')return false;
+ if(states.get('ORDER_CONVERTED')==='VERIFIED'&&!validId(b.orderId))return false;
+ for(const [child,parent] of dependencies){
+  if(states.get(child)==='VERIFIED'&&states.get(parent)!=='VERIFIED')return false;
+ }
+ const necessary=steps.filter(s=>s.state!=='NOT_APPLICABLE');
+ const verified=necessary.filter(s=>s.state==='VERIFIED');
+ return b.summary?.total===26&&b.summary.required===necessary.length&&
+  b.summary.verified===verified.length&&
+  b.summary.pending===necessary.length-verified.length&&
+  b.summary.notApplicable===26-necessary.length&&
+  Number.isSafeInteger(b.summary.pending)&&b.summary.pending>=1;
+}
 export const HML_ROLES = Object.freeze([
   { name: 'ownerA', role: 'owner', login: 'CISNE_HML_OWNER_A_LOGIN', password: 'CISNE_HML_OWNER_A_PASSPHRASE' },
   { name: 'ownerB', role: 'owner', login: 'CISNE_HML_OWNER_B_LOGIN', password: 'CISNE_HML_OWNER_B_PASSPHRASE' },
@@ -256,27 +309,39 @@ export async function runHmlSignedReadOnly({env=process.env,fetcher=fetch,emit=c
         const path=tenantPrefix+'/service-needs/'+needId+'/enterprise-journey';
         const ownerA=await http(path,{cookie:sessions.ownerA.cookie});
         const ownerB=await http(path,{cookie:sessions.ownerB.cookie});
-        const validJourney=x=>{
-          const b=x.body,steps=b?.steps;
-          if(x.status!==200||b?.readOnly!==true||b.needId!==needId||
-            b.source!=='postgres_tenant_owner_scoped_26_stage_live_journey'||
-            b.goDecision!=='PENDING_HUMAN_ACCEPTANCE'||!Array.isArray(steps)||steps.length!==26)
-            return false;
-          const codes=new Set(steps.map(s=>s.code));
-          if(codes.size!==26||steps.some((s,i)=>s.number!==i+1||typeof s.code!=='string'||
-            !['VERIFIED','PENDING','NOT_APPLICABLE'].includes(s.state)))return false;
-          const required=steps.filter(s=>s.state!=='NOT_APPLICABLE');
-          const verified=required.filter(s=>s.state==='VERIFIED');
-          return b.summary?.total===26&&b.summary.required===required.length&&
-            b.summary.verified===verified.length&&b.summary.pending===required.length-verified.length&&
-            b.summary.notApplicable===26-required.length;
-        };
-        const consistent=validJourney(ownerA)&&validJourney(ownerB)&&
+        const completeEnvelopes=validateHmlJourneyEnvelope(ownerA,needId)&&
+          validateHmlJourneyEnvelope(ownerB,needId);
+        const consistent=completeEnvelopes&&
+          ownerA.body.orderId===ownerB.body.orderId&&
           ownerA.body.summary.verified===ownerB.body.summary.verified&&
-          ownerA.body.steps.every((s,i)=>s.code===ownerB.body.steps[i].code&&s.state===ownerB.body.steps[i].state);
-        report('two-owners/persisted-26-stage-journey',consistent?'APROVADO':'REPROVADO',consistent?200:ownerA.status,consistent?26:null);
+          ownerA.body.steps.every((s,i)=>s.code===ownerB.body.steps[i].code&&
+            s.state===ownerB.body.steps[i].state&&s.detail===ownerB.body.steps[i].detail);
+        report('two-owners/persisted-26-stage-journey',consistent?'APROVADO':'REPROVADO',
+          consistent?200:ownerA.status,consistent?26:null);
         if(consistent){
           verifiedJourneys++;
+          const orderId=ownerA.body.orderId;
+          const converted=ownerA.body.steps.find(s=>s.code==='ORDER_CONVERTED')?.state==='VERIFIED';
+          if(converted&&validId(orderId)){
+            // Source ID originates in a verified owner-scoped PostgreSQL journey and is UUID bounded.
+            const sourcePath='/api/orders/'+orderId;
+            const [orderA,orderB,orderEmployee]=await Promise.all([
+              http(sourcePath,{cookie:sessions.ownerA.cookie}),
+              http(sourcePath,{cookie:sessions.ownerB.cookie}),
+              http(sourcePath,{cookie:sessions.employee.cookie}),
+            ]);
+            const orderVerified=orderA.status===200&&orderB.status===200&&
+              orderA.body?.order?.id===orderId&&orderB.body?.order?.id===orderId&&
+              orderA.body.order.status===orderB.body.order.status&&
+              (ownerA.body.steps.find(s=>s.code==='CANONICAL_OS_COMPLETED')?.state!=='VERIFIED'||
+               ['completed','COMPLETED'].includes(orderA.body.order.status));
+            report('two-owners/persisted-order-link',orderVerified?'APROVADO':'REPROVADO',
+              orderVerified?200:orderA.status);
+            report('employee/owner-only-order-denial',orderEmployee.status===404?'APROVADO':'REPROVADO',
+              orderEmployee.status);
+          }else{
+            report('two-owners/persisted-order-link','BLOQUEADO');
+          }
           report('two-owners/complete-journey',ownerA.body.summary.pending===0?'APROVADO':'BLOQUEADO',200,
             ownerA.body.summary.verified);
         }
