@@ -3,7 +3,8 @@ import { database } from '../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../lib/api/http';
 import { assertFinancePeriodOpen } from '../../../../lib/application/finance';
 
-const postgresIntegerMin = -2147483648n, postgresIntegerMax = 2147483647n;
+// BIGINT on disk; this endpoint still serializes to JS number, so reject unsafe integers.
+const postgresIntegerMin = -BigInt(Number.MAX_SAFE_INTEGER), postgresIntegerMax = BigInt(Number.MAX_SAFE_INTEGER);
 const money = z.string().trim().regex(/^-?\d{1,12}(?:[,.]\d{1,4})?$/).transform(value => { const negative = value.startsWith('-'); const [whole, fraction = ''] = (negative ? value.slice(1) : value).split(/[,.]/); const scaled = BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, '0')); return negative ? -scaled : scaled; }).refine(value => value >= postgresIntegerMin && value <= postgresIntegerMax, 'Valor excede a capacidade do livro bancário.').transform(Number);
 const command = z.object({ id: z.string().uuid(), accountReference: z.string().trim().min(3).max(160), sourceReference: z.string().trim().min(3).max(160), periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), openingBalance: money, closingBalance: money, lines: z.array(z.object({ id: z.string().uuid(), externalKey: z.string().trim().min(1).max(160), bookedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), amount: money, description: z.string().trim().min(1).max(500) }).strict()).min(1).max(100) }).strict();
 

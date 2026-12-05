@@ -30,4 +30,13 @@ export async function POST(request:Request){let context:RequestContext|undefined
  else{const source=data.lines??[{id:data.id,itemId:data.itemId!,quantity:data.quantity!,unitPrice:data.unitPrice!,discount:0,tax:0}];
   await createPurchaseOrder(context,{id:data.id,supplierId:data.supplierId,reference:data.reference,expectedOn:data.expectedOn,freight:data.freight,additionalCosts:data.additionalCosts,lines:source},hash);
  }return respond(result,context,201);
-}catch(error){if(context&&retry&&!(error instanceof ApiError)){try{const prior=await procurementReplay(retry.key,retry.hash,context.actorId);if(prior)return respond(prior,context,201);}catch(replay){if(replay instanceof ApiError)return failure(replay,context);}const m=error instanceof Error?error.message:'';if(m.includes('suppliers.owner_id'))return failure(new ApiError(409,'DUPLICATE_SUPPLIER','Fornecedor já cadastrado com este documento.'),context);if(m.includes('supplier_purchase_orders.owner_id'))return failure(new ApiError(409,'DUPLICATE_REFERENCE','Referência de compra já utilizada.'),context);if(m.includes('CISNE_PROCUREMENT_SUPPLIER'))return failure(new ApiError(409,'INVALID_SUPPLIER','Fornecedor indisponível.'),context);if(m.includes('CISNE_PROCUREMENT_ITEM'))return failure(new ApiError(409,'INVALID_ITEM','Material indisponível.'),context);}return failure(error,context);}}
+}catch(error){if(context&&retry&&!(error instanceof ApiError)){try{const prior=await procurementReplay(retry.key,retry.hash,context.actorId);if(prior)return respond(prior,context,201);}catch(replay){if(replay instanceof ApiError)return failure(replay,context);}const pg=error&&typeof error==='object'?error as {code?:unknown;constraint?:unknown}:null;
+ if(pg?.code==='23503'){
+  const fk=String(pg.constraint??'');
+  if(fk==='supplier_purchase_orders_supplier_id_suppliers_id_fk')
+   return failure(new ApiError(409,'INVALID_SUPPLIER','Fornecedor indisponível.'),context);
+  if(fk==='supplier_purchase_orders_item_id_inventory_items_id_fk'||
+   fk==='supplier_purchase_order_lines_item_id_inventory_items_id_fk')
+   return failure(new ApiError(409,'INVALID_ITEM','Material indisponível.'),context);
+ }
+ const m=error instanceof Error?error.message:'';if(m.includes('suppliers.owner_id'))return failure(new ApiError(409,'DUPLICATE_SUPPLIER','Fornecedor já cadastrado com este documento.'),context);if(m.includes('supplier_purchase_orders.owner_id'))return failure(new ApiError(409,'DUPLICATE_REFERENCE','Referência de compra já utilizada.'),context);if(m.includes('CISNE_PROCUREMENT_SUPPLIER'))return failure(new ApiError(409,'INVALID_SUPPLIER','Fornecedor indisponível.'),context);if(m.includes('CISNE_PROCUREMENT_ITEM'))return failure(new ApiError(409,'INVALID_ITEM','Material indisponível.'),context);}return failure(error,context);}}

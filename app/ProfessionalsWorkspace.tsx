@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, Search, X } from "lucide-react";
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from "./components/enterprise/EnterpriseSmartGrid";
 import {
@@ -32,38 +32,49 @@ export default function ProfessionalsWorkspace() {
   const [items, setItems] = useState<Professional[]>([]),
     [q, setQ] = useState(""),
     [status, setStatus] = useState(""),
+    [page, setPage] = useState(1),
+    [pageInfo, setPageInfo] = useState({page:1,total:0,hasMore:false}),
+    [detailTab, setDetailTab] = useState<"summary"|"history">("summary"),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [context, setContext] = useState<Context | null>(null),
     [form, setForm] = useState<Professional | true | false>(false),
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState("");
+  const listRequest = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
     setError("");
     try {
       const r = await fetch(
         "/api/professionals?" +
-          new URLSearchParams({ q, status, page: "1", pageSize: "50" }),
+          new URLSearchParams({ q, status, page: String(page), pageSize: "25" }),
+        { signal: controller.signal, cache: "no-store" },
       );
-      const d = (await r.json()) as { items: Professional[]; error?: string };
-      if (!r.ok) throw new Error(d.error);
+      const d = (await r.json()) as { items: Professional[]; pageInfo?: {page:number;total:number;hasMore:boolean}; error?: string };
+      if (!r.ok || !Array.isArray(d.items) || !d.pageInfo) throw new Error(d.error || "Consulta paginada de profissionais indisponível.");
+      if (controller.signal.aborted) return;
       setItems(d.items);
+      setPageInfo(d.pageInfo);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Profissionais indisponíveis.");
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Profissionais indisponíveis.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [q, status]);
+  }, [q, status, page]);
   useEffect(() => {
     const t = setTimeout(() => void load(), 150);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); listRequest.current?.abort(); };
   }, [load]);
   async function open(id: string) {
     try {
       const r = await fetch("/api/professionals/" + id);
       const d = (await r.json()) as { professional: Context; error?: string };
       if (!r.ok) throw new Error(d.error);
+      setDetailTab("summary");
       setContext(d.professional);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Contexto indisponível.");
@@ -121,9 +132,10 @@ export default function ProfessionalsWorkspace() {
   }
   async function toggle() {
     if (!context || saving) return;
+    const c = context.availableCommands[0];
+    if (!c) { setMessage("Nenhuma transição de situação autorizada para este profissional."); return; }
     setSaving(true);
     setMessage("");
-    const c = context.availableCommands[0];
     try {
       const r = await fetch("/api/professionals/" + context.id + "/commands", {
         method: "POST",
@@ -147,11 +159,19 @@ export default function ProfessionalsWorkspace() {
     }
   }
   return (
-    <section className="worklist business-workspace" aria-label="Profissionais">
+    <div className="cisne-reference-resource-stack">
+    <section className="cisne-ref-verified-metrics" aria-label="Indicadores de profissionais autorizados">
+      {[
+        {label:'Profissionais no filtro',value:!loading&&!error?pageInfo.total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
+        {label:'Nesta página',value:!loading&&!error?items.length.toLocaleString('pt-BR'):'—',hint:'Registros apresentados'},
+        {label:'Profissionais ativos',value:!loading&&!error?items.filter(x=>x.status==='active').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+        {label:'Com especialidade',value:!loading&&!error?items.filter(x=>Boolean(x.specialty)).length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+      ].map(metric=><div className="cisne-ref-verified-kpi" key={metric.label}><small>{metric.label}</small><strong>{metric.value}</strong><span>{metric.hint}</span></div>)}
+    </section>
+    <section className="worklist business-workspace cisne-ref-inner-worklist" aria-label="Profissionais">
     <header className="list-title">
         <div>
-          <span className="eyebrow">RECURSOS · CADASTRO MESTRE</span>
-          <h2>Profissionais</h2>
+          <h2>Cadastro mestre de profissionais</h2>
           <p>
             Pessoas autorizadas para alocação e apontamentos de execução. Cada
             registro pertence ao contexto empresarial atual.
@@ -179,14 +199,14 @@ export default function ProfessionalsWorkspace() {
             aria-label="Buscar profissionais"
             placeholder="Nome, matrícula, especialidade ou departamento"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {setQ(e.target.value);setPage(1);}}
           />
         </label>
         <select
           className="select-filter"
           aria-label="Situação"
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
+          onChange={(e) => {setStatus(e.target.value);setPage(1);}}
         >
           <option value="">Todas as situações</option>
           <option value="active">Ativos</option>
@@ -222,8 +242,8 @@ export default function ProfessionalsWorkspace() {
           ] satisfies EnterpriseSmartColumn<Professional>[]}/>
       ) : (
         <div className="empty">
-          <h3>Nenhum profissional cadastrado</h3>
-          <p>Cadastre a primeira pessoa autorizada para execução.</p>
+          <h3>{page===1?"Nenhum profissional cadastrado":"Nenhum profissional nesta página"}</h3>
+          <p>{page===1?"Cadastre a primeira pessoa autorizada para execução.":"Retorne à página anterior ou refine os filtros."}</p>
           <button className="primary" onClick={() => setForm(true)}>
             <Plus size={16} />
             Cadastrar profissional
@@ -231,8 +251,14 @@ export default function ProfessionalsWorkspace() {
         </div>
       )}
       <footer className="table-footer">
-        <span>{items.length} profissionais na consulta</span>
+        <span>{items.length} de {pageInfo.total} profissionais autorizados · página {pageInfo.page}</span>
         <span>Dados persistidos · controle por empresa</span>
+        <nav className="pagination" aria-label="Páginas de profissionais">
+          <button type="button" className="secondary" disabled={loading||page===1}
+            onClick={()=>setPage(value=>Math.max(1,value-1))}>Anterior</button>
+          <button type="button" className="secondary" disabled={loading||!pageInfo.hasMore}
+            onClick={()=>setPage(value=>value+1)}>Próxima</button>
+        </nav>
       </footer>
       {context && (
         <div className="overlay">
@@ -256,11 +282,12 @@ export default function ProfessionalsWorkspace() {
             <h2>{context.name}</h2>
             <p className="muted">Matrícula {context.registration}</p>
             <nav className="tabs" aria-label="Seções do profissional">
-              <button className="selected">Resumo</button>
-              <button>Alocações</button>
-              <button>Histórico</button>
+              <button type="button" className={detailTab==="summary"?"selected":""}
+                aria-current={detailTab==="summary"?"page":undefined} onClick={()=>setDetailTab("summary")}>Resumo</button>
+              <button type="button" className={detailTab==="history"?"selected":""}
+                aria-current={detailTab==="history"?"page":undefined} onClick={()=>setDetailTab("history")}>Histórico</button>
             </nav>
-            <dl>
+            {detailTab==="summary" && <dl>
               <div>
                 <dt>Especialidade</dt>
                 <dd>{context.specialty}</dd>
@@ -277,7 +304,7 @@ export default function ProfessionalsWorkspace() {
                 <dt>Custo operacional</dt>
                 <dd>{money(context.hourlyCost)}</dd>
               </div>
-            </dl>
+            </dl>}
             <div className="command-buttons">
               <button
                 className="secondary"
@@ -288,12 +315,13 @@ export default function ProfessionalsWorkspace() {
               </button>
               <button
                 className="secondary"
-                disabled={saving}
+                disabled={saving || !context.availableCommands.length}
                 onClick={() => void toggle()}
               >
-                {context.availableCommands[0]?.label}
+                {context.availableCommands[0]?.label ?? "Sem ação autorizada"}
               </button>
             </div>
+            {detailTab==="history" && <section className="drawer-section">
             <h3 className="drawer-section-title">Histórico auditável</h3>
             {context.history.length ? (
               context.history.map((h, i) => (
@@ -318,6 +346,8 @@ export default function ProfessionalsWorkspace() {
             ) : (
               <p className="muted">Nenhum evento disponível.</p>
             )}
+            </section>}
+            {message && <p role="alert" className="form-error">{message}</p>}
           </aside>
         </div>
       )}
@@ -428,5 +458,6 @@ export default function ProfessionalsWorkspace() {
         </div>
       )}
     </section>
+    </div>
   );
 }

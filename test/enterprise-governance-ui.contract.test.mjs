@@ -101,9 +101,11 @@ test('stale company and role responses cannot leak across rapid tenant switches'
  assert.match(page,/const detailRequest=useRef\(0\)/);
  assert.match(page,/const request=\+\+detailRequest\.current/);
  assert.match(page,/detailRequest\.current \+= 1/);
- assert.match(page,/if\(request!==detailRequest\.current\)return/);
- assert.match(page,/if\(request===detailRequest\.current\)setError/);
- assert.match(page,/if\(request===detailRequest\.current\)setLoadingDetail\(false\)/);
+ assert.match(page,/if\(request!==detailRequest\.current\|\|!detailsRead\.current\.isCurrent\(controller\)\)return/);
+ assert.match(page,/request===detailRequest\.current&&detailsRead\.current\.isCurrent\(controller\)/);
+ assert.match(page,/setDetailError\(reason\)/);
+ assert.match(page,/if\(request===detailRequest\.current&&detailsRead\.current\.isCurrent\(controller\)\)setLoadingDetail\(false\)/);
+ assert.match(page,/detailsRead\.current\.cancel\(\);auditRead\.current\.cancel\(\)/);
  assert.match(page,/setCompanies\(\[\]\);setMembers\(\[\]\);setTenantId\(e\.target\.value\)/);
 });
 
@@ -116,7 +118,10 @@ test('governance and company CNAEs live inside the ERP module shell',async()=>{
   'app/components/enterprise/enterprise-governance.css',
  ].map(path=>readFile(new URL('../'+path,import.meta.url),'utf8')));
  assert.ok(catalog.includes('item("enterprise-governance","Governança empresarial","building")'));
- assert.ok(domains.includes("label:'Administração',items:['Governança empresarial'"));
+ assert.ok(domains.includes('import { moduleGroups }'));
+ assert.ok(domains.includes('items:group.items.map(item=>item.label)'));
+ assert.ok(domains.includes("admin:'Governança'"));
+ assert.ok(catalog.includes('id:"admin",label:"ADMINISTRAÇÃO E GOVERNANÇA"'));
  assert.ok(shell.includes('page === "Governança empresarial"'));
  assert.ok(shell.includes('<EnterpriseGovernanceWorkspace />'));
  assert.ok(!shell.includes('href="/enterprise"'));

@@ -87,3 +87,36 @@ test('PostgreSQL enforces immutable allocations and cross-owner access even for 
   "VALUES($1,$2,$3,$4,'allocate',1,'Unauthorized cost','ci','ci',$5)",
   [foreignId,owner,ids.other,ids.payable,created]),/CISNE_PROJECT_COST_OWNER_INVARIANT/);
 });
+
+test('project-cost attribution and reversal retain exact BIGINT values exceeding INT4',async()=>{
+ const payableId=randomUUID(),allocationId=randomUUID(),reversalId=randomUUID();
+ const amountScaled='3000000000'; // R$ 300,000 at four decimal places, beyond signed INT32.
+ await pool.query(
+  'INSERT INTO payables(id,supplier,source_reference,description,amount,due_date,created_at,actor_id,request_hash,correlation_id) '+
+  'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+  [payableId,'CI large supplier','CI BIGINT COST','Large synthetic cost',amountScaled,'2028-09-30',created,owner,'ci-bigint','cost-bigint']);
+ const allocation={action:'allocate',id:allocationId,serviceOrderId:ids.a,payableId,
+  amountScaled,reference:'CI BIGINT exact cost attribution'};
+ const first=await post(owner,allocation);
+ assert.equal(first.status,201,JSON.stringify(await first.clone().json()));
+ const again=await post(owner,allocation);
+ assert.equal(again.status,200);
+ assert.equal((await again.json() as {replayed:boolean}).replayed,true);
+ const stored=await pool.query('SELECT amount::text AS value FROM enterprise_project_cost_allocations WHERE id=$1',[allocationId]);
+ assert.equal(stored.rows[0].value,amountScaled);
+ const view=await json(await read(owner,ids.a));
+ assert.equal(view.allocations.find(x=>x.id===allocationId)?.kind,'allocate');
+ const oversized=await post(owner,{...allocation,id:randomUUID(),amountScaled:'9223372036854775808'});
+ assert.equal(oversized.status,400);
+ const reversal={action:'reverse',id:reversalId,allocationId,reference:'CI BIGINT exact reversal'};
+ const reversed=await post(owner,reversal);
+ assert.equal(reversed.status,201,JSON.stringify(await reversed.clone().json()));
+ const againReverse=await post(owner,reversal);
+ assert.equal(againReverse.status,200);
+ const data=await pool.query('SELECT amount::text AS value,kind FROM enterprise_project_cost_allocations WHERE id=ANY($1::text[]) ORDER BY kind',[ [allocationId,reversalId] ]);
+ assert.equal(data.rows.length,2);
+ assert.deepEqual(data.rows.map(row=>row.value),[amountScaled,amountScaled]);
+ const excess=await pool.query(
+  "SELECT COALESCE(SUM(CASE WHEN kind='allocate' THEN amount::numeric ELSE -amount::numeric END),0)::text AS total FROM enterprise_project_cost_allocations WHERE payable_id=$1",[payableId]);
+ assert.equal(excess.rows[0].total,'0');
+});

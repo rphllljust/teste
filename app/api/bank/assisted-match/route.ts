@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {database} from '../../../../db/raw';
 import {ApiError,failure,fingerprint,jsonBody,requestContext,respond,type RequestContext} from '../../../../lib/api/http';
+import {assertFinancePeriodOpen,lockFinancePeriodScope} from '../../../../lib/application/finance';
 export const dynamic='force-dynamic';
 const uuid=z.string().uuid();
 const matchInput=z.object({lineId:uuid,targetType:z.enum(['receipt','payment']),targetId:uuid}).strict();
@@ -88,6 +89,7 @@ export async function POST(request:Request){
      throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Lote de correspondência reutilizado.');
     return {...previous.rows[0].result,replayed:true};
    }
+   await lockFinancePeriodScope(query,context!.actorId);
    const stmt=await query('SELECT id FROM bank_statements WHERE id=$1 AND actor_id=$2',[input.statementId,context!.actorId]);
    if(!stmt.rowCount)throw new ApiError(404,'NOT_FOUND','Extrato não encontrado.');
    const ids=input.matches.map(x=>x.lineId);
@@ -96,6 +98,8 @@ export async function POST(request:Request){
     [input.statementId,ids]);
    const lines=new Map(locked.rows.map(x=>[String(x.id),x]));
    if(lines.size!==ids.length)throw new ApiError(409,'MATCH_STALE','Linhas indisponíveis.');
+   for(const line of lines.values())
+    await assertFinancePeriodOpen(query,context!.actorId,String(line.booked_date));
    const existing=await query('SELECT m.line_id FROM bank_reconciliation_events m '+
     "WHERE m.line_id=ANY($1::text[]) AND m.kind='match' AND NOT EXISTS "+
     '(SELECT 1 FROM bank_reconciliation_events undo WHERE undo.reverses_id=m.id)',[ids]);

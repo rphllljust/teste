@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Plus,RefreshCw,Search,X} from 'lucide-react';
 import type {ClientFields} from '../lib/domain/clients';
-import { EnterpriseObjectSummary, EnterpriseObjectSectionNavigation } from './components/enterprise/EnterprisePrimitives';
+import { EnterpriseObjectSummary, EnterpriseObjectSectionNavigation, EnterprisePageHeader } from './components/enterprise/EnterprisePrimitives';
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from './components/enterprise/EnterpriseSmartGrid';
 export type Client={id:string;legalName:string;tradeName:string|null;document:string|null;email:string|null;phone:string|null;state:{code:'active'|'inactive';label:string;rowVersion:number};availableCommands:{id:string;label:string;expectedVersion:number}[]};
 type Context=Client&{related:{orders:{total:number}};history:{command:string;createdAt:string}[];warnings:string[]};
@@ -14,34 +14,49 @@ type NextcrmProfile={
 };
 type NextcrmContext={mapped:boolean;state:'synchronized'|'not_linked'|'not_configured'|'unavailable'|'invalid';message?:string;profile?:NextcrmProfile|null;mapping?:{accountId:string;instanceKey:string;verifiedAt:string}};
 type List={items:Client[];pageInfo:{total:number;sourceTotal:number;hasMore:boolean}};
-function ClientsWorkspace({onCreateOrder,onOrders}:{onCreateOrder:(client:Client)=>void;onOrders:(id:string)=>void}){
+function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateOrder:(client:Client)=>void;onOrders:(id:string)=>void;initialClientId?:string}){
  const [result,setResult]=useState<List|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[context,setContext]=useState<Context|null>(null),[contextLoading,setContextLoading]=useState(false),[contextError,setContextError]=useState(''),[nextcrm,setNextcrm]=useState<NextcrmContext|null>(null),[nextcrmLoading,setNextcrmLoading]=useState(false),[nextcrmError,setNextcrmError]=useState(''),[dialog,setDialog]=useState<{key:string;client:Client|null}|null>(null),[saving,setSaving]=useState(false),[commandError,setCommandError]=useState(''),[crmEditing,setCrmEditing]=useState(false);
- const generation=useRef(0),busy=useRef(false),panel=useRef<HTMLElement>(null),commandAttempt=useRef<{key:string;body:string}|null>(null);
- const load=useCallback(async()=>{const g=++generation.current;setLoading(true);setError('');try{const r=await fetch('/api/clients?'+new URLSearchParams({q,...(status?{status}:{}),page:String(page),pageSize:'25',sort:'name.asc'}));const d=await r.json() as List&{error?:string};if(!r.ok)throw new Error(d.error);if(g===generation.current)setResult(d);}catch(e){if(g===generation.current)setError(e instanceof Error?e.message:'Consulta indisponível.');}finally{if(g===generation.current)setLoading(false);}},[q,status,page]);
- useEffect(()=>{const t=setTimeout(()=>void load(),150);return()=>{clearTimeout(t);};},[load]);
+ const listRequest=useRef<AbortController|null>(null),detailRequest=useRef<AbortController|null>(null),openedInitial=useRef(''),generation=useRef(0),busy=useRef(false),panel=useRef<HTMLElement>(null),commandAttempt=useRef<{key:string;body:string}|null>(null);
+ function invalidateList(){listRequest.current?.abort();generation.current++;setResult(null);setLoading(true);setError('');}
+ const load=useCallback(async()=>{listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;const g=++generation.current;setResult(null);setLoading(true);setError('');try{const r=await fetch('/api/clients?'+new URLSearchParams({q,...(status?{status}:{}),page:String(page),pageSize:'25',sort:'name.asc'}),{signal:controller.signal,cache:'no-store'});const d=await r.json() as List&{error?:string};if(!r.ok)throw new Error(d.error);if(g===generation.current&&!controller.signal.aborted)setResult(d);}catch(e){if(g===generation.current&&!controller.signal.aborted)setError(e instanceof Error?e.message:'Consulta indisponível.');}finally{if(g===generation.current&&!controller.signal.aborted)setLoading(false);}},[q,status,page]);
+ useEffect(()=>{const t=setTimeout(()=>void load(),150);return()=>{clearTimeout(t);listRequest.current?.abort();};},[load]);
  useEffect(()=>{if(!dialog&&!context)return;const before=document.activeElement as HTMLElement|null;const node=panel.current;node?.querySelector<HTMLElement>('input,button')?.focus();function key(e:KeyboardEvent){if(e.key==='Escape'&&!busy.current){setDialog(null);setContext(null);}if(e.key!=='Tab')return;const nodes=node?.querySelectorAll<HTMLElement>('button:not(:disabled),input,select');if(!nodes?.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}document.addEventListener('keydown',key);return()=>{document.removeEventListener('keydown',key);before?.focus();};},[dialog,context,crmEditing]);
  async function open(id:string){
-  setContextLoading(true);setNextcrmLoading(true);setContextError('');setNextcrmError('');setNextcrm(null);setCommandError('');
+  detailRequest.current?.abort();
+  const controller=new AbortController();detailRequest.current=controller;
+  setContext(null);setContextLoading(true);setNextcrmLoading(true);
+  setContextError('');setNextcrmError('');setNextcrm(null);setCommandError('');
   try{
-   const contextResponse=await fetch('/api/clients/'+encodeURIComponent(id),{cache:'no-store'});
+   const contextResponse=await fetch('/api/clients/'+encodeURIComponent(id),{signal:controller.signal,cache:'no-store'});
    const d=await contextResponse.json() as {projection:Context;error?:string};
-   if(!contextResponse.ok)throw new Error(d.error);
+   if(!contextResponse.ok||!d.projection)throw new Error(d.error??'Contexto indisponível.');
+   if(controller.signal.aborted)return;
    setContext(d.projection);
   }catch(e){
+   if(controller.signal.aborted)return;
    setContextError(e instanceof Error?e.message:'Contexto indisponível.');
    setContextLoading(false);setNextcrmLoading(false);return;
   }
-  setContextLoading(false);
+  if(!controller.signal.aborted)setContextLoading(false);
   try{
-   const nextcrmResponse=await fetch('/api/clients/'+encodeURIComponent(id)+'/nextcrm',{cache:'no-store'});
+   const nextcrmResponse=await fetch('/api/clients/'+encodeURIComponent(id)+'/nextcrm',{signal:controller.signal,cache:'no-store'});
    const n=await nextcrmResponse.json() as NextcrmContext&{error?:string};
    if(!nextcrmResponse.ok)throw new Error(n.error||'Contexto NextCRM indisponível.');
-   setNextcrm(n);
+   if(!controller.signal.aborted)setNextcrm(n);
   }catch{
-   setNextcrmError('A integração NextCRM está indisponível no momento.');
-   setNextcrm({mapped:false,state:'unavailable',message:'O cadastro ERP continua operacional; ações dependentes do NextCRM ficam indisponíveis até a integração ser restaurada.'});
-  }finally{setNextcrmLoading(false);}
+   if(!controller.signal.aborted){
+    setNextcrmError('A integração NextCRM está indisponível no momento.');
+    setNextcrm({mapped:false,state:'unavailable',message:'O cadastro ERP continua operacional; ações dependentes do NextCRM ficam indisponíveis até a integração ser restaurada.'});
+   }
+  }finally{if(!controller.signal.aborted)setNextcrmLoading(false);}
  }
+ useEffect(()=>{
+  if(!initialClientId||openedInitial.current===initialClientId)return;
+  openedInitial.current=initialClientId;
+  const timer=setTimeout(()=>void open(initialClientId),0);
+  return()=>clearTimeout(timer);
+ },[initialClientId]);
+ useEffect(()=>()=>detailRequest.current?.abort(),[]);
  async function send(url:string,body:object){const encoded=JSON.stringify(body);const prior=commandAttempt.current;if(prior&&prior.body!==encoded)throw new Error('O conteúdo mudou após uma tentativa. Feche e reabra o comando para gerar uma nova chave.');commandAttempt.current={key:(body as {key?:string}).key??'',body:encoded};const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});const d=await r.json() as {error?:string;data?:unknown};if(!r.ok)throw new Error(d.error);commandAttempt.current=null;return d;}
  async function submit(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy.current||!dialog)return;busy.current=true;setSaving(true);setCommandError('');
@@ -104,7 +119,18 @@ function ClientsWorkspace({onCreateOrder,onOrders}:{onCreateOrder:(client:Client
   }catch(e){setCommandError(e instanceof Error?e.message:'Falha ao atualizar os dados CRM.');}
   finally{busy.current=false;setSaving(false);}
  }
- return <section className="worklist"><header className="list-title"><div><span className="eyebrow">CLIENTES · CADASTRO OPERACIONAL</span><h2>Clientes</h2><p>Cadastro persistente e ordens vinculadas. Contatos ausentes permanecem não informados.</p></div><div className="command-buttons"><button className="secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={16}/>Atualizar</button><button className="primary" onClick={()=>edit(null)}><Plus size={16}/>Cadastrar cliente</button></div></header><div className="filters"><label className="search-input"><Search size={16}/><input aria-label="Buscar clientes" placeholder="Razão social, nome ou documento" value={q} onChange={e=>{setQ(e.target.value);setPage(1);}}/></label><select aria-label="Situação do cliente" className="select-filter" value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">Todas as situações</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select></div>{loading?<div className="empty" role="status">Consultando clientes…</div>:error?<div className="empty" role="alert"><p>{error}</p><button className="secondary" onClick={()=>void load()}>Tentar novamente</button></div>:result?.items.length?<EnterpriseSmartGrid<Client> viewId="enterprise-clients"
+ return <div className="cisne-reference-modular-workspace">
+ <EnterprisePageHeader eyebrow="CLIENTES · CADASTRO OPERACIONAL" title="Clientes e propostas"
+  description="Clientes autorizados, contatos, histórico e operações comerciais vinculadas."/>
+ <section className="cisne-ref-verified-metrics" aria-label="Indicadores dos clientes autorizados">
+  {[
+   {label:'Clientes no filtro',value:!loading&&!error&&result?result.pageInfo.total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
+   {label:'Nesta página',value:!loading&&!error&&result?result.items.length.toLocaleString('pt-BR'):'—',hint:'Registros apresentados'},
+   {label:'Clientes ativos',value:!loading&&!error&&result?result.items.filter(x=>x.state.code==='active').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+   {label:'Clientes inativos',value:!loading&&!error&&result?result.items.filter(x=>x.state.code==='inactive').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'}
+  ].map(metric=><div className="cisne-ref-verified-kpi" key={metric.label}><small>{metric.label}</small><strong>{metric.value}</strong><span>{metric.hint}</span></div>)}
+ </section>
+ <section className="worklist cisne-ref-inner-worklist"><header className="list-title"><div><h2>Cadastro de clientes</h2><p>Cadastro persistente e ordens vinculadas. Contatos ausentes permanecem não informados.</p></div><div className="command-buttons"><button className="secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={16}/>Atualizar</button><button className="primary" onClick={()=>edit(null)}><Plus size={16}/>Cadastrar cliente</button></div></header><div className="filters"><label className="search-input"><Search size={16}/><input aria-label="Buscar clientes" placeholder="Razão social, nome ou documento" value={q} onChange={e=>{invalidateList();setQ(e.target.value);setPage(1);}}/></label><select aria-label="Situação do cliente" className="select-filter" value={status} onChange={e=>{invalidateList();setStatus(e.target.value);setPage(1);}}><option value="">Todas as situações</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select></div>{loading?<div className="empty" role="status">Consultando clientes…</div>:error?<div className="empty" role="alert"><p>{error}</p><button className="secondary" onClick={()=>void load()}>Tentar novamente</button></div>:result?.items.length?<EnterpriseSmartGrid<Client> viewId="enterprise-clients"
   caption="Clientes e relacionamentos" rows={result.items} getRowKey={c=>c.id}
   currentPageLabel={'Página '+page+' · '+result.pageInfo.total+' registros autorizados'}
   onOpen={c=>void open(c.id)} openLabel={c=>'Abrir cadastro empresarial de '+c.legalName}
@@ -118,7 +144,7 @@ function ClientsWorkspace({onCreateOrder,onOrders}:{onCreateOrder:(client:Client
       text:c=>c.email??c.phone??''},
     {key:'status',title:'Situação',render:c=><span className="badge">{c.state.label}</span>,
       text:c=>c.state.label,sortValue:c=>c.state.label},
-  ] satisfies EnterpriseSmartColumn<Client>[]}/>:<div className="empty"><h3>{result?.pageInfo.sourceTotal?'Nenhum cliente nesta consulta':'Nenhum cliente cadastrado'}</h3><p>{result?.pageInfo.sourceTotal?'Ajuste os filtros para retomar os clientes.':'Cadastre o cliente para criar ordens com vínculo rastreável.'}</p></div>}<footer className="table-footer"><span>{loading||error?'Resultado indisponível':`${result?.pageInfo.total??'—'} clientes · página ${page}`}</span><div className="pagination"><button disabled={loading||!!error||page===1} onClick={()=>setPage(n=>n-1)}>Anterior</button><button disabled={loading||!!error||!result?.pageInfo.hasMore} onClick={()=>setPage(n=>n+1)}>Próxima</button></div></footer>{contextLoading&&<p role="status" className="linked-info">Consultando contexto…</p>}{contextError&&<p className="form-error" role="alert">{contextError}</p>}
+  ] satisfies EnterpriseSmartColumn<Client>[]}/>:<div className="empty"><h3>{result?.pageInfo.sourceTotal?'Nenhum cliente nesta consulta':'Nenhum cliente cadastrado'}</h3><p>{result?.pageInfo.sourceTotal?'Ajuste os filtros para retomar os clientes.':'Cadastre o cliente para criar ordens com vínculo rastreável.'}</p></div>}<footer className="table-footer"><span>{loading||error?'Resultado indisponível':`${result?.pageInfo.total??'—'} clientes · página ${page}`}</span><div className="pagination"><button disabled={loading||!!error||page===1} onClick={()=>{invalidateList();setPage(n=>n-1)}}>Anterior</button><button disabled={loading||!!error||!result?.pageInfo.hasMore} onClick={()=>{invalidateList();setPage(n=>n+1)}}>Próxima</button></div></footer>{contextLoading&&<p role="status" className="linked-info">Consultando contexto…</p>}{contextError&&<p className="form-error" role="alert">{contextError}</p>}
  {context&&!dialog&&<div className="overlay"><aside ref={panel} className="drawer enterprise-object-detail" role="dialog" aria-modal="true" aria-label="Contexto do cliente"><header><div><span className="eyebrow">OBJECT PAGE · CLIENTE</span><span className="badge">{context.state.label}</span></div><button className="icon-button" aria-label="Fechar cliente" disabled={saving} onClick={()=>{setContext(null);commandAttempt.current=null;}}><X size={20}/></button></header><EnterpriseObjectSectionNavigation label="Seções do cliente" sections={[{id:"client-identity",label:"Identificação"},{id:"client-integration",label:"Integrações"},{id:"client-relations",label:"Relacionamentos"},{id:"client-history",label:"Histórico"}]}/><section id="client-identity"><EnterpriseObjectSummary type="CLIENTE" reference={context.id.slice(0,8).toUpperCase()} title={context.legalName} subtitle={context.tradeName??undefined} status={context.state.label} facts={[{label:"Documento informado",value:context.document??"Não informado"},{label:"OS relacionadas",value:context.related?.orders.total??"—"},{label:"Versão",value:context.state.rowVersion}]}/><dl id="client-identity-fields">{[['Nome fantasia',context.tradeName],['Documento informado',context.document],['E-mail',context.email],['Telefone',context.phone]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'Não informado'}</dd></div>)}</dl><div className="command-buttons">{context.availableCommands.some(c=>c.id==='revise')&&<button className="secondary" disabled={saving} onClick={()=>edit(context)}>Atualizar cadastro</button>}<button className="secondary" disabled={saving} onClick={()=>void changeState()}>{saving?'Executando…':context.availableCommands.find(c=>c.id!=='revise')?.label}</button>{context.state.code==='active'&&<button className="primary" disabled={saving} onClick={()=>onCreateOrder(context)}>Criar ordem de serviço</button>}{nextcrm?.state==='not_linked'&&<button className="secondary" disabled={saving} onClick={()=>void linkNextcrm()}>{saving?'Vinculando…':'Vincular conta NextCRM'}</button>}</div>{commandError&&<div role="alert" className="form-error">{commandError}<button className="text-button" disabled={saving} onClick={()=>{commandAttempt.current=null;void open(context.id);}}>Atualizar contexto</button></div>}</section><h3 id="client-integration">Integração NextCRM</h3>{nextcrmLoading?<p role="status" className="linked-info">Consultando vínculo aprovado…</p>:nextcrm?.mapped?<div className="linked-info"><strong>Cliente sincronizado com o NextCRM</strong><small>Conta {nextcrm.mapping?.accountId.slice(0,8).toUpperCase()} · instância {nextcrm.mapping?.instanceKey} · verificado em {new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Porto_Velho',dateStyle:'short',timeStyle:'short'}).format(new Date(nextcrm.mapping!.verifiedAt))}</small></div>:<div className="linked-info"><strong>{nextcrm?.state==='unavailable'?'NextCRM indisponível — ERP continua operacional':'Cliente sem vínculo NextCRM'}</strong><small>{nextcrm?.message??'O vínculo aprovado ainda não está disponível para este contexto.'}</small>{nextcrmError&&<small>{nextcrmError}</small>}</div>}{nextcrm?.mapped&&nextcrm.profile&&<section className="crm-profile" aria-label="Perfil empresarial NextCRM">
 <h3>Dados empresariais NextCRM</h3><button className="secondary" disabled={saving} onClick={()=>{setCommandError('');setCrmEditing(true);}}>Editar dados CRM</button>
 <div className="profile-section"><strong>Identificação CRM</strong><dl>
@@ -177,7 +203,7 @@ function ClientsWorkspace({onCreateOrder,onOrders}:{onCreateOrder:(client:Client
   {commandError&&<div role="alert" className="form-error">{commandError}</div>}
   <footer><button type="button" className="secondary" disabled={saving} onClick={()=>setDialog(null)}>Cancelar</button><button className="primary" disabled={saving}>{saving?'Salvando cadastro…' :'Salvar cadastro'}</button></footer>
  </form></section></div>}
- </section>;
+ </section></div>;
 }
 
 export default function EnterpriseClientsWorkspace(props: Parameters<typeof ClientsWorkspace>[0]) {

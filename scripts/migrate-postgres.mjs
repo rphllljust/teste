@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import {gateStagingPredeploy} from './staging-ci-release-gate.mjs';
 import { Pool } from 'pg';
 import { PROTECTED_MIGRATION, validateRestoreAttestation, isVerifiedEmptyInstallation } from './migration-safety.mjs';
 import { assertNextcrmMigrationPreflight, NEXTCRM_BRIDGE_MIGRATIONS, NEXTCRM_BRIDGE_TABLES } from './nextcrm-migration-preflight.mjs';
+
+// Mandatory preflight: no staging DDL or data operation before exact GitHub CI attestation.
+// CI/disposable database tests have no Railway environment and run unchanged.
+await gateStagingPredeploy();
 
 // Source-controlled, append-only migrations. Neither this script nor its
 // connection string may point to the isolated NextCRM database.
@@ -51,6 +56,20 @@ const migrations = [
   { id: '0039_service_material_catalog_binding', file: '../drizzle-pg/0039_service_material_catalog_binding.sql' },
   { id: '0040_service_enterprise_execution_and_supply', file: '../drizzle-pg/0040_service_enterprise_execution_and_supply.sql' },
   { id: '0041_mrp_approval_revocation', file: '../drizzle-pg/0041_mrp_approval_revocation.sql' },
+  { id: '0042_cash_transfer_reversal_dates', file: '../drizzle-pg/0042_cash_transfer_reversal_dates.sql' },
+  { id: '0043_crm_engagements_forecast', file: '../drizzle-pg/0043_crm_engagements_forecast.sql' },
+  { id: '0044_rental_service_lifecycle', file: '../drizzle-pg/0044_rental_service_lifecycle.sql' },
+  { id: '0045_transport_dispatch', file: '../drizzle-pg/0045_transport_dispatch.sql' },
+  { id: '0046_purchase_requisitions', file: '../drizzle-pg/0046_purchase_requisitions.sql' },
+  { id: '0047_order_inventory_closeout', file: '../drizzle-pg/0047_order_inventory_closeout.sql' },
+  { id: '0048_finance_collection_followups', file: '../drizzle-pg/0048_finance_collection_followups.sql' },
+  { id: '0049_receivable_installment_plans', file: '../drizzle-pg/0049_receivable_installment_plans.sql' },
+  { id: '0050_service_order_wbs_terminal', file: '../drizzle-pg/0050_service_order_wbs_terminal.sql' },
+  { id: '0051_accounting_cost_centers', file: '../drizzle-pg/0051_accounting_cost_centers.sql' },
+  { id: '0052_finance_collection_command_receipts', file: '../drizzle-pg/0052_finance_collection_command_receipts.sql' },
+  { id: '0053_superlote18_domain_events', file: '../drizzle-pg/0053_superlote18_domain_events.sql' },
+  { id: '0054_crm_visit_interaction', file: '../drizzle-pg/0054_crm_visit_interaction.sql' },
+  { id: '0055_enterprise_money_bigint', file: '../drizzle-pg/0055_enterprise_money_bigint.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });

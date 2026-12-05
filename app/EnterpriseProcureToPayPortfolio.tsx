@@ -14,7 +14,7 @@ type Row={
  accrualVerified:boolean;unmatchedPayments:number;
 };
 type Response={
- items:Row[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean};
+ source?:string;items:Row[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean};
  summary:{pageOrders:number;pageDocumentExceptions:number;pageDeliveryOverdue:number;
  pagePaymentOverdue:number;pagePurchaseScaled:string;
  pageOutstandingScaled:string;pageAttributedScaled:string};
@@ -49,6 +49,18 @@ const date=(raw:string|null)=>{
  const d=new Date(raw.slice(0,10)+'T12:00:00Z');
  return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'}).format(d);
 };
+/** Owner-scoped cross-domain response must preserve documented source, page and financial amounts. */
+export function validateProcureToPayPortfolio(value:unknown,requestedPage:number):value is Response {
+ const x=value as Response|undefined;
+ return !!x&&x.source==='owner_scoped_postgresql_documentary_evidence'&&Array.isArray(x.items)&&
+  !!x.pageInfo&&x.pageInfo.page===requestedPage&&Number.isSafeInteger(x.pageInfo.total)&&
+  x.pageInfo.total>=x.items.length&&typeof x.pageInfo.hasMore==='boolean'&&
+  !!x.summary&&Array.isArray(x.warnings)&&x.items.every(row=>
+   typeof row.id==='string'&&row.id.length>0&&Array.isArray(row.flags)&&Array.isArray(row.alerts)&&
+   ['draft','cancelled','receiving','document','accounting','payment','bank','exception','verified'].includes(row.phase)&&
+   [row.orderScaled,row.payableScaled,row.paidScaled,row.outstandingScaled,row.attributedScaled]
+    .every(amount=>typeof amount==='string'&&/^-?\d+$/.test(amount)));
+}
 export default function EnterpriseProcureToPayPortfolio({onOpenOrder,onOpenPayable,onNavigate}:{
  onOpenOrder:(orderId:string)=>void;onOpenPayable:(payableId:string)=>void;
  onNavigate:(module:string)=>void;
@@ -71,7 +83,7 @@ export default function EnterpriseProcureToPayPortfolio({onOpenOrder,onOpenPayab
     const response=await fetch('/api/enterprise/procure-to-pay/portfolio?'+params,
      {cache:'no-store',credentials:'same-origin',signal:ctrl.signal});
     const body=await response.json() as Response;
-    if(!response.ok||!Array.isArray(body.items))throw Error(body.error??'Carteira documental indisponível.');
+    if(!response.ok||!validateProcureToPayPortfolio(body,page))throw Error(body?.error??'Carteira documental divergente ou incompleta.');
     if(!ctrl.signal.aborted)setResult(body);
    }catch(e){if(!ctrl.signal.aborted)setError(e instanceof Error?e.message:'Carteira indisponível.');}
    finally{if(!ctrl.signal.aborted)setBusy(false);}

@@ -8,7 +8,8 @@ const commandRoute = await readFile(new URL('../app/api/commands/route.ts', impo
 test('approved measurement billing UI uses the atomic accounting billing endpoint', () => {
   assert.match(billingUi, /fetch\('\/api\/finance\/billing'/);
   assert.match(billingUi, /expectedVersion:capability!\.expectedVersion/);
-  assert.match(billingUi, /resource\?:\{invoiceId:string\}/);
+  assert.match(billingUi, /confirmedBillingChain\(d,measurementId,source\.relations\.orderId\)/);
+  assert.match(billingUi, /receivableId\?:string/);
   assert.match(billingUi, /\/api\/finance\/billing\?commandKey=/);
   assert.doesNotMatch(billingUi, /fetch\('\/api\/commands'/);
 });

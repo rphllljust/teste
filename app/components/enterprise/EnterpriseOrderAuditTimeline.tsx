@@ -16,6 +16,10 @@ const fmt=(value:string)=>{
 };
 /** Paginated, read-only audit. Does not execute business actions. */
 export default function EnterpriseOrderAuditTimeline({orderId}:{orderId:string}){
+ // Each order identity owns a fresh audit state, cursor and abort controller.
+ return <OrderAuditTimeline key={orderId} orderId={orderId}/>;
+}
+function OrderAuditTimeline({orderId}:{orderId:string}){
  const [open,setOpen]=useState(false);
  const [items,setItems]=useState<Event[]>([]);
  const [cursor,setCursor]=useState<Cursor|null>(null);

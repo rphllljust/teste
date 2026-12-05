@@ -32,3 +32,10 @@ test('search remains tenant-authorized on existing orders API and routes only th
   assert.match(shell, /Nenhum módulo corresponde à busca/);
   assert.doesNotMatch(shell, /window\.location\.href\s*=\s*["']\/api/);
 });
+
+test('palette matches commercial and operational synonyms only through real catalog entries',()=>{
+ assert.match(catalog,/export const moduleSearchAliases/);
+ assert.match(shell,/moduleSearchAliases\[name\]/);
+ assert.match(shell,/\.some\(alias=>normalizeEnterpriseSearch\(alias\)\.includes/);
+ assert.match(catalog,/"Minha caixa de OS":\["minhas ordens"/);
+});

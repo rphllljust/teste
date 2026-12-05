@@ -9,7 +9,9 @@ const layout=read('app/layout.tsx');
 const css=read('app/components/enterprise/enterprise-operations-tier1.css');
 
 test('the command center separates operational work, analytics and finance while retaining authenticated evidence',()=>{
- assert.match(workbench,/useState<'work'\|'insights'\|'finance'>\(mode==='command'\?'insights':'work'\)/);
+ assert.match(workbench,/useState<'work'\|'insights'\|'finance'>\('work'\)/);
+ assert.match(workbench,/const \[inspectorVisible,setInspectorVisible\]=useState\(false\)/);
+ assert.match(workbench,/aria-expanded=\{narrow\?mobileInspectorOpen:inspectorVisible\}/);
  assert.ok(workbench.indexOf('id="cisne-view-insights"')<workbench.indexOf('id="cisne-view-work"'));
  assert.match(workbench,/onClick=\{\(\)=>setSurface\('work'\)\}/);
  assert.match(workbench,/role="tablist"/);
@@ -40,7 +42,8 @@ test('worklist is legible, keyboard-operable, owner-scoped and does not mutate t
 test('responsive inspector is a scoped drawer, legacy shell and all business domains remain intact',()=>{
  assert.match(shell,/data-workspace=\{page === "Visão operacional"/);
  assert.match(layout,/enterprise-operations-tier1\.css/);
- assert.match(shell,/<EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}\/>/);
+ assert.doesNotMatch(shell,/<EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}\/>/);
+ assert.match(read("app/components/enterprise/EnterpriseSidebar.tsx"),/aria-label="Módulos empresariais"/);
  const domainNav=read('app/components/enterprise/EnterpriseGlobalDomainNav.tsx');
  assert.match(domainNav,/aria-label="Domínios de negócio"/);
  assert.match(domainNav,/ERP Empresarial/);
@@ -83,7 +86,15 @@ test('Tier 1 connects 14-stage PostgreSQL journeys, exact dossier and owner-scop
  assert.match(audit,/\/api\/orders\//);
  assert.match(audit,/correlationId/);
  assert.match(auditRoute,/REPEATABLE READ READ ONLY/);
- assert.match(auditRoute,/WHERE id=\$1 AND owner_id=\$2/);
+ // The canonical service order can belong to the actor directly or be
+ // tenant-shared with an explicitly verified owner. A stale string-only
+ // assertion must not force removing the necessary tenant permission path.
+ assert.match(auditRoute,/FROM service_orders o WHERE o\.id=\$1 AND \(/);
+ assert.match(auditRoute,/o\.owner_id=\$2 OR EXISTS/);
+ assert.match(auditRoute,/d\.identity_actor_id=\$2 AND d\.identity_state='verified'/);
+ assert.match(auditRoute,/m\.tenant_id=n\.tenant_id AND m\.actor_id=\$2/);
+ assert.match(auditRoute,/m\.role='owner' AND m\.status='active'/);
+ assert.match(auditRoute,/t\.status='active'/);
  assert.match(auditRoute,/FROM field_measurement_events/);
  assert.doesNotMatch(workbench,/method:\s*['"]POST['"]/);
 });
@@ -104,8 +115,10 @@ test('cross-module stage navigation preserves the selected OS for scoped views',
  const dossier=read('app/EnterpriseDossierWorkspace.tsx');
  assert.match(journey,/navigate\(stage\.module,\['Execução','Medições','Faturamento','Financeiro'\]/);
  assert.match(dossier,/navigate\(stage\.module,\['Execução','Medições','Faturamento','Financeiro'\]/);
- assert.match(shell,/if\(name==='Execução'\)setExecutionOrder\(orderId\)/);
- assert.match(shell,/setBusinessOrder\(orderId\)/);
+ assert.match(shell,/setExecutionOrder\(name === "Execução" \? orderId : ""\)/);
+ assert.match(shell,/setBusinessOrder\(\["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"\]\.includes\(name\) \? orderId : ""\)/);
+ assert.match(shell,/setBusinessOrder\(parsed\.objectId \?\? ""\)/);
+ assert.match(shell,/if \(name === "Execução"\) setExecutionOrder\(parsed\.objectId \?\? ""\)/);
  assert.match(shell,/initialOrderId=\{businessOrder\|\|null\}/);
 });
 

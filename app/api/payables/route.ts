@@ -36,8 +36,8 @@ export async function POST(request: Request) {
   const parsed=createCommand.safeParse(await jsonBody(request));
   if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Verifique fornecedor, origem, valor e vencimento.');
   const data=parsed.data;
-  // PostgreSQL journal lines and payables use signed int32 scaled money.
-  if(!Number.isSafeInteger(data.amount)||data.amount>2147483647)
+  // BIGINT persistence; this number-based endpoint must stay in JS safe-integer range.
+  if(!Number.isSafeInteger(data.amount)||data.amount>Number.MAX_SAFE_INTEGER)
    throw new ApiError(400,'VALIDATION_FAILED','Valor excede a capacidade da escrituração contábil.');
   const hash=await fingerprint({actor:context.actorId,data});
   const result=await database().transaction(async query=>{

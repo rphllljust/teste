@@ -30,7 +30,7 @@ async function activeRule(query:Query,actorId:string,sourceType:'payable_accrual
 }
 
 function amountCheck(amount:number){
- if(!Number.isSafeInteger(amount)||amount<=0||amount>2147483647)
+ if(!Number.isSafeInteger(amount)||amount<=0||amount>Number.MAX_SAFE_INTEGER)
   throw new ApiError(409,'ACCOUNTING_AMOUNT_INVALID','Valor incompatível com as partidas contábeis.');
 }
 

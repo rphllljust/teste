@@ -1,7 +1,9 @@
 'use client';
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {ArrowRight,CalendarClock,CheckCircle2,ClipboardList,Plus,RefreshCw,ShieldAlert} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
+import OsPlanningReleasePanel from './components/enterprise/OsPlanningReleasePanel';
+import OperationalChainCard from './components/enterprise/OperationalChainCard';
 
 type Category='labor'|'material'|'equipment'|'subcontract'|'milestone';
 type State='draft'|'ready'|'in_progress'|'done'|'cancelled';
@@ -48,6 +50,53 @@ const message=async(response:Response)=>{
  try{const body=await response.json() as {error?:string};return body.error??'Comando recusado.';}
  catch{return 'Comando recusado. Atualize o planejamento.';}
 };
+type WorkCommand={action:'create'|'revise'|'ready'|'start'|'complete'|'cancel';key:string;packageId:string;
+ expectedVersion?:number;data?:Record<string,unknown>;evidenceReference?:string;reason?:string};
+/** A 2xx alone does not confirm the target OS work package, state or version. */
+export function confirmedWorkPackageReceipt(value:unknown,orderId:string,command:WorkCommand):boolean {
+ const receipt=value as {ok?:unknown;action?:unknown;resource?:{type?:unknown;id?:unknown;orderId?:unknown;rowVersion?:unknown;state?:unknown}};
+ const resource=receipt?.resource;
+ const expectedVersion=command.action==='create'?1:Number(command.expectedVersion)+1;
+ const expectedState:Record<string,string>={create:'draft',ready:'ready',start:'in_progress',complete:'done',cancel:'cancelled'};
+ return receipt?.ok===true&&receipt.action===command.action&&resource?.type==='osWorkPackage'&&
+  resource.id===command.packageId&&resource.orderId===orderId&&
+  Number.isSafeInteger(expectedVersion)&&resource.rowVersion===expectedVersion&&
+  typeof resource.state==='string'&&
+  ['draft','ready','in_progress','done','cancelled'].includes(resource.state)&&
+  (!expectedState[command.action]||resource.state===expectedState[command.action]);
+}
+/** Validate the OS owner-scoped work plan and its server pagination before rendering. */
+export function validateWorkPlan(value:unknown,orderId:string,page:number,state:string):value is WorkPlan {
+ const data=value as Partial<WorkPlan>|null;
+ if(!data||data.orderId!==orderId||typeof data.orderStatus!=='string'||
+  !Array.isArray(data.items)||!data.pageInfo||!data.summary||
+  !Array.isArray(data.professionals)||!Array.isArray(data.history)||!Array.isArray(data.warnings))
+  return false;
+ const paging=data.pageInfo as WorkPlan['pageInfo']&{pageSize?:number;filter?:string};
+ if(paging.page!==page||paging.pageSize!==25||paging.filter!==state||
+  typeof paging.hasMore!=='boolean'||data.items.length>25||
+  (paging.total!==null&&(!Number.isSafeInteger(paging.total)||paging.total<0)))return false;
+ if(state==='all'&&(paging.total===null||
+  paging.hasMore!==(page*25<paging.total)||
+  data.items.length!==Math.min(25,Math.max(0,paging.total-(page-1)*25))))
+  return false;
+ if(!data.items.every(item=>item&&typeof item.id==='string'&&!!item.id&&
+  typeof item.reference==='string'&&typeof item.title==='string'&&
+  ['draft','ready','in_progress','done','cancelled'].includes(item.state)&&
+  (state==='all'||item.state===state)&&
+  Number.isSafeInteger(item.rowVersion)&&item.rowVersion>0&&
+  typeof item.plannedHoursScaled==='string'&&/^-?[0-9]+$/.test(item.plannedHoursScaled)&&
+  typeof item.plannedCostScaled==='string'&&/^-?[0-9]+$/.test(item.plannedCostScaled)))
+  return false;
+ const summary=data.summary;
+ return ['total','active','done','running','drafts','cancelled','overdue'].every(key=>{
+  const n=(summary as unknown as Record<string,unknown>)[key];
+  return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
+ })&&['plannedCostScaled','plannedHoursScaled','attributedCostScaled','varianceScaled'].every(key=>{
+  const amount=(summary as unknown as Record<string,unknown>)[key];
+  return typeof amount==='string'&&/^-?[0-9]+$/.test(amount);
+ });
+}
 /** Enterprise planning does not mutate execution, measurement, cash or GL. */
 export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string}){
  const [page,setPage]=useState(1),[state,setState]=useState('all'),[revision,setRevision]=useState(0);
@@ -57,6 +106,13 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
  const [editing,setEditing]=useState<Work|null>(null),[editorOpen,setEditorOpen]=useState(false),[saving,setSaving]=useState(false);
  const [pending,setPending]=useState<{task:Work;action:'complete'|'cancel'}|null>(null);
  const [reason,setReason]=useState('');
+ const attempts=useRef(new Map<string,{key:string;packageId:string}>());
+ const commandBusy=useRef(false);
+ const getAttempt=(signature:string,packageId?:string)=>{
+  let item=attempts.current.get(signature);
+  if(!item){item={key:crypto.randomUUID(),packageId:packageId??crypto.randomUUID()};attempts.current.set(signature,item);}
+  return item;
+ };
  useEffect(()=>{
   const controller=new AbortController();
   const timer=window.setTimeout(async()=>{
@@ -66,8 +122,9 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
     const response=await fetch('/api/orders/'+encodeURIComponent(orderId)+'/work-packages?'+p,{
      credentials:'same-origin',cache:'no-store',signal:controller.signal});
     if(!response.ok)throw Error(await message(response));
-    const value=await response.json() as WorkPlan;
-    if(value.orderId!==orderId)throw Error('O planejamento não corresponde à OS selecionada.');
+    const value=await response.json() as unknown;
+    if(!validateWorkPlan(value,orderId,page,state))
+     throw Error('Planejamento da OS inválido: página, versão, valores ou documentos divergentes.');
     if(!controller.signal.aborted)setData(value);
    }catch(cause){
     if(!controller.signal.aborted){setData(null);setError(cause instanceof Error?cause.message:'Planejamento indisponível.');}
@@ -76,13 +133,18 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
   return()=>{window.clearTimeout(timer);controller.abort();};
  },[orderId,page,state,revision]);
  const setField=<K extends keyof EditData>(key:K,value:EditData[K])=>setForm(old=>({...old,[key]:value}));
- const write=async(payload:object)=>{
+ const write=async(payload:WorkCommand)=>{
+  if(commandBusy.current)return false;
+  commandBusy.current=true;
   setSaving(true);setError('');setNotice('');
   try{
    const response=await fetch('/api/orders/'+encodeURIComponent(orderId)+'/work-packages',{
     method:'POST',credentials:'same-origin',cache:'no-store',
     headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
    if(!response.ok)throw Error(await message(response));
+   const receipt=await response.json() as unknown;
+   if(!confirmedWorkPackageReceipt(receipt,orderId,payload))
+    throw Error('Pacote de trabalho sem recibo de identidade, estado e versão. Consulte o histórico antes de reenviar.');
    setNotice('Comando confirmado pelo servidor com histórico auditável.');
    setRevision(n=>n+1);
    return true;
@@ -90,7 +152,7 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
    setError(cause instanceof Error?cause.message:'Não foi possível confirmar o comando.');
    if(cause instanceof Error&&cause.message.toLowerCase().includes('atualize'))setRevision(n=>n+1);
    return false;
-  }finally{setSaving(false);}
+  }finally{commandBusy.current=false;setSaving(false);}
  };
  const submit=async(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
@@ -105,10 +167,12 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
    dependsOnId:form.dependsOnId||null,
    responsibleProfessionalId:form.responsibleProfessionalId||null,
   };
-  const payload=editing?{action:'revise',key:crypto.randomUUID(),packageId:editing.id,
-   expectedVersion:editing.rowVersion,data}
-   :{action:'create',key:crypto.randomUUID(),packageId:crypto.randomUUID(),data};
-  if(await write(payload)){setEditing(null);setForm(fresh());setEditorOpen(false);}
+  const action=editing?'revise':'create';
+  const signature=JSON.stringify({orderId,action,packageId:editing?.id??null,expectedVersion:editing?.rowVersion??null,data});
+  const attempt=getAttempt(signature,editing?.id);
+  const payload:WorkCommand=editing?{action:'revise',key:attempt.key,packageId:attempt.packageId,expectedVersion:editing.rowVersion,data}
+   :{action:'create',key:attempt.key,packageId:attempt.packageId,data};
+  if(await write(payload)){attempts.current.delete(signature);setEditing(null);setForm(fresh());setEditorOpen(false);}
  };
  const beginEdit=(p:Work)=>{
   setEditing(p);setEditorOpen(true);
@@ -118,10 +182,12 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
    dependsOnId:p.dependsOnId??'',responsibleProfessionalId:p.responsibleProfessionalId??''});
  };
  const command=async(p:Work,action:'ready'|'start'|'complete'|'cancel',explanation='')=>{
-  const payload={action,key:crypto.randomUUID(),packageId:p.id,expectedVersion:p.rowVersion,
+  const signature=JSON.stringify({orderId,action,packageId:p.id,expectedVersion:p.rowVersion,explanation});
+  const attempt=getAttempt(signature,p.id);
+  const payload:WorkCommand={action,key:attempt.key,packageId:p.id,expectedVersion:p.rowVersion,
    ...(action==='complete'?{evidenceReference:explanation}:{}),
    ...(action==='cancel'?{reason:explanation}:{})};
-  if(await write(payload)){setPending(null);setReason('');}
+  if(await write(payload)){attempts.current.delete(signature);setPending(null);setReason('');}
  };
  const allowed=!!data&&!['cancelled','completed'].includes(data.orderStatus);
  return <details className="enterprise-os-workplan">
@@ -242,6 +308,8 @@ export default function EnterpriseServiceOrderWorkPlan({orderId}:{orderId:string
       </div>
      </form>
     </details>}
+    <OsPlanningReleasePanel orderId={orderId} orderStatus={data.orderStatus} onChange={()=>setRevision(v=>v+1)}/>
+    <OperationalChainCard orderId={orderId}/>
     <details className="enterprise-os-workplan-history"><summary>Histórico de comandos · últimas 12 alterações</summary>
      {data.history.map((e,i)=><p key={e.packageId+'-'+e.version+'-'+i}>
       {e.command} · versão {e.version} · {e.packageId.slice(0,8)} · {e.changedAt}</p>)}

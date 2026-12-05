@@ -32,7 +32,8 @@ test('operational API denies unowned objects and uses a repeatable-read snapshot
 test('center of operations is a real List Report with filtered/total distinction',()=>{
  assert.match(workbench,/fetch\('\/api\/enterprise\/operations\?'\+params/);
  assert.match(workbench,/cache:'no-store',credentials:'same-origin'/);
- assert.match(workbench,/queue:'attention'|mode==='field'\?'executing':'attention'/);
+ assert.match(workbench,/useState<Queue>\(mode==='field'\?'executing':'all'\)/);
+ assert.match(workbench,/const \[inspectorVisible,setInspectorVisible\]=useState\(false\)/);
  assert.match(workbench,/<EnterpriseSmartGrid viewId=\{'operations-'\+mode\}/);
  assert.match(workbench,/data\.pageInfo\.total/);
  assert.match(workbench,/summary\?\.total/);
@@ -96,7 +97,8 @@ test('Tier 1 executive analytics are owner scoped and never invent financial val
  assert.match(financial,/BigInt\(scaled\)/);
  assert.match(menu,/currentPage=|currentPage:string/);
  assert.match(menu,/aria-current=/);
- assert.match(page,/EnterpriseGlobalDomainNav/);
+ assert.doesNotMatch(page,/EnterpriseGlobalDomainNav/);
+ assert.match(read("app/components/enterprise/EnterpriseSidebar.tsx"),/aria-label="Módulos empresariais"/);
  assert.match(workspace,/\.cisne-enterprise-global-domains/);
 });
 
@@ -141,10 +143,28 @@ test('close readiness runs only after an operator click, uses live accounting pr
  assert.doesNotMatch(close,/\/api\/finance\/periods\/close|method:\s*['"]POST['"]/);
 });
 test('Postgres-only workflow enforces the complete current migration ledger including 0024',()=>{
+ const migrator=read('scripts/migrate-postgres.mjs');
  const workflow=read('.github/workflows/postgres-only-integration.yml');
- assert.match(workflow,/0024_enterprise_owner_query_indexes/);
+ // The historical 0024 migration must remain in the canonical manifest. CI
+ // validates the entire manifest dynamically; it need not duplicate its IDs.
+ assert.match(migrator,/id: '0024_enterprise_owner_query_indexes'/);
+ assert.match(workflow,/readFileSync\('scripts\/migrate-postgres\.mjs'/);
+ assert.match(workflow,/source\.matchAll/);
+ assert.match(workflow,/new Set\(ids\)\.size!==ids\.length/);
+ assert.match(workflow,/existsSync\('drizzle-pg\/'/);
  assert.match(workflow,/r\.rows\.length !== expected\.length/);
  assert.match(workflow,/r\.rows\.some\(x => x\.n !== 1\)/);
+ assert.match(workflow,/NO_GO:ACTUAL_POSTGRES_MIGRATION_LEDGER_MISMATCH/);
+});
+test('D1 cutover parity admits only empty audited cost-center dimensions and retains drift blocking',()=>{
+ const sql=read('drizzle-pg/0051_accounting_cost_centers.sql');
+ const checker=read('scripts/verify-postgres-cutover.mjs');
+ assert.match(sql,/ALTER TABLE journal_lines ADD COLUMN cost_center_id text/);
+ assert.match(checker,/\['journal_lines', \['cost_center_id'\]\]/);
+ assert.match(checker,/baselineCols\.some\(c => !cols\.includes\(c\)\)/);
+ assert.match(checker,/actualExtra\.join\(','\) !== \[\.\.\.approvedExtra\]\.sort\(\)\.join\(','\)/);
+ assert.match(checker,/if \(populated\.rowCount\)/);
+ assert.match(checker,/if \(discrepancies\)/);
 });
 
 test('finance cards derive values from a single read-only repeatable-read PostgreSQL transaction',()=>{

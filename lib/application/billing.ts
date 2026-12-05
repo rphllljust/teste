@@ -166,7 +166,7 @@ export async function billApprovedMeasurement(context: RequestContext, input: Bi
       // The A/R and revenue journal, immutable origin link and audit are part
       // of the SAME transaction that creates the invoice and receivable.
       const amount = BigInt(String(measurement.amount));
-      if (amount <= 0n || amount > 2147483647n)
+      if (amount <= 0n || amount > 9223372036854775807n)
         throw new ApiError(409, 'ACCOUNTING_AMOUNT_INVALID', 'Valor incompatível com o diário contábil.');
       const journalId = crypto.randomUUID();
       await query(

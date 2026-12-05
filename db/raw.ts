@@ -1,5 +1,15 @@
-import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+import { Pool, types, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 import { normalizeSql } from './raw-sql.mjs';
+
+// PostgreSQL BIGINT (OID 20) is returned as a string by pg by default.
+// Preserve the existing numeric contracts for EXACT safe integers without ever
+// casting an unsafe 64-bit value to a floating-point Number. Values outside
+// the safe range stay exact decimal strings, including large monetary totals.
+const MAX_SAFE_INT8=BigInt(Number.MAX_SAFE_INTEGER);
+types.setTypeParser(20,raw=>{
+  const value=BigInt(raw);
+  return value>=-MAX_SAFE_INT8&&value<=MAX_SAFE_INT8?Number(value):raw;
+});
 
 type BoundStatement = { sql: string; params: unknown[] };
 type SqlRowsResult<T = Record<string, unknown>> = { results: T[]; success: true; meta: { changes: number } };

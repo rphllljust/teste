@@ -6,6 +6,7 @@ import {closeDatabase} from '../../db/raw';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {GET,POST} from '../../app/api/orders/[id]/work-packages/route';
 import {GET as operationalRisk} from '../../app/api/enterprise/operations/route';
+import {confirmedWorkPackageReceipt,validateWorkPlan} from '../../app/EnterpriseServiceOrderWorkPlan';
 
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
  throw Error('NO-GO: enterprise OS WBS requires isolated PostgreSQL integration.');
@@ -30,7 +31,7 @@ const data=(reference:string,title:string,dependsOnId:string|null=null)=>({
  responsibleProfessionalId:worker,dependsOnId,
 });
 const create=(packageId:string,record:ReturnType<typeof data>)=>({
- action:'create',key:randomUUID(),packageId,data:record
+ action:'create' as const,key:randomUUID(),packageId,data:record
 });
 const step=(packageId:string,action:string,expectedVersion:number,evidenceReference?:string)=>({
  action,key:randomUUID(),packageId,expectedVersion,
@@ -66,7 +67,12 @@ test('WBS creates, replays, detects dependency cycle, versions and enforces pred
  const first=create(a,data('WBS-A','Mobilization of CI team'));
  const initial=await post(owner,order,first);
  assert.equal(initial.status,201,JSON.stringify(await initial.clone().json()));
- assert.equal((await post(owner,order,first)).status,200);
+ assert.equal(confirmedWorkPackageReceipt(await initial.clone().json(),order,first),true,
+  'the real command must confirm the package, source OS, state and first version');
+ const replay=await post(owner,order,first);
+ assert.equal(replay.status,200);
+ assert.equal(confirmedWorkPackageReceipt(await replay.json(),order,first),true,
+  'replay is the same immutable package, not a second activity');
  assert.equal((await post(owner,order,{...first,data:data('WBS-A','DIFFERENT CONTENT')})).status,409);
  const second=create(b,data('WBS-B','Work execution checkpoint',a));
  assert.equal((await post(owner,order,second)).status,201);
@@ -104,6 +110,10 @@ test('WBS creates, replays, detects dependency cycle, versions and enforces pred
   data:data('WBS-A','Illegal retroactive budget revision')
  })).status,409);
  const board=await read();
+ assert.equal(validateWorkPlan(board,order,1,'all'),true,
+  'live PostgreSQL work plan must satisfy the complete frontend identity/pagination/value contract');
+ assert.equal(validateWorkPlan(board,foreignOrder,1,'all'),false,
+  'frontend may not accidentally reuse work packages selected from another OS');
  assert.equal(board.summary.total,2);
  assert.equal(board.summary.done,2);
  assert.equal(board.summary.completionRatePercent,100);
@@ -119,6 +129,8 @@ test('real AP-to-OS cost allocation reconciles with WBS forecast without false r
  await db.query("INSERT INTO enterprise_project_cost_allocations(id,actor_id,service_order_id,payable_id,kind,amount,reference,request_hash,correlation_id,created_at) VALUES($1,$2,$3,$4,'allocate',190000,'CI Workplan linked AP','ci-wbs-unique','ci',$5)",
  [allocation,owner,order,payable,now]);
  const report=await read();
+ assert.equal(validateWorkPlan(report,order,1,'all'),true,
+  'project AP allocations must not make the OS plan projection inconsistent');
  assert.equal(report.summary.attributedCostScaled,'190000');
  assert.equal(report.summary.varianceScaled,'510000');
  assert.equal(report.summary.varianceAvailable,true);

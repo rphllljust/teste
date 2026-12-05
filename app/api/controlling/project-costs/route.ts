@@ -5,7 +5,8 @@ import {ApiError,failure,fingerprint,jsonBody,requestContext,respond,type Reques
 
 export const dynamic='force-dynamic';
 const uuid=z.string().uuid();
-const amount=z.string().regex(/^[1-9][0-9]{0,9}$/).refine(v=>BigInt(v)<=2147483647n);
+// Scaled 1/10000 monetary amounts are stored as BIGINT; never convert them to JS Number.
+const amount=z.string().regex(/^[1-9][0-9]{0,18}$/).refine(v=>BigInt(v)<=9223372036854775807n);
 const command=z.discriminatedUnion('action',[
  z.object({action:z.literal('allocate'),id:uuid,serviceOrderId:uuid,payableId:uuid,
   amountScaled:amount,reference:z.string().trim().min(3).max(160)}).strict(),
@@ -106,9 +107,9 @@ export async function POST(request:Request){
    }
    const now=new Date().toISOString();
    await assertFinancePeriodOpen(q,ctx!.actorId,now.slice(0,10));
-   let orderId:string,payableId:string,amountScaled:number,reversesId:string|null=null;
+   let orderId:string,payableId:string,amountScaled:string,reversesId:string|null=null;
    if(v.action==='allocate'){
-    orderId=v.serviceOrderId;payableId=v.payableId;amountScaled=Number(v.amountScaled);
+    orderId=v.serviceOrderId;payableId=v.payableId;amountScaled=v.amountScaled;
     const payable=await q('SELECT id,amount FROM payables WHERE id=$1 AND actor_id=$2 FOR UPDATE',[payableId,ctx!.actorId]);
     const order=await q("SELECT id FROM service_orders WHERE id=$1 AND owner_id=$2 AND status<>'cancelled' FOR SHARE",
      [orderId,ctx!.actorId]);
@@ -127,7 +128,7 @@ export async function POST(request:Request){
     if(undo.rows.length)throw new ApiError(409,'COST_ALLOCATION_REVERSED','Esta atribuição já foi estornada.');
     const row=source.rows[0];
     orderId=String(row.service_order_id);payableId=String(row.payable_id);
-    amountScaled=Number(row.amount);reversesId=v.allocationId;
+    amountScaled=String(row.amount);reversesId=v.allocationId;
     await q('SELECT id FROM payables WHERE id=$1 AND actor_id=$2 FOR UPDATE',[payableId,ctx!.actorId]);
    }
    await q('INSERT INTO enterprise_project_cost_allocations(id,actor_id,service_order_id,payable_id,'+

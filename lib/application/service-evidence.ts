@@ -59,12 +59,16 @@ export async function requireServiceEvidenceAccess(q:Query,c:Context,category:Se
 }
 
 export async function listServiceEvidence(q:Query,c:Context,category:ServiceEvidenceCategory){
- await requireServiceEvidenceAccess(q,c,category);
+ const access=await requireServiceEvidenceAccess(q,c,category);
+ const assignmentScope=!access.owner&&category==='field'
+  ? ' AND assignment_id=$4'
+  : '';
  const rows=await q(`SELECT id,category,filename,mime_type AS "mimeType",
   byte_size AS "sizeBytes",sha256,created_at AS "createdAt",
   uploaded_by_actor_id AS "uploadedByActorId"
-  FROM svc_evidence_files WHERE tenant_id=$1 AND need_id=$2 AND category=$3
-  ORDER BY created_at DESC,id DESC LIMIT 100`,[c.tenantId,c.needId,category]);
+  FROM svc_evidence_files WHERE tenant_id=$1 AND need_id=$2 AND category=$3${assignmentScope}
+  ORDER BY created_at DESC,id DESC LIMIT 100`,
+  assignmentScope?[c.tenantId,c.needId,category,access.assignmentId]:[c.tenantId,c.needId,category]);
  return rows.rows.map(r=>({...r,evidenceRef:'cisne-file:'+r.id}));
 }
 
@@ -86,11 +90,13 @@ export async function saveServiceEvidence(q:Query,c:Context,category:ServiceEvid
 }
 
 export async function readServiceEvidence(q:Query,c:Context,id:string){
- const row=await q(`SELECT id,category,filename,mime_type,byte_size,sha256,contents
+ const row=await q(`SELECT id,category,assignment_id,filename,mime_type,byte_size,sha256,contents
  FROM svc_evidence_files WHERE id=$1 AND tenant_id=$2 AND need_id=$3`,[id,c.tenantId,c.needId]);
  const file=row.rows[0];
  if(!file)throw denied();
- await requireServiceEvidenceAccess(q,c,String(file.category) as ServiceEvidenceCategory);
+ const access=await requireServiceEvidenceAccess(q,c,String(file.category) as ServiceEvidenceCategory);
+ if(!access.owner&&String(file.category)==='field'&&file.assignment_id!==access.assignmentId)
+  throw denied();
  const contents=Buffer.from(file.contents);
  if(contents.length!==Number(file.byte_size)||
     createHash('sha256').update(contents).digest('hex')!==file.sha256)

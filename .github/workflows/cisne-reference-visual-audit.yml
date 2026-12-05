@@ -1,0 +1,41 @@
+name: CISNE Visual Reference Audit
+on:
+  push:
+    branches:
+      - feat/cisne-superlote-operacional-0025
+    paths:
+      - 'app/**'
+      - 'scripts/visual/verify-reference-shell.cjs'
+      - '.github/workflows/cisne-reference-visual-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare-live-shell-to-reference:
+    name: Compare reference HTML to staging across ERP modules
+    runs-on: ubuntu-24.04 # Chromium 1.55 is supported here; ubuntu-latest is 26.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout reference
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated visual browser
+        run: |
+          npm install --prefix .visual-deps --no-audit --no-fund playwright@1.55.0
+          ./.visual-deps/node_modules/.bin/playwright install --with-deps chromium
+      - name: Capture modules and verify live shell geometry
+        env:
+          CISNE_HML_ORIGIN: https://cisne-web-staging-staging.up.railway.app
+          CISNE_TARGET_SHA: ${{ github.sha }}
+        run: node scripts/visual/verify-reference-shell.cjs
+      - name: Upload visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-reference-visual-${{ github.sha }}
+          path: artifacts/cisne-reference-visual/
+          if-no-files-found: warn
+          retention-days: 14

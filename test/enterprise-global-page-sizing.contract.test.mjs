@@ -20,16 +20,16 @@ test('the same Tier1 layout contract is mounted once and after every domain styl
 });
 test('one consistent navigation, topbar, content cap, gutters and semantic scale for all modules',()=>{
  const tokens={
-  '--cisne-tier1-header: 56px;':'topbar',
-  '--cisne-tier1-navigation: 248px;':'expanded navigation',
+  '--cisne-tier1-header: 58px;':'topbar',
+  '--cisne-tier1-navigation: 252px;':'expanded navigation',
   '--cisne-tier1-navigation-mini: 64px;':'collapsed navigation',
-  '--cisne-tier1-content-max: 1760px;':'work area max',
-  '--cisne-tier1-content-gutter: 24px;':'desktop gutter',
-  '--cisne-tier1-page-heading: 24px;':'page title',
+  '--cisne-tier1-content-max: 1680px;':'work area max',
+  '--cisne-tier1-content-gutter: 28px;':'desktop gutter',
+  '--cisne-tier1-page-heading: 32px;':'page title',
   '--cisne-tier1-section-heading: 16px;':'section title',
   '--cisne-tier1-body: 14px;':'body',
   '--cisne-tier1-control: 36px;':'control',
-  '--cisne-tier1-row: 42px;':'table row',
+  '--cisne-tier1-row: 56px;':'table row',
  };
  for(const [declaration,why] of Object.entries(tokens))
   assert.ok(css.includes(declaration),'Missing '+why+' token');
@@ -62,8 +62,8 @@ test('desktop/tablet/mobile and compact/comfortable modes keep one responsive sh
  assert.match(css,/data-navigation="collapsed"/);
  assert.match(css,/data-density="compact"/);
  assert.match(css,/data-density="comfortable"/);
- assert.match(css,/--cisne-tier1-row: 36px;/);
- assert.match(css,/--cisne-tier1-row: 48px;/);
+ assert.match(css,/--cisne-tier1-row: 42px;/);
+ assert.match(css,/--cisne-tier1-row: 56px;/);
  assert.match(css,/--cisne-tier1-control: 32px;/);
  assert.match(css,/--cisne-tier1-control: 40px;/);
  assert.ok(css.includes('margin-left: 0 !important;'),'Mobile shell must not keep desktop offset');
@@ -90,9 +90,9 @@ test('every business module uses the same page frame rather than custom max widt
 });
 test('OS expanded Object Page follows shell tokens, never retains hardcoded 236px/60px',()=>{
  const page=read('app/components/enterprise/enterprise-os-object-page-tier1.css');
- assert.ok(page.includes('var(--cisne-tier1-navigation,248px)'));
- assert.ok(page.includes('var(--cisne-tier1-header,56px)'));
- assert.ok(page.includes('var(--cisne-tier1-content-gutter,24px)'));
+ assert.ok(page.includes('var(--cisne-tier1-navigation,252px)'));
+ assert.ok(page.includes('var(--cisne-tier1-header,58px)'));
+ assert.ok(page.includes('var(--cisne-tier1-content-gutter,28px)'));
  assert.doesNotMatch(page,/inset:60px 0 0 236px|100vw - 236px/);
  assert.ok(css.includes('.main.with-context > main'));
 });
