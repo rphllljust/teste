@@ -58,9 +58,9 @@ export default function CollectionWorkflowPanel({caseId,caseStatus,onRefresh}:{c
    <p>Agendamentos, contatos internos e decisões auditáveis. Nenhum recebimento é presumido.</p></div>
    <button className="secondary" type="button" disabled={busy} onClick={()=>setRevision(n=>n+1)}>Atualizar</button></div>
   {error&&<p role="alert" className="form-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {allowed&&!loading&&!error&&<div className="worklist-tools">
-   <button className="primary" type="button" disabled={busy} onClick={()=>setAction('task')}>Programar follow-up</button>
-   <button className="secondary" type="button" disabled={busy} onClick={()=>setAction('escalation')}>Escalonar cobrança</button>
+  {allowed&&<div className="worklist-tools">
+   <button className="primary" type="button" disabled={busy||loading||!!error} onClick={()=>setAction('task')}>Programar follow-up</button>
+   <button className="secondary" type="button" disabled={busy||loading||!!error} onClick={()=>setAction('escalation')}>Escalonar cobrança</button>
   </div>}
   {loading?<p role="status">Consultando follow-ups…</p>:tasks.length===0?<p>Não há atividades de cobrança nesta página.</p>:
    tasks.map(t=><article className="event-row" key={t.id}>
