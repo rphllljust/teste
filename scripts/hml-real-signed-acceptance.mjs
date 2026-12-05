@@ -207,10 +207,12 @@ export async function runHmlSignedReadOnly({env=process.env,fetcher=fetch,emit=c
       if(!Array.isArray(left)||!Array.isArray(right))continue;
       const a=ids(left),b=ids(right);
       observedOwnObjects+=a.size+b.size;
-      const collision=intersection(a,b).length;
-      report('actor-isolation/'+area,collision?'REPROVADO':a.size+b.size?'APROVADO':'BLOQUEADO',null,a.size+b.size);
+      // Shared IDs alone do not establish a leak: both owners may legitimately
+      // have access to the same company document. Nor does disjointness prove
+      // that the server enforced ownership without checking document ownership.
+      report('actor-isolation/'+area,'BLOQUEADO',null,a.size+b.size);
     }
-    report('actor-isolation/fixture-coverage',observedOwnObjects>0?'APROVADO':'BLOQUEADO',null,observedOwnObjects);
+    report('actor-isolation/fixture-coverage','BLOQUEADO',null,observedOwnObjects);
 
     if(tenantId){
       const tenantPrefix='/api/enterprise/tenants/'+tenantId;
