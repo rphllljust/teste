@@ -128,7 +128,7 @@ export default function PaymentRunsWorkspace(){
    setKey(crypto.randomUUID());setSelectedPayables({});setAmounts({});
    setMessage('Lote preparado no servidor. Nenhum pagamento foi registrado ou transmitido.');
    await load();
-   try{await open(data.id);}
+   try{await open(key);}
    catch{setError('O lote foi preparado, mas o detalhe não pôde ser consultado. Atualize antes de nova operação.');}
   }catch(cause){setError(cause instanceof Error?cause.message:'Falha ao preparar lote.');}
   finally{setSaving(false);}
