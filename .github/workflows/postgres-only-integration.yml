@@ -144,7 +144,7 @@ jobs:
           // by the document-first upgrade rehearsal, not duplicated here.
           const {readFileSync} = await import('node:fs');
           const manifest = readFileSync('scripts/migrate-postgres.mjs','utf8');
-          const expected = [...manifest.matchAll(/\\{\\s*id:\\s*'([^']+)',\\s*file:\\s*'[^']+'\\s*\\}/g)]
+          const expected = [...manifest.matchAll(/\{\s*id:\s*'([^']+)',\s*file:\s*'[^']+'\s*\}/g)]
             .map(match=>match[1]).sort();
           if (expected.length === 0 || new Set(expected).size!==expected.length)
             throw new Error('CI migration ledger manifest empty or duplicate');
