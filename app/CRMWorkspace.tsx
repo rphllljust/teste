@@ -153,7 +153,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     setAttempt({key:id,encoded});
     try{
       const response=await fetch('/api/crm',{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
-      const result=await response.json() as {error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string;parameter?:string;position?:string;operation?:string}};
+      const result=await response.json() as {result?:{id?:string;action?:string;state?:string;rowVersion?:number;resourceType?:string};error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string;parameter?:string;position?:string;operation?:string}};
       if(!response.ok){
         // Keep the exact idempotent payload only when the server says the
         // outcome may be unknown. Definitive validation/conflict responses
@@ -170,8 +170,19 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
         const message=result.error||'O comando não foi confirmado.';
         throw new Error(diagnosticDetails?`${message} (Diagnóstico HML: ${diagnosticDetails}).`:message);
       }
-      setAttempt(null);setNotice({message:'Alteração registrada e confirmada no PostgreSQL do Field.',error:false});
+      const action=String(payload.action??'');
+      const candidate=payload.lead??payload.opportunity;
+      const createdId=candidate&&typeof candidate==='object'&&'id' in candidate?String(candidate.id):undefined;
+      const targetId=action==='createDraftProposal'?String(payload.proposalId??''):
+        createdId??String(payload.leadId??payload.opportunityId??'');
+      const receipt=result.result;
+      if(!receipt||receipt.id!==targetId||receipt.action!==action||
+         !receipt.state||!receipt.resourceType||!Number.isSafeInteger(receipt.rowVersion)||
+         receipt.rowVersion<1)
+        throw Error('O servidor não retornou um recibo transacional verificável. Repita a mesma operação para confirmar o resultado.');
+      setAttempt(null);
       await load();
+      setNotice({message:'Operação confirmada: '+receipt.resourceType+' '+receipt.id.slice(0,8)+' · '+receipt.state+' · versão '+receipt.rowVersion+'.',error:false});
       return true;
     }catch(e){setNotice({message:e instanceof Error?e.message:'Falha no comando comercial.',error:true});return false;}
     finally{busy.current=false;setSending(false);}
