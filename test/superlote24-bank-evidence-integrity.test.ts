@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bankBatchSelectionSignature,confirmedBankBatchReceipt} from '../app/BankReconciliationBatchPanel';
-import {confirmedAssistedMatchReceipt} from '../app/BankReconciliationWorkspace';
+import {confirmedAssistedMatchReceipt,confirmedBankStatementImport} from '../app/BankReconciliationWorkspace';
 
 const selected=[
  {lineId:'line-a',targetType:'receipt' as const,targetId:'receipt-a',amountScaled:'125000'},
@@ -67,4 +67,11 @@ test('assisted bank receipt must identify exactly every persisted event and fina
   'command-1','statement-1',selected),false);
  assert.equal(confirmedAssistedMatchReceipt({...receipt,links:[links[0],{...links[1],targetId:'other'}]},
   'command-1','statement-1',selected),false);
+});
+
+test('manual bank statement import must confirm exact document identity, not just HTTP success',()=>{
+ assert.equal(confirmedBankStatementImport({id:'requested-id'},'requested-id'),true);
+ assert.equal(confirmedBankStatementImport({id:'another'},'requested-id'),false);
+ assert.equal(confirmedBankStatementImport({},'requested-id'),false);
+ assert.equal(confirmedBankStatementImport({ok:true},'requested-id'),false);
 });
