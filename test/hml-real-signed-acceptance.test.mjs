@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runHmlSignedReadOnly,HML_OWNER_DOMAINS,HML_ORIGIN,evaluateDomain} from '../scripts/hml-real-signed-acceptance.mjs';
+import {runHmlSignedReadOnly,HML_OWNER_DOMAINS,HML_ORIGIN,HML_JOURNEY_STAGE_CODES,validateHmlJourneyEnvelope,evaluateDomain} from '../scripts/hml-real-signed-acceptance.mjs';
 
 const tenant='11111111-1111-4111-8111-111111111111';
 const secondTenant='22222222-2222-4222-8222-222222222222';
 const need='33333333-3333-4333-8333-333333333333';
 const itemA='44444444-4444-4444-8444-444444444444';
 const itemB='55555555-5555-4555-8555-555555555555';
+const order='66666666-6666-4666-8666-666666666666';
 const sha='e509552086f4d546c90f649f97fee2e9fab59d24';
 const secret='x'.repeat(48);
 const env=(extra={})=>({
@@ -59,11 +60,20 @@ function fixture(options={}){
       return asJson({items:[{id:need}],pageInfo:{total:1}});
     if(path.endsWith('/enterprise-journey'))
       return who==='employee'?asJson({code:'FORBIDDEN'},403)
-        :asJson({needId:options.wrongJourneyNeed?secondTenant:need,
-           steps:Array.from({length:26},(_,i)=>({number:i+1,code:'STEP_'+(i+1),state:i===25?'PENDING':'VERIFIED'})),
+        :asJson({needId:options.wrongJourneyNeed?secondTenant:need,orderId:order,
+           steps:HML_JOURNEY_STAGE_CODES.map((code,i)=>({
+             number:i+1,code:options.badStageCode&&i===8?'FORGED_STAGE':code,
+             state:options.brokenStepState&&i===12?'VERIFIED':i===25?'PENDING':'VERIFIED',
+             domain:'Persisted business domain',label:'Canonical stage '+(i+1),
+             detail:options.mismatchedStepProof&&who==='owner_b'&&i===16?
+               'Foreign-owner conflicting business evidence':'Same persisted business evidence '+(i+1),
+           })),
            summary:{total:26,required:26,verified:25,pending:1,notApplicable:0},
            source:'postgres_tenant_owner_scoped_26_stage_live_journey',
            readOnly:true,goDecision:'PENDING_HUMAN_ACCEPTANCE'});
+    if(path==='/api/orders/'+order)
+      return who==='employee'?asJson({code:'NOT_FOUND'},404)
+        :asJson({order:{id:options.wrongOrderDocument&&who==='owner_b'?secondTenant:order,status:'completed'}});
     const domain=HML_OWNER_DOMAINS.find(([,route])=>route===parsed.pathname+parsed.search);
     if(!domain)throw Error('Unexpected mocked path '+parsed.pathname);
     const [area,,shape]=domain;
@@ -108,6 +118,8 @@ test('three signed personas and journey preserve unresolved actor ownership evid
   assert.equal(x.requests.filter(x=>x.method==='POST').length,3,'only personal sign-ins may POST');
   assert.ok(x.requests.filter(x=>x.method==='POST').every(x=>x.path==='/api/auth/staging-login'));
   assert.equal(x.reports.filter(x=>x.area==='two-owners/persisted-26-stage-journey'&&x.result==='APROVADO').length,1);
+  assert.equal(x.reports.find(x=>x.area==='two-owners/persisted-order-link').result,'APROVADO');
+  assert.equal(x.reports.find(x=>x.area==='employee/owner-only-order-denial').result,'APROVADO');
   assert.equal(x.reports.find(x=>x.area==='two-owners/complete-journey').result,'BLOQUEADO');
   assert.equal(x.reports.find(x=>x.area==='actor-isolation/procurement').result,'BLOQUEADO');
   for(const value of [secret,tenant,need,itemA,itemB,'subject-owner-a'])
@@ -176,4 +188,44 @@ test('wrong environment is rejected before authentication',async()=>{
   assert.equal(x.summary.result,'BLOQUEADO');
   assert.equal(x.summary.code,'NOT_RAILWAY_STAGING');
   assert.equal(x.requests.length,0);
+});
+
+test('26-stage verifier rejects a forged code, missing details and contradictory summaries',()=>{
+ const mock={status:200,body:{readOnly:true,needId:need,orderId:order,
+  source:'postgres_tenant_owner_scoped_26_stage_live_journey',goDecision:'PENDING_HUMAN_ACCEPTANCE',
+  steps:HML_JOURNEY_STAGE_CODES.map((code,i)=>({number:i+1,code,domain:'Business',
+   label:'Documented fact',detail:'Persisted evidence',state:i===25?'PENDING':'VERIFIED'})),
+  summary:{total:26,required:26,verified:25,pending:1,notApplicable:0}}};
+ assert.equal(validateHmlJourneyEnvelope(mock,need),true);
+ const mutated=JSON.parse(JSON.stringify(mock));
+ mutated.body.steps[8].code='ANOTHER_CODE';
+ assert.equal(validateHmlJourneyEnvelope(mutated,need),false);
+ mutated.body.steps[8].code=HML_JOURNEY_STAGE_CODES[8];
+ mutated.body.steps[14].detail='';
+ assert.equal(validateHmlJourneyEnvelope(mutated,need),false);
+ mutated.body.steps[14].detail='Persisted evidence';
+ mutated.body.steps[13].state='NOT_APPLICABLE';
+ assert.equal(validateHmlJourneyEnvelope(mutated,need),false);
+ mutated.body.steps[13].state='VERIFIED';
+ mutated.body.summary.verified=26;
+ assert.equal(validateHmlJourneyEnvelope(mutated,need),false);
+ mutated.body.summary.verified=25;
+ mutated.body.steps[25].state='VERIFIED';
+ assert.equal(validateHmlJourneyEnvelope(mutated,need),false,
+  'the human sign-off cannot be fabricated by a technical runner');
+});
+
+test('signed UAT must reject contradictory process stages even with exactly 26 records',async()=>{
+ for(const options of [{badStageCode:true},{mismatchedStepProof:true}]){
+  const x=await execute(options);
+  assert.equal(x.reports.find(x=>x.area==='two-owners/persisted-26-stage-journey').result,'REPROVADO');
+  assert.equal(x.summary.result,'REPROVADO');
+ }
+});
+
+test('signed UAT independently rejects a linked order with a different document identity',async()=>{
+ const x=await execute({wrongOrderDocument:true});
+ assert.equal(x.reports.find(x=>x.area==='two-owners/persisted-26-stage-journey').result,'APROVADO');
+ assert.equal(x.reports.find(x=>x.area==='two-owners/persisted-order-link').result,'REPROVADO');
+ assert.equal(x.summary.result,'REPROVADO');
 });
