@@ -27,6 +27,7 @@ import BillingPreparation from "./BillingPreparation";
 
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import EnterpriseGlobalDomainNav from "./components/enterprise/EnterpriseGlobalDomainNav";
+import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
 
 
 
@@ -67,7 +68,6 @@ import {
   FileText,
   ArrowUpRight,
   PanelLeft,
-  Command,
   Layers,
   HardHat,
   CalendarDays,
@@ -1360,69 +1360,10 @@ function HomeView() {
       data-workspace={page === "Visão operacional" ? "operations" : page === "Field Service Cockpit" ? "field" :
         ["Visão financeira","Faturamento","Financeiro","Fluxo de caixa","Tesouraria","Contas a pagar","Lotes de pagamentos","Cobrança e inadimplência",
          "Caixa e conciliação","Razão contábil","Contabilidade","Fiscal e tributos","Fechamentos"].includes(page) ? "finance" : "standard"}>
-      {sidebar && (
-        <button
-          className="sidebar-scrim"
-          aria-label="Fechar navegação"
-          onClick={() => setSidebar(false)}
-        />
-      )}
-      <aside className={"sidebar " + (sidebar ? "mobile-open" : "")}>
-        <Link prefetch={false} className="brand" href="/" aria-label="Cisne início" title="CISNE Rondônia">
-          <span className="brand-mark">
-            <Layers size={24} />
-          </span>
-          <span>
-            CISNE<small>RONDÔNIA</small>
-          </span>
-        </Link>
-        <div className="company">
-          <Building2 size={18} />
-          <span>
-            Gestão empresarial<small>Dados sob controle de acesso</small>
-          </span>
-        </div>
-        <nav aria-label="Módulos empresariais">
-          {modules.map((g) => (
-            <div className="nav-group" key={g.group}>
-              <p>{g.group}</p>
-              {g.items.map(([name, Icon]) => (
-                <button
-                  key={name}
-                  onClick={() => navigate(name)}
-                  className={page === name ? "active" : ""}
-                  title={name}
-                  aria-label={name}
-                  aria-current={page === name ? "page" : undefined}
-                >
-                  <Icon size={18} />
-                  <span>{name}</span>
-                  {name === "Ordens de serviço" && (
-                    <span className="nav-count">
-                      {loading || error ? "—" : summary.total}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <button type="button" onClick={() => navigate("Governança empresarial")} className="enterprise-structure-link" style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px"}}><Building2 size={17}/> Governança e empresas</button>
-          <span className="version">
-            <span />
-            Cisne · Plataforma empresarial
-          </span>
-          <button
-            onClick={() => {
-              setPaletteQuery("");
-              setPalette(true);
-            }}
-          >
-            <Command size={17} /> Navegação rápida <kbd>Ctrl K</kbd>
-          </button>
-        </div>
-      </aside>
+      <EnterpriseSidebar groups={modules} page={page} open={sidebar} ordersLoading={loading}
+        ordersError={Boolean(error)} orderTotal={summary.total} onNavigate={name=>navigate(name)}
+        onClose={()=>setSidebar(false)}
+        onOpenPalette={()=>{setPaletteQuery("");setPalette(true);}}/>
       <div className={"main " + (selected && docked ? "with-context" : "")}>
         <header className="topbar">
           <div className="crumb">
