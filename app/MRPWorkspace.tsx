@@ -38,20 +38,23 @@ export default function MRPWorkspace({
  const [error, setError] = useState('');
  const [notice, setNotice] = useState('');
  const retry = useRef<{ signature: string; orderId: string; lineId: string } | null>(null);
+ const listRequest=useRef<AbortController|null>(null);
 
  async function load() {
+  listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
   setLoading(true);
   try {
-   const data = await api<{ recommendations: Recommendation[]; runs: Run[];currentProjection:CurrentProjection[] }>('/api/mrp');
+   const data = await api<{ recommendations: Recommendation[]; runs: Run[];currentProjection:CurrentProjection[] }>('/api/mrp',{signal:controller.signal,cache:'no-store'});
+   if(controller.signal.aborted)return;
    setItems(data.recommendations ?? []);
    setRuns(data.runs ?? []);
    setProjection(data.currentProjection??[]);
    setError('');
   } catch (cause) {
-   setError(cause instanceof Error ? cause.message : 'Planejamento indisponível.');
-  } finally { setLoading(false); }
+   if(!controller.signal.aborted)setError(cause instanceof Error ? cause.message : 'Planejamento indisponível.');
+  } finally { if(!controller.signal.aborted)setLoading(false); }
  }
- useEffect(() => { void load(); }, []);
+ useEffect(() => { void load(); return()=>listRequest.current?.abort(); }, []);
 
  async function runPlanning() {
   if (busy) return;

@@ -1,45 +1,46 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import EnterpriseOrderContextRibbon from "./components/enterprise/EnterpriseOrderContextRibbon";
-import PayablesWorkspace from "./PayablesWorkspace";
-import PaymentRunsWorkspace from "./PaymentRunsWorkspace";
-import CollectionsWorkspace from "./CollectionsWorkspace";
-import ClientsWorkspace, { type Client } from "./ClientsWorkspace";
-import ProposalsWorkspace from "./ProposalsWorkspace";
-import ContractsWorkspace, { type Contract } from "./ContractsWorkspace";
-import ExecutionWorkspace from "./ExecutionWorkspace";
+
+
+
+import type { Client } from "./ClientsWorkspace";
+
+import type { Contract } from "./ContractsWorkspace";
+
 import EnterpriseServiceOrderControlPanel from "./EnterpriseServiceOrderControlPanel";
 import OrderNextcrmDocuments from "./OrderNextcrmDocuments";
 import OrderPreparation from "./OrderPreparation";
 import MeasurementPreparation from "./MeasurementPreparation";
 import BillingPreparation from "./BillingPreparation";
-import FinanceOverviewWorkspace from "./FinanceOverviewWorkspace";
-import CashFlowWorkspace from "./CashFlowWorkspace";
-import TreasuryWorkspace from "./TreasuryWorkspace";
-import LedgerWorkspace from "./LedgerWorkspace";
-import BankReconciliationWorkspace from "./BankReconciliationWorkspace";
-import AccountingWorkspace from "./AccountingWorkspace";
-import FiscalWorkspace from "./FiscalWorkspace";
-import CloseCenterWorkspace from "./CloseCenterWorkspace";
-import InventoryWorkspace from "./InventoryWorkspace";
-import ProcurementWorkspace from "./ProcurementWorkspace";
+
+
+
+
+
+
+
+
+
+
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import EnterpriseGlobalDomainNav from "./components/enterprise/EnterpriseGlobalDomainNav";
-import EnterpriseDossierWorkspace from "./EnterpriseDossierWorkspace";
-import EnterpriseGovernanceWorkspace from "./EnterpriseGovernanceWorkspace";
-import CRMWorkspace from "./CRMWorkspace";
-import MRPWorkspace from "./MRPWorkspace";
-import ProfessionalsWorkspace from "./ProfessionalsWorkspace";
-import AssetsWorkspace from "./AssetsWorkspace";
+
+
+
+
+
+
 import ServiceOperationsAgenda from "./ServiceOperationsAgenda";
-import ServiceNeedsWorkspace from "./ServiceNeedsWorkspace";
+
 import EnterpriseServiceOrderExceptionQueue from "./EnterpriseServiceOrderExceptionQueue";
 import FieldServiceCockpit from "./FieldServiceCockpit";
-import ResourcePlanningBoard from "./ResourcePlanningBoard";
-import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader } from "./components/enterprise/EnterprisePrimitives";
+
+import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader, EnterpriseErrorBoundary } from "./components/enterprise/EnterprisePrimitives";
 import type { LucideIcon } from "lucide-react";
-import { moduleGroups, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
+import { moduleGroups, moduleSearchAliases, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
 import { objectHash, parseObjectHash } from "../lib/navigation/object-routes";
 
 import { statusNames, moneyScaled } from "../lib/domain/orders";
@@ -81,6 +82,32 @@ import type {
   ViewDefinition,
 } from "../lib/contracts";
 import type { FinancialDefinition } from "../lib/api/view-definitions";
+const workspaceLoading = () => <div className="enterprise-loading-state" role="status" aria-live="polite" aria-busy="true">Carregando estação empresarial…</div>;
+const PayablesWorkspace = dynamic(() => import("./PayablesWorkspace"), {loading: workspaceLoading, ssr: false});
+const PaymentRunsWorkspace = dynamic(() => import("./PaymentRunsWorkspace"), {loading: workspaceLoading, ssr: false});
+const CollectionsWorkspace = dynamic(() => import("./CollectionsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ClientsWorkspace = dynamic(() => import("./ClientsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ProposalsWorkspace = dynamic(() => import("./ProposalsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ContractsWorkspace = dynamic(() => import("./ContractsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ExecutionWorkspace = dynamic(() => import("./ExecutionWorkspace"), {loading: workspaceLoading, ssr: false});
+const FinanceOverviewWorkspace = dynamic(() => import("./FinanceOverviewWorkspace"), {loading: workspaceLoading, ssr: false});
+const CashFlowWorkspace = dynamic(() => import("./CashFlowWorkspace"), {loading: workspaceLoading, ssr: false});
+const TreasuryWorkspace = dynamic(() => import("./TreasuryWorkspace"), {loading: workspaceLoading, ssr: false});
+const LedgerWorkspace = dynamic(() => import("./LedgerWorkspace"), {loading: workspaceLoading, ssr: false});
+const BankReconciliationWorkspace = dynamic(() => import("./BankReconciliationWorkspace"), {loading: workspaceLoading, ssr: false});
+const AccountingWorkspace = dynamic(() => import("./AccountingWorkspace"), {loading: workspaceLoading, ssr: false});
+const FiscalWorkspace = dynamic(() => import("./FiscalWorkspace"), {loading: workspaceLoading, ssr: false});
+const CloseCenterWorkspace = dynamic(() => import("./CloseCenterWorkspace"), {loading: workspaceLoading, ssr: false});
+const InventoryWorkspace = dynamic(() => import("./InventoryWorkspace"), {loading: workspaceLoading, ssr: false});
+const ProcurementWorkspace = dynamic(() => import("./ProcurementWorkspace"), {loading: workspaceLoading, ssr: false});
+const EnterpriseDossierWorkspace = dynamic(() => import("./EnterpriseDossierWorkspace"), {loading: workspaceLoading, ssr: false});
+const EnterpriseGovernanceWorkspace = dynamic(() => import("./EnterpriseGovernanceWorkspace"), {loading: workspaceLoading, ssr: false});
+const CRMWorkspace = dynamic(() => import("./CRMWorkspace"), {loading: workspaceLoading, ssr: false});
+const MRPWorkspace = dynamic(() => import("./MRPWorkspace"), {loading: workspaceLoading, ssr: false});
+const ProfessionalsWorkspace = dynamic(() => import("./ProfessionalsWorkspace"), {loading: workspaceLoading, ssr: false});
+const AssetsWorkspace = dynamic(() => import("./AssetsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ServiceNeedsWorkspace = dynamic(() => import("./ServiceNeedsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ResourcePlanningBoard = dynamic(() => import("./ResourcePlanningBoard"), {loading: workspaceLoading, ssr: false});
 type Order = {
   availableCommands: AvailableCommand[];
   client_id?: string | null;
@@ -397,7 +424,8 @@ function HomeView() {
     modules.find((group) => group.items.some(([name]) => name === page))?.group ??
     "INÍCIO E OPERAÇÃO";
   const paletteModuleResults = modules.flatMap((group) => group.items)
-    .filter(([name]) => normalizeEnterpriseSearch(name).includes(normalizeEnterpriseSearch(paletteQuery)));
+    .filter(([name]) => normalizeEnterpriseSearch(name).includes(normalizeEnterpriseSearch(paletteQuery)) ||
+       (moduleSearchAliases[name]??[]).some(alias=>normalizeEnterpriseSearch(alias).includes(normalizeEnterpriseSearch(paletteQuery))));
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1440px)");
     const update = () => setDocked(media.matches);
@@ -850,8 +878,12 @@ function HomeView() {
         }
         if (name === "Execução") setExecutionOrder(parsed.objectId ?? "");
         if (parsed.objectId && name === "Ordens de serviço") void openOrigin(parsed.objectId);
-      } else if (!window.location.hash) {
-        window.history.replaceState(null, "", objectHash(name));
+      } else {
+        // An invalid module link must not leave the user on stale business data.
+        window.history.replaceState(null, "", objectHash("Visão operacional"));
+        setPage("Visão operacional");
+        setBusinessOrder("");
+        setExecutionOrder("");
       }
     }
     const timer = setTimeout(route, 0);
@@ -1459,6 +1491,7 @@ function HomeView() {
           className={isWork ? "operational-workspace" : "business-workspace"}
           data-os-mode={page === "Ordens de serviço" ? (creating ? "create" : "list") : undefined}
         >
+          <EnterpriseErrorBoundary key={page}>
           {["Dossiês empresariais","Execução","Medições","Faturamento","Financeiro"].includes(page)&&
            (page==="Execução"?executionOrder:businessOrder)&&
             <EnterpriseOrderContextRibbon
@@ -2889,6 +2922,7 @@ function HomeView() {
             </span>
             <span>Operação com contexto e rastreabilidade</span>
           </footer>
+          </EnterpriseErrorBoundary>
         </main>
       </div>
       {receivableContext && (

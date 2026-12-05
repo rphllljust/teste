@@ -1,9 +1,10 @@
 'use client';
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {CircleCheck,ClipboardCheck,FileClock,RefreshCw,ShieldAlert,Wallet,ArrowRight} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
 import {loadEveryEnterprisePage} from '../lib/api/enterprise-client-pagination';
+import {scaled4ToInput} from '../lib/ui/scaled-money';
 type Payable={id:string;supplier:string;sourceReference:string;outstandingScaled:string;dueDate:string};
 type Run={id:string;reference:string;effectiveDate:string;status:'prepared'|'posted'|'cancelled';
  rowVersion:number;itemCount:number;totalScaled:string;createdAt:string};
@@ -15,7 +16,12 @@ type Preflight={runId:string;rowVersion:number;status:string;canExecute:boolean;
  summary:{itemCount:number;missingCount:number;staleCount:number;collisionCount:number;
  totalScaled:string;accountingPosting:'enabled'|'invalid'|'not_enabled'};generatedAt:string;error?:string};
 const money=(s:string)=>moneyScaled(s);
-const currentDate=()=>new Date().toISOString().slice(0,10);
+/** Date-only inputs use the user's civil calendar, not a UTC instant. */
+const currentDate=()=>{
+ const now=new Date();
+ const pad=(value:number)=>String(value).padStart(2,'0');
+ return now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+};
 const stateLabel:Record<string,string>={prepared:'Preparado',posted:'Lançado',cancelled:'Cancelado'};
 export default function PaymentRunsWorkspace(){
  const [runs,setRuns]=useState<Run[]>([]);
@@ -27,28 +33,31 @@ export default function PaymentRunsWorkspace(){
  const [date,setDate]=useState(currentDate);
  const [detail,setDetail]=useState<Detail|null>(null);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
- const [error,setError]=useState(''),[message,setMessage]=useState('');
+ const [error,setError]=useState(''),[loadError,setLoadError]=useState(''),[message,setMessage]=useState('');
  const [key,setKey]=useState(()=>crypto.randomUUID());
  const [executeKey,setExecuteKey]=useState(()=>crypto.randomUUID());
  const [confirm,setConfirm]=useState(false);
  const [preflight,setPreflight]=useState<Preflight|null>(null);
  const [preflightLoading,setPreflightLoading]=useState(false);
  const [preflightError,setPreflightError]=useState('');
+ const listRequest=useRef<AbortController|null>(null);
  const load=useCallback(async()=>{
-  setLoading(true);setError('');
+  listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
+  setLoading(true);setLoadError('');setError('');
   try{
    const [response,allPayables]=await Promise.all([
-    fetch('/api/finance/payment-runs?page='+runPage,{cache:'no-store',credentials:'same-origin'}),
-    loadEveryEnterprisePage<Payable>('/api/payables?state=outstanding'),
+    fetch('/api/finance/payment-runs?page='+runPage,{signal:controller.signal,cache:'no-store',credentials:'same-origin'}),
+    loadEveryEnterprisePage<Payable>('/api/payables?state=outstanding',controller.signal),
    ]);
    const data=await response.json() as {items?:Run[];pageInfo?:{total:number;hasMore:boolean};error?:string};
    if(!response.ok||!Array.isArray(data.items)||!data.pageInfo)
     throw Error(data.error??'Histórico de lotes indisponível.');
+   if(controller.signal.aborted)return;
    setRuns(data.items);setRunsInfo(data.pageInfo);setPayables(allPayables);
-  }catch(e){setError(e instanceof Error?e.message:'Consulta indisponível.');}
-  finally{setLoading(false);}
+  }catch(e){if(!controller.signal.aborted)setLoadError(e instanceof Error?e.message:'Consulta indisponível.');}
+  finally{if(!controller.signal.aborted)setLoading(false);}
  },[runPage]);
- useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
+ useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>{clearTimeout(timer);listRequest.current?.abort();};},[load]);
  const inspectPreflight=useCallback(async(id:string)=>{
   setPreflight(null);setPreflightError('');setPreflightLoading(true);
   try{
@@ -69,7 +78,7 @@ export default function PaymentRunsWorkspace(){
   await inspectPreflight(id);
  },[inspectPreflight]);
  const draft=useMemo(()=>payables.filter(p=>selected[p.id]).map(p=>({
-  payableId:p.id,amount:amounts[p.id]??(Number(p.outstandingScaled)/10000).toFixed(4),
+  payableId:p.id,amount:amounts[p.id]??scaled4ToInput(p.outstandingScaled),
  })),[payables,selected,amounts]);
  async function prepare(e:React.FormEvent){
   e.preventDefault();if(!draft.length)return;
@@ -125,6 +134,7 @@ export default function PaymentRunsWorkspace(){
      <div className="cisne-payment-run-source">
       <strong>Obrigações em aberto · consulta paginada completa do PostgreSQL</strong><p className="muted">Carteira completa para seleção, com limite transacional de 50 títulos por lote.</p>
       {loading?<p role="status">Consultando títulos…</p>:
+       loadError?<p role="alert">{loadError} <button type="button" onClick={()=>void load()}>Tentar novamente</button></p>:
        payables.length===0?<p>Não há títulos em aberto na consulta autorizada. Cadastre ou consulte as obrigações antes de preparar um lote.</p>:
        <div className="cisne-payment-run-items">
         {payables.map(p=><div key={p.id} className="cisne-payment-run-source-row">
@@ -134,14 +144,14 @@ export default function PaymentRunsWorkspace(){
          <span>Saldo: <strong>{money(p.outstandingScaled)}</strong></span>
          <label>Valor (R$)<input aria-label={'Valor a pagar · '+p.supplier}
           disabled={!selected[p.id]} inputMode="decimal" required={Boolean(selected[p.id])}
-          placeholder="0.0000" value={amounts[p.id]??(Number(p.outstandingScaled)/10000).toFixed(4)}
+          placeholder="0.0000" value={amounts[p.id]??scaled4ToInput(p.outstandingScaled)}
           onChange={e=>setAmounts(a=>({...a,[p.id]:e.target.value}))}/></label>
         </div>)}
        </div>}
      </div>
      <div className="cisne-payment-run-foot">
       <span>{draft.length} de até 50 título(s) por lote · execução sujeita à conferência dos saldos</span>
-      <button className="primary" type="submit" disabled={saving||loading||Boolean(error)||!draft.length}>
+      <button className="primary" type="submit" disabled={saving||loading||Boolean(error)||Boolean(loadError)||!draft.length}>
        <ClipboardCheck size={15}/> Preparar lote</button>
      </div>
     </form>
@@ -154,7 +164,8 @@ export default function PaymentRunsWorkspace(){
      <button type="button" className="secondary" disabled={loading||!runsInfo.hasMore} onClick={()=>setRunPage(p=>p+1)}>Próximos lotes</button>
     </nav>
     <div className="cisne-payment-run-history">
-     {runs.length===0?<p>Nenhum lote criado nesta empresa.</p>:
+     {loadError?<p role="alert">Histórico temporariamente indisponível. Atualize a consulta para recuperar os lotes.</p>:
+      runs.length===0?<p>Nenhum lote criado nesta empresa.</p>:
       runs.map(run=><button key={run.id} type="button"
        aria-current={detail?.run.id===run.id?'true':undefined}
        onClick={()=>void open(run.id).catch(e=>setError(String(e)))}>

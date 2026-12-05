@@ -15,10 +15,20 @@ export default function PayablesWorkspace({initialFilters={},initialPayableId,on
  const [q,setQ]=useState(initialFilters.q??''),[state,setState]=useState(initialFilters.state??''),[dueFrom,setDueFrom]=useState(initialFilters.dueFrom??''),[dueTo,setDueTo]=useState(initialFilters.dueTo??''),[sort,setSort]=useState(initialFilters.sort??'createdAt.desc'),[page,setPage]=useState(1),[data,setData]=useState<Result|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [views,setViews]=useState<{id:string;name:string;rowVersion:number;isDefault:boolean;compatible:boolean;definition:PayableView|null}[]>([]),[savingView,setSavingView]=useState(false),[viewKey,setViewKey]=useState('');
  const [detail,setDetail]=useState<Detail|null>(null),[creating,setCreating]=useState(false),[payment,setPayment]=useState<{command:'record_payment'|'reverse_payment';key:string;reversesId?:string}|null>(null),[saving,setSaving]=useState(false),[message,setMessage]=useState(''),[createKey,setCreateKey]=useState('');
- const requestGeneration=useRef(0);
+ const requestGeneration=useRef(0),listRequest=useRef<AbortController|null>(null);
  const defaultsApplied=useRef(Object.keys(initialFilters).length>0);
- const load=useCallback(async()=>{const generation=++requestGeneration.current;setLoading(true);setError('');try{const r=await fetch('/api/payables?'+new URLSearchParams({q,...(state?{state}:{}),...(dueFrom?{dueFrom}:{}),...(dueTo?{dueTo}:{}),sort,page:String(page),pageSize:'25'}));const d=await r.json() as Result;if(!r.ok)throw new Error(d.error);if(generation===requestGeneration.current)setData(d);}catch(e){if(generation===requestGeneration.current)setError(e instanceof Error?e.message:'Obrigações indisponíveis.');}finally{if(generation===requestGeneration.current)setLoading(false);}},[q,state,dueFrom,dueTo,sort,page]);
- useEffect(()=>{const timer=setTimeout(()=>void load(),180);return()=>clearTimeout(timer);},[load]);
+ const load=useCallback(async()=>{
+  listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
+  const generation=++requestGeneration.current;setLoading(true);setError('');
+  try{
+   const r=await fetch('/api/payables?'+new URLSearchParams({q,...(state?{state}:{}),...(dueFrom?{dueFrom}:{}),...(dueTo?{dueTo}:{}),sort,page:String(page),pageSize:'25'}),{signal:controller.signal,cache:'no-store'});
+   const d=await r.json() as Result;
+   if(!r.ok||!Array.isArray(d.items)||!d.pageInfo)throw new Error(d.error??'Consulta paginada de obrigações indisponível.');
+   if(!controller.signal.aborted&&generation===requestGeneration.current)setData(d);
+  }catch(e){if(!controller.signal.aborted&&generation===requestGeneration.current)setError(e instanceof Error?e.message:'Obrigações indisponíveis.');}
+  finally{if(!controller.signal.aborted&&generation===requestGeneration.current)setLoading(false);}
+ },[q,state,dueFrom,dueTo,sort,page]);
+ useEffect(()=>{const timer=setTimeout(()=>void load(),180);return()=>{clearTimeout(timer);listRequest.current?.abort();};},[load]);
  const loadViews=useCallback(async()=>{try{const r=await fetch('/api/views?viewKey=payables.worklist');const d=await r.json() as {views:typeof views;error?:string};if(!r.ok)throw new Error(d.error);setViews(d.views);if(!defaultsApplied.current){defaultsApplied.current=true;const v=d.views.find(v=>v.isDefault&&v.compatible);if(v?.definition){requestGeneration.current++;setLoading(true);const d=v.definition;setPage(1);setQ(d.filters.q);setState(d.filters.state??'');setDueFrom(d.filters.dueFrom??'');setDueTo(d.filters.dueTo??'');setSort(d.sort);}}}catch(e){setMessage(e instanceof Error?e.message:'Consultas indisponíveis.');}},[]);
  useEffect(()=>{const timer=setTimeout(()=>void loadViews(),0);return()=>clearTimeout(timer);},[loadViews]);
  function applyView(d:PayableView){change(()=>{setQ(d.filters.q);setState(d.filters.state??'');setDueFrom(d.filters.dueFrom??'');setDueTo(d.filters.dueTo??'');setSort(d.sort);});}

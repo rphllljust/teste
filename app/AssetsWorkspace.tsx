@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Search, X } from "lucide-react";
 import FleetLogisticsWorkbench from "./components/enterprise/FleetLogisticsWorkbench";
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from "./components/enterprise/EnterpriseSmartGrid";
@@ -52,8 +52,13 @@ export default function AssetsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=
     [form, setForm] = useState<Asset | true | false>(false),
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState("");
+  const listRequest = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
+    setError("");
     try {
       const r = await fetch(
         "/api/assets?" +
@@ -64,26 +69,28 @@ export default function AssetsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=
             page: String(page),
             pageSize: "25",
           }),
+        { signal: controller.signal, cache: "no-store" },
       );
       const d = (await r.json()) as {
         items: Asset[];
         pageInfo?: { total: number; hasMore: boolean };
         error?: string;
       };
-      if (!r.ok) throw new Error(d.error);
+      if (!r.ok) throw new Error(d.error || `Consulta indisponível (${r.status}).`);
+      if (controller.signal.aborted) return;
       setItems(d.items);
       setTotal(d.pageInfo?.total ?? d.items.length);
       setHasMore(Boolean(d.pageInfo?.hasMore));
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ativos indisponíveis.");
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Ativos indisponíveis.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [q, kind, status, page]);
   useEffect(() => {
     const t = setTimeout(() => void load(), 150);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); listRequest.current?.abort(); };
   }, [load]);
   useEffect(() => {
     const t = setTimeout(() => setPage(1), 0);

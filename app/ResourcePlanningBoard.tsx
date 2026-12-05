@@ -23,6 +23,11 @@ const monday=(date:Date)=>{
  return value;
 };
 const isoDay=(date:Date)=>date.toISOString().slice(0,10);
+/** Use the operator's local civil date only when selecting the current week. */
+const currentWeek=()=>{
+ const today=new Date();
+ return monday(new Date(Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())));
+};
 const dayLabel=(date:Date)=>new Intl.DateTimeFormat("pt-BR",{weekday:"short",day:"2-digit",month:"short",timeZone:"UTC"}).format(date);
 const scheduleLabel=(date:string)=>new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short"}).format(new Date(date));
 const localizedDateTime=(date:Date)=>{
@@ -37,7 +42,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
  const [allocations,setAllocations]=useState<Allocation[]>([]);
  const [resourceQuery,setResourceQuery]=useState("");
  const [typeFilter,setTypeFilter]=useState<"all"|"professional"|"asset">("all");
- const [week,setWeek]=useState(()=>monday(new Date()));
+ const [week,setWeek]=useState(currentWeek);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
@@ -182,7 +187,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
      <p>{dayLabel(days[0])} a {dayLabel(days[6])} · visão da organização autenticada</p></div>
     <div className="planning-week-actions">
      <button type="button" className="secondary" onClick={()=>setWeek(w=>new Date(w.valueOf()-DAY*7))} aria-label="Semana anterior"><ChevronLeft size={17}/></button>
-     <button type="button" className="secondary" onClick={()=>setWeek(monday(new Date()))}>Semana atual</button>
+     <button type="button" className="secondary" onClick={()=>setWeek(currentWeek())}>Semana atual</button>
      <button type="button" className="secondary" onClick={()=>setWeek(w=>new Date(w.valueOf()+DAY*7))} aria-label="Próxima semana"><ChevronRight size={17}/></button>
     </div>
    </header>
@@ -239,6 +244,7 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
    </div>
    <aside className="planning-transactions-panel" aria-label="Ordens que podem receber alocação">
     <header><h2>Ordens elegíveis à alocação</h2><small>{openOrders.length} OS consultadas</small></header>
+    {openOrders.length>10&&<p className="enterprise-muted">Exibindo as primeiras 10 de {openOrders.length} OS elegíveis; o seletor do formulário permite consultar as demais.</p>}
     {openOrders.length?openOrders.slice(0,10).map(order=><button type="button" className="planning-order-card" key={order.id} onClick={()=>onOpenOrder(order.id)}>
       <span><strong>{order.title}</strong><small>{order.client}</small></span>
       <span><small>{labelByStatus[order.status.toLowerCase()]??order.status}</small></span>

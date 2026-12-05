@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EnterprisePageHeader } from './components/enterprise/EnterprisePrimitives';
 import { moneyScaled } from '../lib/domain/orders';
 
@@ -26,21 +26,23 @@ export default function CloseCenterWorkspace({onNavigate}:{onNavigate:(module:st
   const [saving, setSaving] = useState(false);
   const [key, setKey] = useState('');
   const [notice, setNotice] = useState('');
+  const listRequest=useRef<AbortController|null>(null);
   const [preflight, setPreflight] = useState<Preflight|null>(null);
   const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
+    listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
     setLoading(true); setError('');
     try {
-      const response = await fetch('/api/finance/periods/close');
+      const response = await fetch('/api/finance/periods/close',{signal:controller.signal,cache:'no-store'});
       const body = await response.json() as { items: Close[]; error?: string };
-      if (!response.ok) throw new Error(body.error);
-      setItems(body.items);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Centro indisponível.'); }
-    finally { setLoading(false); }
+      if (!response.ok || !Array.isArray(body.items)) throw new Error(body.error??'Consulta de períodos indisponível.');
+      if(!controller.signal.aborted)setItems(body.items);
+    } catch (cause) { if(!controller.signal.aborted)setError(cause instanceof Error ? cause.message : 'Centro indisponível.'); }
+    finally { if(!controller.signal.aborted)setLoading(false); }
   }, []);
 
-  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
+  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => {clearTimeout(timer);listRequest.current?.abort();}; }, [load]);
 
   async function checkReadiness(event: React.MouseEvent<HTMLButtonElement>) {
     const form = event.currentTarget.form;

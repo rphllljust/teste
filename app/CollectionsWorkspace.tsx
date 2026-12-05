@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {BookOpenText,CalendarClock,CheckCheck,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
@@ -24,17 +24,20 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
  const [note,setNote]=useState(''),[promise,setPromise]=useState('');
  const [openKey,setOpenKey]=useState(()=>crypto.randomUUID()),[actionKey,setActionKey]=useState(()=>crypto.randomUUID());
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const listRequest=useRef<AbortController|null>(null);
  const load=useCallback(async()=>{
+  listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
   setLoading(true);setError('');
   try{
-   const r=await fetch('/api/finance/collections?'+new URLSearchParams({page:String(casePage),status:caseStatus,q:appliedCaseQuery,candidatePage:String(candidatePage),candidateQ:candidateQuery}),{cache:'no-store'});
+   const r=await fetch('/api/finance/collections?'+new URLSearchParams({page:String(casePage),status:caseStatus,q:appliedCaseQuery,candidatePage:String(candidatePage),candidateQ:candidateQuery}),{signal:controller.signal,cache:'no-store'});
    const d=await r.json() as {items:Case[];candidates:Candidate[];candidatePageInfo:{page:number;hasMore:boolean};pageInfo:{page:number;total:number;hasMore:boolean};error?:string};
    if(!r.ok||!Array.isArray(d.items)||!Array.isArray(d.candidates)||!d.candidatePageInfo)throw Error(d.error??'Carteira de cobrança indisponível.');
+   if(controller.signal.aborted)return;
    setCases(d.items);setCandidates(d.candidates);setCaseInfo(d.pageInfo);setCandidateInfo(d.candidatePageInfo);
-  }catch(e){setError(e instanceof Error?e.message:'Carteira de cobrança indisponível.');}
-  finally{setLoading(false);}
+  }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Carteira de cobrança indisponível.');}
+  finally{if(!controller.signal.aborted)setLoading(false);}
  },[casePage,caseStatus,appliedCaseQuery,candidatePage,candidateQuery]);
- useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
+ useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>{clearTimeout(timer);listRequest.current?.abort();};},[load]);
  const inspect=useCallback(async(id:string)=>{
   const r=await fetch('/api/finance/collections/'+encodeURIComponent(id),{cache:'no-store'});
   const d=await r.json() as Detail&{error?:string};

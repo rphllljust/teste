@@ -49,10 +49,18 @@ export function EnterpriseSmartGrid<T>({
  const [hidden,setHidden]=useState<string[]>([]);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [sort,setSort]=useState<{key:string;direction:"asc"|"desc"}|null>(null);
- const [selected,setSelected]=useState<Set<Key>>(()=>new Set());
+ const [selection,setSelection]=useState<{pageSignature:string;keys:Set<Key>}>(()=>({pageSignature:"",keys:new Set()}));
  const [exportNotice,setExportNotice]=useState("");
  const keys=columns.map(column=>column.key).join("|");
  const requiredKeys=columns.filter(column=>column.required).map(column=>column.key).join("|");
+ // Export and selection are scoped to the exact authorized page, never all tenant records.
+ const pageSignature=JSON.stringify([viewId,currentPageLabel,rows.map(row=>getRowKey(row))]);
+ const selected=selection.pageSignature===pageSignature?selection.keys:new Set<Key>();
+ useEffect(()=>{
+  const timer=window.setTimeout(()=>setSelection(previous=>
+   previous.pageSignature===pageSignature?previous:{pageSignature,keys:new Set<Key>()}),0);
+  return()=>window.clearTimeout(timer);
+ },[pageSignature]);
  useEffect(()=>{
   const timer=window.setTimeout(()=>{
    try{
@@ -94,16 +102,16 @@ export function EnterpriseSmartGrid<T>({
   try{window.localStorage.removeItem(storageKey);}catch{ /* Optional preference. */ }
  };
  const allSelected=ordered.length>0&&ordered.every(row=>selected.has(getRowKey(row)));
- const toggleAll=()=>setSelected(previous=>{
-  const next=new Set(previous);
+ const toggleAll=()=>setSelection(previous=>{
+  const next=new Set<Key>(previous.pageSignature===pageSignature?previous.keys:[]);
   if(allSelected)ordered.forEach(row=>next.delete(getRowKey(row)));
   else ordered.forEach(row=>next.add(getRowKey(row)));
-  return next;
+  return {pageSignature,keys:next};
  });
- const toggleRow=(key:Key)=>setSelected(previous=>{
-  const next=new Set(previous);
+ const toggleRow=(key:Key)=>setSelection(previous=>{
+  const next=new Set<Key>(previous.pageSignature===pageSignature?previous.keys:[]);
   if(next.has(key))next.delete(key);else next.add(key);
-  return next;
+  return {pageSignature,keys:next};
  });
  const displayedSelected=ordered.filter(row=>selected.has(getRowKey(row)));
  const exportRows=displayedSelected.length?displayedSelected:ordered;
@@ -181,6 +189,6 @@ export function EnterpriseSmartGrid<T>({
    </table>
   </div>
   {exportNotice&&<p className="enterprise-smart-export-notice" role="status">{exportNotice}</p>}
-  <p className="enterprise-smart-footnote">Ordenação, seleção e exportação são restritas aos registros desta página já retornados pela API autorizada. Não incluem outras páginas nem alteram permissões.</p>
+  <p className="enterprise-smart-footnote">Ordenação, seleção e exportação são restritas aos registros desta página já retornados pela API autorizada. Não incluem outras páginas nem alteram permissões. A seleção é descartada quando a consulta muda.</p>
  </section>;
 }

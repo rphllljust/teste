@@ -98,3 +98,11 @@ test('Resource Planning controls follow the same dimensions on desktop tablet an
  assert.ok(board.includes('onNavigate("Frota e ativos")'));
  assert.ok(board.includes('onNavigate("Ordens de serviço")'));
 });
+
+test('calendar current week uses local civil date without shifting the server UTC week grid',()=>{
+ assert.match(board,/const currentWeek=\(\)=>/);
+ assert.match(board,/today\.getFullYear\(\)/);
+ assert.match(board,/useState\(currentWeek\)/);
+ assert.match(board,/setWeek\(currentWeek\(\)\)/);
+ assert.match(board,/Exibindo as primeiras 10 de/);
+});

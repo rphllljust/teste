@@ -134,9 +134,14 @@ export function EnterpriseObjectSummary({
 export type EnterpriseObjectPageProps = HTMLAttributes<HTMLElement> & { title:string; header:ReactNode; sections?:Array<{id:string;label:string}>; children:ReactNode };
 export function EnterpriseObjectPage({ title, header, sections=[], children, className, ...props }: EnterpriseObjectPageProps) {
   const [activeSection, setActiveSection] = useState(sections[0]?.id ?? '');
+  const pageRef = useRef<HTMLElement>(null);
+  const sectionIds = sections.map(section => section.id).join('|');
   useEffect(() => {
-    if (!sections.length) return;
-    const targets = sections.map(section => document.getElementById(section.id)).filter(Boolean) as HTMLElement[];
+    const root = pageRef.current;
+    if (!root || !sectionIds) return;
+    // Repeated document IDs in other drawers must not intercept this page.
+    const identifiers = new Set(sectionIds.split('|'));
+    const targets = Array.from(root.querySelectorAll<HTMLElement>('[id]')).filter(element => identifiers.has(element.id));
     if (!targets.length) return;
     const observer = new IntersectionObserver(entries => {
       const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
@@ -144,15 +149,25 @@ export function EnterpriseObjectPage({ title, header, sections=[], children, cla
     }, { rootMargin: '-18% 0px -68% 0px', threshold: [0, .25, .5, 1] });
     targets.forEach(target => observer.observe(target));
     return () => observer.disconnect();
-  }, [sections]);
-  return <main className={`enterprise-object-page${className ? ` ${className}` : ''}`} aria-label={title} {...props}>{header}{sections.length > 0 && <nav className="enterprise-object-tabs" aria-label="Seções do objeto">{sections.map(section => <a href={`#${section.id}`} key={section.id} aria-current={activeSection === section.id ? 'true' : undefined}>{section.label}</a>)}</nav>}<div className="enterprise-object-page-content">{children}</div></main>;
+  }, [sectionIds]);
+  const navigateToSection = (event:MouseEvent<HTMLAnchorElement>, id:string) => {
+    const target=Array.from(pageRef.current?.querySelectorAll<HTMLElement>('[id]') ?? [])
+      .find(element=>element.id===id);
+    if(!target)return;
+    event.preventDefault(); // Preserve the ERP module/object URL hash.
+    if(!target.hasAttribute('tabindex'))target.tabIndex=-1;
+    target.scrollIntoView({block:'start',behavior:'auto'});
+    target.focus({preventScroll:true});
+    setActiveSection(id);
+  };
+  return <main ref={pageRef} className={`enterprise-object-page${className ? ` ${className}` : ''}`} aria-label={title} {...props}>{header}{sections.length > 0 && <nav className="enterprise-object-tabs" aria-label="Seções do objeto">{sections.map(section => <a href={`#${section.id}`} key={section.id} onClick={event=>navigateToSection(event,section.id)} aria-current={activeSection === section.id ? 'location' : undefined}>{section.label}</a>)}</nav>}<div className="enterprise-object-page-content">{children}</div></main>;
 }
 
-export function EnterpriseFilterBar({ children, onReset, label='Filtros', resultCount }: { children:ReactNode; onReset?:()=>void; label?:string; resultCount?:number }) { const reset = (event:FormEvent<HTMLFormElement>) => { event.preventDefault(); onReset?.(); }; return <form className="enterprise-filter-bar" aria-label={label} onSubmit={reset}><div className="enterprise-filter-fields">{children}</div>{typeof resultCount === 'number' && <span className="enterprise-filter-count" aria-live="polite">{resultCount} resultado{resultCount === 1 ? '' : 's'}</span>}{onReset && <button type="submit" className="text-button">Limpar filtros</button>}</form>; }
+export function EnterpriseFilterBar({ children, onReset, label='Filtros', resultCount }: { children:ReactNode; onReset?:()=>void; label?:string; resultCount?:number }) { const preventResetOnEnter = (event:FormEvent<HTMLFormElement>) => { event.preventDefault(); }; return <form className="enterprise-filter-bar" role="search" aria-label={label} onSubmit={preventResetOnEnter}><div className="enterprise-filter-fields">{children}</div>{typeof resultCount === 'number' && <span className="enterprise-filter-count" aria-live="polite">{resultCount} resultado{resultCount === 1 ? '' : 's'}</span>}{onReset && <button type="button" className="text-button" onClick={onReset}>Limpar filtros</button>}</form>; }
 
 export type EnterpriseColumn<T> = { key:string; header:string; render:(row:T)=>ReactNode; sortable?:boolean; headerLabel?:string };
 export type EnterpriseDataGridProps<T> = { rows:T[]; columns:EnterpriseColumn<T>[]; getRowKey:(row:T)=>Key; caption:string; empty?:ReactNode; loading?:boolean; onRowClick?:(row:T)=>void; sort?:{key:string;direction:'asc'|'desc'}; onSort?:(key:string)=>void };
-export function EnterpriseDataGrid<T>({ rows, columns, getRowKey, caption, empty='Nenhum registro encontrado.', loading, onRowClick, sort, onSort }:EnterpriseDataGridProps<T>) { return <div className="enterprise-data-grid" role="region" aria-label={caption} tabIndex={0}><table><caption className="sr-only">{caption}</caption><thead><tr>{columns.map(column => <th scope="col" key={column.key} aria-sort={sort?.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>{column.sortable && onSort ? <button type="button" className="enterprise-sort-button" onClick={() => onSort(column.key)} aria-label={`Ordenar por ${column.headerLabel ?? column.header}`}>{column.header}{sort?.key === column.key ? <span aria-hidden="true"> {sort.direction === 'asc' ? '↑' : '↓'}</span> : null}</button> : column.header}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan={columns.length}><LoadingState label="Carregando registros…" /></td></tr> : rows.length === 0 ? <tr><td colSpan={columns.length}><EmptyState title={typeof empty === 'string' ? empty : 'Nenhum registro'}>{typeof empty === 'string' ? undefined : empty}</EmptyState></td></tr> : rows.map(row => <tr key={getRowKey(row)} tabIndex={onRowClick ? 0 : undefined} onClick={() => onRowClick?.(row)} onKeyDown={event => { if (onRowClick && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onRowClick(row); } }}>{columns.map(column => <td key={column.key}>{column.render(row)}</td>)}</tr>)}</tbody></table></div>; }
+export function EnterpriseDataGrid<T>({ rows, columns, getRowKey, caption, empty='Nenhum registro encontrado.', loading, onRowClick, sort, onSort }:EnterpriseDataGridProps<T>) { return <div className="enterprise-data-grid" role="region" aria-label={caption} tabIndex={0}><table><caption className="sr-only">{caption}</caption><thead><tr>{columns.map(column => <th scope="col" key={column.key} aria-sort={sort?.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>{column.sortable && onSort ? <button type="button" className="enterprise-sort-button" onClick={() => onSort(column.key)} aria-label={`Ordenar por ${column.headerLabel ?? column.header}`}>{column.header}{sort?.key === column.key ? <span aria-hidden="true"> {sort.direction === 'asc' ? '↑' : '↓'}</span> : null}</button> : column.header}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan={columns.length}><LoadingState label="Carregando registros…" /></td></tr> : rows.length === 0 ? <tr><td colSpan={columns.length}><EmptyState title={typeof empty === 'string' ? empty : 'Nenhum registro'}>{typeof empty === 'string' ? undefined : empty}</EmptyState></td></tr> : rows.map(row => <tr key={getRowKey(row)} tabIndex={onRowClick ? 0 : undefined} onClick={event => { if ((event.target as HTMLElement).closest('button,a,input,select,textarea,[role="button"]')) return; onRowClick?.(row); }} onKeyDown={event => { if (event.target !== event.currentTarget) return; if (onRowClick && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onRowClick(row); } }}>{columns.map(column => <td key={column.key}>{column.render(row)}</td>)}</tr>)}</tbody></table></div>; }
 
 export type EnterpriseWorklistProps = { label:string; title?:string; count?:number; children:ReactNode; filters?:ReactNode; actions?:ReactNode };
 export function EnterpriseWorklist({ label, title, count, children, filters, actions }:EnterpriseWorklistProps) { return <section className="enterprise-work-queue enterprise-worklist" aria-label={label}><div className="enterprise-worklist-header"><div><h2>{title ?? label}</h2>{typeof count === 'number' && <span aria-label={`${count} itens`}>{count} itens</span>}</div>{actions && <div className="enterprise-worklist-actions">{actions}</div>}</div>{filters && <div className="enterprise-worklist-filters">{filters}</div>}<div className="enterprise-worklist-content">{children}</div></section>; }
