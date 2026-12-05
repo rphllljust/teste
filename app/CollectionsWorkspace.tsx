@@ -3,6 +3,8 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {BookOpenText,CalendarClock,CheckCheck,RefreshCw,ShieldCheck} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
 import {EnterprisePageHeader} from './components/enterprise/EnterprisePrimitives';
+import {readApiJson} from '../lib/api/client-response';
+import {createEnterpriseReadScope} from '../lib/api/enterprise-read-scope';
 import CollectionWorkflowPanel from './components/enterprise/CollectionWorkflowPanel';
 import ReceivableLifecyclePanel from './components/enterprise/ReceivableLifecyclePanel';
 type Candidate={receivableId:string;client:string;orderTitle:string;dueDate:string;outstandingScaled:string};
@@ -25,13 +27,19 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
  const [openKey,setOpenKey]=useState(()=>crypto.randomUUID()),[actionKey,setActionKey]=useState(()=>crypto.randomUUID());
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
  const listRequest=useRef<AbortController|null>(null);
+ const caseRead=useRef(createEnterpriseReadScope());
+ useEffect(()=>()=>caseRead.current.cancel(),[]);
  const load=useCallback(async()=>{
   listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
-  setLoading(true);setError('');
+  setLoading(true);setError('');setCases([]);setCandidates([]);
+  setCaseInfo({page:casePage,total:0,hasMore:false});
+  setCandidateInfo({page:candidatePage,hasMore:false});
   try{
    const r=await fetch('/api/finance/collections?'+new URLSearchParams({page:String(casePage),status:caseStatus,q:appliedCaseQuery,candidatePage:String(candidatePage),candidateQ:candidateQuery}),{signal:controller.signal,cache:'no-store'});
-   const d=await r.json() as {items:Case[];candidates:Candidate[];candidatePageInfo:{page:number;hasMore:boolean};pageInfo:{page:number;total:number;hasMore:boolean};error?:string};
-   if(!r.ok||!Array.isArray(d.items)||!Array.isArray(d.candidates)||!d.candidatePageInfo)throw Error(d.error??'Carteira de cobrança indisponível.');
+   const d=await readApiJson<{items:Case[];candidates:Candidate[];candidatePageInfo:{page:number;hasMore:boolean};pageInfo:{page:number;total:number;hasMore:boolean}}>(r,'Carteira de cobrança indisponível.');
+   if(!Array.isArray(d.items)||!Array.isArray(d.candidates)||!d.candidatePageInfo||!d.pageInfo||
+    typeof d.pageInfo.hasMore!=='boolean'||typeof d.candidatePageInfo.hasMore!=='boolean')
+    throw Error('Página de cobrança inválida ou incompleta.');
    if(controller.signal.aborted)return;
    setCases(d.items);setCandidates(d.candidates);setCaseInfo(d.pageInfo);setCandidateInfo(d.candidatePageInfo);
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Carteira de cobrança indisponível.');}
@@ -39,10 +47,16 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
  },[casePage,caseStatus,appliedCaseQuery,candidatePage,candidateQuery]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>{clearTimeout(timer);listRequest.current?.abort();};},[load]);
  const inspect=useCallback(async(id:string)=>{
-  const r=await fetch('/api/finance/collections/'+encodeURIComponent(id),{cache:'no-store'});
-  const d=await r.json() as Detail&{error?:string};
-  if(!r.ok)throw Error(d.error??'Caso indisponível.');
-  setDetail(d);setAction(d.case.status==='settled'||d.case.status==='cancelled'?'reopen':'log_contact');setActionKey(crypto.randomUUID());setNote('');
+  const controller=caseRead.current.begin();
+  setDetail(null);
+  const response=await fetch('/api/finance/collections/'+encodeURIComponent(id),{
+   cache:'no-store',signal:controller.signal,credentials:'same-origin',
+  });
+  const d=await readApiJson<Detail>(response,'Caso indisponível.');
+  if(!caseRead.current.isCurrent(controller))return;
+  if(d.case?.id!==id||!Array.isArray(d.history))throw Error('Caso de cobrança divergente ou incompleto.');
+  setDetail(d);setAction(d.case.status==='settled'||d.case.status==='cancelled'?'reopen':'log_contact');
+  setActionKey(crypto.randomUUID());setNote('');
  },[]);
  async function create(e:React.FormEvent){
   e.preventDefault();setBusy(true);setError('');setMessage('');
@@ -118,10 +132,10 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
      <button type="submit" className="secondary" disabled={loading}>Pesquisar</button>
     </form>
     <div className="cisne-collections-case-list">
-     {loading?<p role="status">Consultando casos…</p>:cases.length===0?<p>Não existem acompanhamentos registrados nesta empresa.</p>:
+     {loading?<p role="status">Consultando casos…</p>:error?<p role="alert">Não foi possível consultar a carteira de cobrança.</p>:cases.length===0?<p>Não existem acompanhamentos registrados nesta empresa.</p>:
       cases.map(c=><button type="button" key={c.id}
        aria-current={detail?.case.id===c.id?'true':undefined}
-       onClick={()=>void inspect(c.id).catch(e=>setError(String(e)))}>
+       onClick={()=>void inspect(c.id).catch(e=>{if(e?.name!=='AbortError')setError(e instanceof Error?e.message:'Caso indisponível.');})}>
        <span><strong>{c.client}</strong><small>{c.orderTitle} · vencimento {c.dueDate}</small></span>
        <span><strong>{moneyScaled(c.outstandingScaled)}</strong><small>{name[c.status]??c.status}</small></span>
       </button>)}
