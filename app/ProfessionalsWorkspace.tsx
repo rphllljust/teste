@@ -159,7 +159,7 @@ export default function ProfessionalsWorkspace() {
     }
   }
   return (
-    <section className="worklist business-workspace" aria-label="Profissionais">
+    <section className="worklist business-workspace cisne-reference-native" aria-label="Profissionais">
     <header className="list-title">
         <div>
           <span className="eyebrow">RECURSOS · CADASTRO MESTRE</span>
