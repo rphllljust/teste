@@ -132,6 +132,21 @@ jobs:
         run: pnpm test:integration
       - name: Verify enterprise external reference registry and review lifecycle
         run: pnpm test:integration:external-references
+      - name: Verify native WBS historical migration stays registered (0029_enterprise_os_work_packages)
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const id='0029_enterprise_os_work_packages';
+          const manifest=readFileSync('scripts/migrate-postgres.mjs','utf8');
+          const canonical="{ id: '"+id+"', file: '../drizzle-pg/"+id+".sql' }";
+          if (!manifest.includes(canonical)) throw Error('NO_GO: historical WBS migration removed or reordered');
+          const sql=readFileSync('drizzle-pg/'+id+'.sql','utf8');
+          for(const token of ['CREATE TABLE IF NOT EXISTS enterprise_os_work_packages',
+            'enterprise_os_work_package_events','CISNE_OS_PACKAGE_EVENT_IMMUTABLE']){
+            if(!sql.includes(token))throw Error('NO_GO: WBS historical invariant missing: '+token);
+          }
+          console.log('CISNE_HISTORICAL_WBS_MIGRATION_VALIDATED',id);
+          JS
       - name: Apply additive NextCRM migration idempotently
         run: |
           pnpm db:migrate
