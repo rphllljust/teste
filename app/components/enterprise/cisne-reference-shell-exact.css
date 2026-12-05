@@ -788,3 +788,89 @@
   min-height:138px!important;
  }
 }
+
+
+/* Visão operacional — mirror the reference landing hierarchy; preserve real data. */
+#cisne-reference-home>.page>.hd{
+ display:flex!important;align-items:flex-end!important;gap:20px!important;
+ margin:0 0 22px!important;padding:0 0 20px!important;min-height:105px!important;
+ background:transparent!important;
+}
+#cisne-reference-home>.page>.hd p{max-width:62ch!important;font-size:15px!important;line-height:1.5!important}
+#cisne-reference-home>.page>.hd .acts{align-items:center;gap:10px!important}
+#cisne-reference-home>.page>.hd .btn{
+ min-height:38px!important;border-radius:9px!important;padding:0 15px!important;font-size:13px!important
+}
+#cisne-reference-home .cisne-overview-more{position:relative;margin:0;padding:0}
+#cisne-reference-home .cisne-overview-more>summary{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ cursor:pointer;list-style:none;white-space:nowrap
+}
+#cisne-reference-home .cisne-overview-more>summary::-webkit-details-marker{display:none}
+#cisne-reference-home .cisne-overview-more-content{
+ position:absolute;top:calc(100% + 6px);right:0;z-index:45;
+ display:flex;flex-direction:column;gap:0;padding:6px;
+ width:max-content;min-width:210px;max-width:min(340px,90vw);
+ border:1px solid #e2e6e2;border-radius:10px;background:white;
+ box-shadow:0 14px 32px rgba(12,34,33,.14)
+}
+#cisne-reference-home .cisne-overview-more-content button{
+ display:flex;align-items:center;justify-content:flex-start;gap:10px;
+ width:100%;min-height:39px;padding:8px 11px;
+ border:0!important;border-radius:7px;background:#fff!important;
+ color:#1a2a2c;text-align:left;font-size:13px
+}
+#cisne-reference-home .cisne-overview-more-content button:hover{background:#f3f4f1!important}
+#cisne-reference-home>.page>.flow{
+ padding:20px 22px 22px!important;margin:0 0 18px!important;
+ border-radius:14px!important;box-shadow:var(--sh)!important
+}
+#cisne-reference-home>.page>.flow .flow-h{margin:0 0 16px!important}
+#cisne-reference-home>.page>.flow .flow-h h2{font-size:15px!important;font-weight:600!important}
+#cisne-reference-home>.page>.flow .stages{align-items:stretch}
+#cisne-reference-home>.page>.flow .st strong{
+ font-size:24px!important;line-height:1.24!important;font-weight:400!important;
+ letter-spacing:-.6px!important;margin:2px 0 8px!important;
+ word-break:normal!important;overflow-wrap:anywhere!important
+}
+#cisne-reference-home>.page>.flow .st em{font-size:12px!important;line-height:1.4!important;min-height:32px!important}
+#cisne-reference-home>.page>.kpis{
+ min-height:164px!important;margin:0 0 18px!important;
+ border-radius:14px!important;overflow:hidden!important;
+}
+#cisne-reference-home>.page>.kpis>.kpi{
+ display:flex!important;align-items:flex-start!important;flex-direction:column!important;
+ padding:18px 20px!important;min-height:164px!important;max-height:none!important;
+ border-radius:0!important;box-shadow:none!important;text-align:left!important
+}
+#cisne-reference-home>.page>.kpis>.kpi strong{
+ display:block;font-size:30px!important;font-weight:300!important;line-height:1.25!important;
+ letter-spacing:-1.2px!important;margin:3px 0 2px!important
+}
+#cisne-reference-home>.page>.kpis>.kpi span:not(.kpi-foot){font-size:12px!important;line-height:1.4!important}
+#cisne-reference-home>.page>.kpis>.kpi .kpi-foot{
+ margin:auto 0 0!important;width:100%!important;height:24px!important;
+ min-height:24px!important;padding:6px 0 0!important;border-top:1px dashed #edf0ed!important;
+ font-size:10px!important;color:#91a19f!important;text-align:left!important
+}
+#cisne-reference-home .grid>.card>h2{
+ display:flex!important;justify-content:space-between!important;align-items:center!important;
+ min-height:53px!important;padding:18px 20px 12px!important;
+}
+#cisne-reference-home .grid>.card .tabs{
+ display:flex!important;align-items:center!important;min-height:45px!important;
+ padding:0 20px!important;gap:22px!important
+}
+#cisne-reference-home .grid>.card .tools{
+ min-height:60px!important;padding:11px 20px!important;background:#fff!important
+}
+#cisne-reference-home .grid>.card .tw th{
+ min-height:36px!important;padding:9px 16px!important;font-size:12px!important
+}
+#cisne-reference-home .grid>.card .tw td{
+ height:56px!important;padding:0 16px!important;font-size:13px!important
+}
+@media(max-width:920px){
+ #cisne-reference-home>.page>.hd{align-items:flex-start!important;flex-direction:column!important}
+ #cisne-reference-home>.page>.hd .acts{width:100%;justify-content:flex-start;flex-wrap:wrap}
+}

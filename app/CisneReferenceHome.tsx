@@ -1,7 +1,8 @@
 'use client';
 
 import {useEffect,useState} from 'react';
-import {ArrowRight,RefreshCw,Search,Plus,ShieldAlert,CheckCircle2} from 'lucide-react';
+import {ArrowRight,RefreshCw,Search,Plus,ShieldAlert,CheckCircle2,CalendarDays,ChevronDown} from 'lucide-react';
+import {moneyScaled} from '../lib/domain/orders';
 
 type Queue='all'|'overdue'|'unmeasured'|'authorized';
 type Order={
@@ -20,6 +21,8 @@ type Finding={id:string;title:string;module:string;orderId:string|null;code:stri
 type ExceptionsResponse={
  items:Finding[];summary:{allOpen:number};pageInfo:{hasMore:boolean};
 };
+type FinanceMetric={metricId:string;value:string|null;count:number;status:string;authority:string};
+type FinanceSnapshot={generatedAt:string;metrics:FinanceMetric[]};
 type Props={
  navigate:(name:string,orderId?:string)=>void;
  onCreate:()=>void;
@@ -42,11 +45,12 @@ const due=(value:string|null)=>{
 
 const stages=[
  {label:'OS autorizadas',key:'authorized'},
- {label:'Medições',key:null},
+ {label:'Medições',key:'unmeasured'},
  {label:'Faturamento',key:null},
- {label:'Recebíveis',key:null},
+ {label:'Recebíveis',key:'receivables'},
  {label:'Baixas',key:null},
  {label:'Contabilizado',key:null},
+
 ] as const;
 const categories: {label:string;key:Queue;count:'total'|'overdue'|'unmeasured'|'authorized'}[]=[
  {label:'Todas',key:'all',count:'total'},
@@ -68,6 +72,39 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
  const [exceptionsError,setExceptionsError]=useState('');
  const [exceptionsLoading,setExceptionsLoading]=useState(true);
  const [governanceOpen,setGovernanceOpen]=useState(false);
+ const [finance,setFinance]=useState<FinanceSnapshot|null>(null);
+ const [financeError,setFinanceError]=useState('');
+ const [financeLoading,setFinanceLoading]=useState(true);
+ useEffect(()=>{
+  const controller=new AbortController();
+  const timer=window.setTimeout(()=>{
+   setFinanceLoading(true);setFinanceError('');
+   void (async()=>{
+    try{
+     const response=await fetch('/api/finance/workspace',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+     if(!response.ok)throw new Error('Saldos financeiros não puderam ser consultados neste contexto.');
+     const payload=await response.json() as FinanceSnapshot;
+     if(!Array.isArray(payload.metrics)||!payload.metrics.every(metric=>typeof metric.metricId==='string'))
+      throw new Error('A posição financeira autorizada não pôde ser validada.');
+     if(!controller.signal.aborted)setFinance(payload);
+    }catch(cause){
+     if(!controller.signal.aborted){
+      setFinance(null);setFinanceError(cause instanceof Error?cause.message:'Posição financeira indisponível.');
+     }
+    }finally{if(!controller.signal.aborted)setFinanceLoading(false);}
+   })();
+  },0);
+  return()=>{window.clearTimeout(timer);controller.abort();};
+ },[revision]);
+ const verifiedFinance=(id:string):FinanceMetric|null=>{
+  const metric=finance?.metrics.find(item=>item.metricId===id);
+  return metric?.status==='available'&&typeof metric.value==='string'&&/^\d+$/.test(metric.value)?metric:null;
+ };
+ const outstandingReceivables=verifiedFinance('receivables.outstanding');
+ const overdueReceivables=verifiedFinance('receivables.overdue');
+ const financialValue=(metric:FinanceMetric|null)=>metric?moneyScaled(metric.value):'—';
+ const currentPeriod=new Intl.DateTimeFormat('pt-BR',{month:'short',year:'numeric'}).format(new Date());
+
 
  useEffect(()=>{
   const timer=window.setTimeout(()=>{setPage(1);setQuery(term.trim());},250);
@@ -121,41 +158,52 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
 
  const s=data?.summary;
  const kpis=[
-  {label:'Ordens registradas',value:s?.total,detail:'No contexto autenticado',action:()=>{setQueue('all');setPage(1);}},
-  {label:'Em execução',value:s?.executing,detail:'Ordens em execução',action:()=>navigate('Execução')},
-  {label:'Aguardando medição',value:s?.unmeasured,detail:'Ordens concluídas sem medição',action:()=>{setQueue('unmeasured');setPage(1);}},
-  {label:'Ordens atrasadas',value:s?.overdue,detail:'Prazos vencidos',action:()=>{setQueue('overdue');setPage(1);}},
+  {label:'Carteira em execução',value:s?.executing===undefined?'—':counter(s.executing),detail:s?'Ordens em execução no contexto autenticado':'Aguardando consulta operacional',action:()=>navigate('Execução')},
+  {label:'Aguardando medição',value:s?.unmeasured===undefined?'—':counter(s.unmeasured),detail:'Ordens concluídas com medição pendente',action:()=>{setQueue('unmeasured');setPage(1);}},
+  {label:'Recebíveis vencidos',value:financialValue(overdueReceivables),detail:overdueReceivables?counter(overdueReceivables.count)+' títulos vencidos':financeLoading?'Consultando valores autorizados':financeError?'Posição financeira indisponível':'Sem saldo financeiro certificado',action:()=>navigate('Visão financeira')},
+  {label:'Fechamento de '+currentPeriod,value:'—',detail:'Estado de fechamento não consolidado nesta tela',action:()=>navigate('Fechamentos')},
+
  ];
 
  return <section id="cisne-reference-home" aria-label="Visão operacional CISNE">
   <div className="page">
    <header className="hd">
     <div><h1>Visão operacional</h1>
-     <p>Da ordem de serviço à contabilização: documentos reais e pendências do contexto autenticado.</p>
+     <p>Da ordem de serviço à contabilização: onde o dinheiro está parado e o que depende de você hoje.</p>
     </div>
     <div className="acts">
-     <button type="button" className="btn" onClick={()=>{setRevision(value=>value+1);}}>
-      <RefreshCw size={16}/> Atualizar
+     <button type="button" className="btn cisne-period-command" onClick={()=>navigate('Fechamentos')} title="Abrir competências e fechamentos">
+      <CalendarDays size={16}/> {currentPeriod}
      </button>
-     <button type="button" className="btn" aria-expanded={governanceOpen}
-      aria-controls="cisne-reference-governance" onClick={()=>setGovernanceOpen(value=>!value)}>
-      <ShieldAlert size={16}/>{governanceOpen?"Ocultar governança":"Exibir governança"}
-     </button>
-     <button type="button" className="btn" onClick={onShowAdvanced}>Painéis empresariais</button>
      <button type="button" className="btn p" onClick={onCreate}><Plus size={16}/>Nova ordem de serviço</button>
+     <details className="cisne-overview-more">
+      <summary className="btn" aria-label="Mais ações da visão operacional"><ChevronDown size={16}/> Mais ações</summary>
+      <div className="cisne-overview-more-content">
+       <button type="button" onClick={()=>{setRevision(value=>value+1);}}><RefreshCw size={15}/> Atualizar dados</button>
+       <button type="button" aria-expanded={governanceOpen} aria-controls="cisne-reference-governance" onClick={()=>setGovernanceOpen(value=>!value)}>
+        <ShieldAlert size={15}/>{governanceOpen?"Ocultar governança":"Exibir governança"}
+       </button>
+       <button type="button" onClick={onShowAdvanced}>Painéis empresariais <ArrowRight size={15}/></button>
+      </div>
+     </details>
     </div>
    </header>
 
    <section className="flow" aria-label="Ciclo da receita">
     <div className="flow-h"><h2>Ciclo da receita</h2>
-     <span>{data?.generatedAt&&!error?'Consulta autenticada · '+new Date(data.generatedAt).toLocaleString('pt-BR'):'Sem consolidação financeira nesta visão'}</span>
+     <span>{data?.generatedAt&&!error?'Consulta operacional · '+new Date(data.generatedAt).toLocaleString('pt-BR'):'Consulta operacional pendente'}</span>
     </div>
     <div className="stages">
      {stages.map(stage=><div className="st" key={stage.label}>
       <small>{stage.label}</small>
-      <strong>{stage.key==='authorized'?counter(s?.authorized):'—'}</strong>
-      <div className="bar" aria-hidden="true"><i style={{width:'0%'}}/></div>
-      <em>{stage.key==='authorized'?(s?'Ordens autorizadas':'Aguardando consulta'):'Sem agregado financeiro disponível'}</em>
+      <strong>{stage.key==='authorized'?counter(s?.authorized):
+       stage.key==='unmeasured'?counter(s?.unmeasured):
+       stage.key==='receivables'?financialValue(outstandingReceivables):'—'}</strong>
+      <div className="bar" aria-hidden="true"><i style={{width:stage.key==='authorized'&&s&&s.total>0?Math.min(100,100*s.authorized/s.total)+'%':stage.key==='unmeasured'&&s&&s.total>0?Math.min(100,100*s.unmeasured/s.total)+'%':'0%'}}/></div>
+      <em>{stage.key==='authorized'?(s?'Ordens autorizadas':'Aguardando consulta'):
+       stage.key==='unmeasured'?(s?'Ordens com medição pendente':'Aguardando consulta'):
+       stage.key==='receivables'?(outstandingReceivables?counter(outstandingReceivables.count)+' recebíveis em aberto':financeLoading?'Consultando recebíveis…':'Sem agregado financeiro disponível'):
+       'Sem agregado financeiro disponível'}</em>
      </div>)}
     </div>
    </section>
@@ -163,7 +211,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
    <section className="kpis" aria-label="Indicadores operacionais reais">
     {kpis.map(item=><button type="button" className="kpi" key={item.label} onClick={item.action}>
      <small>{item.label}</small><strong>{counter(item.value)}</strong><span>{item.detail}</span>
-     <span className="kpi-foot" aria-hidden="true"/>
+     <span className="kpi-foot" aria-label="Série histórica não consolidada nesta consulta">Sem série histórica verificada</span>
     </button>)}
    </section>
 

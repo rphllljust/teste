@@ -31,6 +31,12 @@ test('only authenticated server evidence is used, without sample values',()=>{
  assert.match(home,/response\.ok/);
  assert.match(home,/value===undefined\?'—'/);
  assert.match(home,/Nenhuma ordem encontrada/);
+ assert.match(home,/fetch\('\/api\/finance\/workspace'/);
+ assert.match(home,/verifiedFinance\('receivables\.outstanding'\)/);
+ assert.match(home,/verifiedFinance\('receivables\.overdue'\)/);
+ assert.match(home,/metric\?\.status==='available'/);
+ assert.match(home,/financialValue\(overdueReceivables\)/);
+ assert.match(home,/Sem série histórica verificada/);
  assert.match(home,/Aguardando consulta/);
  assert.match(home,/Sem agregado financeiro disponível/);
  assert.doesNotMatch(home,/OS-26\d\d|Carla Nunes|R\$ 6,82|Telecom Amazônia Oeste|Math\.random|faker|mockOrders|const MOD=|const OS=/);
@@ -41,6 +47,9 @@ test('existing operational features, commands and business navigation survive th
  assert.match(center,/<EnterpriseOperationsWorkbench navigate=\{navigate\}/);
  assert.match(center,/<EnterpriseExceptionCenter navigate=\{navigate\}/);
  assert.match(home,/onClick=\{onCreate\}/);
+ assert.match(home,/className="cisne-overview-more"/);
+ assert.match(home,/onClick=\{onShowAdvanced\}/);
+ assert.match(home,/setGovernanceOpen\(value=>!value\)/);
  assert.match(home,/onOpenOrder\(o\.id\)/);
  assert.match(home,/onClick=\{\(\)=>setPage\(value=>value\+1\)\}/);
  assert.match(home,/role="tablist"/);
