@@ -17,6 +17,9 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
  const [caseQuery,setCaseQuery]=useState(''),[appliedCaseQuery,setAppliedCaseQuery]=useState('');
  const [caseInfo,setCaseInfo]=useState<{page:number;total:number;hasMore:boolean}>({page:1,total:0,hasMore:false});
  const [candidate,setCandidate]=useState(''),[openingNote,setOpeningNote]=useState('');
+ const [candidateQuery,setCandidateQuery]=useState(''),[candidatePage,setCandidatePage]=useState(1),
+  [candidateInfo,setCandidateInfo]=useState<{page:number;hasMore:boolean}>({page:1,hasMore:false}),
+  [selectedCandidate,setSelectedCandidate]=useState<Candidate|null>(null);
  const [action,setAction]=useState<'log_contact'|'record_promise'|'resolve'|'reopen'|'cancel'>('log_contact');
  const [note,setNote]=useState(''),[promise,setPromise]=useState('');
  const [openKey,setOpenKey]=useState(()=>crypto.randomUUID()),[actionKey,setActionKey]=useState(()=>crypto.randomUUID());
@@ -24,13 +27,13 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
  const load=useCallback(async()=>{
   setLoading(true);setError('');
   try{
-   const r=await fetch('/api/finance/collections?'+new URLSearchParams({page:String(casePage),status:caseStatus,q:appliedCaseQuery}),{cache:'no-store'});
-   const d=await r.json() as {items:Case[];candidates:Candidate[];pageInfo:{page:number;total:number;hasMore:boolean};error?:string};
-   if(!r.ok)throw Error(d.error??'Carteira de cobrança indisponível.');
-   setCases(d.items);setCandidates(d.candidates);setCaseInfo(d.pageInfo);
+   const r=await fetch('/api/finance/collections?'+new URLSearchParams({page:String(casePage),status:caseStatus,q:appliedCaseQuery,candidatePage:String(candidatePage),candidateQ:candidateQuery}),{cache:'no-store'});
+   const d=await r.json() as {items:Case[];candidates:Candidate[];candidatePageInfo:{page:number;hasMore:boolean};pageInfo:{page:number;total:number;hasMore:boolean};error?:string};
+   if(!r.ok||!Array.isArray(d.items)||!Array.isArray(d.candidates)||!d.candidatePageInfo)throw Error(d.error??'Carteira de cobrança indisponível.');
+   setCases(d.items);setCandidates(d.candidates);setCaseInfo(d.pageInfo);setCandidateInfo(d.candidatePageInfo);
   }catch(e){setError(e instanceof Error?e.message:'Carteira de cobrança indisponível.');}
   finally{setLoading(false);}
- },[casePage,caseStatus,appliedCaseQuery]);
+ },[casePage,caseStatus,appliedCaseQuery,candidatePage,candidateQuery]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
  const inspect=useCallback(async(id:string)=>{
   const r=await fetch('/api/finance/collections/'+encodeURIComponent(id),{cache:'no-store'});
@@ -47,7 +50,7 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
    const d=await r.json() as {id?:string;error?:string};
    if(!r.ok||!d.id)throw Error(d.error??'Abertura indisponível.');
    await Promise.all([load(),inspect(d.id)]);
-   setCandidate('');setOpeningNote('');setOpenKey(crypto.randomUUID());
+   setCandidate('');setSelectedCandidate(null);setOpeningNote('');setOpenKey(crypto.randomUUID());
    setMessage('Acompanhamento registrado com origem e trilha de auditoria.');
   }catch(e){setError(e instanceof Error?e.message:'Abertura indisponível.');}
   finally{setBusy(false);}
@@ -81,15 +84,23 @@ export default function CollectionsWorkspace({onOpenOrder}:{onOpenOrder?:(id:str
    <section className="cisne-collections-panel" aria-label="Abrir acompanhamento">
     <h3><CalendarClock size={16}/> Abrir caso de cobrança</h3>
     <form onSubmit={e=>void create(e)}>
-     <label>Título pendente<select required value={candidate} onChange={e=>setCandidate(e.target.value)}>
+     <label>Buscar título a cobrar<input aria-label="Pesquisar todos os títulos a cobrar" value={candidateQuery} maxLength={120}
+      onChange={e=>{setCandidateQuery(e.target.value);setCandidatePage(1);}} placeholder="Cliente, OS ou identificador"/></label>
+     <label>Título pendente<select required value={candidate} onChange={e=>{setCandidate(e.target.value);setSelectedCandidate(candidates.find(c=>c.receivableId===e.target.value)??null);}}>
       <option value="">Selecione um título autorizado</option>
+      {candidate&&selectedCandidate&&!candidates.some(x=>x.receivableId===candidate)&&<option value={candidate}>{selectedCandidate.client} · {selectedCandidate.orderTitle} · título selecionado</option>}
       {candidates.map(c=><option value={c.receivableId} key={c.receivableId}>
        {c.client} · {c.orderTitle} · {moneyScaled(c.outstandingScaled)} · vence {c.dueDate}</option>)}
      </select></label>
+     <nav className="pagination" aria-label="Páginas de títulos para cobrança">
+      <button type="button" className="secondary" disabled={loading||candidatePage===1} onClick={()=>setCandidatePage(p=>Math.max(1,p-1))}>Títulos anteriores</button>
+      <span role="status">Página {candidateInfo.page} de títulos elegíveis</span>
+      <button type="button" className="secondary" disabled={loading||!candidateInfo.hasMore} onClick={()=>setCandidatePage(p=>p+1)}>Próximos títulos</button>
+     </nav>
      <label>Motivo e providência inicial<textarea required minLength={5} maxLength={1200}
       value={openingNote} onChange={e=>setOpeningNote(e.target.value)}
       placeholder="Registre a situação do título e a próxima providência documental." rows={3}/></label>
-     <button type="submit" className="primary" disabled={busy||!candidate}>Criar acompanhamento</button>
+     <button type="submit" className="primary" disabled={busy||loading||Boolean(error)||!candidate}>Criar acompanhamento</button>
     </form>
    </section>
    <section className="cisne-collections-panel" aria-label="Casos financeiros persistidos">

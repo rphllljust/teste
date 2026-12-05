@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, HardHat, RefreshCw, Search, Truck, Plus, X, AlertTriangle } from "lucide-react";
 import { EnterprisePageHeader, ErrorState, LoadingState, EmptyState } from "./components/enterprise/EnterprisePrimitives";
+import {loadEveryEnterprisePage} from "../lib/api/enterprise-client-pagination";
 
 type Professional={id:string;name:string;registration:string;specialty:string;department:string;status:string};
 type Asset={id:string;code:string;name:string;kind:string;location:string|null;status:string};
@@ -56,21 +57,17 @@ export default function ResourcePlanningBoard({onOpenOrder,onNavigate}:Props){
   setLoading(true);setError("");
   try{
    const range=new URLSearchParams({from,to,resourceType:"all",status:"active"});
-   const responses=await Promise.all([
-    fetch("/api/professionals?page=1&pageSize=50",{signal,credentials:"same-origin"}),
-    fetch("/api/assets?page=1&pageSize=50",{signal,credentials:"same-origin"}),
-    fetch("/api/orders?page=1&pageSize=50&sort=dueDate.asc&view=Todas%20as%20ordens",{signal,credentials:"same-origin"}),
-    fetch("/api/resources/allocations?"+range,{signal,credentials:"same-origin"}),
+   const [professionals,equipment,allOrders,allocationsResponse]=await Promise.all([
+    loadEveryEnterprisePage<Professional>('/api/professionals',signal),
+    loadEveryEnterprisePage<Asset>('/api/assets',signal),
+    loadEveryEnterprisePage<Order>('/api/orders?sort=dueDate.asc&view=Todas%20as%20ordens',signal),
+    fetch('/api/resources/allocations?'+range,{signal,credentials:'same-origin'}),
    ]);
-   const values=await Promise.all(responses.map(r=>r.json() as Promise<Loadable & AllocationResult>));
-   const failed=responses.findIndex(response=>!response.ok);
-   if(failed>=0)throw new Error(values[failed]?.error || "Não foi possível consultar o planejamento autorizado.");
+   const allocationsData=await allocationsResponse.json() as AllocationResult&{error?:string};
+   if(!allocationsResponse.ok)throw Error(allocationsData.error||'Alocações indisponíveis.');
    if(!signal?.aborted){
-    setPeople(values[0].items as Professional[]??[]);
-    setAssets(values[1].items as Asset[]??[]);
-    setOrders(values[2].orders??[]);
-    setAllocations(values[3].items as Allocation[]??[]);
-    setLimited(Boolean(values[3].limited));
+    setPeople(professionals);setAssets(equipment);setOrders(allOrders);
+    setAllocations(allocationsData.items??[]);setLimited(Boolean(allocationsData.limited));
    }
   }catch(cause){if(!signal?.aborted)setError(cause instanceof Error?cause.message:"Planejamento indisponível.");}
   finally{if(!signal?.aborted)setLoading(false);}

@@ -12,13 +12,17 @@ export async function GET(request:Request){
   context=requestContext(request);
   const params=new URL(request.url).searchParams;
   const status=params.get('status')??'all',page=Number(params.get('page')??'1'),search=(params.get('q')??'').trim();
-  if(!['all','open','promised','settled','cancelled'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000||search.length>120||[...params.keys()].some(k=>!['page','status','q'].includes(k)))
+  const candidatePage=Number(params.get('candidatePage')??'1'),candidateSearch=(params.get('candidateQ')??'').trim();
+  if(!['all','open','promised','settled','cancelled'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000||search.length>120||candidateSearch.length>120||!Number.isSafeInteger(candidatePage)||candidatePage<1||candidatePage>10000||[...params.keys()].some(k=>!['page','status','q','candidatePage','candidateQ'].includes(k)))
    throw new ApiError(400,'VALIDATION_FAILED','Filtro de cobrança inválido.');
   const db=database();
   const where=(status==='all'?'':' AND c.status=?')+
    (search?" AND (o.client ILIKE ? OR o.title ILIKE ? OR c.id ILIKE ?)":'');
   const values:unknown[]=status==='all'?[context.actorId]:[context.actorId,status];
   if(search)values.push('%'+search+'%','%'+search+'%','%'+search+'%');
+  const candidateClause=candidateSearch?' AND (o.client ILIKE ? OR o.title ILIKE ? OR r.id ILIKE ?)':'';
+  const candidateArgs:unknown[]=[context.actorId];
+  if(candidateSearch)candidateArgs.push('%'+candidateSearch+'%','%'+candidateSearch+'%','%'+candidateSearch+'%');
   const r=await db.batch([
    db.prepare('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY').bind(),
    db.prepare('SELECT c.id,c.status,c.row_version AS "rowVersion",c.promise_date AS "promiseDate",'+
@@ -37,11 +41,11 @@ export async function GET(request:Request){
     '('+outstandingExpression+')::text AS "outstandingScaled" '+
     'FROM receivables r JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id '+
     'WHERE o.owner_id=? AND ('+outstandingExpression+')>0 '+
-    'AND NOT EXISTS (SELECT 1 FROM finance_collection_cases c WHERE c.actor_id=o.owner_id AND c.receivable_id=r.id) '+
-    'ORDER BY r.due_date,r.id LIMIT 50').bind(context.actorId),
+    'AND NOT EXISTS (SELECT 1 FROM finance_collection_cases c WHERE c.actor_id=o.owner_id AND c.receivable_id=r.id) '+candidateClause+
+    'ORDER BY r.due_date,r.id LIMIT 51 OFFSET ?').bind(...candidateArgs,(candidatePage-1)*50),
   ]);
   const total=Number((r[2].results[0] as {count?:number})?.count??0);
-  return respond({items:r[1].results.slice(0,20),candidates:r[3].results,pageInfo:{page,total,hasMore:total>page*20},
+  return respond({items:r[1].results.slice(0,20),candidates:r[3].results.slice(0,50),candidatePageInfo:{page:candidatePage,hasMore:r[3].results.length>50},pageInfo:{page,total,hasMore:total>page*20},
    warnings:['Acompanhamentos registram contatos e compromissos informados; não enviam mensagens nem comprovam liquidação.']},context);
  }catch(error){return failure(error,context);}
 }

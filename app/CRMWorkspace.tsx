@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import CommercialActivityWorkbench from './components/enterprise/CommercialActivityWorkbench';
+import {requireCrmReceipt} from '../lib/domain/crm-receipt';
 import { ArrowRight, CheckCircle2, CircleAlert, Plus, RefreshCw, Search, Users, X } from 'lucide-react';
 
 type Lead = {
@@ -12,14 +13,16 @@ type Lead = {
 type Opportunity = {
   id:string; leadId:string; clientId:string|null; title:string; amountCents:string;
   stage:'discovery'|'proposal'|'negotiation'|'won'|'lost'; rowVersion:number; createdAt:string;
-  proposalId:string|null;proposalStatus:string|null;
+  proposalId:string|null;proposalStatus:string|null;leadCompanyName:string;leadContactName:string;leadRowVersion:number;leadStatus:Lead["status"];leadClientId:string|null;
 };
 type Client = {id:string;legalName:string};
 type Snapshot = {
   leads:Lead[]; opportunities:Opportunity[]; clients:Client[];
-  totals:{leads:number;opportunities:number}; limits:{leads:number;opportunities:number};
+  totals:{leads:number;opportunities:number;qualified:number;open:number;won:number;clients:number}; limits:{leads:number;opportunities:number};
   error?:string;code?:string;
 };
+type PageInfo={page:number;pageSize:number;total:number;hasMore:boolean};
+type CRMPage=Snapshot&{pageInfo:PageInfo};
 type Notice = {message:string;error:boolean};
 type OpportunityProjection = {
   id:string; leadId:string; title:string; amountCents:string; stage:string;
@@ -57,6 +60,9 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const [leadStatus,setLeadStatus]=useState<'all'|'new'|'qualified'|'disqualified'>('all');
   const [opportunityStage,setOpportunityStage]=useState<'all'|Opportunity['stage']>('all');
   const [sortMode,setSortMode]=useState<'recent'|'value'>('recent');
+  const [leadPage,setLeadPage]=useState(1),[opportunityPage,setOpportunityPage]=useState(1),[clientPage,setClientPage]=useState(1);
+  const [clientQuery,setClientQuery]=useState('');
+  const [pages,setPages]=useState<{leads:PageInfo;opportunities:PageInfo;clients:PageInfo}|null>(null);
   const [newLeadOpen,setNewLeadOpen]=useState(false);
   const [qualifyLead,setQualifyLead]=useState<Lead|null>(null);
   const [linkClientLead,setLinkClientLead]=useState<Lead|null>(null);
@@ -77,21 +83,42 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     }catch(e){setNotice({message:e instanceof Error?e.message:'Ficha da oportunidade indisponível.',error:true});}
     finally{setOpportunityLoading(false);}
   }
-  const load=useCallback(async()=>{
-    setLoading(true);setError('');
+  const load=useCallback(async(signal?:AbortSignal)=>{
+    if(!signal?.aborted){setLoading(true);setError('');}
     try{
-      const response=await fetch('/api/crm',{cache:'no-store'});
-      const data=await response.json() as Snapshot;
-      if(!response.ok){if(response.status===403||response.status===401){setNeedsAuth(true);void fetch('/api/auth/staging-login',{cache:'no-store'}).then(r=>r.json()).then((v:unknown)=>{const mode=v as {authMode?:string};setAuthMode(mode?.authMode==='individual'?'individual':'shared');}).catch(()=>{});}throw new Error(data.error||'CRM indisponível.');}
-      setNeedsAuth(false);setSnapshot(data);
-    }catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar o CRM.');}
-    finally{setLoading(false);}
-  },[]);
+      const url=(view:string,page:number,filters:Record<string,string>)=>
+       '/api/crm?'+new URLSearchParams({view,page:String(page),pageSize:'25',...filters});
+      const responses=await Promise.all([
+       fetch(url('leads',leadPage,{q:query,status:leadStatus,sort:sortMode}),{cache:'no-store',signal}),
+       fetch(url('opportunities',opportunityPage,{q:query,stage:opportunityStage,sort:sortMode}),{cache:'no-store',signal}),
+       fetch(url('clients',clientPage,{q:clientQuery}),{cache:'no-store',signal}),
+      ]);
+      const data=await Promise.all(responses.map(response=>response.json() as Promise<CRMPage>));
+      const failed=responses.findIndex(response=>!response.ok);
+      if(failed!==-1){
+       if(responses[failed].status===401||responses[failed].status===403){
+        setNeedsAuth(true);
+        void fetch('/api/auth/staging-login',{cache:'no-store'}).then(x=>x.json()).then((v:unknown)=>{
+          const auth=v as {authMode?:string};setAuthMode(auth?.authMode==='individual'?'individual':'shared');
+        }).catch(()=>{});
+       }
+       throw Error(data[failed]?.error||'CRM indisponível.');
+      }
+      if(data.some((p,i)=>!p.pageInfo||!Array.isArray(i===0?p.leads:i===1?p.opportunities:p.clients)))
+       throw Error('Contrato de paginação do CRM inválido.');
+      if(!signal?.aborted){
+       setNeedsAuth(false);
+       setSnapshot({leads:data[0].leads,opportunities:data[1].opportunities,clients:data[2].clients,
+        totals:data[0].totals,limits:data[0].limits});
+       setPages({leads:data[0].pageInfo,opportunities:data[1].pageInfo,clients:data[2].pageInfo});
+      }
+    }catch(e){if(!signal?.aborted)setError(e instanceof Error?e.message:'Consulta CRM indisponível.');}
+    finally{if(!signal?.aborted)setLoading(false);}
+  },[leadPage,opportunityPage,clientPage,query,leadStatus,opportunityStage,sortMode,clientQuery]);
   useEffect(()=>{
-    // Schedule the initial network read after commit; do not synchronously
-    // cascade a loading-state update from an effect.
-    const handle=window.setTimeout(()=>{void load();},0);
-    return ()=>window.clearTimeout(handle);
+   const controller=new AbortController();
+   const timer=window.setTimeout(()=>{void load(controller.signal);},250);
+   return ()=>{window.clearTimeout(timer);controller.abort();};
   },[load]);
 
   async function login(e:React.FormEvent<HTMLFormElement>){
@@ -127,7 +154,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     setAttempt({key:id,encoded});
     try{
       const response=await fetch('/api/crm',{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});
-      const result=await response.json() as {error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string;parameter?:string;position?:string;operation?:string}};
+      const result=await response.json() as {result?:{id?:string;action?:string;state?:string;rowVersion?:number;resourceType?:string};error?:string;retryable?:boolean;correlationId?:string;diagnostic?:{type?:string;sqlState?:string;constraint?:string;parameter?:string;position?:string;operation?:string}};
       if(!response.ok){
         // Keep the exact idempotent payload only when the server says the
         // outcome may be unknown. Definitive validation/conflict responses
@@ -144,8 +171,10 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
         const message=result.error||'O comando não foi confirmado.';
         throw new Error(diagnosticDetails?`${message} (Diagnóstico HML: ${diagnosticDetails}).`:message);
       }
-      setAttempt(null);setNotice({message:'Alteração registrada e confirmada no PostgreSQL do Field.',error:false});
+      const receipt=requireCrmReceipt(payload,result.result);
+      setAttempt(null);
       await load();
+      setNotice({message:'Operação confirmada: '+receipt.resourceType+' '+receipt.id.slice(0,8)+' · '+receipt.state+' · versão '+receipt.rowVersion+'.',error:false});
       return true;
     }catch(e){setNotice({message:e instanceof Error?e.message:'Falha no comando comercial.',error:true});return false;}
     finally{busy.current=false;setSending(false);}
@@ -223,18 +252,20 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       opportunityId:op.id,expectedVersion:op.rowVersion,stage};
     await send(data);
   }
-  const q=query.trim().toLocaleLowerCase('pt-BR');
-  const leads=(snapshot?.leads??[]).filter(l=>
-    (leadStatus==='all'||l.status===leadStatus)&&
-    (!q||[l.contactName,l.companyName,l.contactEmail].some(x=>x?.toLocaleLowerCase('pt-BR').includes(q)))
-  ).sort((a,b)=>sortMode==='recent'?Date.parse(b.createdAt)-Date.parse(a.createdAt):a.companyName.localeCompare(b.companyName,'pt-BR'));
-  const opportunities=(snapshot?.opportunities??[]).filter(o=>
-    (opportunityStage==='all'||o.stage===opportunityStage)&&
-    (!q||[o.title,snapshot?.leads.find(l=>l.id===o.leadId)?.companyName]
-      .some(x=>x?.toLocaleLowerCase('pt-BR').includes(q)))
-  ).sort((a,b)=>sortMode==='value'?Number(b.amountCents)-Number(a.amountCents):Date.parse(b.createdAt)-Date.parse(a.createdAt));
-  const visibleCount=tab==='leads'?leads.length:opportunities.length;
-  const active=(snapshot?.opportunities??[]).filter(o=>o.stage!=='won'&&o.stage!=='lost').length;
+  const leads=snapshot?.leads??[],opportunities=snapshot?.opportunities??[];
+  const visibleCount=pages?.[tab].total??0,selectedPage=tab==='leads'?leadPage:opportunityPage;
+  const setSelectedPage=tab==='leads'?setLeadPage:setOpportunityPage;
+  const currentPage=pages?.[tab];
+  const clientPager=<div role="group" aria-label="Páginas de clientes">
+   <span>{pages?.clients.total??0} cliente(s) · página {clientPage}</span>
+   <button type="button" className="secondary" disabled={clientPage<=1||loading} onClick={()=>setClientPage(p=>Math.max(1,p-1))}>Anteriores</button>
+   <button type="button" className="secondary" disabled={!pages?.clients.hasMore||loading} onClick={()=>setClientPage(p=>p+1)}>Mais clientes</button>
+  </div>;
+  const asLead=(op:Opportunity):Lead=>({
+   id:op.leadId,contactName:op.leadContactName,companyName:op.leadCompanyName,
+   contactEmail:null,source:'manual',status:op.leadStatus,clientId:op.leadClientId,
+   rowVersion:op.leadRowVersion,createdAt:op.createdAt,
+  });
   return <section className="cisne-crm" aria-label="CRM nativo do CISNE">
     <header className="cisne-crm-heading">
       <div>
@@ -266,9 +297,9 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
 
     <div className="cisne-crm-metrics">
       <div><span>Leads registrados</span><strong>{snapshot?snapshot.totals.leads:'—'}</strong><small>Cadastro comercial</small></div>
-      <div><span>Leads qualificados</span><strong>{snapshot?snapshot.leads.filter(l=>l.status==='qualified').length:'—'}</strong><small>Prontos para oportunidades</small></div>
-      <div><span>Oportunidades abertas</span><strong>{snapshot?active:'—'}</strong><small>Funil comercial</small></div>
-      <div><span>Oportunidades ganhas</span><strong>{snapshot?snapshot.opportunities.filter(o=>o.stage==='won').length:'—'}</strong><small>Concluídas</small></div>
+      <div><span>Leads qualificados</span><strong>{snapshot?snapshot.totals.qualified:'—'}</strong><small>Prontos para oportunidades</small></div>
+      <div><span>Oportunidades abertas</span><strong>{snapshot?snapshot.totals.open:'—'}</strong><small>Funil comercial</small></div>
+      <div><span>Oportunidades ganhas</span><strong>{snapshot?snapshot.totals.won:'—'}</strong><small>Concluídas</small></div>
     </div>
 
     <div className="cisne-crm-toolbar">
@@ -279,16 +310,16 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           onClick={()=>setTab('opportunities')}>Oportunidades <span>{snapshot?.totals.opportunities??'—'}</span></button>
       </div>
       <label className="cisne-crm-search"><Search size={16}/><input aria-label="Buscar registros comerciais"
-        placeholder="Buscar por nome ou empresa..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        placeholder="Buscar por nome ou empresa..." value={query} onChange={e=>{setQuery(e.target.value);setLeadPage(1);setOpportunityPage(1);}}/></label>
       <label className="cisne-crm-filter">Estado
         <select aria-label="Filtrar por estado" value={tab==='leads'?leadStatus:opportunityStage}
-          onChange={e=>tab==='leads'?setLeadStatus(e.target.value as typeof leadStatus):setOpportunityStage(e.target.value as typeof opportunityStage)}>
+          onChange={e=>{if(tab==='leads'){setLeadStatus(e.target.value as typeof leadStatus);setLeadPage(1);}else{setOpportunityStage(e.target.value as typeof opportunityStage);setOpportunityPage(1);}}}>
           {tab==='leads'?<><option value="all">Todos</option><option value="new">Novo</option><option value="qualified">Qualificado</option><option value="disqualified">Descartado</option></>:<><option value="all">Todas as etapas</option>{stages.map(stage=><option key={stage} value={stage}>{stageLabel[stage]}</option>)}</>}
         </select>
       </label>
       <label className="cisne-crm-filter">Ordenar
-        <select aria-label="Ordenar registros" value={sortMode} onChange={e=>setSortMode(e.target.value as typeof sortMode)}>
-          <option value="recent">Mais recentes</option><option value="value">Maior valor</option>
+        <select aria-label="Ordenar registros" value={sortMode} onChange={e=>{setSortMode(e.target.value as typeof sortMode);setLeadPage(1);setOpportunityPage(1);}}>
+          <option value="recent">Mais recentes</option><option value="value">{tab==='leads'?'Empresa (A–Z)':'Maior valor'}</option>
         </select>
       </label>
       <span className="cisne-crm-result-count">{visibleCount} {tab==='leads'?'leads':'oportunidades'}</span>
@@ -312,14 +343,14 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
             {l.clientId&&<span className="cisne-crm-owner">Cliente vinculado</span>}
           </div>
         </div>):<div className="cisne-crm-state">Nenhum lead para o filtro atual.</div>}
-        {snapshot.totals.leads>snapshot.limits.leads&&<p className="cisne-crm-footnote">Exibindo os 100 leads mais recentes. O histórico completo permanece no banco.</p>}
+        {pages?.leads.hasMore&&<p className="cisne-crm-footnote">Mais leads disponíveis nas páginas seguintes.</p>}
       </div>:
       snapshot&&<div role="tabpanel" aria-label="Funil de oportunidades" className="cisne-crm-pipeline">
         {stages.map(stage=><div className="cisne-crm-column" key={stage}>
           <header><strong>{stageLabel[stage]}</strong><span>{opportunities.filter(o=>o.stage===stage).length}</span></header>
           {opportunities.filter(o=>o.stage===stage).map(o=><article className="cisne-crm-deal" key={o.id}>
             <button className="cisne-crm-deal-title" onClick={()=>void openOpportunity(o.id)} disabled={opportunityLoading}>{o.title}</button>
-            <small>{snapshot.leads.find(l=>l.id===o.leadId)?.companyName??'Lead de origem'}</small>
+            <small>{o.leadCompanyName??'Lead de origem'}</small>
             <b>{money(o.amountCents)}</b>
             {o.proposalId&&<small className="cisne-crm-proposal-linked">
               Proposta ERP: {o.proposalId.slice(0,8)} · {o.proposalStatus==='draft'?'Rascunho':o.proposalStatus??'Vinculada'}
@@ -327,8 +358,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
             </small>}
             {stage==='proposal'&&!o.proposalId&&!o.clientId&&<small className="cisne-crm-proposal-warning">
               Vincule um cliente ativo do ERP ao lead antes de gerar a proposta
-              {snapshot.leads.find(l=>l.id===o.leadId)&&<button className="text-button" disabled={sending}
-                onClick={()=>{const lead=snapshot.leads.find(l=>l.id===o.leadId);if(lead){resetForms();setLinkClientLead(lead);}}}>Vincular cliente</button>}
+              <button className="text-button" disabled={sending} onClick={()=>{resetForms();setLinkClientLead(asLead(o));}}>Vincular cliente</button>
             </small>}
             <div className="cisne-crm-deal-actions">
               <button className="text-button" disabled={opportunityLoading} onClick={()=>void openOpportunity(o.id)}>Abrir ficha</button>
@@ -349,6 +379,11 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
         </div>)}
       </div>}
 
+    {snapshot&&currentPage&&<nav aria-label="Paginação comercial" className="cisne-crm-toolbar">
+     <span role="status">Página {selectedPage} de {Math.max(1,Math.ceil(currentPage.total/currentPage.pageSize))} · {currentPage.total} registros</span>
+     <button className="secondary" type="button" disabled={selectedPage<=1||loading} onClick={()=>setSelectedPage(p=>Math.max(1,p-1))}>Anterior</button>
+     <button className="secondary" type="button" disabled={!currentPage.hasMore||loading} onClick={()=>setSelectedPage(p=>p+1)}>Próxima</button>
+    </nav>}
     <footer className="cisne-crm-footer">
       <span><Users size={15}/> O CRM utiliza o mesmo proprietário e o PostgreSQL do Field.</span>
       <div><button className="text-button" onClick={onClients}>Clientes do ERP <ArrowRight size={14}/></button>
@@ -395,21 +430,23 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
           <label>Resultado<select name="outcome" defaultValue="qualified">
             <option value="qualified">Qualificado</option><option value="disqualified">Descartado</option>
           </select></label>
-          <label>Vincular a cliente existente (opcional)<select value={qualifyClient} onChange={e=>setQualifyClient(e.target.value)}>
+          <label>Pesquisar cliente ERP<input aria-label="Pesquisar clientes para qualificação" value={clientQuery} onChange={e=>{setClientQuery(e.target.value);setClientPage(1);}}/></label>
+           <label>Vincular a cliente existente (opcional)<select value={qualifyClient} onChange={e=>setQualifyClient(e.target.value)}>
             <option value="">Ainda não vincular</option>
             {snapshot?.clients.map(c=><option key={c.id} value={c.id}>{c.legalName}</option>)}
           </select></label>
-          <p className="muted">O vínculo é validado pelo servidor e não cria um cliente duplicado.</p>
+          {clientPager}<p className="muted">O vínculo é validado pelo servidor e não cria um cliente duplicado.</p>
           <footer><button type="button" className="secondary" onClick={resetForms}>Cancelar</button>
             <button className="primary" disabled={sending}>{sending?'Registrando…':'Confirmar'}</button></footer>
         </form>}
         {linkClientLead&&<form onSubmit={e=>void submitClientLink(e)}>
           <p>{linkClientLead.companyName} · {linkClientLead.contactName}</p>
-          <label>Cliente ativo<select name="clientId" defaultValue="" required>
+          <label>Pesquisar cliente ERP<input aria-label="Pesquisar clientes para vincular" value={clientQuery} onChange={e=>{setClientQuery(e.target.value);setClientPage(1);}}/></label>
+           <label>Cliente ativo<select name="clientId" defaultValue="" required>
             <option value="" disabled>Selecione um cliente</option>
             {snapshot?.clients.map(c=><option key={c.id} value={c.id}>{c.legalName}</option>)}
           </select></label>
-          <p className="muted">O vínculo será registrado no lead e nas oportunidades ainda sem cliente, com controle de versão e histórico de comando.</p>
+          {clientPager}<p className="muted">O vínculo será registrado no lead e nas oportunidades ainda sem cliente, com controle de versão e histórico de comando.</p>
           <footer><button type="button" className="secondary" onClick={resetForms}>Cancelar</button>
             <button className="primary" disabled={sending||!snapshot?.clients.length}>{sending?'Registrando…':'Vincular cliente'}</button></footer>
         </form>}

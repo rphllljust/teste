@@ -25,7 +25,12 @@ test('schedule reads only tenant-authorized PostgreSQL records within bounded re
  assert.match(api,/postgres_owner_scoped_allocations/);
 });
 test('resource board is a transactional booking console, not a decorative worklist',()=>{
- assert.match(board,/fetch\("\/api\/resources\/allocations\?"\+range/);
+ assert.match(board,/fetch\(['"]\/api\/resources\/allocations\?['"]\+range/);
+ assert.match(board,/loadEveryEnterprisePage<Professional>/);
+ assert.match(board,/loadEveryEnterprisePage<Asset>/);
+ assert.match(board,/loadEveryEnterprisePage<Order>/);
+ assert.doesNotMatch(board,/\/api\/professionals\?page=1&pageSize=50/);
+
  assert.match(board,/fetch\("\/api\/resources\/allocations",\{method:"POST"/);
  assert.match(board,/crypto\.randomUUID\(\)/);
  assert.match(board,/command:"release"/);

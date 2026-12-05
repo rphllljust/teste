@@ -64,40 +64,95 @@ type OpportunityRow = {
   amountCents:string; stage:string; rowVersion:number; createdAt:string;
   proposalId:string|null; proposalStatus:string|null;
 };
-const listLeadsSql = `SELECT id, contact_name AS "contactName", company_name AS "companyName",
- contact_email AS "contactEmail", source, status, client_id AS "clientId",
- row_version AS "rowVersion", created_at AS "createdAt"
- FROM crm_leads WHERE owner_id=? ORDER BY created_at DESC,id DESC LIMIT 100`;
-const listOpportunitiesSql = `SELECT o.id, o.lead_id AS "leadId", o.client_id AS "clientId",
- o.title, o.amount_cents::text AS "amountCents", o.stage, o.row_version AS "rowVersion",
- o.created_at AS "createdAt", cp.proposal_id AS "proposalId", p.status AS "proposalStatus"
- FROM crm_opportunities o
- LEFT JOIN crm_opportunity_proposals cp ON cp.owner_id=o.owner_id AND cp.opportunity_id=o.id
- LEFT JOIN proposals p ON p.owner_id=cp.owner_id AND p.id=cp.proposal_id
- WHERE o.owner_id=? ORDER BY o.created_at DESC,o.id DESC LIMIT 100`;
+const listFilter=z.object({
+ view:z.enum(['all','leads','opportunities','clients']).default('all'),
+ page:z.coerce.number().int().min(1).max(100000).default(1),
+ pageSize:z.coerce.number().int().min(1).max(50).default(25),
+ q:z.string().trim().max(160).default(''),
+ status:z.enum(['all','new','qualified','disqualified']).default('all'),
+ stage:z.enum(['all','discovery','proposal','negotiation','won','lost']).default('all'),
+ sort:z.enum(['recent','value']).default('recent'),
+}).strict();
 
 export async function GET(request:Request) {
-  let context:RequestContext|undefined;
-  try {
-    context=requestContext(request);
-    const [leads,opportunities,clients,totals]=await Promise.all([
-      database().prepare(listLeadsSql).bind(context.actorId).all<LeadRow>(),
-      database().prepare(listOpportunitiesSql).bind(context.actorId).all<OpportunityRow>(),
-      database().prepare(`SELECT id,legal_name AS "legalName"
-        FROM clients WHERE owner_id=? AND status='active'
-        ORDER BY legal_name,id LIMIT 100`)
-        .bind(context.actorId).all<{id:string;legalName:string}>(),
-      database().prepare(`SELECT
-        (SELECT count(*)::int FROM crm_leads WHERE owner_id=?) AS "leads",
-        (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=?) AS "opportunities"`)
-        .bind(context.actorId,context.actorId).first<{leads:number;opportunities:number}>(),
-    ]);
-    return respond({
-      leads:leads.results, opportunities:opportunities.results, clients:clients.results,
-      totals:totals??{leads:0,opportunities:0},
-      limits:{leads:100,opportunities:100},
-    },context);
-  } catch(error) { return failure(error,context); }
+ let context:RequestContext|undefined;
+ try{
+  context=requestContext(request);
+  const query=new URL(request.url).searchParams;
+  if([...query.keys()].some(k=>!['view','page','pageSize','q','status','stage','sort'].includes(k)))
+   throw new ApiError(400,'VALIDATION_FAILED','Filtro comercial não reconhecido.');
+  const parsed=listFilter.safeParse(Object.fromEntries(query.entries()));
+  if(!parsed.success)throw new ApiError(400,'VALIDATION_FAILED','Parâmetros da consulta comercial inválidos.');
+  const p=parsed.data,offset=(p.page-1)*p.pageSize;
+  const leadArgs:unknown[]=[context.actorId],leadWhere=['l.owner_id=$1'];
+  if(p.status!=='all'){leadArgs.push(p.status);leadWhere.push('l.status=$'+leadArgs.length);}
+  if(p.q){leadArgs.push('%'+p.q+'%');const id='$'+leadArgs.length;
+   leadWhere.push('(l.contact_name ILIKE '+id+' OR l.company_name ILIKE '+id+' OR COALESCE(l.contact_email,\'\') ILIKE '+id+')');}
+  const opportunityArgs:unknown[]=[context.actorId],opportunityWhere=['o.owner_id=$1'];
+  if(p.stage!=='all'){opportunityArgs.push(p.stage);opportunityWhere.push('o.stage=$'+opportunityArgs.length);}
+  if(p.q){opportunityArgs.push('%'+p.q+'%');const id='$'+opportunityArgs.length;
+   opportunityWhere.push('(o.title ILIKE '+id+' OR l.company_name ILIKE '+id+')');}
+  const clientArgs:unknown[]=[context.actorId],clientWhere=["c.owner_id=$1","c.status='active'"];
+  if(p.q){clientArgs.push('%'+p.q+'%');const id='$'+clientArgs.length;clientWhere.push('c.legal_name ILIKE '+id);}
+  const leadClause=leadWhere.join(' AND '),opportunityClause=opportunityWhere.join(' AND '),clientClause=clientWhere.join(' AND ');
+  const result=await database().transaction(async tx=>{
+   await tx('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   const summary=await tx(`SELECT
+    (SELECT count(*)::int FROM crm_leads WHERE owner_id=$1) AS leads,
+    (SELECT count(*)::int FROM crm_leads WHERE owner_id=$1 AND status='qualified') AS qualified,
+    (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=$1) AS opportunities,
+    (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=$1 AND stage NOT IN ('won','lost')) AS open,
+    (SELECT count(*)::int FROM crm_opportunities WHERE owner_id=$1 AND stage='won') AS won,
+    (SELECT count(*)::int FROM clients WHERE owner_id=$1 AND status='active') AS clients`,[context!.actorId]);
+   let leads:LeadRow[]=[],opportunities:OpportunityRow[]=[],clients:Array<{id:string;legalName:string}>=[];
+   const totals={leads:0,opportunities:0,qualified:0,open:0,won:0,clients:0,
+    ...(summary.rows[0] as Record<string,number>||{})};
+   const counts={leads:0,opportunities:0,clients:0};
+   if(p.view==='all'||p.view==='leads'){
+    const n=await tx('SELECT count(*)::int n FROM crm_leads l WHERE '+leadClause,leadArgs);
+    counts.leads=Number(n.rows[0]?.n??0);
+    const order=p.sort==='value'?'l.company_name ASC,l.id ASC':'l.created_at DESC,l.id DESC';
+    const rows=await tx(`SELECT l.id,l.contact_name AS "contactName",l.company_name AS "companyName",
+      l.contact_email AS "contactEmail",l.source,l.status,l.client_id AS "clientId",
+      l.row_version AS "rowVersion",l.created_at AS "createdAt"
+      FROM crm_leads l WHERE ${leadClause} ORDER BY ${order}
+      LIMIT $${leadArgs.length+1} OFFSET $${leadArgs.length+2}`,[...leadArgs,p.pageSize,offset]);
+    leads=rows.rows as LeadRow[];
+   }
+   if(p.view==='all'||p.view==='opportunities'){
+    const from=`FROM crm_opportunities o
+      JOIN crm_leads l ON l.owner_id=o.owner_id AND l.id=o.lead_id
+      LEFT JOIN crm_opportunity_proposals cp ON cp.owner_id=o.owner_id AND cp.opportunity_id=o.id
+      LEFT JOIN proposals pp ON pp.owner_id=cp.owner_id AND pp.id=cp.proposal_id`;
+    const n=await tx('SELECT count(*)::int n '+from+' WHERE '+opportunityClause,opportunityArgs);
+    counts.opportunities=Number(n.rows[0]?.n??0);
+    const order=p.sort==='value'?'o.amount_cents DESC,o.id DESC':'o.created_at DESC,o.id DESC';
+    const rows=await tx(`SELECT o.id,o.lead_id AS "leadId",o.client_id AS "clientId",o.title,
+      o.amount_cents::text AS "amountCents",o.stage,o.row_version AS "rowVersion",
+      o.created_at AS "createdAt",cp.proposal_id AS "proposalId",pp.status AS "proposalStatus",
+      l.company_name AS "leadCompanyName",l.contact_name AS "leadContactName",
+      l.row_version AS "leadRowVersion",l.status AS "leadStatus",l.client_id AS "leadClientId"
+      ${from} WHERE ${opportunityClause} ORDER BY ${order}
+      LIMIT $${opportunityArgs.length+1} OFFSET $${opportunityArgs.length+2}`,
+      [...opportunityArgs,p.pageSize,offset]);
+    opportunities=rows.rows as OpportunityRow[];
+   }
+   if(p.view==='all'||p.view==='clients'){
+    const n=await tx('SELECT count(*)::int n FROM clients c WHERE '+clientClause,clientArgs);
+    counts.clients=Number(n.rows[0]?.n??0);
+    const rows=await tx(`SELECT c.id,c.legal_name AS "legalName" FROM clients c
+      WHERE ${clientClause} ORDER BY c.legal_name ASC,c.id ASC
+      LIMIT $${clientArgs.length+1} OFFSET $${clientArgs.length+2}`,
+      [...clientArgs,p.pageSize,offset]);
+    clients=rows.rows as Array<{id:string;legalName:string}>;
+   }
+   const total=p.view==='all'?counts.leads+counts.opportunities+counts.clients:counts[p.view];
+   return {leads,opportunities,clients,totals,
+    limits:{leads:p.pageSize,opportunities:p.pageSize},
+    pageInfo:{view:p.view,page:p.page,pageSize:p.pageSize,total,hasMore:p.page*p.pageSize<total}};
+  });
+  return respond(result,context);
+ }catch(error){return failure(error,context);}
 }
 
 export async function POST(request:Request) {
