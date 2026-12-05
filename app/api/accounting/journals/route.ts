@@ -19,7 +19,8 @@ export async function GET(request: Request) {
     }
 
     const db = database();
-    const [rows, count] = await Promise.all([
+    const [, rows, count] = await db.batch([
+      db.prepare('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY').bind(),
       db.prepare(`SELECT j.id, j.effective_date AS "effectiveDate",
         j.source_reference AS "sourceReference", j.description, j.status,
         CAST(COALESCE((SELECT SUM(l.debit) FROM journal_lines l WHERE l.entry_id = j.id), 0) AS TEXT) AS "debitScaled",
@@ -27,11 +28,11 @@ export async function GET(request: Request) {
         j.reversal_of AS "reversalOf"
         FROM journal_entries j WHERE j.actor_id = ?
         ORDER BY j.effective_date DESC, j.id DESC LIMIT ? OFFSET ?`)
-        .bind(context.actorId, pageSize, (page - 1) * pageSize).all(),
+        .bind(context.actorId, pageSize, (page - 1) * pageSize),
       db.prepare('SELECT COUNT(*)::int AS total FROM journal_entries WHERE actor_id = ?')
-        .bind(context.actorId).first<{ total: number }>(),
+        .bind(context.actorId),
     ]);
-    const total = count?.total ?? 0;
+    const total = Number((count.results[0] as {total:number}|undefined)?.total ?? 0);
     return respond({ items: rows.results, pageInfo: { page, total, hasMore: page * pageSize < total } }, context);
   } catch (error) {
     return failure(error, context);
