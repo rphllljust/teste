@@ -44,3 +44,13 @@ test('shared grid never exports unretrieved pages and neutralizes Excel formula 
  assert.match(grid,/localStorage\.setItem\(storageKey,JSON\.stringify\(next\)\)/);
  assert.doesNotMatch(grid,/fetch\(|document\.cookie/);
 });
+
+test('active business list queries cancel obsolete reads without changing their API contracts',()=>{
+ for(const file of ['AssetsWorkspace.tsx','ProfessionalsWorkspace.tsx','ClientsWorkspace.tsx','ExecutionWorkspace.tsx']){
+  const src=read('app/'+file);
+  assert.match(src,/new AbortController\(\)/,file);
+  assert.match(src,/signal:controller\.signal/,file);
+  assert.match(src,/controller\.signal\.aborted/,file);
+  assert.match(src,/\.abort\(\)/,file);
+ }
+});
