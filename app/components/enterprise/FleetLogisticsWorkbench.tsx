@@ -51,10 +51,15 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
   setOrders(sourceOrders.items??sourceOrders.orders??[]);
   setContracts(sourceContracts.items);setAssets(sourceAssets.items);setDrivers(sourceDrivers.items);
  },[mode,page]);
- useEffect(()=>{const c=new AbortController();
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;setLoading(true);setError('');
+   void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'Operação de frota indisponível.');})
+    .finally(()=>{if(!c.signal.aborted)setLoading(false);});});
+   return()=>c.abort();
+ },[load,revision]);
+ useEffect(()=>{const c=new AbortController();queueMicrotask(()=>{if(c.signal.aborted)return;
   const id=mode==='rental'?selectedRental:selectedTrip;
   setEvidenceFor('');setEvidenceError('');setInspections([]);setOccurrences([]);
-  if(!id){setEvidenceLoading(false);return()=>c.abort();}
+  if(!id){setEvidenceLoading(false);return;}
   setEvidenceLoading(true);
   const path=mode==='rental'?'/api/rentals/inspections?rentalId=':'/api/transport/occurrences?transportId=';
   void enterpriseApi<Page<Inspection>|Page<Occurrence>>(path+encodeURIComponent(id),{signal:c.signal})
@@ -65,7 +70,7 @@ export default function FleetLogisticsWorkbench({onOpenOrder}:{onOpenOrder?:(id:
     setEvidenceFor(id);
    }).catch(e=>{if(!c.signal.aborted)setEvidenceError(e instanceof Error?e.message:'Consulta de evidências indisponível.');})
     .finally(()=>{if(!c.signal.aborted)setEvidenceLoading(false);});
-  return()=>c.abort();
+  });return()=>c.abort();
  },[mode,selectedRental,selectedTrip,revision]);
  const request=async(path:string,body:Record<string,unknown>,createId=false)=>{
   if(busy)return false;setBusy(true);setError('');setNotice('');
