@@ -45,7 +45,7 @@ export async function postReceiptIfConfigured(query:Query,context:RequestContext
 }):Promise<ReceiptPostingInfo>{
  const rule=await activeReceiptRule(query,context.actorId);
  if(!rule)return {status:'not_enabled'};
- if(!Number.isSafeInteger(input.amount)||input.amount<=0||input.amount>2147483647)
+ if(!Number.isSafeInteger(input.amount)||input.amount<=0||input.amount>Number.MAX_SAFE_INTEGER)
   throw new ApiError(409,'ACCOUNTING_AMOUNT_INVALID','Valor incompatível com partidas contábeis inteiras.');
  // The credited A/R account MUST be the account previously debited when
  // recognizing the source invoice. A balanced but unrelated journal is not enough.
