@@ -26,7 +26,9 @@ test('shell matches original navigation, header, gutter, typography and tokens',
  assert.match(canonical,/#cisne-reference-domain,#cisne-reference-home>\.page\{/);
  assert.match(canonical,/padding:26px 28px 40px!important/);
  assert.match(canonical,/\.app\[data-layout-system="tier1"\] \.cisne-enterprise-global-domains\{display:none!important\}/);
- assert.match(canonical,/@media\(max-width:800px\)/);
+ assert.match(canonical,/@media\(max-width:820px\)/);
+ assert.match(canonical,/\.enterprise-smart-scroll th\{/);
+ assert.match(canonical,/\.enterprise-smart-scroll td\{/);
  assert.match(canonical,/\.sidebar\.mobile-open/);
  assert.equal((canonical.match(/\{/g)||[]).length,(canonical.match(/\}/g)||[]).length,'unbalanced CSS');
 });

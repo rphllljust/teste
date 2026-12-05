@@ -197,7 +197,7 @@
  outline:2px solid #0a7c80;outline-offset:2px;
 }
 .app[data-layout-system="tier1"] .cisne-enterprise-global-domains{display:none!important}
-@media(min-width:801px){
+@media(min-width:821px){
  .app[data-layout-system="tier1"][data-navigation="collapsed"]{
   --cisne-workbench-side:68px;
  }
@@ -230,7 +230,7 @@
   font-size:0!important;margin:9px 0 3px!important;line-height:6px;
  }
 }
-@media(max-width:800px){
+@media(max-width:820px){
  .app[data-layout-system="tier1"]>.sidebar{
   width:min(86vw,320px)!important;min-width:0!important;max-width:320px!important;
   display:none!important;z-index:45!important;
@@ -287,3 +287,57 @@
 #cisne-reference-domain .cisne-reference-modular-workspace>.enterprise-page-header~.cisne-ref-verified-metrics{margin:0!important}
 #cisne-reference-domain .cisne-reference-modular-workspace>.cisne-ref-inner-worklist>.list-title .eyebrow{display:none}
 @media(max-width:720px){#cisne-reference-domain .cisne-reference-resource-stack>.cisne-ref-inner-worklist>.list-title{align-items:flex-start;flex-direction:column}}
+
+/* SmartGrid is an internal worklist table, not a second card. */
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-grid{
+ min-width:0;width:100%;max-width:100%;padding:0;margin:0;
+ border:0!important;border-radius:0!important;box-shadow:none!important;background:white;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-toolbar{
+ display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
+ min-height:56px;margin:0;padding:11px 20px!important;
+ background:white;border-block:1px solid #d8e2e5;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-label strong{
+ font-size:14px;font-weight:600;color:#13303a;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-label span{
+ font-size:12px;color:#587078;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-controls button{
+ min-height:36px;border-radius:8px;border:1px solid #d8e2e5;background:white;color:#13303a;font-size:12px;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-scroll{
+ width:100%;min-width:0;max-width:100%;overflow-x:auto;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-scroll table{
+ width:100%;border-collapse:collapse;white-space:nowrap;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-scroll th{
+ background:#f6f9f9;color:#587078;font-size:12px;font-weight:500;
+ padding:9px 16px;border-block:1px solid #d8e2e5;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-scroll td{
+ height:52px;padding:0 16px;border-bottom:1px solid #d8e2e5;
+ background:white;color:#13303a;font-size:13px;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-scroll tbody tr:hover td{
+ background:#f6f9f9;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist .enterprise-smart-footnote{
+ margin:0;padding:10px 20px;color:#587078;font-size:11px;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist>.saved-views{
+ display:flex;gap:22px;padding:0 20px!important;margin:0!important;
+ background:white;border-bottom:1px solid #d8e2e5;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist>.saved-views button{
+ padding:9px 0 11px!important;border:0!important;
+ border-bottom:2px solid transparent!important;border-radius:0!important;
+ background:transparent!important;color:#587078!important;
+ font-size:13px;font-weight:400;
+}
+#cisne-reference-domain .cisne-ref-inner-worklist>.saved-views button.active{
+ border-bottom-color:#0a7c80!important;color:#08666a!important;font-weight:500!important;
+}
