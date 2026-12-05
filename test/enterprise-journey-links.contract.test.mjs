@@ -10,8 +10,8 @@ const exists = (file) => fs.existsSync(path.join(root, file));
 const edges = [
   { name: 'cliente → proposta', sources: ['app/ClientsWorkspace.tsx', 'app/ProposalsWorkspace.tsx'], ids: ['clientId'], routes: ['/api/clients', '/api/proposals'], relation: /propos|clientId/i },
   { name: 'proposta → contrato', sources: ['app/ProposalsWorkspace.tsx', 'app/ContractsWorkspace.tsx'], ids: ['proposalId'], routes: ['/api/proposals', '/api/contracts'], relation: /proposalId|proposta de origem|origem/i },
-  { name: 'contrato → ordem', sources: ['app/ContractsWorkspace.tsx', 'app/ExecutionWorkspace.tsx'], ids: ['contractId'], routes: ['/api/contracts', '/api/orders'], relation: /contractId|onCreateOrder|ordens vinculadas/i },
-  { name: 'ordem → medição', sources: ['app/ExecutionWorkspace.tsx', 'app/MeasurementPreparation.tsx'], ids: ['orderId', 'executionId'], routes: ['/api/orders', '/api/operation'], relation: /orderId|executionId|measurement/i },
+  { name: 'contrato → ordem', sources: ['app/ContractsWorkspace.tsx', 'app/page.tsx', 'app/ExecutionWorkspace.tsx'], ids: ['contractId'], routes: ['/api/contracts', '/api/orders'], relation: /contractId|onCreateOrder|ordens vinculadas/i },
+  { name: 'ordem → medição', sources: ['app/ExecutionWorkspace.tsx', 'app/MeasurementPreparation.tsx', 'app/api/orders/[id]/measurements/route.ts'], ids: ['orderId', 'executionId'], routes: ['/api/orders', '/api/operation'], relation: /orderId|executionId|measurement/i },
   { name: 'medição → faturamento', sources: ['app/MeasurementPreparation.tsx', 'app/BillingPreparation.tsx'], ids: ['measurementId', 'invoiceId'], routes: ['/api/orders', '/api/operation', '/api/commands'], relation: /measurementId|invoiceId|faturamento|billing/i },
   { name: 'proposta → pedido de compra', sources: ['app/ProposalsWorkspace.tsx'], ids: ['proposalId'], routes: ['/api/proposals', '/api/purchase-orders'], relation: /purchase-orders|proposalId|Pedidos \/ PO/i },
 ];
@@ -24,6 +24,15 @@ test('every supported intermodal edge has real source files and API route surfac
     for (const route of edge.routes) assert.ok(source.includes(route), `${edge.name}: route ${route} missing`);
     assert.match(source, edge.relation, `${edge.name}: relationship is not represented`);
   }
+});
+
+test('selected contract reaches order creation with its persisted identifier', () => {
+  const contract = read('app/ContractsWorkspace.tsx');
+  const navigation = read('app/page.tsx');
+  assert.match(contract, /onCreateOrder\(record\)/);
+  assert.match(navigation, /onCreateOrder=\{\(contract\) => \{[\s\S]*?setOrderContract\(contract\)/);
+  assert.match(navigation, /initialContract=\{orderContract\}/);
+  assert.match(navigation, /contractId: businessContract/);
 });
 
 test('related-object links are rendered from persisted projection fields', () => {
