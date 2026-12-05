@@ -75,7 +75,7 @@ export const HML_OWNER_DOMAINS = Object.freeze([
   ['clients', '/api/clients', 'items'],
   ['proposals', '/api/proposals', 'items'],
   ['contracts', '/api/contracts', 'items'],
-  ['orders', '/api/orders', 'items'],
+  ['orders', '/api/orders', 'orders'],
   ['enterprise-operations', '/api/enterprise/operations', 'json'],
   ['measurements', '/api/operation?kind=measurements', 'json'],
   ['inventory', '/api/inventory', 'items'],
@@ -120,6 +120,15 @@ const asNeedId=x=>validId(x?.needId)?x.needId:validId(x?.id)?x.id:null;
 function evaluateDomain(shape,body){
   if(!body||typeof body!=='object'||Array.isArray(body))return {result:'REPROVADO',count:null,why:'NON_OBJECT_JSON'};
   if(shape==='json')return {result:'APROVADO',count:null};
+  if(shape==='orders'){
+    const rows=body.orders,paging=body.pageInfo;
+    const valid=Array.isArray(rows)&&!!paging&&Number.isSafeInteger(paging.total)&&
+      paging.total>=rows.length&&paging.page===1&&
+      Number.isSafeInteger(paging.limit)&&paging.limit>0&&
+      typeof paging.hasMore==='boolean'&&
+      rows.every(row=>validId(row?.id)&&typeof row.status==='string'&&!!row.status);
+    return {result:valid?'APROVADO':'REPROVADO',count:valid?rows.length:null,why:valid?undefined:'ORDER_PAGE_INVALID'};
+  }
   if(shape==='crm'){
     const leads=body.leads;
     const opportunities=body.opportunities;
