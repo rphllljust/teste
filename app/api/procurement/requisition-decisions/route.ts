@@ -48,6 +48,12 @@ export async function POST(request:Request){
    const row=locked.rows[0];
    if(Number(row.row_version)!==p.expectedVersion)throw new ApiError(409,'VERSION_CONFLICT','Requisição alterada.');
    if(row.status!=='draft')throw new ApiError(409,'INVALID_STATE','Decisão exige requisição em rascunho.');
+   if(p.decision==='approve'){
+    const lines=await q('SELECT COUNT(*)::int n FROM purchase_requisition_lines WHERE requisition_id=$1 AND owner_id=$2',
+      [p.requisitionId,ctx!.actorId]);
+    if(Number(lines.rows[0]?.n??0)<1)
+     throw new ApiError(409,'REQUISITION_EMPTY','A aprovação exige pelo menos um item de compra persistido.');
+   }
    if(p.decision==='approve'&&row.service_order_id){
     const os=await q('SELECT status FROM service_orders WHERE id=$1 AND owner_id=$2 FOR SHARE',
       [row.service_order_id,ctx!.actorId]);

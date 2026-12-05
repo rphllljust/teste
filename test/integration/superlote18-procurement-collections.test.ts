@@ -28,6 +28,17 @@ test('procurement decisions have immutable motives, exact replays and no cross-o
  (id,owner_id,service_order_id,supplier_id,reference,justification,expected_on,requested_by)
  VALUES($1,$2,$3,$4,$5,'Justificativa de material registrada','2097-03-15',$2)`,
  [id,owner,os,supplier,'RQ-'+id.slice(0,8)]);
+ const material=randomUUID();
+ await pool.query(`INSERT INTO inventory_items(id,owner_id,sku,name,unit,minimum,created_at,request_hash)
+ VALUES($1,$2,$3,'Material E18','un',0,$4,'e18-material')`,
+ [material,owner,'MAT-'+material.slice(0,8),now]);
+ await pool.query(`INSERT INTO purchase_requisition_lines
+ (id,requisition_id,owner_id,item_id,quantity_milli,unit_price_scaled,position)
+ VALUES($1,$2,$3,$4,1000,250000,1)`,[randomUUID(),accepted,owner,material]);
+ const emptyApproval=await decide(request('/api/procurement/requisition-decisions',{
+  key:randomUUID(),requisitionId:rejected,expectedVersion:1,decision:'approve',
+  reason:'Tentativa de aprovar compra sem material algum'}));
+ assert.equal(emptyApproval.status,409,'no approved purchase without requested items');
  const decision={key:randomUUID(),requisitionId:accepted,expectedVersion:1,
   decision:'approve',reason:'Material conferido e aprovado para execução'};
  const first=await decide(request('/api/procurement/requisition-decisions',decision));
