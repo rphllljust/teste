@@ -194,7 +194,7 @@ export default function AssetsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=
   );
   return (
     <section
-      className="worklist business-workspace assets-workspace"
+      className="worklist business-workspace assets-workspace cisne-reference-native"
       aria-label="Frota e ativos"
     >
       <div className="filters">
