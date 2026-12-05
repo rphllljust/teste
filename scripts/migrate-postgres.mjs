@@ -57,6 +57,8 @@ const migrations = [
   { id: '0040_service_enterprise_execution_and_supply', file: '../drizzle-pg/0040_service_enterprise_execution_and_supply.sql' },
   { id: '0041_mrp_approval_revocation', file: '../drizzle-pg/0041_mrp_approval_revocation.sql' },
   { id: '0042_cash_transfer_reversal_dates', file: '../drizzle-pg/0042_cash_transfer_reversal_dates.sql' },
+  { id: '0050_service_order_wbs_terminal', file: '../drizzle-pg/0050_service_order_wbs_terminal.sql' },
+  { id: '0047_order_inventory_closeout', file: '../drizzle-pg/0047_order_inventory_closeout.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
