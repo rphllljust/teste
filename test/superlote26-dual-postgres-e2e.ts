@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { Pool } from 'pg';
+import { setTestIdentity } from '../lib/api/test-identity.mjs';
+import { POST as createProfile, PATCH as updateProfile } from '../app/api/clients/[id]/nextcrm/profile/route';
+import { GET as getProfile } from '../app/api/clients/[id]/nextcrm/route';
+import { POST as reconcileProfile } from '../app/api/clients/[id]/nextcrm/reconcile/route';
+import { closeDatabase } from '../db/raw';
+
+const url=new URL(process.env.DATABASE_URL??'http://invalid');
+if(process.env.NODE_ENV!=='test' ||
+   !['127.0.0.1','localhost'].includes(url.hostname) ||
+   url.pathname!=='/cisne_test' ||
+   process.env.CISNE_NEXTCRM_BASE_URL!=='http://127.0.0.1:13100' ||
+   process.env.CISNE_NEXTCRM_INSTANCE_KEY!=='ci-runtime-2026' ||
+   !/^[a-f0-9]{64,128}$/.test(process.env.CISNE_NEXTCRM_BRIDGE_SECRET??''))
+  throw Error('S26 isolation gate: disposable CISNE+NextCRM databases only');
+
+test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores -> reconcile and deny cross-owner',async()=>{
+  const db=new Pool({connectionString:process.env.DATABASE_URL,max:3});
+  const actor=randomUUID(),foreign=randomUUID(),clientId=randomUUID(),orderId=randomUUID();
+  const instanceKey='ci-runtime-2026';
+  const cmd=(query:string)=>execFileSync('docker',[
+    'exec','-e','PGPASSWORD='+process.env.CI_DB_PASSWORD!,
+    'nextcrm-runtime-db','psql','-X','-qAt','-v','ON_ERROR_STOP=1',
+    '-U','nextcrm','-d','nextcrm','-c',query,
+  ],{encoding:'utf8',timeout:10000}).trim();
+  const subject=cmd('SELECT id FROM "Users" WHERE email=\'ci-admin@example.invalid\' LIMIT 1');
+  assert.match(subject,/^[0-9a-f-]{36}$/i,'real NextCRM seeded CI user required');
+
+  const ctx={params:Promise.resolve({id:clientId})};
+  const invoke=(method:'GET'|'POST'|'PATCH',path:string,actorId:string,body?:object)=>{
+    const req=new Request('http://127.0.0.1'+path,{method,
+      headers:{'content-type':'application/json'},
+      body:body?JSON.stringify(body):undefined});
+    return setTestIdentity(req,actorId);
+  };
+  const profilePath='/api/clients/'+clientId+'/nextcrm/profile';
+  const getPath='/api/clients/'+clientId+'/nextcrm';
+  const reconcilePath='/api/clients/'+clientId+'/nextcrm/reconcile';
+  try{
+    const now=new Date().toISOString();
+    await db.query(
+      'INSERT INTO clients(id,owner_id,legal_name,status,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$5)',
+      [clientId,actor,'S26 genuine CI legal customer','active',now]);
+    await db.query(`INSERT INTO service_orders(id,owner_id,client_id,title,client,category,description,created_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+       [orderId,actor,clientId,'S26 test OS','S26 genuine CI legal customer','Serviços','CI isolation only',now]);
+    await db.query(`
+      INSERT INTO nextcrm_erp_identity_mappings
+       (erp_actor_id,nextcrm_subject_id,instance_key,verified_source,verified_by,verified_at,active)
+      VALUES($1,$2,$3,$4,$5,now(),true)
+    `,[actor,subject,instanceKey,'s26-disposable-identity','CI only']);
+
+    const first=await createProfile(
+      invoke('POST',profilePath,actor,{key:randomUUID(),changes:{email:'first@s26.invalid',
+        officePhone:'555-1234'}}),ctx);
+    assert.equal(first.status,201,'real NextCRM account should be created');
+    const created=await first.json() as {mapped:boolean;created:boolean;accountId:string};
+    assert.equal(created.mapped,true);
+    assert.equal(created.created,true);
+    assert.match(created.accountId,/^[a-f0-9-]{36}$/i);
+
+    const repeated=await createProfile(
+      invoke('POST',profilePath,actor,{key:randomUUID(),changes:{email:'first@s26.invalid'}}),ctx);
+    assert.equal(repeated.status,200);
+    assert.equal((await repeated.json() as {created:boolean}).created,false);
+    const rows=cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${clientId}'`);
+    assert.equal(rows,'1','NextCRM persisted a single mapped account after retry');
+
+    const before=await getProfile(invoke('GET',getPath,actor),ctx);
+    assert.equal(before.status,200);
+    const fresh=await before.json() as {mapped:boolean;state:string;profile:{email:string}};
+    assert.equal(fresh.mapped,true);
+    assert.equal(fresh.profile.email,'first@s26.invalid');
+    assert.equal(fresh.state,'reconciliation_required');
+
+    const mirrorFirst=await reconcileProfile(invoke('POST',reconcilePath,actor,{
+      key:randomUUID(),expectedHash:null}),ctx);
+    assert.equal(mirrorFirst.status,200);
+    const m1=await mirrorFirst.json() as {revision:number;digest:string;outcome:string};
+    assert.equal(m1.outcome,'created');
+    assert.equal(m1.revision,1);
+    assert.match(m1.digest,/^[a-f0-9]{64}$/);
+    const nowSynced=await getProfile(invoke('GET',getPath,actor),ctx);
+    assert.equal((await nowSynced.json() as {state:string}).state,'synchronized');
+
+    const edited=await updateProfile(invoke('PATCH',profilePath,actor,{
+      key:randomUUID(),changes:{email:'changed@s26.invalid'}}),ctx);
+    assert.equal(edited.status,200);
+    const persisted=cmd(`SELECT email FROM "crm_Accounts" WHERE external_ref='${clientId}'`);
+    assert.equal(persisted,'changed@s26.invalid','NextCRM PostgreSQL must reflect HMAC update');
+    const drifting=await getProfile(invoke('GET',getPath,actor),ctx);
+    assert.equal((await drifting.json() as {state:string}).state,'reconciliation_required');
+
+    const mirrorSecond=await reconcileProfile(invoke('POST',reconcilePath,actor,{
+      key:randomUUID(),expectedHash:m1.digest}),ctx);
+    assert.equal(mirrorSecond.status,200);
+    const m2=await mirrorSecond.json() as {revision:number;digest:string;outcome:string};
+    assert.equal(m2.outcome,'updated');
+    assert.equal(m2.revision,2);
+    assert.notEqual(m2.digest,m1.digest);
+    const late=await reconcileProfile(invoke('POST',reconcilePath,actor,{
+      key:randomUUID(),expectedHash:m1.digest}),ctx);
+    assert.equal(late.status,409,'CAS stale profile modification denied');
+    const denied=await reconcileProfile(invoke('POST',reconcilePath,foreign,{
+      key:randomUUID(),expectedHash:m2.digest}),ctx);
+    assert.equal(denied.status,403,'second enterprise actor cannot read/modify mirror');
+
+    const erp=await db.query(`
+      SELECT s.relationship_fields,s.revision,c.legal_name,o.client_id
+      FROM nextcrm_erp_client_profile_snapshots s
+      JOIN clients c ON c.id=s.erp_client_id
+      JOIN service_orders o ON o.client_id=c.id
+      WHERE s.erp_client_id=$1 AND s.erp_owner_id=$2
+    `,[clientId,actor]);
+    assert.equal(erp.rows.length,1,'ERP PostgreSQL mirror persists independent of CRM database');
+    assert.equal(erp.rows[0].relationship_fields.email,'changed@s26.invalid');
+    assert.equal(Number(erp.rows[0].revision),2);
+    assert.equal(erp.rows[0].legal_name,'S26 genuine CI legal customer',
+      'CRM must never rewrite ERP authoritative legal name');
+    assert.equal(erp.rows[0].client_id,clientId);
+    const events=await db.query('SELECT count(*)::int AS n FROM nextcrm_erp_profile_sync_events WHERE erp_client_id=$1',[clientId]);
+    assert.equal(events.rows[0].n,2);
+    console.log('PASS S26 real dual-PostgreSQL: ERP client -> signed NextCRM create/lookup/update -> ERP mirror CAS, persistence, one account, OS owner and cross-tenant deny.');
+  }finally{
+    await db.end();
+    await closeDatabase();
+  }
+});
