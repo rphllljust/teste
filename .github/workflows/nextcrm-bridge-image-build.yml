@@ -189,6 +189,26 @@ jobs:
             sleep 1
           done
           test "$ready" -eq 1
+      - name: Build and start private signed Caddy bridge gateway on CI-only network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t nextcrm-private-bridge-ci:verify integrations/nextcrm-production-bridge-gateway
+          docker run -d --rm --name nextcrm-runtime-private-bridge \
+            --network nextcrm-bridge-runtime-ci \
+            -p 127.0.0.1:13181:8080 \
+            nextcrm-private-bridge-ci:verify
+          ready=0
+          for i in $(seq 1 30); do
+            if [ "$(curl -fsS --max-time 3 http://127.0.0.1:13181/__bridge_health || true)" = ready ]; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" -eq 1
+          status="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' -X POST \
+            -H 'content-type: application/json' -d '{}' \
+            http://127.0.0.1:13181/api/internal/erp-account-lookup)"
+          test "$status" = 404 || { echo 'Unsigned Caddy bridge request was not denied' >&2; exit 1; }
+
       - name: Prove real NextCRM signed private API works internally and is blocked publicly
         shell: bash
         run: |
@@ -307,7 +327,7 @@ jobs:
           export DATABASE_URL="postgresql://cisne_ci:$CI_ERP_DB_PASSWORD@127.0.0.1:15432/cisne_test"
           export CISNE_NEXTCRM_BRIDGE_SECRET="$CI_BRIDGE_SECRET"
           export CISNE_NEXTCRM_INSTANCE_KEY="ci-runtime-2026"
-          export CISNE_NEXTCRM_BASE_URL="http://127.0.0.1:13100"
+          export CISNE_NEXTCRM_BASE_URL="http://127.0.0.1:13181"
           # Hard gate: the only migrations and writes target throwaway CI databases.
           node -e 'const u=new URL(process.env.DATABASE_URL); if(u.hostname!=="127.0.0.1"||u.pathname!=="/cisne_test")process.exit(1)'
           pnpm db:migrate
@@ -380,7 +400,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          docker rm -f nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-inngest nextcrm-runtime-minio nextcrm-runtime-erp-db nextcrm-runtime-db >/dev/null 2>&1 || true
+          docker rm -f nextcrm-runtime-private-bridge nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-inngest nextcrm-runtime-minio nextcrm-runtime-erp-db nextcrm-runtime-db >/dev/null 2>&1 || true
           docker network rm nextcrm-bridge-runtime-ci >/dev/null 2>&1 || true
       - name: No push, staging mutation or persistent resources
         run: echo 'CI images and PostgreSQL/MinIO exist only during this GitHub runner job; no Railway or GHCR pushes.'
