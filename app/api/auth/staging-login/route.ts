@@ -73,8 +73,11 @@ export async function POST(request:Request){
   if(!input.success)return json({error:'Credencial inválida.'},400);
   const submitted=createHash('sha256').update(input.data.passphrase,'utf8').digest();
   const expected=Buffer.from(process.env.CISNE_STAGING_LOGIN_HASH!,'hex');
-  if(submitted.length!==expected.length||!timingSafeEqual(submitted,expected))
+  if(submitted.length!==expected.length||!timingSafeEqual(submitted,expected)){
+    // Homologation-only diagnostic: NEVER log supplied credentials, hashes or actor IDs.
+    if(namedHmlMode())console.warn('CISNE_HML_OWNER_LOGIN_REJECTED:credential_digest_mismatch');
     return json({error:'Credencial não autorizada.'},401);
+  }
   if(namedHmlMode()){
     // The fixed handle does not grant access to the configured actor unless
     // that actor is independently verified as the exact owner in PostgreSQL.
@@ -87,8 +90,28 @@ export async function POST(request:Request){
         WHERE d.owner_key='rafael' AND d.identity_state='verified'
           AND d.identity_actor_id=? LIMIT 1
       `).bind(process.env.CISNE_STAGING_ACTOR_ID!).first();
-      if(!owner)return json({error:'Credencial não autorizada.'},401);
-    }catch{return json({error:'Identidade empresarial indisponível.'},503);}
+      if(!owner){
+        // Inspect only authorization state in internal Railway logs, never IDs or PII.
+        const record=await database().prepare(`
+          SELECT d.identity_state AS state,
+            d.identity_actor_id IS NOT NULL AS linked,
+            d.identity_actor_id=? AS expected_actor,
+            EXISTS(SELECT 1 FROM enterprise_tenant_memberships m
+              JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active'
+              WHERE m.actor_id=? AND m.status='active' AND m.role='owner') AS active_owner
+          FROM cisne_erp_owner_declarations d WHERE d.owner_key='rafael'
+        `).bind(process.env.CISNE_STAGING_ACTOR_ID!,process.env.CISNE_STAGING_ACTOR_ID!).first();
+        const reason=!record?'owner_declaration_absent':
+          record.state!=='verified'?'owner_declaration_unlinked':
+          record.expected_actor!==true?'actor_not_owner_b':
+          record.active_owner!==true?'owner_membership_inactive':'owner_authorization_unknown';
+        console.warn('CISNE_HML_OWNER_LOGIN_REJECTED:'+reason);
+        return json({error:'Credencial não autorizada.'},401);
+      }
+    }catch{
+      console.warn('CISNE_HML_OWNER_LOGIN_REJECTED:owner_lookup_unavailable');
+      return json({error:'Identidade empresarial indisponível.'},503);
+    }
   }
   const token=issueStagingSession(process.env.CISNE_STAGING_ACTOR_ID!,
     process.env.CISNE_STAGING_SESSION_SECRET!);
