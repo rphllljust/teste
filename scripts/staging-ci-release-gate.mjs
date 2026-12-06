@@ -53,9 +53,53 @@ export async function assertApprovedStagingRelease(sha,{fetcher=fetch}={}){
   throw Error('NO_GO:RELEASE_BRANCH_MOVED');
  return {sha:expected,branch:CISNE_STAGING_BRANCH,checks};
 }
+
+// Superlote 28 has its own fail-closed release channel. The original staging
+// branch and its CI gate above remain unchanged for pre-existing deployments.
+export const CISNE_S28_HML_BRANCH='feat/cisne-superlote28-outbox-hml-20261206';
+const S28_REQUIRED=[
+ {name:'CISNE full-stack checks',path:'.github/workflows/fullstack.yml'},
+ {name:'PostgreSQL-only gate and real handler integration',path:'.github/workflows/postgres-only-integration.yml'},
+ {name:'NextCRM custom bridge end-to-end image smoke (ephemeral)',path:'.github/workflows/nextcrm-bridge-image-build.yml'},
+];
+export async function assertApprovedS28StagingRelease(sha,{fetcher=fetch}={}){
+ if(!SHA.test(sha||''))throw Error('NO_GO:S28_RELEASE_SHA_REQUIRED');
+ const expected=sha.toLowerCase();
+ const refPath='git/ref/heads/'+CISNE_S28_HML_BRANCH;
+ const verifyHead=async()=>{
+  const ref=await api(fetcher,refPath);
+  if(ref?.ref!=='refs/heads/'+CISNE_S28_HML_BRANCH ||
+    ref?.object?.type!=='commit'||ref?.object?.sha!==expected)
+   throw Error('NO_GO:S28_RELEASE_BRANCH_MOVED');
+ };
+ await verifyHead();
+ const listing=await api(fetcher,'actions/runs?head_sha='+expected+'&per_page=100');
+ if(!Array.isArray(listing?.workflow_runs))throw Error('NO_GO:S28_RELEASE_RUNS_INVALID');
+ const checks=[];
+ for(const required of S28_REQUIRED){
+  const candidates=listing.workflow_runs.filter(run=>
+    run.name===required.name &&
+    (run.path===required.path||String(run.path||'').startsWith(required.path+'@')) &&
+    run.head_sha===expected && run.head_branch===CISNE_S28_HML_BRANCH &&
+    (run.event==='push'||run.event==='pull_request') &&
+    Number.isSafeInteger(run.id));
+  candidates.sort((a,b)=>b.id-a.id);
+  if(!candidates.length)throw Error('NO_GO:S28_RELEASE_CI_MISSING_'+required.name.replace(/[^a-z0-9]/gi,'_'));
+  if(candidates[0].status!=='completed'||candidates[0].conclusion!=='success')
+   throw Error('NO_GO:S28_RELEASE_CI_NOT_APPROVED_'+required.name.replace(/[^a-z0-9]/gi,'_'));
+  checks.push({workflow:required.name,runId:candidates[0].id});
+ }
+ await verifyHead();
+ return {sha:expected,branch:CISNE_S28_HML_BRANCH,checks,channel:'superlote28'};
+}
+
 export async function gateStagingPredeploy(env=process.env,options={}){
  if(env.RAILWAY_ENVIRONMENT_NAME!=='staging')return null;
- const result=await assertApprovedStagingRelease(env.RAILWAY_GIT_COMMIT_SHA,options);
+ const channel=env.CISNE_HML_RELEASE_CHANNEL;
+ if(channel!==undefined && channel!=='superlote28')throw Error('NO_GO:UNKNOWN_HML_RELEASE_CHANNEL');
+ const result=channel==='superlote28'
+   ? await assertApprovedS28StagingRelease(env.RAILWAY_GIT_COMMIT_SHA,options)
+   : await assertApprovedStagingRelease(env.RAILWAY_GIT_COMMIT_SHA,options);
  console.log('CISNE_STAGING_RELEASE_GATE_APPROVED '+JSON.stringify(result));
  return result;
 }
