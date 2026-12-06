@@ -23,7 +23,7 @@ const input = z.object({
 }).strict();
 
 const FIELDS:Record<string,string>={
-  officePhone:"office_phone",website:"website",fax:"fax",email:"email",companyId:"company_id",vat:"vat",
+  name:"name",officePhone:"office_phone",website:"website",fax:"fax",email:"email",companyId:"company_id",vat:"vat",
   billingStreet:"billing_street",billingPostalCode:"billing_postal_code",billingCity:"billing_city",
   billingState:"billing_state",billingCountry:"billing_country",
   shippingStreet:"shipping_street",shippingPostalCode:"shipping_postal_code",shippingCity:"shipping_city",
