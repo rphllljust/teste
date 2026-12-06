@@ -336,6 +336,45 @@ jobs:
           pnpm db:migrate
           node --import tsx --test test/superlote26-dual-postgres-e2e.ts
 
+      - name: Confirm signed ERP account writes scheduled real Inngest business receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {spawnSync} from 'node:child_process';
+          const read=()=>{
+            const d=spawnSync('docker',['logs','--tail','800','nextcrm-runtime-inngest'],
+              {encoding:'utf8',timeout:10000});
+            assert.equal(d.status,0,'isolated Inngest server is required');
+            return (d.stdout+'\n'+d.stderr).split(/\r?\n/).flatMap(x=>{
+              try{return [JSON.parse(x)]}catch{return []}
+            });
+          };
+          for(let attempt=0;attempt<25;attempt++){
+            const logs=read();
+            const events=logs.filter(x=>x.msg==='received event' &&
+              x.event==='cisne/account.synchronized');
+            const succeeded=events.find(e=>{
+              const start=logs.find(x=>x.msg==='initializing fn' &&
+                x.event_id===e.event_id &&
+                x.function==='CISNE Account Synchronization Receipt');
+              if(!start)return false;
+              const begun=Date.parse(start.time);
+              return logs.some(x=>x.msg==='received event' &&
+                x.event==='inngest/function.finished' &&
+                Number.isFinite(begun)&&Date.parse(x.time)>=begun &&
+                Date.parse(x.time)-begun<=10000);
+            });
+            if(succeeded){
+              console.log('PASS S27 HMAC account mutations generated real cisne/account.synchronized event; Inngest registered and executed CISNE receipt function.');
+              process.exit(0);
+            }
+            await new Promise(ok=>setTimeout(ok,1000));
+          }
+          throw Error('S27 signed CRM account sync event did not finish in self-hosted Inngest.');
+          JS
+
       - name: Real Inngest function execution correlated with event and persisted no-op
         shell: bash
         run: |
