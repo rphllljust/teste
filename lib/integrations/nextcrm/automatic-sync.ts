@@ -27,7 +27,7 @@ export function nextcrmSyncRuntimeAllowed():boolean {
    return process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28' &&
       process.env.CISNE_NEXTCRM_SYNC_WORKER==='enabled' &&
       (url.protocol==='postgresql:'||url.protocol==='postgres:') &&
-      url.hostname==='cisne-postgres-hml.railway.internal';
+      url.hostname==='postgres.railway.internal';
   }
   return process.env.NODE_ENV==='test' &&
     (url.hostname==='127.0.0.1'||url.hostname==='localhost') &&
