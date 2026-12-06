@@ -14,11 +14,13 @@ const loginInput=z.object({passphrase:z.string().min(24).max(160)}).strict();
 const personalInput=z.object({login:z.string().trim().min(3).max(80),passphrase:z.string().min(32).max(160)}).strict();
 const personalMode=()=>process.env.CISNE_STAGING_AUTH_MODE==='individual';
 function publicOrigin(){return process.env.CISNE_STAGING_PUBLIC_ORIGIN;}
+function environmentAllowed(){return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'||(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28');}
+function validOrigin(){return process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'?publicOrigin()==='https://cisne-erp-hml-homologation.up.railway.app':/^https:\\/\\/cisne-web-staging-staging[.]up[.]railway[.]app$/.test(publicOrigin()??'');}
 function configured(){
   const hash=process.env.CISNE_STAGING_LOGIN_HASH;
-  return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'&&
+  return environmentAllowed()&&
     typeof publicOrigin()==='string'&&
-    /^https:\/\/cisne-web-staging-staging[.]up[.]railway[.]app$/.test(publicOrigin()!)&&
+    validOrigin()&&
     (personalMode()||typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash))&&
     typeof process.env.CISNE_STAGING_SESSION_SECRET==='string'&&
     process.env.CISNE_STAGING_SESSION_SECRET.length>=32&&
@@ -32,13 +34,13 @@ function json(data:object,status=200,extra:Record<string,string>={}){
   return Response.json(data,{status,headers:{...jsonHeaders,...extra}});
 }
 export async function GET(request:Request){
-  if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
+  if(!environmentAllowed())
     return json({error:'Not found'},404);
   const ready=configured();
   return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared',configured:ready});
 }
 export async function POST(request:Request){
-  if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
+  if(!environmentAllowed())
     return json({error:'Not found'},404);
   if(!configured())return json({error:'Autenticação de homologação não configurada.'},503);
   if(!allowedOrigin(request))return json({error:'Origem não autorizada.'},403);
@@ -72,7 +74,7 @@ export async function POST(request:Request){
   return json({authenticated:true},200,{'Set-Cookie':stagingSessionCookieHeader(token)});
 }
 export async function DELETE(request:Request){
-  if(process.env.RAILWAY_ENVIRONMENT_NAME!=='staging')
+  if(!environmentAllowed())
     return json({error:'Not found'},404);
   if(!allowedOrigin(request))return json({error:'Origem não autorizada.'},403);
   return json({authenticated:false},200,{'Set-Cookie':clearedStagingSessionCookie()});
