@@ -1,4 +1,5 @@
 import {inngest} from "@/inngest/client";
+import {prismadb} from "@/lib/prisma";
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 export const cisneAccountSyncReceipt=inngest.createFunction({
  id:"cisne-account-sync-receipt",name:"CISNE Account Synchronization Receipt",
@@ -11,8 +12,15 @@ export const cisneAccountSyncReceipt=inngest.createFunction({
   typeof d.tenant_key!=="string"||!/^[A-Za-z0-9_-]{3,128}$/.test(d.tenant_key)||
   !["create","update"].includes(String(d.operation))||d.schema_version!==1)
   throw Error("CISNE_SYNC_EVENT_SCHEMA_INVALID");
- // The private bridge has already authorized the mutation and persisted the
- // NextCRM row before emission. This function confirms Inngest execution
- // without writing to ERP or NextCRM or launching optional AI embeddings.
- return {accepted:true,account_id:d.account_id,schema_version:1};
+ // Independently verify the durable NextCRM account. Accepting an HTTP
+ // event is not enough: this job can only complete when the exact ERP
+ // external reference and account row actually exist in PostgreSQL.
+ const account=await prismadb.crm_Accounts.findUnique({
+  where:{id:d.account_id},
+  select:{id:true,external_ref:true,deletedAt:true},
+ });
+ if(!account||account.external_ref!==d.erp_client_id||account.deletedAt)
+  throw Error("CISNE_SYNC_ACCOUNT_NOT_PERSISTED_OR_REVOKED");
+ // No ERP field is mutated and optional AI embeddings are never required.
+ return {accepted:true,account_id:account.id,schema_version:1};
 });
