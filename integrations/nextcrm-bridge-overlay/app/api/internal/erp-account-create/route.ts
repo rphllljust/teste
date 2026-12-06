@@ -52,12 +52,24 @@ export async function POST(req: NextRequest) {
     const user=await prismadb.users.findUnique({where:{id:subjectId},select:{id:true,role:true,userStatus:true,banned:true}});
     if(!user||user.userStatus!=="ACTIVE"||user.banned)return reply(404,{authorized:false});
     const actor={id:user.id,role:mapLegacyRole(user.role)};
-    const existing=await prismadb.crm_Accounts.findFirst({where:{external_ref:erpClientId,...accountReadScopeWhere(actor)},select:{id:true}});
-    if(existing)return reply(200,{authorized:true,created:false,accountId:existing.id,erpClientId,tenantKey:instanceKey});
-    const data:Record<string,unknown>={v:0,name,createdBy:subjectId,updatedBy:subjectId,assigned_to:subjectId,partnerUserId:null,status:"Active",type:"Customer",external_ref:erpClientId};
-    for(const [key,value] of Object.entries(changes))data[fields[key]]=value;
-    const account=await prismadb.crm_Accounts.create({data:data as never,select:{id:true}});
-    return reply(201,{authorized:true,created:true,accountId:account.id,erpClientId,tenantKey:instanceKey});
+    // Serializable account-create scope: concurrent retries for this owner and ERP client
+    // serialize before checking existence, avoiding duplicate external references.
+    const lockKey=instanceKey+":"+subjectId+":"+erpClientId;
+    const result=await prismadb.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
+      const existing=await tx.crm_Accounts.findFirst({
+        where:{external_ref:erpClientId,deletedAt:null,...accountReadScopeWhere(actor)},
+        select:{id:true},
+      });
+      if(existing)return {accountId:existing.id,created:false};
+      const data:Record<string,unknown>={v:0,name,createdBy:subjectId,updatedBy:subjectId,
+        assigned_to:subjectId,partnerUserId:null,status:"Active",type:"Customer",external_ref:erpClientId};
+      for(const [key,value] of Object.entries(changes))data[fields[key]]=value;
+      const account=await tx.crm_Accounts.create({data:data as never,select:{id:true}});
+      return {accountId:account.id,created:true};
+    },{maxWait:5000,timeout:10000});
+    return reply(result.created?201:200,{authorized:true,created:result.created,
+      accountId:result.accountId,erpClientId,tenantKey:instanceKey});
   } catch { return reply(503,{error:"Unavailable"}); }
 }
 
