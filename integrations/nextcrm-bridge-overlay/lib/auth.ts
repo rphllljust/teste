@@ -109,15 +109,11 @@ export const auth = betterAuth({
 
   callbacks: {
     async onUserCreated(user: { id: string }) {
-      // Check if this is the first user — make them admin
+      // New browser registrations must never bootstrap administrator rights.
+      // Existing authorized administrators retain their roles; the first user
+      // remains PENDING until an authorized operator provisions access.
       const count = await prismadb.users.count();
-      if (count === 1) {
-        await prismadb.users.update({
-          where: { id: user.id },
-          data: { role: "admin", userStatus: "ACTIVE" },
-        });
-      } else if (!isDemo) {
-        // Notify admins about new pending user
+      if (count > 1 && !isDemo) {
         const dbUser = await prismadb.users.findUnique({ where: { id: user.id } });
         if (dbUser) {
           await newUserNotify(dbUser);
