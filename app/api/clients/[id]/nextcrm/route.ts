@@ -62,7 +62,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return respond({mapped:true,
       state:mirror?.digest===remoteDigest?'synchronized':'reconciliation_required',
       mapping:mapping.rows[0],sync,profile:evidence.profile,
-      sync,mirror:mirror?{digest:mirror.digest,revision:Number(mirror.revision),
+      mirror:mirror?{digest:mirror.digest,revision:Number(mirror.revision),
         lastSyncedAt:mirror.lastSyncedAt}:null,
       remoteDigest,requiresReconciliation:mirror?.digest!==remoteDigest},context);
   } catch (error) {

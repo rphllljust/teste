@@ -32,11 +32,14 @@ async function claim(db:Pool):Promise<OutboxRow[]> {
  const conn=await db.connect();
  try {
   await conn.query('BEGIN');
+  await conn.query(`UPDATE nextcrm_erp_sync_outbox SET status='dead',
+    last_error_code='LEASE_EXPIRED',lease_until=NULL
+    WHERE status='processing' AND lease_until<now() AND attempts>=5`);
   const rows=await conn.query<OutboxRow>(`
    SELECT id,erp_client_id,erp_owner_id,event_kind,source_version,attempts
    FROM nextcrm_erp_sync_outbox
-   WHERE (status='pending' AND available_at<=now())
-     OR (status='processing' AND lease_until<now())
+   WHERE attempts<5 AND ((status='pending' AND available_at<=now())
+     OR (status='processing' AND lease_until<now()))
    ORDER BY occurred_at,id LIMIT 12 FOR UPDATE SKIP LOCKED`);
   if(rows.rows.length){
    await conn.query(`UPDATE nextcrm_erp_sync_outbox
@@ -194,12 +197,12 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
    }
    let remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
    if(v.account_id){
-    if(!remote||remote.accountId!==v.account_id)block('ACCOUNT_MAPPING_CONFLICT');
+    if(!remote||remote.accountId!==v.account_id)throw new SyncBlock('ACCOUNT_MAPPING_CONFLICT');
    }else{
     const created=await verifier.createAccountForClient(v.subject_id,v.erp_client_id,
       config.instanceKey,v.legal_name,{description:null});
     remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
-    if(!remote||remote.accountId!==created.accountId)block('NEXTCRM_ACCOUNT_MISSING');
+    if(!remote||remote.accountId!==created.accountId)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
     await bindAccount(db,v,config.instanceKey,remote.accountId);
    }
    // ERP owns legal_name; the signed NextCRM update endpoint can apply only the
@@ -208,7 +211,7 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
     await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
       config.instanceKey,remote.accountId,{name:v.legal_name});
     remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
-    if(!remote||remote.profile?.name!==v.legal_name)block('NEXTCRM_ACCOUNT_MISSING');
+    if(!remote||remote.profile?.name!==v.legal_name)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
    }
    if(await mirrorAccount(db,v.owner_id,v.erp_client_id,config.instanceKey,v.subject_id,
         remote.accountId,remote,row.id))summary.mirrored++;
@@ -259,7 +262,7 @@ export async function pollRemoteProfiles(db:Pool,limit=12):Promise<SyncSummary>{
   summary.polled++;
   try{
    const remote=await verifier.lookupAccountForClient(row.subject_id,row.client_id,config.instanceKey);
-   if(!remote||remote.accountId!==row.account_id)block('ACCOUNT_MAPPING_CONFLICT');
+   if(!remote||remote.accountId!==row.account_id)throw new SyncBlock('ACCOUNT_MAPPING_CONFLICT');
    if(await mirrorAccount(db,row.owner_id,row.client_id,config.instanceKey,row.subject_id,
      row.account_id,remote,randomUUID()))summary.mirrored++;
    const digest=remote.profile?digestCrmRelationshipSnapshot(canonicalCrmRelationshipSnapshot(remote.profile)):null;
