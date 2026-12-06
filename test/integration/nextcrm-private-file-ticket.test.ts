@@ -39,6 +39,8 @@ function makeConfig(
     assert.equal(verifyBridgeRequest(secret,raw,proof),true);
     const json=JSON.parse(raw) as Record<string,unknown>;
     assert.equal(json.purpose,'file');
+    assert.equal(json.expectedVersion,input.expectedVersion);
+    assert.equal(json.expectedSha256,input.expectedSha256);
     const result=answer(json);
     const body=JSON.stringify(result.body);
     return new Response(body,{status:result.status,headers:{
