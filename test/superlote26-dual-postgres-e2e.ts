@@ -7,6 +7,7 @@ import { setTestIdentity } from '../lib/api/test-identity.mjs';
 import { POST as createProfile, PATCH as updateProfile } from '../app/api/clients/[id]/nextcrm/profile/route';
 import { GET as getProfile } from '../app/api/clients/[id]/nextcrm/route';
 import { POST as reconcileProfile } from '../app/api/clients/[id]/nextcrm/reconcile/route';
+import { POST as attachDocument, GET as listDocuments } from '../app/api/orders/[id]/documents/route';
 import { closeDatabase } from '../db/raw';
 
 const url=new URL(process.env.DATABASE_URL??'http://invalid');
@@ -122,9 +123,48 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal(erp.rows[0].legal_name,'S26 genuine CI legal customer',
       'CRM must never rewrite ERP authoritative legal name');
     assert.equal(erp.rows[0].client_id,clientId);
+    // A real NextCRM document row and account-document relation authorize a
+    // separate ERP OS link through the same signed private Caddy gateway.
+    // This checks metadata persistence; file bytes are checked by the separate
+    // isolated MinIO signed PUT/GET job, not invented here.
+    const documentId=randomUUID(),docHash='a'.repeat(64),linkKey=randomUUID();
+    cmd(`INSERT INTO "Documents"(
+      id,document_name,document_file_mimeType,document_file_url,
+      created_by_user,version,content_hash,connected_documents)
+      VALUES('${documentId}','S26 CI Document','application/pdf',
+      's3://nonexistent/s26-ci-document','${subject}',1,'${docHash}',ARRAY[]::text[])`);
+    cmd(`INSERT INTO "DocumentsToAccounts"(document_id,account_id)
+      VALUES('${documentId}','${created.accountId}')`);
+
+    const osPath='/api/orders/'+orderId+'/documents';
+    const osParams={params:Promise.resolve({id:orderId})};
+    const payload={key:linkKey,nextcrmDocumentId:documentId,
+      documentKind:'service_report',version:1,sha256:docHash};
+    const linked=await attachDocument(invoke('POST',osPath,actor,payload),osParams);
+    assert.equal(linked.status,201,'live NextCRM Prisma document ACL must authorize ERP OS link');
+    const link=await linked.json() as {resource:{id:string};created:boolean};
+    assert.equal(link.created,true);
+    const replayed=await attachDocument(invoke('POST',osPath,actor,payload),osParams);
+    assert.equal(replayed.status,200,'same OS doc command is idempotent');
+    const duplicate=await replayed.json() as {resource:{id:string};created:boolean};
+    assert.equal(duplicate.resource.id,link.resource.id);
+    assert.equal(duplicate.created,false);
+    assert.equal((await attachDocument(invoke('POST',osPath,foreign,payload),osParams)).status,404);
+    const index=await listDocuments(invoke('GET',osPath,actor),osParams);
+    assert.equal(index.status,200);
+    const listing=await index.json() as {enabled:boolean;items:Array<{nextcrmDocumentId?:string;documentVersion?:number}>};
+    assert.equal(listing.enabled,true);
+    assert.equal(listing.items.length,1,'real signed CRM ACL verifies one persisted ERP OS document');
+    const erpLinks=await db.query(
+      'SELECT count(*)::int AS n FROM nextcrm_order_document_links WHERE service_order_id=$1 AND nextcrm_document_id=$2',
+      [orderId,documentId]);
+    assert.equal(erpLinks.rows[0].n,1);
+    const crmLink=cmd(`SELECT count(*) FROM "DocumentsToAccounts" WHERE document_id='${documentId}' AND account_id='${created.accountId}'`);
+    assert.equal(crmLink,'1');
+
     const events=await db.query('SELECT count(*)::int AS n FROM nextcrm_erp_profile_sync_events WHERE erp_client_id=$1',[clientId]);
     assert.equal(events.rows[0].n,2);
-    console.log('PASS S26 real dual-PostgreSQL: ERP client -> signed NextCRM create/lookup/update -> ERP mirror CAS, persistence, one account, OS owner and cross-tenant deny.');
+    console.log('PASS S26 dual-PostgreSQL + private bridge: signed client create/lookup/update, ERP CRM mirror, OS-to-CRM document metadata link, replay, ACL, two databases.');
   }finally{
     await db.end();
     await closeDatabase();
