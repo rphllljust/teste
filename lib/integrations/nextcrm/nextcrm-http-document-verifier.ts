@@ -33,6 +33,12 @@ export function createNextcrmHttpDocumentVerifier(
   // Never send the shared secret, IDs or CRM request to a user-provided URL.
   const internal = process.env.RAILWAY_ENVIRONMENT_NAME !== 'production' && url.protocol === 'http:' &&
     url.hostname === 'nextcrm-web.railway.internal' && url.port === '3000';
+  // Superlote 28's exact private HML gateway, never arbitrary DNS or request input.
+  const isolatedHml28 = process.env.RAILWAY_ENVIRONMENT_NAME === 'homologation' &&
+    process.env.CISNE_HML_RELEASE_CHANNEL === 'superlote28' &&
+    url.protocol === 'http:' &&
+    url.hostname === 'nextcrm-gateway-hml.railway.internal' &&
+    url.port === '8080';
   // Public bridge is an exact HTTPS host dedicated to signed service-to-service requests.
   // No arbitrary external destination is permitted (SSRF protection).
   const crossProjectProduction = process.env.RAILWAY_ENVIRONMENT_NAME === 'production' &&
@@ -41,7 +47,7 @@ export function createNextcrmHttpDocumentVerifier(
     !url.port;
   const loopbackTest = process.env.NODE_ENV === 'test' &&
     url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number(url.port) > 0;
-  if ((!internal && !loopbackTest && !crossProjectProduction) || url.username || url.password ||
+  if ((!internal && !isolatedHml28 && !loopbackTest && !crossProjectProduction) || url.username || url.password ||
       (url.pathname && url.pathname !== '/') || url.search || url.hash ||
       !INSTANCE.test(config.instanceKey) ||
       !Number.isSafeInteger(config.timeoutMs ?? 3000) ||
