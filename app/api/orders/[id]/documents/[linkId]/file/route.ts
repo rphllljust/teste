@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { getNextcrmBridgeConfig } from '../../../../../../../lib/integrations/nextcrm/config';
 import { z } from 'zod';
 import { database, databasePool } from '../../../../../../../db/raw';
 import {
@@ -42,12 +43,9 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
       throw new ApiError(503, 'DOWNLOAD_NOT_CONFIGURED', 'Download externo indisponível.');
 
     const config = {
-      baseUrl: 'http://nextcrm-web.railway.internal:3000',
-      secret: process.env.CISNE_NEXTCRM_BRIDGE_SECRET ?? '',
-      instanceKey: process.env.CISNE_NEXTCRM_INSTANCE_KEY ?? '',
+      ...getNextcrmBridgeConfig(),
       minioPublicOrigin: process.env.CISNE_NEXTCRM_MINIO_PUBLIC_ORIGIN ?? '',
       minioBucket: process.env.CISNE_NEXTCRM_MINIO_BUCKET ?? '',
-      timeoutMs: 3000,
     };
     const deps = createPostgresNextcrmLinkDependencies(databasePool(), context.actorId, config);
     const owned = await deps.findOwnedOrder(id, context.actorId);
