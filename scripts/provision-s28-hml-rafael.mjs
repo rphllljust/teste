@@ -49,9 +49,42 @@ export async function provisionS28HmlRafael(client,env=process.env){
   const specified=env.CISNE_HML_UAT_TENANT_ID||'';
   const eligible=specified
    ?tenants.rows.filter(row=>row.tenant_id===specified):tenants.rows;
-  if(eligible.length!==1||(!specified&&tenants.rows.length!==1))
+  let tenantId;
+  if(eligible.length===1&&(specified||tenants.rows.length===1)){
+   tenantId=eligible[0].tenant_id;
+  }else if(!specified&&tenants.rows.length===0&&
+    env.CISNE_HML_SYNTHETIC_TENANT_CONFIRM==='CREATE_HML_SYNTHETIC_TENANT_ONLY_WHEN_EMPTY'){
+   // Synthetic HML ONLY: never attach a new owner to unknown existing tenant
+   // or to a database containing unrelated customer/enterprise data.
+   const inventory=await client.query(`
+    SELECT
+      (SELECT COUNT(*)::integer FROM enterprise_tenants) AS tenants,
+      (SELECT COUNT(*)::integer FROM enterprise_tenant_memberships) AS memberships,
+      (SELECT COUNT(*)::integer FROM cisne_erp_owner_declarations
+         WHERE identity_state='verified') AS verified_owners
+   `);
+   const counts=inventory.rows[0];
+   if(inventory.rows.length!==1||counts.tenants!==0||
+      counts.memberships!==0||counts.verified_owners!==0)
+    throw Error('HML_RAFAEL_SYNTHETIC_TENANT_DATABASE_NOT_EMPTY');
+   tenantId=randomUUID();
+   await client.query(`
+     INSERT INTO enterprise_tenants(id,slug,name,status,created_by,created_at)
+     VALUES($1,'cisne-s28-hml-uat-synthetic','CISNE S28 HML - DADOS FICTICIOS',
+            'active',$2,now()::text)`,[tenantId,env.CISNE_STAGING_ACTOR_ID]);
+   await client.query(`
+     INSERT INTO enterprise_tenant_memberships
+      (tenant_id,actor_id,role,status,created_at)
+     VALUES($1,$2,'owner','active',now()::text)`,
+     [tenantId,env.CISNE_STAGING_ACTOR_ID]);
+   await client.query(`
+     INSERT INTO enterprise_permission_events
+      (id,tenant_id,actor_id,action,resource_id,correlation_id,created_at)
+     VALUES($1,$2,$3,'hml_synthetic_tenant_provision',$4,$5,now()::text)`,
+     [randomUUID(),tenantId,env.CISNE_STAGING_ACTOR_ID,tenantId,randomUUID()]);
+  }else{
    throw Error('HML_RAFAEL_REQUIRES_ONE_AUTHORIZED_OWNER_TENANT');
-  const tenantId=eligible[0].tenant_id;
+  }
   // New owner actor never equals the shared staging actor or the other owner.
   const actorId='hml-s28-rafael-'+randomUUID();
   await client.query(
