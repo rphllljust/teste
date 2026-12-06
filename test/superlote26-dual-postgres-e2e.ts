@@ -129,7 +129,7 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     // isolated MinIO signed PUT/GET job, not invented here.
     const documentId=randomUUID(),docHash='a'.repeat(64),linkKey=randomUUID();
     cmd(`INSERT INTO "Documents"(
-      id,document_name,document_file_mimeType,document_file_url,
+      id,document_name,"document_file_mimeType",document_file_url,
       created_by_user,version,content_hash,connected_documents)
       VALUES('${documentId}','S26 CI Document','application/pdf',
       's3://nonexistent/s26-ci-document','${subject}',1,'${docHash}',ARRAY[]::text[])`);
