@@ -3,7 +3,7 @@ import type { NextcrmBridgeConfig } from './nextcrm-http-document-verifier.ts';
 
 export const NEXTCRM_PRODUCTION_BRIDGE_ORIGIN = 'https://nextcrm-bridge-gateway-production.up.railway.app';
 export const NEXTCRM_STAGING_PRIVATE_ORIGIN = 'http://nextcrm-web.railway.internal:3000';
-export const NEXTCRM_HML28_PRIVATE_ORIGIN = 'http://nextcrm-web-hml.railway.internal:3000';
+export const NEXTCRM_HML28_PRIVATE_ORIGIN = 'http://nextcrm-gateway-hml.railway.internal:8080';
 
 const INSTANCE = /^[A-Za-z0-9_-]{3,128}$/;
 const HEX_KEY = /^[a-f0-9]{64,128}$/;
