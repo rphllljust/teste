@@ -18,6 +18,8 @@ test('S28 synthetic CRM service principal exists only behind HML and verified HM
  assert.doesNotMatch(route,/role:"admin"|role:"manager"/);
  const gateway=read('integrations/nextcrm-hml-bridge-gateway/Caddyfile');
  assert.match(gateway,/\/api\/internal\/erp-hml-service-identity/);
+ const runtimeImage=read('Dockerfile.nextcrm.production');
+ assert.match(runtimeImage,/COPY integrations\/nextcrm-bridge-overlay\/app\/api\/internal\/erp-hml-service-identity\/route\.ts \.\/app\/api\/internal\/erp-hml-service-identity\/route\.ts/);
  const installer=read('scripts/install-nextcrm-bridge-overlay.mjs');
  assert.match(installer,/erp-hml-service-identity\/route\.ts/);
 });

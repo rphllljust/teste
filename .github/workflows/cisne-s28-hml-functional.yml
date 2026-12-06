@@ -14,6 +14,7 @@ on:
       - 'integrations/nextcrm-hml-bridge-gateway/**'
       - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/**'
       - 'scripts/install-nextcrm-bridge-overlay.mjs'
+      - 'Dockerfile.nextcrm.production'
       - 'test/s28-hml-service-identity-contract.test.mjs'
       - 'test/staging-login-readiness-ui.contract.test.mjs'
       - 'lib/api/staging-session.mjs'
