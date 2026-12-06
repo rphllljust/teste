@@ -27,3 +27,23 @@ test('S28 real E2E covers renewed identities/accounts, original version, rollbac
  assert.match(e2e,/rolled-back client must have no outbox event/);
  assert.match(e2e,/reapprovals may not create duplicate CRM accounts/);
 });
+
+test('S28 account creation forbids implicit business reapproval, even during concurrent requests',()=>{
+ const create=readFileSync(new URL('../app/api/clients/[id]/nextcrm/profile/route.ts',import.meta.url),'utf8');
+ assert.match(create,/assertApprovedMapping\(existing\.rows\[0\]/);
+ assert.match(create,/assertApprovedMapping\(locked\.rows\[0\]/);
+ assert.match(create,/WHERE erp_client_id=\$1 LIMIT 1/);
+ assert.match(create,/FOR SHARE OF c,i/);
+ assert.match(create,/ON CONFLICT \(erp_client_id\) DO NOTHING/);
+ assert.doesNotMatch(create,/ON CONFLICT \(erp_client_id\) DO UPDATE SET/);
+ assert.match(create,/lookupAccountForClient\(identity\.nextcrmSubjectId, id, instanceKey\)/);
+ assert.match(e2e,/revoked mapping may not be reactivated by the ordinary create endpoint/);
+ assert.match(e2e,/SELECT active FROM nextcrm_erp_client_account_mappings/);
+});
+
+test('S28 dual PostgreSQL E2E exercises actual ERP client handlers before the outbox processor',()=>{
+ assert.match(e2e,/registerClient\(/);
+ assert.match(e2e,/commandClient\(/);
+ assert.match(e2e,/client handler insertion and outbox trigger are atomic/);
+ assert.match(e2e,/versioned ERP handler must generate its own outbox event/);
+});
