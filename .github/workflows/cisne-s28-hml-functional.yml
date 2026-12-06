@@ -9,6 +9,9 @@ on:
       - 'lib/api/staging-session.mjs'
       - 'scripts/provision-s28-hml-rafael.mjs'
       - 'scripts/provision-s28-hml-rafael.test.mjs'
+      - 'scripts/provision-s28-hml-abrahim.mjs'
+      - 'scripts/provision-s28-hml-abrahim.test.mjs'
+      - 'app/staging-login/page.tsx'
       - 'scripts/migrate-postgres.mjs'
   workflow_dispatch:
 permissions:
