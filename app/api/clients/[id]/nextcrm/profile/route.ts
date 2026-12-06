@@ -4,7 +4,7 @@ import { database, databasePool } from '../../../../../../db/raw';
 import {
   ApiError, failure, jsonBody, requestContext, respond, type RequestContext,
 } from '../../../../../../lib/api/http';
-import { getNextcrmInstanceKey } from '../../../../../../lib/integrations/nextcrm/config';
+import { getNextcrmInstanceKey, getNextcrmBridgeConfig } from '../../../../../../lib/integrations/nextcrm/config';
 import {
   createPostgresNextcrmLinkDependencies,
 } from '../../../../../../lib/integrations/nextcrm/postgres-mapped-dependencies';
@@ -12,7 +12,6 @@ import {
   NextcrmAccountLookupUnavailable,
   createNextcrmHttpAccountVerifier,
 } from '../../../../../../lib/integrations/nextcrm/nextcrm-http-account-verifier';
-import type { NextcrmBridgeConfig } from '../../../../../../lib/integrations/nextcrm/nextcrm-http-document-verifier';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,15 +34,6 @@ const changes = z.record(
   if (!Object.keys(value).length) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe ao menos um campo CRM.' });
 });
 const inputSchema = z.object({ key: uuid, changes }).strict();
-
-function bridgeConfig(): NextcrmBridgeConfig {
-  return {
-    baseUrl: 'http://nextcrm-web.railway.internal:3000',
-    secret: process.env.CISNE_NEXTCRM_BRIDGE_SECRET ?? '',
-    instanceKey: getNextcrmInstanceKey(),
-    timeoutMs: 3000,
-  };
-}
 
 export async function PATCH(request: Request, { params }: RouteContext) {
   let context: RequestContext | undefined;
@@ -72,11 +62,11 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     `).bind(id, context.actorId, instanceKey).first<{accountId:string}>();
     if (!mapping) throw new ApiError(409, 'NEXTCRM_MAPPING_REQUIRED', 'Vincule o cliente a uma conta NextCRM antes de editar os dados CRM.');
 
-    const dependencies = createPostgresNextcrmLinkDependencies(databasePool(), context.actorId, bridgeConfig());
+    const dependencies = createPostgresNextcrmLinkDependencies(databasePool(), context.actorId, getNextcrmBridgeConfig());
     const identity = await dependencies.resolveMappedIdentity(context.actorId);
     if (!identity) throw new ApiError(403, 'NEXTCRM_IDENTITY_REQUIRED', 'A identidade empresarial NextCRM não está disponível.');
 
-    const verifier = createNextcrmHttpAccountVerifier(bridgeConfig());
+    const verifier = createNextcrmHttpAccountVerifier(getNextcrmBridgeConfig());
     const evidence = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
     if (!evidence || evidence.accountId !== mapping.accountId) {
       throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'A conta CRM confirmada não corresponde ao vínculo do cliente.');
@@ -117,7 +107,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (!instanceKey) throw new ApiError(503, 'NEXTCRM_NOT_CONFIGURED', 'A instância NextCRM não está configurada.');
 
     const pool = databasePool();
-    const identity = await createPostgresNextcrmLinkDependencies(pool, context.actorId, bridgeConfig()).resolveMappedIdentity(context.actorId);
+    const identity = await createPostgresNextcrmLinkDependencies(pool, context.actorId, getNextcrmBridgeConfig()).resolveMappedIdentity(context.actorId);
     if (!identity) throw new ApiError(403, 'NEXTCRM_IDENTITY_REQUIRED', 'O contexto empresarial ainda não possui identidade NextCRM aprovada.');
 
     const owned = await pool.query(
@@ -140,7 +130,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       }}, context);
     }
 
-    const verifier = createNextcrmHttpAccountVerifier(bridgeConfig());
+    const verifier = createNextcrmHttpAccountVerifier(getNextcrmBridgeConfig());
     const created = await verifier.createAccountForClient(
       identity.nextcrmSubjectId, id, instanceKey, owned.rows[0].legalName, parsed.data.changes,
     );

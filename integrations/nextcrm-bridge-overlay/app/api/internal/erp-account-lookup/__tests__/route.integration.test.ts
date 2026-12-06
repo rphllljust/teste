@@ -1,0 +1,102 @@
+import { NextRequest } from "next/server";
+import { randomBytes, randomUUID } from "node:crypto";
+import { prismaBase } from "@/lib/prisma-base";
+import {
+  signBridgeRequestForPath,verifyBridgeResponseForPath,
+  NEXTCRM_ACCOUNT_CREATE_PATH,NEXTCRM_ACCOUNT_LOOKUP_PATH,NEXTCRM_ACCOUNT_UPDATE_PATH,
+} from "@/lib/erp-bridge/bridge-protocol";
+jest.mock("@/lib/auth-server",()=>({getSession:jest.fn()}));
+import { POST as createAccount } from "../../erp-account-create/route";
+import { POST as lookupAccount } from "../route";
+import { POST as updateAccount } from "../../erp-account-update/route";
+
+const dbUrl = new URL(process.env.DATABASE_URL ?? "http://invalid");
+if(process.env.NODE_ENV!=="test"||dbUrl.hostname!=="127.0.0.1"||
+   dbUrl.pathname!=="/nextcrm_ci")throw Error("NO-GO: NextCRM account E2E requires isolated CI PostgreSQL");
+const secret=randomBytes(32).toString("hex"),tenantKey="cisne-superlote24-ci";
+const subjectId=randomUUID(),outsiderId=randomUUID(),erpClientId=randomUUID();
+process.env.CISNE_NEXTCRM_BRIDGE_SECRET=secret;
+process.env.CISNE_NEXTCRM_INSTANCE_KEY=tenantKey;
+const createdAccountIds:string[]=[];
+
+async function signed(path:string,payload:Record<string,unknown>,tampered=false) {
+  const raw=JSON.stringify(payload);
+  const proof=signBridgeRequestForPath(secret,raw,path);
+  const request=new NextRequest("http://localhost"+path,{method:"POST",headers:{
+    "content-type":"application/json","x-cisne-bridge-timestamp":proof.timestamp,
+    "x-cisne-bridge-nonce":proof.nonce,
+    "x-cisne-bridge-signature":tampered?"v1="+"0".repeat(64):proof.signature,
+  },body:raw});
+  const handler=path===NEXTCRM_ACCOUNT_CREATE_PATH?createAccount:
+    path===NEXTCRM_ACCOUNT_LOOKUP_PATH?lookupAccount:updateAccount;
+  const response=await handler(request);
+  const responseBody=await response.text();
+  if([200,201,404,503].includes(response.status)){
+    expect(verifyBridgeResponseForPath(secret,responseBody,response.status,proof,
+      response.headers.get("x-cisne-bridge-response-signature")??"",path)).toBe(true);
+  }
+  return {status:response.status,body:JSON.parse(responseBody)};
+}
+
+beforeAll(async()=>{
+  await prismaBase.users.createMany({data:[
+    {id:subjectId,email:"owner-"+subjectId+"@example.invalid",role:"user",userStatus:"ACTIVE"},
+    {id:outsiderId,email:"stranger-"+outsiderId+"@example.invalid",role:"user",userStatus:"ACTIVE"},
+  ]});
+});
+afterAll(async()=>{
+  await prismaBase.crm_Accounts.deleteMany({where:{id:{in:createdAccountIds}}}).catch(()=>{});
+  await prismaBase.users.deleteMany({where:{id:{in:[subjectId,outsiderId]}}}).catch(()=>{});
+  await prismaBase.$disconnect();
+  delete process.env.CISNE_NEXTCRM_BRIDGE_SECRET;
+  delete process.env.CISNE_NEXTCRM_INSTANCE_KEY;
+});
+
+it("real signed account CRUD is tenant-scoped, idempotent, persistent and denies foreign access",async()=>{
+  const base={subjectId,erpClientId,tenantKey,requestId:randomUUID()};
+  const createPayload={...base,name:"CI Superlote24 empresa isolada",changes:{email:"ci@example.invalid"}};
+  const first=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,createPayload);
+  expect(first.status).toBe(201);
+  expect(first.body.created).toBe(true);
+  const accountId=String(first.body.accountId);
+  createdAccountIds.push(accountId);
+  expect(accountId).toMatch(/^[0-9a-f-]{36}$/);
+
+  const repeat=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,createPayload);
+  expect(repeat.status).toBe(200);
+  expect(repeat.body.accountId).toBe(accountId);
+  expect(repeat.body.created).toBe(false);
+
+  const parallel=await Promise.all(Array.from({length:2},()=>signed(
+    NEXTCRM_ACCOUNT_CREATE_PATH,{...createPayload,requestId:randomUUID()})));
+  expect(parallel.every(x=>x.status===200&&x.body.accountId===accountId)).toBe(true);
+  const count=await prismaBase.crm_Accounts.count({where:{external_ref:erpClientId}});
+  expect(count).toBe(1);
+
+  const lookup=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...base,requestId:randomUUID()});
+  expect(lookup.status).toBe(200);
+  expect(lookup.body.accountId).toBe(accountId);
+  expect(lookup.body.profile.name).toBe("CI Superlote24 empresa isolada");
+  expect(lookup.body.profile.email).toBe("ci@example.invalid");
+
+  const updatePayload={...base,accountId,requestId:randomUUID(),
+    changes:{email:"after-ci@example.invalid",officePhone:"+5511999999999"}};
+  const updated=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,updatePayload);
+  expect(updated.status).toBe(200);
+  const repeatedUpdate=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,updatePayload);
+  expect(repeatedUpdate.status).toBe(200);
+  const fresh=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...base,requestId:randomUUID()});
+  expect(fresh.body.profile.email).toBe("after-ci@example.invalid");
+  expect(fresh.body.profile.officePhone).toBe("+5511999999999");
+  const persisted=await prismaBase.crm_Accounts.findUnique({where:{id:accountId}});
+  expect(persisted?.email).toBe("after-ci@example.invalid");
+
+  expect((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...base,subjectId:outsiderId})).status).toBe(404);
+  expect((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...updatePayload,subjectId:outsiderId})).status).toBe(404);
+  expect((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...base,tenantKey:"other-tenant"})).status).toBe(404);
+  expect((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...updatePayload,accountId:randomUUID()})).status).toBe(404);
+  expect((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,base,true)).status).toBe(401);
+  expect((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...updatePayload,changes:{status:"Inactive"}})).status).toBe(404);
+  await prismaBase.users.update({where:{id:subjectId},data:{banned:true}});
+  expect((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,base)).status).toBe(404);
+});

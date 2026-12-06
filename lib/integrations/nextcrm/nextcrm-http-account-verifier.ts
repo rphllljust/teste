@@ -52,11 +52,17 @@ export type NextcrmAccountEvidence = {
 
 export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
   const url = new URL(config.baseUrl);
-  const internal = url.protocol === 'http:' &&
+  const internal = process.env.RAILWAY_ENVIRONMENT_NAME !== 'production' && url.protocol === 'http:' &&
     url.hostname === 'nextcrm-web.railway.internal' && url.port === '3000';
+  // Public bridge is an exact HTTPS host dedicated to signed service-to-service requests.
+  // No arbitrary external destination is permitted (SSRF protection).
+  const crossProjectProduction = process.env.RAILWAY_ENVIRONMENT_NAME === 'production' &&
+    url.protocol === 'https:' &&
+    url.hostname === 'nextcrm-bridge-gateway-production.up.railway.app' &&
+    !url.port;
   const loopbackTest = process.env.NODE_ENV === 'test' &&
     url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number(url.port) > 0;
-  if ((!internal && !loopbackTest) || url.username || url.password ||
+  if ((!internal && !loopbackTest && !crossProjectProduction) || url.username || url.password ||
       (url.pathname && url.pathname !== '/') || url.search || url.hash ||
       !INSTANCE.test(config.instanceKey) ||
       !Number.isSafeInteger(config.timeoutMs ?? 3000) ||
@@ -102,7 +108,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
           throw new NextcrmAccountLookupUnavailable();
         }
         const raw = await response.text();
-        if (Buffer.byteLength(raw, 'utf8') > 2048 ||
+        if (Buffer.byteLength(raw, 'utf8') > 16 * 1024 ||
             !verifyBridgeResponseForPath(
               config.secret, raw, response.status, proof,
               response.headers.get('x-cisne-bridge-response-signature') ?? '',

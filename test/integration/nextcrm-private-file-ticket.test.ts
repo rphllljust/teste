@@ -39,6 +39,8 @@ function makeConfig(
     assert.equal(verifyBridgeRequest(secret,raw,proof),true);
     const json=JSON.parse(raw) as Record<string,unknown>;
     assert.equal(json.purpose,'file');
+    assert.equal(json.expectedVersion,input.expectedVersion);
+    assert.equal(json.expectedSha256,input.expectedSha256);
     const result=answer(json);
     const body=JSON.stringify(result.body);
     return new Response(body,{status:result.status,headers:{
@@ -105,4 +107,49 @@ test('a browser-provided or untrusted bridge host is impossible',async()=>{
   await assert.rejects(()=>requestNextcrmFileTicket({...f.config,baseUrl:'https://attacker.invalid'},input),
     (e:unknown)=>e instanceof NextcrmBridgeUnavailable);
   assert.equal(f.calls(),0);
+});
+
+test('production ticket uses exact cross-project HTTPS bridge and dedicated MinIO origin',async()=>{
+  const prev=process.env.RAILWAY_ENVIRONMENT_NAME;
+  process.env.RAILWAY_ENVIRONMENT_NAME='production';
+  const prodMinio='https://nextcrm-minio-production.up.railway.app';
+  const prodTicket=signedUrl.replace('https://nextcrm-minio-staging.up.railway.app',prodMinio);
+  let called=0;
+  const fetchImpl:typeof fetch=async(target,init)=>{
+    called++;
+    assert.equal(String(target),'https://nextcrm-bridge-gateway-production.up.railway.app/api/internal/erp-document-authorization');
+    const body=String(init?.body??'');
+    const header=new Headers(init?.headers);
+    const proof={
+      timestamp:header.get('x-cisne-bridge-timestamp')??'',
+      nonce:header.get('x-cisne-bridge-nonce')??'',
+      signature:header.get('x-cisne-bridge-signature')??'',
+    };
+    assert.equal(verifyBridgeRequest(secret,body,proof),true);
+    const request=JSON.parse(body) as Record<string,unknown>;
+    const responseBody=JSON.stringify({
+      authorized:true,id:request.documentId,accountId:request.accountId,
+      tenantKey:request.tenantKey,version:1,sha256:'a'.repeat(64),
+      expiresIn:60,fileUrl:prodTicket,
+    });
+    return new Response(responseBody,{status:200,headers:{
+      'x-cisne-bridge-response-signature':signBridgeResponse(secret,responseBody,200,proof),
+    }});
+  };
+  const config={
+    baseUrl:'https://nextcrm-bridge-gateway-production.up.railway.app',
+    secret,instanceKey:input.tenantKey,timeoutMs:1500,
+    minioPublicOrigin:prodMinio,minioBucket:'nextcrm',fetchImpl,
+  };
+  try {
+    assert.equal(await requestNextcrmFileTicket(config,input),prodTicket);
+    assert.equal(called,1);
+    await assert.rejects(()=>requestNextcrmFileTicket({...config,minioPublicOrigin:
+      'https://nextcrm-minio-staging.up.railway.app'},input),
+      (e:unknown)=>e instanceof NextcrmBridgeUnavailable);
+    assert.equal(called,1,'invalid environment must fail before HTTP');
+  }finally{
+    if(prev===undefined)delete process.env.RAILWAY_ENVIRONMENT_NAME;
+    else process.env.RAILWAY_ENVIRONMENT_NAME=prev;
+  }
 });

@@ -75,6 +75,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
   const [error,setError]=useState(''),[notice,setNotice]=useState<Notice|null>(null);
   const [needsAuth,setNeedsAuth]=useState(false),[loginBusy,setLoginBusy]=useState(false);
   const [authMode,setAuthMode]=useState<'shared'|'individual'>('shared');
+  const [nextcrmEntry,setNextcrmEntry]=useState<string|null>(null);
   const [tab,setTab]=useState<'leads'|'opportunities'>('leads');
   const [query,setQuery]=useState('');
   const [leadStatus,setLeadStatus]=useState<'all'|'new'|'qualified'|'disqualified'>('all');
@@ -95,6 +96,20 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
   const busy=useRef(false),opportunityRequest=useRef<AbortController|null>(null),listRequest=useRef<AbortController|null>(null),listGeneration=useRef(0);
   function invalidateList(){listRequest.current?.abort();listGeneration.current++;setSnapshot(null);setPages(null);setLoading(true);setError('');}
   useEffect(()=>()=>opportunityRequest.current?.abort(),[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void fetch('/api/integrations/nextcrm/navigation',{
+      cache:'no-store',credentials:'same-origin',signal:controller.signal,
+    }).then(async response=>{
+      if(!response.ok)return null;
+      return response.json() as Promise<{enabled?:boolean;href?:string|null}>;
+    }).then(value=>{
+      if(!controller.signal.aborted)setNextcrmEntry(value?.enabled===true&&
+        typeof value.href==='string'&&value.href.startsWith('https://nextcrm-gateway-')
+        ? value.href : null);
+    }).catch(()=>{if(!controller.signal.aborted)setNextcrmEntry(null);});
+    return ()=>controller.abort();
+  },[needsAuth]);
   async function openOpportunity(id:string){
     opportunityRequest.current?.abort();
     const controller=new AbortController();opportunityRequest.current=controller;
@@ -302,6 +317,10 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
         <p>Leads, oportunidades e relacionamento no mesmo workspace do ERP, com dados persistidos no Field.</p>
       </div>
       <div className="cisne-crm-actions">
+        {nextcrmEntry&&<a className="secondary" href={nextcrmEntry} rel="noreferrer"
+          title="Acesso ao NextCRM sujeito à sua própria sessão e às permissões da conta">
+          NextCRM · Conta autorizada <ArrowRight size={16} aria-hidden="true"/>
+        </a>}
         <button className="secondary" onClick={()=>void load()} disabled={loading||sending}><RefreshCw size={16}/> Atualizar</button>
         <button className="primary" onClick={()=>{resetForms();setNewLeadOpen(true);}} disabled={sending}><Plus size={17}/> Novo lead</button>
       </div>
