@@ -54,9 +54,15 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
   const url = new URL(config.baseUrl);
   const internal = url.protocol === 'http:' &&
     url.hostname === 'nextcrm-web.railway.internal' && url.port === '3000';
+  // Public bridge is an exact HTTPS host dedicated to signed service-to-service requests.
+  // No arbitrary external destination is permitted (SSRF protection).
+  const crossProjectProduction = process.env.RAILWAY_ENVIRONMENT_NAME === 'production' &&
+    url.protocol === 'https:' &&
+    url.hostname === 'nextcrm-bridge-production.up.railway.app' &&
+    !url.port;
   const loopbackTest = process.env.NODE_ENV === 'test' &&
     url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number(url.port) > 0;
-  if ((!internal && !loopbackTest) || url.username || url.password ||
+  if ((!internal && !loopbackTest && !crossProjectProduction) || url.username || url.password ||
       (url.pathname && url.pathname !== '/') || url.search || url.hash ||
       !INSTANCE.test(config.instanceKey) ||
       !Number.isSafeInteger(config.timeoutMs ?? 3000) ||
