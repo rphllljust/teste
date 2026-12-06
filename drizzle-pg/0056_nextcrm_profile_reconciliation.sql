@@ -1,6 +1,6 @@
 -- Superlote 25: additive, ERP PostgreSQL only.
 -- No HML fixtures, client updates, OS state updates or NextCRM database access.
--- Production rollout requires a separately verified backup/recovery strategy.
+-- No backups are created or scheduled by Superlote 25. Migration is additive only.
 CREATE TABLE "nextcrm_erp_client_profile_snapshots" (
   "erp_client_id" text NOT NULL REFERENCES "clients"("id") ON DELETE RESTRICT,
   "erp_owner_id" text NOT NULL,
