@@ -28,7 +28,10 @@ test('network and provisioning errors remain visible outside the disabled form',
 test('S28 named owner requires verified owner identity and never embeds a passphrase',()=>{
  assert.match(api,/CISNE_HML_NAMED_LOGIN==='rafael'/);
  assert.match(api,/RAILWAY_ENVIRONMENT_NAME==='homologation'/);
- assert.match(api,/d.owner_key='rafael' AND d.identity_state='verified'/);
+ assert.match(api,/d.owner_key=\? AND d.identity_state='verified'/);
+ assert.match(api,/login:z.enum\(\['rafael','abrahim'\]\)/);
+ assert.match(api,/CISNE_HML_OWNER_A_LOGIN_HASH/);
+ assert.match(ui,/ownerALoginEnabled/);
  assert.match(api,/d.identity_actor_id IS NOT NULL LIMIT 1/);
  assert.match(api,/issuePersonalStagingSession\(String\(owner.actorId\)/);
  assert.match(api,/timingSafeEqual\(submitted,expected\)/);
