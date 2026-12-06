@@ -30,7 +30,8 @@ type Link = {
 /**
  * Browser receives bytes only, never an S3 key, presigned URL or CRM cookie.
  * The private bridge checks current NextCRM ACL for EVERY download request.
- * Staging-only until OIDC/SSO and production MinIO allowlist are approved.
+ * Production requires an independently approved mapped identity, current NextCRM ACL,
+ * a host-allowlisted HMAC ticket, and digest validation before returning bytes.
  */
 export async function GET(request: Request, { params }: Params): Promise<Response> {
   let context: RequestContext | undefined;
@@ -39,7 +40,7 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
     const { id, linkId } = await params;
     if (!uuid.safeParse(id).success || !uuid.safeParse(linkId).success)
       throw new ApiError(400, 'VALIDATION_FAILED', 'Documento inválido.');
-    if (process.env.RAILWAY_ENVIRONMENT_NAME !== 'staging')
+    if (!['staging','production'].includes(process.env.RAILWAY_ENVIRONMENT_NAME ?? ''))
       throw new ApiError(503, 'DOWNLOAD_NOT_CONFIGURED', 'Download externo indisponível.');
 
     const config = {
@@ -103,7 +104,7 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
       throw new NextcrmBridgeUnavailable();
     const length = source.headers.get('content-length');
     if (length && (!/^\d+$/.test(length) || Number(length) > FILE_MAX_BYTES))
-      throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite de homologação.');
+      throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite permitido.');
     const reader = source.body.getReader();
     const chunks: Buffer[] = [];
     let total = 0;
@@ -113,7 +114,7 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         if (item.done) break;
         total += item.value.byteLength;
         if (total > FILE_MAX_BYTES)
-          throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite de homologação.');
+          throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite permitido.');
         chunks.push(Buffer.from(item.value));
       }
     } finally {
