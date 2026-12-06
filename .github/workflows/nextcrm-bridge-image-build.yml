@@ -364,6 +364,8 @@ jobs:
               if(rr.ok){
                 const body=await rr.json();
                 const runs=Array.isArray(body.data)?body.data:[];
+                if(k===0 && i%3===0)console.log('S26 Inngest run API: HTTP '+rr.status+
+                  ' responseKeys='+Object.keys(body).join(',')+' runCount='+runs.length);
                 run=runs.find(x=>x.event_id===eventId)??runs[0];
                 if(run&&String(run.status).toUpperCase()==='COMPLETED'){
                   assert.equal(run.output?.skipped,'record not found',
@@ -373,6 +375,8 @@ jobs:
                 }
                 if(run&&['FAILED','CANCELLED','CANCELED'].includes(String(run.status).toUpperCase()))
                   throw Error('S26 Inngest execution failed: '+run.status);
+              } else if(k===0&&i%3===0) {
+                console.log('S26 Inngest run API: HTTP '+rr.status+' for accepted event');
               }
               await new Promise(ok=>setTimeout(ok,1000));
             }
@@ -395,6 +399,20 @@ jobs:
             exit 1
           fi
           echo 'PASS: NextCRM startup and handler imports work without OPENAI_API_KEY.'
+
+      - name: Print sanitized Inngest registration and execution diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "S26 DIAGNOSTIC: Inngest registration/scheduling/error lines (synthetic env only):"
+          docker logs --tail 220 nextcrm-runtime-inngest 2>&1 | \
+            grep -iE 'sync|register|error|fail|warn|function|event|execut|run|reject' | \
+            sed -E 's/[A-Fa-f0-9]{64}/[REDACTED]/g' | tail -75 || true
+          echo "S26 DIAGNOSTIC: NextCRM Inngest runtime errors (no request bodies):"
+          docker logs --tail 150 nextcrm-runtime-app 2>&1 | \
+            grep -iE 'inngest|register|error|fail|warn' | \
+            sed -E 's/[A-Fa-f0-9]{64}/[REDACTED]/g' | tail -40 || true
 
       - name: Destroy disposable application, databases, gateway and Docker network
         if: always()
