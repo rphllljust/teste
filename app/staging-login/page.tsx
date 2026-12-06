@@ -10,6 +10,7 @@ export default function StagingLogin(){
  const [refresh,setRefresh]=useState(0);
  const [login,setLogin]=useState(''),[passphrase,setPassphrase]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [showPassword,setShowPassword]=useState(false);
  useEffect(()=>{
   let mounted=true;
   const abort=new AbortController();
@@ -29,7 +30,7 @@ export default function StagingLogin(){
   return()=>{mounted=false;abort.abort();};
  },[refresh]);
  function recheck(){
-  setConfigured(null);setMode('loading');setError('');
+  setConfigured(null);setMode('loading');setError('');setPassphrase('');setShowPassword(false);
   setRefresh(n=>n+1);
  }
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -64,21 +65,31 @@ export default function StagingLogin(){
      <p>Solicite ao administrador a configuração da autenticação de homologação.</p>
      <button type="button" className="cisne-hml-login-secondary" onClick={recheck}>Reverificar disponibilidade</button>
     </div>:<div className="cisne-hml-login-mode" role="status">
-      {mode==='individual'?'Conta individual · permissões vinculadas à identidade':mode==='named_shared'?'Acesso nominal com identidade empresarial verificada · somente HML':'Acesso compartilhado de homologação · não substitui conta individual'}
+      {mode==='individual'?'Conta individual · permissões vinculadas à identidade':mode==='named_shared'?'Identificador rafael · acesso controlado à homologação':'Acesso compartilhado de homologação · não substitui conta individual'}
     </div>}
    {error&&<p role="alert" className="cisne-hml-login-error">{error}</p>}
    {configured===true&&<form onSubmit={e=>void submit(e)} className="cisne-hml-login-form">
-    {(mode==='individual'||mode==='named_shared')&&<label>Identificador pessoal
-     <input required autoComplete="username" value={login} onChange={e=>setLogin(e.target.value)}
-       minLength={3} maxLength={80} placeholder="Identificador da conta"/>
+    {(mode==='individual'||mode==='named_shared')&&<label htmlFor="cisne-hml-identifier">Identificador
+     <input id="cisne-hml-identifier" required autoComplete="username" value={login}
+       onChange={e=>setLogin(e.target.value)} readOnly={mode==='named_shared'}
+       minLength={3} maxLength={80} placeholder="Informe seu identificador"/>
     </label>}
-    <label>{mode==='individual'?'Credencial individual':'Credencial de homologação'}
-     <input required autoComplete="current-password" type="password" value={passphrase}
+    <label htmlFor="cisne-hml-password">Senha
+     <span className="cisne-hml-login-password-field">
+      <input id="cisne-hml-password" required autoComplete="current-password"
+       type={showPassword?'text':'password'} value={passphrase}
        onChange={e=>setPassphrase(e.target.value)} minLength={mode==='individual'?32:24}
-       maxLength={160} placeholder="Informe a credencial autorizada"/>
+       maxLength={160} placeholder="Digite sua senha"/>
+      <button type="button" className="cisne-hml-login-password-toggle"
+       aria-label={showPassword?'Ocultar senha':'Mostrar senha'}
+       aria-pressed={showPassword} disabled={busy}
+       onClick={()=>setShowPassword(value=>!value)}>
+       {showPassword?'Ocultar':'Mostrar'}
+      </button>
+     </span>
     </label>
     <button disabled={busy||mode==='loading'} type="submit" className="cisne-hml-login-submit">
-      {busy?'Autenticando…':'Entrar no CISNE ERP'}
+      {busy?'Autenticando…':'Entrar'}
     </button>
    </form>}
    <p className="cisne-hml-login-policy">As permissões são validadas no servidor. Acesso compartilhado não concede automaticamente vínculo empresarial nem autorizações individuais.</p>
