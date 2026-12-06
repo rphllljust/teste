@@ -31,7 +31,7 @@ async function login(context,who){
  if(individual)expect(name.length,'BLOCKED: individual login secret missing').toBeGreaterThanOrEqual(3);
  const signin=await context.request.post(base+'/api/auth/staging-login',{
   headers:{Origin:base,'Content-Type':'application/json'},
-  data:individual?{login:name,passphrase:pass}:namedShared?{login:'rafael',passphrase:pass}:{passphrase:pass}
+  data:individual||namedShared?{login:name,passphrase:pass}:{passphrase:pass}
  });
  expect(signin.status(),'Real HML authentication failure').toBe(200);
  expect((await signin.json()).authenticated).toBe(true);
@@ -114,7 +114,8 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  for(const view of [{name:'desktop',width:1440,height:900},{name:'tablet-landscape',width:1024,height:768},{name:'tablet-portrait',width:768,height:1024}]){
   await page.setViewportSize(view);
   const opened=await page.goto(base+'/#'+encodeURIComponent('Clientes e propostas'),{waitUntil:'domcontentloaded',timeout:30000});
-  expect(opened?.status()).toBe(200);
+  // Hash-only navigation may return null: URL and rendered DOM establish navigation.
+  if(opened)expect(opened.status()).toBe(200);
   expect(new URL(page.url()).origin).toBe(base);
   await expect(page.locator('body')).toContainText(/Cliente|CRM|Vendas/i);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
@@ -143,6 +144,15 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  await ctx.close();
 });
 
+test('Owner A | Abrahim independent HML signed session',async({browser})=>{
+ const ctx=await browser.newContext();
+ try{
+  const mode=await login(ctx,'A');
+  expect(['named_shared','individual']).toContain(mode);
+  expect((await ctx.request.get(base+'/api/clients')).status()).toBe(200);
+  mark('AUTH-A','PASS',{owner:'A',mode,session:true});
+ }finally{await ctx.close();}
+});
 test('Cross-tenant | distinct owner A and owner B identities',async({browser})=>{
  const ctxA=await browser.newContext();
  const mode=await login(ctxA,'A');
