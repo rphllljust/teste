@@ -14,7 +14,7 @@ export async function runSignedTransactions({call,sql,step,env,runId,tenant}){
  const id=()=>randomUUID();
  const tag=runId.toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,55);
  const legalName='CISNE HML FICTICIA '+runId;
- const today=new Date().toISOString().slice(0,10);
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Porto_Velho',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const firstDay=today.slice(0,8)+'01';
  const lastDay=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).toISOString().slice(0,10);
  const ids={client:id(),lead:id(),opportunity:id(),proposal:id(),purchaseOrder:id(),contract:id(),need:id(),order:id(),professional:id(),
