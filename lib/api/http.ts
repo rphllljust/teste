@@ -21,7 +21,7 @@ export function requestContext(request:Request,mutation=false):RequestContext{
  // Integration tests bind identity to the in-process Request object. The
  // binding is unavailable unless this process was started with NODE_ENV=test;
  // HTTP headers are deliberately ignored in that mode.
- const actorId=process.env.RAILWAY_ENVIRONMENT_NAME==='staging'
+ const actorId=['staging','homologation'].includes(process.env.RAILWAY_ENVIRONMENT_NAME??'')
   ? validateStagingSession(request)
   : process.env.RAILWAY_ENVIRONMENT_NAME==='production'
     ? validateProductionSession(request)
