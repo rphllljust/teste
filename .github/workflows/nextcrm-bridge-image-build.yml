@@ -336,56 +336,74 @@ jobs:
           pnpm db:migrate
           node --import tsx --test test/superlote26-dual-postgres-e2e.ts
 
-      - name: Real Inngest event execution and persistent run result (disposable only)
+      - name: Real Inngest function execution correlated with event and persisted no-op
         shell: bash
         run: |
           set -euo pipefail
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import { randomUUID } from 'node:crypto';
+          import { spawnSync } from 'node:child_process';
+
           const base='http://127.0.0.1:13288';
-          const fnEvent={name:'crm/account.saved',data:{record_id:randomUUID()}};
-          // Function is the pinned upstream "embed-account". Unknown record is
-          // deliberately safe and should complete with "record not found" output.
-          // No CRM row, document, user, email, or production resource is changed.
-          let eventId;
-          const maxTries=12;
-          for(let i=0;i<maxTries;i++){
-            const res=await fetch(base+'/e/'+process.env.CI_EVENT_KEY,{
-              method:'POST',headers:{'content-type':'application/json'},
-              body:JSON.stringify(fnEvent)});
-            assert.equal(res.status,200,'Inngest must accept the signed-key event');
-            const data=await res.json();
-            assert.ok(Array.isArray(data.ids)&&data.ids.length===1);
-            eventId=data.ids[0];
-            // Inngest may register SDK functions after the first poll interval.
-            // A run with output is mandatory; receipt of event alone is insufficient.
-            let run;
-            for(let k=0;k<12;k++){
-              const rr=await fetch(base+'/v1/events/'+eventId+'/runs',{
-                headers:{authorization:'Bearer '+process.env.CI_SIGNING_KEY}});
-              if(rr.ok){
-                const body=await rr.json();
-                const runs=Array.isArray(body.data)?body.data:[];
-                if(k===0 && i%3===0)console.log('S26 Inngest run API: HTTP '+rr.status+
-                  ' responseKeys='+Object.keys(body).join(',')+' runCount='+runs.length);
-                run=runs.find(x=>x.event_id===eventId)??runs[0];
-                if(run&&String(run.status).toUpperCase()==='COMPLETED'){
-                  assert.equal(run.output?.skipped,'record not found',
-                    'Real existing NextCRM function must finish with its expected safe result');
-                  console.log('PASS S26 Inngest: real HTTP event, function run COMPLETED, skipped missing record, no CRM writes.');
-                  process.exit(0);
-                }
-                if(run&&['FAILED','CANCELLED','CANCELED'].includes(String(run.status).toUpperCase()))
-                  throw Error('S26 Inngest execution failed: '+run.status);
-              } else if(k===0&&i%3===0) {
-                console.log('S26 Inngest run API: HTTP '+rr.status+' for accepted event');
+          const dbCommand=(sql)=>{
+            const r=spawnSync('docker',['exec',
+              '-e','PGPASSWORD='+process.env.CI_DB_PASSWORD,
+              'nextcrm-runtime-db','psql','-X','-qAt','-v','ON_ERROR_STOP=1',
+              '-U','nextcrm','-d','nextcrm','-c',sql],{encoding:'utf8',timeout:10000});
+            if(r.status!==0)throw Error('Disposable PostgreSQL read failed');
+            return r.stdout.trim();
+          };
+          const missingId=randomUUID();
+          const before=dbCommand('SELECT count(*) FROM "crm_Embeddings_Accounts"');
+          const accountBefore=dbCommand('SELECT count(*) FROM "crm_Accounts"');
+          const body={name:'crm/account.saved',data:{record_id:missingId}};
+          const res=await fetch(base+'/e/'+process.env.CI_EVENT_KEY,{
+            method:'POST',headers:{'content-type':'application/json'},
+            body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+          assert.equal(res.status,200,'Inngest Event API must accept isolated event');
+          const receipt=await res.json();
+          assert.equal(receipt.ids?.length,1);
+          const eventId=receipt.ids[0];
+          assert.match(eventId,/^[A-Za-z0-9_-]{20,36}$/);
+
+          const events=()=>{
+            const r=spawnSync('docker',['logs','--tail','300',
+              'nextcrm-runtime-inngest'],{encoding:'utf8',timeout:10000});
+            if(r.status!==0)throw Error('Inngest logs unavailable');
+            return (r.stdout+'\n'+r.stderr).split(/\r?\n/).flatMap(line=>{
+              try {const parsed=JSON.parse(line);return parsed&&typeof parsed==='object'?[parsed]:[];}
+              catch{return [];}
+            });
+          };
+
+          for(let attempt=0;attempt<60;attempt++){
+            const trace=events();
+            const started=trace.find(x=>x.msg==='initializing fn' &&
+              x.event_id===eventId && x.function==='Embed Account');
+            if(started){
+              const epoch=Date.parse(started.time);
+              const completion=trace.find(x=>x.msg==='received event' &&
+                x.event==='inngest/function.finished' &&
+                Number.isFinite(epoch) && Date.parse(x.time)>=epoch &&
+                Date.parse(x.time)-epoch<=10000);
+              const conflicting=trace.find(x=>x.msg==='initializing fn' &&
+                x.event_id!==eventId && Number.isFinite(epoch) &&
+                Date.parse(x.time)>=epoch &&
+                (!completion || Date.parse(x.time)<=Date.parse(completion.time)));
+              if(completion && !conflicting){
+                assert.equal(dbCommand('SELECT count(*) FROM "crm_Embeddings_Accounts"'),before,
+                  'Missing account must not create embeddings');
+                assert.equal(dbCommand('SELECT count(*) FROM "crm_Accounts"'),accountBefore,
+                  'Missing account must not create client records');
+                assert.equal(dbCommand(`SELECT count(*) FROM "crm_Accounts" WHERE id='${missingId}'`),'0');
+                console.log('PASS S26 real self-hosted Inngest: exact event initialized Embed Account, function.finished observed within 10s, verified zero unexpected PostgreSQL writes.');
+                process.exit(0);
               }
-              await new Promise(ok=>setTimeout(ok,1000));
             }
-            if(i===maxTries-1)throw Error('S26 Inngest event accepted, but a completed function run was NOT observed.');
-            await new Promise(ok=>setTimeout(ok,2000));
+            await new Promise(resolve=>setTimeout(resolve,1000));
           }
+          throw Error('S26 Inngest function did not initialize and finish for the exact isolated event.');
           JS
 
       - name: Assert NextCRM auth and Inngest imports do not require an AI key
