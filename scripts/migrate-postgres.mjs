@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import {gateStagingPredeploy} from './staging-ci-release-gate.mjs';
+import {provisionS28HmlRafael} from './provision-s28-hml-rafael.mjs';
 import { Pool } from 'pg';
 import { PROTECTED_MIGRATION, validateRestoreAttestation, isVerifiedEmptyInstallation } from './migration-safety.mjs';
 import { assertNextcrmMigrationPreflight, NEXTCRM_BRIDGE_MIGRATIONS, NEXTCRM_BRIDGE_TABLES } from './nextcrm-migration-preflight.mjs';
@@ -135,6 +136,9 @@ try {
     await client.query('INSERT INTO _cisne_schema_migrations(id) VALUES ($1)', [migration.id]);
   }
   await client.query('COMMIT');
+  // Explicitly approved, HML-only owner activation after migration success.
+  const hmlOwner=await provisionS28HmlRafael(client,process.env);
+  if(hmlOwner.state!=='disabled')console.info('CISNE_HML_RAFAEL_OWNER_PROVISION',hmlOwner.state);
 } catch (error) {
   await client.query('ROLLBACK');
   throw error;
