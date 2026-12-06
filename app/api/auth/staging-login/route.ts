@@ -12,6 +12,12 @@ export const dynamic='force-dynamic';
 const jsonHeaders={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'};
 const loginInput=z.object({passphrase:z.string().min(24).max(160)}).strict();
 const personalInput=z.object({login:z.string().trim().min(3).max(80),passphrase:z.string().min(32).max(160)}).strict();
+// HML-only named shared authentication; must never impersonate another actor.
+const namedHmlInput=z.object({login:z.literal('rafael'),passphrase:z.string().min(24).max(160)}).strict();
+const namedHmlMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&
+  process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28'&&
+  process.env.CISNE_HML_NAMED_LOGIN==='rafael'&&
+  process.env.CISNE_STAGING_AUTH_MODE!=='individual';
 const personalMode=()=>process.env.CISNE_STAGING_AUTH_MODE==='individual';
 function publicOrigin(){return process.env.CISNE_STAGING_PUBLIC_ORIGIN;}
 function environmentAllowed(){return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'||(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28');}
@@ -37,7 +43,7 @@ export async function GET(request:Request){
   if(!environmentAllowed())
     return json({error:'Not found'},404);
   const ready=configured();
-  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':'shared',configured:ready});
+  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':namedHmlMode()?'named_shared':'shared',configured:ready});
 }
 export async function POST(request:Request){
   if(!environmentAllowed())
@@ -63,12 +69,27 @@ export async function POST(request:Request){
       return json({error:'Autenticação individual indisponível.'},503);
     }
   }
-  const input=loginInput.safeParse(parsed);
+  const input=namedHmlMode()?namedHmlInput.safeParse(parsed):loginInput.safeParse(parsed);
   if(!input.success)return json({error:'Credencial inválida.'},400);
   const submitted=createHash('sha256').update(input.data.passphrase,'utf8').digest();
   const expected=Buffer.from(process.env.CISNE_STAGING_LOGIN_HASH!,'hex');
   if(submitted.length!==expected.length||!timingSafeEqual(submitted,expected))
     return json({error:'Credencial não autorizada.'},401);
+  if(namedHmlMode()){
+    // The fixed handle does not grant access to the configured actor unless
+    // that actor is independently verified as the exact owner in PostgreSQL.
+    try{
+      const owner=await database().prepare(`
+        SELECT 1 FROM cisne_erp_owner_declarations d
+        JOIN enterprise_tenant_memberships m ON m.actor_id=d.identity_actor_id
+          AND m.status='active' AND m.role='owner'
+        JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active'
+        WHERE d.owner_key='rafael' AND d.identity_state='verified'
+          AND d.identity_actor_id=? LIMIT 1
+      `).bind(process.env.CISNE_STAGING_ACTOR_ID!).first();
+      if(!owner)return json({error:'Credencial não autorizada.'},401);
+    }catch{return json({error:'Identidade empresarial indisponível.'},503);}
+  }
   const token=issueStagingSession(process.env.CISNE_STAGING_ACTOR_ID!,
     process.env.CISNE_STAGING_SESSION_SECRET!);
   return json({authenticated:true},200,{'Set-Cookie':stagingSessionCookieHeader(token)});

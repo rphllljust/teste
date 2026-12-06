@@ -4,17 +4,17 @@ import {readFileSync} from 'node:fs';
 const ui=readFileSync(new URL('../app/staging-login/page.tsx',import.meta.url),'utf8');
 const api=readFileSync(new URL('../app/api/auth/staging-login/route.ts',import.meta.url),'utf8');
 test('individual login readiness is indeterminate until a verified API response',()=>{
- assert.match(ui,/useState<'loading'\|'shared'\|'individual'>\('loading'\)/);
+ assert.match(ui,/useState<'loading'\\|'shared'\\|'individual'\\|'named_shared'>\\('loading'\\)/);
  assert.match(ui,/configured===null\?<p role="status"/);
  assert.match(ui,/Verificando disponibilidade da autenticação individual/);
  assert.match(ui,/if\(!r\.ok\)throw Error/);
  assert.match(ui,/signal:abort\.signal/);
  assert.match(ui,/configured===true&&<form/);
- assert.match(ui,/mode==='individual'&&<label/);
+ assert.match(ui,/mode==='individual'\\|\\|mode==='named_shared'/);
  assert.match(ui,/minLength=\{mode==='individual'\?32:24\}/);
  assert.match(ui,/mode==='individual'\?'Conta individual/);
  assert.match(api,/configured:ready/);
- assert.match(api,/authMode:personalMode\(\)\?'individual':'shared'/);
+ assert.match(api,/authMode:personalMode\\(\\)\\?'individual':namedHmlMode\\(\\)\\?'named_shared':'shared'/);
 });
 test('network and provisioning errors remain visible outside the disabled form',()=>{
  assert.match(ui,/error&&<p role="alert"/);
@@ -23,4 +23,15 @@ test('network and provisioning errors remain visible outside the disabled form',
  assert.match(ui,/setConfigured\(null\);setMode\('loading'\);setError\(''\)/);
  assert.match(ui,/setRefresh\(n=>n\+1\)/);
  assert.match(ui,/return\(\)=>\{mounted=false;abort\.abort\(\);\}/);
+});
+
+test('S28 named owner requires verified owner identity and never embeds a passphrase',()=>{
+ assert.match(api,/CISNE_HML_NAMED_LOGIN==='rafael'/);
+ assert.match(api,/RAILWAY_ENVIRONMENT_NAME==='homologation'/);
+ assert.match(api,/d.owner_key='rafael' AND d.identity_state='verified'/);
+ assert.match(api,/d.identity_actor_id=\\? LIMIT 1/);
+ assert.match(api,/timingSafeEqual\\(submitted,expected\\)/);
+ assert.match(ui,/named_shared/);
+ assert.doesNotMatch(api,/PhcnKWwXpuZyUozCwm/);
+ assert.doesNotMatch(ui,/PhcnKWwXpuZyUozCwm/);
 });

@@ -5,7 +5,7 @@ import './staging-login-reference.css';
 export default function StagingLogin(){
  // Do not pre-render a false "individual mode disabled" notice: readiness
  // is resolved from the canonical GET endpoint after client hydration.
- const [mode,setMode]=useState<'loading'|'shared'|'individual'>('loading');
+ const [mode,setMode]=useState<'loading'|'shared'|'individual'|'named_shared'>('loading');
  const [configured,setConfigured]=useState<boolean|null>(null);
  const [refresh,setRefresh]=useState(0);
  const [login,setLogin]=useState(''),[passphrase,setPassphrase]=useState('');
@@ -21,7 +21,8 @@ export default function StagingLogin(){
    .then((data:unknown)=>{
     const x=data as {authenticated?:boolean;authMode?:string;configured?:boolean};
     if(!mounted)return;
-    setMode(x.authMode==='individual'?'individual':'shared');
+    setMode(x.authMode==='individual'?'individual':x.authMode==='named_shared'?'named_shared':'shared');
+    if(x.authMode==='named_shared')setLogin('rafael');
     setConfigured(x.configured===true);
     if(x.authenticated)window.location.replace('/');
    }).catch(()=>{if(mounted){setConfigured(false);setError('Autenticação de homologação indisponível.');}});
@@ -35,7 +36,7 @@ export default function StagingLogin(){
   e.preventDefault();if(busy)return;
   setBusy(true);setError('');
   try{
-   const payload=mode==='individual'?{login,passphrase}:{passphrase};
+   const payload=mode==='individual'||mode==='named_shared'?{login,passphrase}:{passphrase};
    const response=await fetch('/api/auth/staging-login',{
     method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(payload)
@@ -63,11 +64,11 @@ export default function StagingLogin(){
      <p>Solicite ao administrador a configuração da autenticação de homologação.</p>
      <button type="button" className="cisne-hml-login-secondary" onClick={recheck}>Reverificar disponibilidade</button>
     </div>:<div className="cisne-hml-login-mode" role="status">
-      {mode==='individual'?'Conta individual · permissões vinculadas à identidade':'Acesso compartilhado de homologação · não substitui conta individual'}
+      {mode==='individual'?'Conta individual · permissões vinculadas à identidade':mode==='named_shared'?'Acesso nominal com identidade empresarial verificada · somente HML':'Acesso compartilhado de homologação · não substitui conta individual'}
     </div>}
    {error&&<p role="alert" className="cisne-hml-login-error">{error}</p>}
    {configured===true&&<form onSubmit={e=>void submit(e)} className="cisne-hml-login-form">
-    {mode==='individual'&&<label>Identificador pessoal
+    {(mode==='individual'||mode==='named_shared')&&<label>Identificador pessoal
      <input required autoComplete="username" value={login} onChange={e=>setLogin(e.target.value)}
        minLength={3} maxLength={80} placeholder="Identificador da conta"/>
     </label>}
