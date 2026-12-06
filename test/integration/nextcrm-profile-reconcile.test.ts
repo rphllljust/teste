@@ -44,7 +44,7 @@ test('S25 real PostgreSQL CRM pull mirror enforces mapping, idempotency, CAS, re
     const valid=payload.subjectId===subject&&payload.erpClientId===clientId&&payload.tenantKey===instanceKey;
     const status=valid?200:404;
     const result=JSON.stringify(valid?{
-      authorized:true,accountId:account,tenantKey,erpClientId:clientId,
+      authorized:true,accountId:account,tenantKey:instanceKey,erpClientId:clientId,
       profile:{name:'Original ERP legal name must remain untouched',email:remoteEmail,
         officePhone:'555-0000',description:'CRM-owned relationship'},
     }:{authorized:false});
