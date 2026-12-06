@@ -83,31 +83,36 @@ export async function POST(request:Request){
     // that actor is independently verified as the exact owner in PostgreSQL.
     try{
       const owner=await database().prepare(`
-        SELECT 1 FROM cisne_erp_owner_declarations d
+        SELECT d.identity_actor_id AS "actorId" FROM cisne_erp_owner_declarations d
         JOIN enterprise_tenant_memberships m ON m.actor_id=d.identity_actor_id
           AND m.status='active' AND m.role='owner'
         JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active'
         WHERE d.owner_key='rafael' AND d.identity_state='verified'
-          AND d.identity_actor_id=? LIMIT 1
-      `).bind(process.env.CISNE_STAGING_ACTOR_ID!).first();
+          AND d.identity_actor_id IS NOT NULL LIMIT 1
+      `).bind().first();
       if(!owner){
         // Inspect only authorization state in internal Railway logs, never IDs or PII.
         const record=await database().prepare(`
           SELECT d.identity_state AS state,
             d.identity_actor_id IS NOT NULL AS linked,
-            d.identity_actor_id=? AS expected_actor,
             EXISTS(SELECT 1 FROM enterprise_tenant_memberships m
               JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active'
-              WHERE m.actor_id=? AND m.status='active' AND m.role='owner') AS active_owner
+              WHERE m.actor_id=d.identity_actor_id
+                AND m.status='active' AND m.role='owner') AS active_owner
           FROM cisne_erp_owner_declarations d WHERE d.owner_key='rafael'
-        `).bind(process.env.CISNE_STAGING_ACTOR_ID!,process.env.CISNE_STAGING_ACTOR_ID!).first();
+        `).bind().first();
         const reason=!record?'owner_declaration_absent':
           record.state!=='verified'?'owner_declaration_unlinked':
-          record.expected_actor!==true?'actor_not_owner_b':
           record.active_owner!==true?'owner_membership_inactive':'owner_authorization_unknown';
         console.warn('CISNE_HML_OWNER_LOGIN_REJECTED:'+reason);
         return json({error:'Credencial não autorizada.'},401);
       }
+      // The authenticated subject is the verified B actor, never the shared
+      // staging actor. The signed personal session expires after 30 minutes.
+      const token=issuePersonalStagingSession(String(owner.actorId),
+        process.env.CISNE_STAGING_SESSION_SECRET!);
+      return json({authenticated:true},200,
+        {'Set-Cookie':personalStagingSessionCookieHeader(token)});
     }catch{
       console.warn('CISNE_HML_OWNER_LOGIN_REJECTED:owner_lookup_unavailable');
       return json({error:'Identidade empresarial indisponível.'},503);
