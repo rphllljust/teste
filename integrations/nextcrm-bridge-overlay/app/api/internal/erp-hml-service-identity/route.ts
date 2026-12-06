@@ -1,0 +1,89 @@
+import {NextRequest} from "next/server";
+import {randomUUID} from "node:crypto";
+import {z} from "zod";
+import {prismadb} from "@/lib/prisma";
+import {NEXTCRM_HML_SERVICE_IDENTITY_PATH, NEXTCRM_BRIDGE_MAX_BODY_BYTES,
+  verifyBridgeRequestForPath,signBridgeResponseForPath} from "@/lib/erp-bridge/bridge-protocol";
+
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+
+const EMAIL="cisne-s28-hml-service@invalid.example";
+const NAME="CISNE S28 HML Synthetic Integration Principal";
+const APPROVAL="HML_ONLY_SYNTHETIC_NEXTCRM_SERVICE_IDENTITY";
+const schema=z.object({
+  tenantKey:z.string().regex(/^[A-Za-z0-9_-]{3,128}$/),
+  requestId:z.string().uuid(),
+  purpose:z.literal("cisne-s28-hml-synthetic-only"),
+}).strict();
+async function bounded(req:NextRequest):Promise<string|null>{
+  if(req.headers.get("content-length")&&Number(req.headers.get("content-length"))>NEXTCRM_BRIDGE_MAX_BODY_BYTES)return null;
+  const reader=req.body?.getReader();
+  if(!reader)return null;
+  const chunks:Uint8Array[]=[];let size=0;
+  try{
+    while(true){
+      const part=await reader.read();if(part.done)break;
+      size+=part.value.byteLength;
+      if(size>NEXTCRM_BRIDGE_MAX_BODY_BYTES){await reader.cancel().catch(()=>{});return null;}
+      chunks.push(part.value);
+    }
+    const data=new Uint8Array(size);let at=0;
+    for(const chunk of chunks){data.set(chunk,at);at+=chunk.length;}
+    return new TextDecoder("utf-8",{fatal:true}).decode(data);
+  }catch{return null;}finally{reader.releaseLock();}
+}
+export async function POST(req:NextRequest){
+  const secret=process.env.CISNE_NEXTCRM_BRIDGE_SECRET??"";
+  const instanceKey=process.env.CISNE_NEXTCRM_INSTANCE_KEY??"";
+  const hml=process.env.RAILWAY_ENVIRONMENT_NAME==="homologation" &&
+    process.env.CISNE_HML_RELEASE_CHANNEL==="superlote28" &&
+    process.env.CISNE_HML_NEXTCRM_SYNTHETIC_SERVICE_CONFIRM===APPROVAL;
+  if(!hml||!/^[a-f0-9]{64,128}$/.test(secret)||!/^[A-Za-z0-9_-]{3,128}$/.test(instanceKey))
+    return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
+  if(req.method!=="POST"||req.nextUrl.pathname!==NEXTCRM_HML_SERVICE_IDENTITY_PATH||
+    req.nextUrl.search||req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json")
+    return new Response(null,{status:404});
+  const raw=await bounded(req);if(!raw)return new Response(null,{status:401});
+  const proof={timestamp:req.headers.get("x-cisne-bridge-timestamp")??"",
+    nonce:req.headers.get("x-cisne-bridge-nonce")??"",
+    signature:req.headers.get("x-cisne-bridge-signature")??""};
+  if(!verifyBridgeRequestForPath(secret,raw,proof,NEXTCRM_HML_SERVICE_IDENTITY_PATH))
+    return new Response(null,{status:401,headers:{"Cache-Control":"no-store"}});
+  const reply=(status:number,body:Record<string,unknown>)=>{
+    const txt=JSON.stringify(body);
+    return new Response(txt,{status,headers:{"Content-Type":"application/json",
+      "Cache-Control":"private, no-store",
+      "X-Cisne-Bridge-Response-Signature":signBridgeResponseForPath(
+        secret,txt,status,proof,NEXTCRM_HML_SERVICE_IDENTITY_PATH)}});
+  };
+  let parsed;
+  try{parsed=schema.safeParse(JSON.parse(raw));}
+  catch{return reply(400,{authorized:false});}
+  if(!parsed.success||parsed.data.tenantKey!==instanceKey)
+    return reply(404,{authorized:false});
+  try{
+    const fields={id:true,role:true,userStatus:true,banned:true,password:true,
+      emailVerified:true,name:true} as const;
+    let user=await prismadb.users.findUnique({where:{email:EMAIL},select:fields});
+    if(!user){
+      // The service account is NOT a login identity. It has no password and
+      // cannot access unrelated accounts under NextCRM's normal user-scoped ACL.
+      const added=await prismadb.users.create({
+        data:{email:EMAIL,name:NAME,role:"user",userStatus:"ACTIVE",
+          banned:false,password:null,emailVerified:false},
+        select:fields,
+      }).catch(async (error:unknown)=>{
+        if(typeof error==="object"&&error!==null&&"code" in error&&error.code==="P2002")
+          return prismadb.users.findUnique({where:{email:EMAIL},select:fields});
+        throw error;
+      });
+      user=added;
+    }
+    if(!user||user.role!=="user"||user.userStatus!=="ACTIVE"||user.banned||
+      user.password!==null||user.emailVerified||user.name!==NAME)
+      return reply(409,{authorized:false});
+    return reply(200,{authorized:true,tenantKey:instanceKey,
+      purpose:"cisne-s28-hml-synthetic-only",serviceSubjectId:user.id});
+  }catch{return reply(503,{authorized:false});}
+}
