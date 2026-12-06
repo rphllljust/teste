@@ -228,6 +228,69 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
       [automatedId]);
     assert.equal(count.rows[0].n,1,'outbox event is unique per client/version');
 
+    // S28 regression: the same already-approved enterprise identity/account
+    // may be revoked and legitimately reapproved without incrementing the ERP
+    // client version. Each reapproval MUST create a new durable outbox event.
+    const versionBeforeReapproval=await db.query(
+      'SELECT row_version FROM clients WHERE id=$1',[automatedId]);
+    const countApproval=async(kind:string)=>{
+      const r=await db.query(
+        'SELECT count(*)::int AS n FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1 AND event_kind=$2',
+        [automatedId,kind]);
+      return Number(r.rows[0].n);
+    };
+    const identityBefore=await countApproval('identity.approved');
+    await db.query(
+      'UPDATE nextcrm_erp_identity_mappings SET active=false WHERE erp_actor_id=$1 AND instance_key=$2',
+      [actor,instanceKey]);
+    await db.query(
+      'UPDATE nextcrm_erp_identity_mappings SET active=true WHERE erp_actor_id=$1 AND instance_key=$2',
+      [actor,instanceKey]);
+    assert.equal(await countApproval('identity.approved'),identityBefore+1,
+      'reapproved identity must create an event even at the old client version');
+
+    const accountBefore=await countApproval('account.approved');
+    await db.query(
+      'UPDATE nextcrm_erp_client_account_mappings SET active=false WHERE erp_client_id=$1 AND erp_owner_id=$2',
+      [automatedId,actor]);
+    await db.query(
+      'UPDATE nextcrm_erp_client_account_mappings SET active=true WHERE erp_client_id=$1 AND erp_owner_id=$2',
+      [automatedId,actor]);
+    assert.equal(await countApproval('account.approved'),accountBefore+1,
+      'reapproved account must create an event even at the old client version');
+    const versionAfterReapproval=await db.query(
+      'SELECT row_version FROM clients WHERE id=$1',[automatedId]);
+    assert.equal(versionAfterReapproval.rows[0].row_version,
+      versionBeforeReapproval.rows[0].row_version,
+      'approval retries may not fabricate a business version update');
+    const approvalDelivery=await processOutbox(db);
+    assert.ok(approvalDelivery.completed>=2,
+      'reapproved identity and account must become deliverable without manual API calls');
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),'1',
+      'reapprovals may not create duplicate CRM accounts');
+
+    // A transaction that rolls back its client write must roll back the
+    // corresponding trigger-created outbox event in the same PostgreSQL store.
+    const rolledBackId=randomUUID();
+    const transaction=await db.connect();
+    try{
+      await transaction.query('BEGIN');
+      await transaction.query(`INSERT INTO clients
+        (id,owner_id,legal_name,status,created_at,updated_at)
+        VALUES($1,$2,$3,'active',now()::text,now()::text)`,
+        [rolledBackId,actor,'S28 rollback fixture']);
+      const staged=await transaction.query(
+        'SELECT count(*)::int AS n FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1',
+        [rolledBackId]);
+      assert.equal(staged.rows[0].n,1,'trigger creates event in writer transaction');
+      await transaction.query('ROLLBACK');
+    }finally{transaction.release();}
+    const absent=await db.query(
+      'SELECT count(*)::int AS n FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1',
+      [rolledBackId]);
+    assert.equal(absent.rows[0].n,0,'rolled-back client must have no outbox event');
+
+
     // A client without approved cross-system identity is BLOCKED, not provisioned
     // with administrator powers or a fabricated NextCRM principal.
     const unauthorizedClient=randomUUID();

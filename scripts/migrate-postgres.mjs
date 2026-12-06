@@ -72,6 +72,7 @@ const migrations = [
   { id: '0055_enterprise_money_bigint', file: '../drizzle-pg/0055_enterprise_money_bigint.sql' },
   { id: '0056_nextcrm_profile_reconciliation', file: '../drizzle-pg/0056_nextcrm_profile_reconciliation.sql' },
   { id: '0057_nextcrm_automatic_sync', file: '../drizzle-pg/0057_nextcrm_automatic_sync.sql' },
+  { id: '0058_nextcrm_approval_event_reliability', file: '../drizzle-pg/0058_nextcrm_approval_event_reliability.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
