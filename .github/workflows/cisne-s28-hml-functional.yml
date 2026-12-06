@@ -22,6 +22,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
+      - name: Verify authorized owner B HML secret before installing Playwright
+        shell: bash
+        env:
+          OWNER_B_SECRET: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+        run: |
+          if (( ${#OWNER_B_SECRET} < 24 )); then
+            echo "::error title=HML authentication secret missing::Set repository or homologation environment secret CISNE_HML_OWNER_B_PASSPHRASE (or CISNE_HML_LOGIN_PASSPHRASE). Never commit plaintext credentials."
+            exit 1
+          fi
       - name: Install pinned Playwright Chromium on disposable CI
         run: |
           mkdir -p "$RUNNER_TEMP/s28-playwright"
