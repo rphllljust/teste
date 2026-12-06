@@ -12,6 +12,8 @@ jobs:
   live-hml:
     name: Published Railway HML + signed E2E (fail closed)
     runs-on: ubuntu-latest
+    # Read HML-specific GitHub Environment secrets as well as repository secrets.
+    environment: homologation
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
@@ -29,10 +31,10 @@ jobs:
       - name: Real HML signed journeys with synthetic business data
         env:
           CISNE_S28_EXPECTED_SHA: ${{ github.sha }}
-          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN }}
           CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
-          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
-          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
           CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
           CISNE_S28_EVIDENCE_DIR: ${{ runner.temp }}/s28-playwright/evidence
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s28-playwright/playwright-report
