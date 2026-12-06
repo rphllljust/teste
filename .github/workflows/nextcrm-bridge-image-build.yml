@@ -97,6 +97,32 @@ jobs:
           done
           echo 'CI-only NextCRM PostgreSQL/MinIO failed readiness' >&2
           exit 1
+      - name: Start pinned real Inngest server on disposable private network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name nextcrm-runtime-inngest \
+            --network nextcrm-bridge-runtime-ci --network-alias nextcrm-jobs.railway.internal \
+            -p 127.0.0.1:13288:8288 \
+            -e INNGEST_SIGNING_KEY="$CI_SIGNING_KEY" \
+            -e INNGEST_EVENT_KEY="$CI_EVENT_KEY" \
+            inngest/inngest:v1.53.0 inngest start \
+            --sdk-url http://nextcrm-web.railway.internal:3000/api/inngest \
+            --poll-interval 10 --sqlite-dir /var/lib/inngest
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 2 http://127.0.0.1:13288/ >/dev/null 2>&1; then
+              ready=1; break
+            fi
+            if ! docker ps --format '{{.Names}}' | grep -qx nextcrm-runtime-inngest; then
+              echo 'Disposable Inngest exited before function registration' >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$ready" -eq 1 || { echo 'Inngest not ready' >&2; exit 1; }
+          echo 'Real pinned Inngest server reachable on isolated Docker network.'
+
       - name: Boot custom NextCRM image with signed private endpoint (throwaway DB only)
         shell: bash
         run: |
@@ -116,7 +142,8 @@ jobs:
             -e NEXT_PUBLIC_APP_URL=http://localhost:13100 \
             -e TEST_USER_EMAIL=ci-admin@example.invalid -e SEED_DEMO_DATA=0 \
             -e INNGEST_EVENT_KEY="$CI_EVENT_KEY" -e INNGEST_SIGNING_KEY="$CI_SIGNING_KEY" \
-            -e INNGEST_DEV=1 \
+            -e INNGEST_DEV=0 \
+            -e INNGEST_BASE_URL=http://nextcrm-jobs.railway.internal:8288 \
             -e CISNE_NEXTCRM_BRIDGE_SECRET="$CI_BRIDGE_SECRET" \
             -e CISNE_NEXTCRM_INSTANCE_KEY=ci-runtime-2026 \
             nextcrm-bridge-ci:verify
@@ -261,6 +288,54 @@ jobs:
           console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, duplicate retry, tenant/authorization denies.');
           JS
 
+      - name: Real Inngest event execution and persistent run result (disposable only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { randomUUID } from 'node:crypto';
+          const base='http://127.0.0.1:13288';
+          const fnEvent={name:'crm/account.saved',data:{record_id:randomUUID()}};
+          // Function is the pinned upstream "embed-account". Unknown record is
+          // deliberately safe and should complete with "record not found" output.
+          // No CRM row, document, user, email, or production resource is changed.
+          let eventId;
+          const maxTries=12;
+          for(let i=0;i<maxTries;i++){
+            const res=await fetch(base+'/e/'+process.env.CI_EVENT_KEY,{
+              method:'POST',headers:{'content-type':'application/json'},
+              body:JSON.stringify(fnEvent)});
+            assert.equal(res.status,200,'Inngest must accept the signed-key event');
+            const data=await res.json();
+            assert.ok(Array.isArray(data.ids)&&data.ids.length===1);
+            eventId=data.ids[0];
+            // Inngest may register SDK functions after the first poll interval.
+            // A run with output is mandatory; receipt of event alone is insufficient.
+            let run;
+            for(let k=0;k<12;k++){
+              const rr=await fetch(base+'/v1/events/'+eventId+'/runs',{
+                headers:{authorization:'Bearer '+process.env.CI_SIGNING_KEY}});
+              if(rr.ok){
+                const body=await rr.json();
+                const runs=Array.isArray(body.data)?body.data:[];
+                run=runs.find(x=>x.event_id===eventId)??runs[0];
+                if(run&&String(run.status).toUpperCase()==='COMPLETED'){
+                  assert.equal(run.output?.skipped,'record not found',
+                    'Real existing NextCRM function must finish with its expected safe result');
+                  console.log('PASS S26 Inngest: real HTTP event, function run COMPLETED, skipped missing record, no CRM writes.');
+                  process.exit(0);
+                }
+                if(run&&['FAILED','CANCELLED','CANCELED'].includes(String(run.status).toUpperCase()))
+                  throw Error('S26 Inngest execution failed: '+run.status);
+              }
+              await new Promise(ok=>setTimeout(ok,1000));
+            }
+            if(i===maxTries-1)throw Error('S26 Inngest event accepted, but a completed function run was NOT observed.');
+            await new Promise(ok=>setTimeout(ok,2000));
+          }
+          JS
+
       - name: Assert NextCRM auth and Inngest imports do not require an AI key
         shell: bash
         run: |
@@ -280,7 +355,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          docker rm -f nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-minio nextcrm-runtime-db >/dev/null 2>&1 || true
+          docker rm -f nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-inngest nextcrm-runtime-minio nextcrm-runtime-db >/dev/null 2>&1 || true
           docker network rm nextcrm-bridge-runtime-ci >/dev/null 2>&1 || true
       - name: No push, staging mutation or persistent resources
         run: echo 'CI images and PostgreSQL/MinIO exist only during this GitHub runner job; no Railway or GHCR pushes.'
