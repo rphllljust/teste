@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
 import { databasePool } from '../../../../../../db/raw';
 import {
   ApiError, failure, jsonBody, requestContext, respond, type RequestContext,
@@ -67,11 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const snapshot = canonicalCrmRelationshipSnapshot(external.profile);
     const digest = digestCrmRelationshipSnapshot(snapshot);
-    const requestHash = digestCrmRelationshipSnapshot({
-      ...snapshot, // requestHash must not depend on the externally mutable profile
-    });
-    // Stable request fingerprint is bound to client/actor/key/expected version.
-    const { createHash } = await import('node:crypto');
+    // Stable request fingerprint is bound to client/actor/account/expected version.
     const fingerprint = createHash('sha256').update(JSON.stringify([
       context.actorId, id, config.instanceKey, approved.accountId,
       parsed.data.expectedHash,
