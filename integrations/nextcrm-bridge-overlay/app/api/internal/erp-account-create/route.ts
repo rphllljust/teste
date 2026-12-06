@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import {emitCisneAccountSyncReceipt} from "@/lib/erp-bridge/account-sync-event";
 import { z } from "zod";
 import { prismadb } from "@/lib/prisma";
 import { accountReadScopeWhere, mapLegacyRole } from "@/lib/authz";
@@ -68,6 +69,8 @@ export async function POST(req: NextRequest) {
       const account=await tx.crm_Accounts.create({data:data as never,select:{id:true}});
       return {accountId:account.id,created:true};
     },{maxWait:5000,timeout:10000});
+    await emitCisneAccountSyncReceipt({erpClientId,accountId:result.accountId,
+      tenantKey:instanceKey,operation:"create",changes:{name,...changes}});
     return reply(result.created?201:200,{authorized:true,created:result.created,
       accountId:result.accountId,erpClientId,tenantKey:instanceKey});
   } catch { return reply(503,{error:"Unavailable"}); }
