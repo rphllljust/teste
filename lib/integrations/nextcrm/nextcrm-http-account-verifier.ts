@@ -172,7 +172,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
         throw new NextcrmAccountLookupUnavailable();
       }
       const allowed = new Set([
-        'officePhone', 'website', 'fax', 'email', 'billingStreet',
+        'name', 'officePhone', 'website', 'fax', 'email', 'billingStreet',
         'billingPostalCode', 'billingCity', 'billingState', 'billingCountry',
         'shippingStreet', 'shippingPostalCode', 'shippingCity',
         'shippingState', 'shippingCountry', 'description', 'annualRevenue',

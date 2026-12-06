@@ -42,6 +42,9 @@ COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-authoriza
 COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-create/route.ts ./app/api/internal/erp-account-create/route.ts
 COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-lookup/route.ts ./app/api/internal/erp-account-lookup/route.ts
 COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-update/route.ts ./app/api/internal/erp-account-update/route.ts
+COPY integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-event.ts ./lib/erp-bridge/account-sync-event.ts
+COPY integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts ./inngest/functions/cisne-account-sync-receipt.ts
+COPY integrations/nextcrm-bridge-overlay/app/api/inngest/route.ts ./app/api/inngest/route.ts
 # Optional AI must not block NextCRM startup or document ingestion.
 COPY integrations/nextcrm-bridge-overlay/inngest/lib/embedding-utils.ts ./inngest/lib/embedding-utils.ts
 COPY integrations/nextcrm-bridge-overlay/inngest/functions/documents/enrich-document.ts ./inngest/functions/documents/enrich-document.ts

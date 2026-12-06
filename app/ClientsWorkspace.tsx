@@ -12,10 +12,12 @@ type NextcrmProfile={
  shippingStreet:string|null;shippingPostalCode:string|null;shippingCity:string|null;shippingState:string|null;shippingCountry:string|null;
  description:string|null;annualRevenue:string|null;memberOf:string|null;industry:string|null;pricelistId:string|null;status:string|null;type:string|null;
 };
-type NextcrmContext={mapped:boolean;state:'synchronized'|'reconciliation_required'|'profile_unavailable'|'not_linked'|'not_configured'|'unavailable'|'invalid';message?:string;profile?:NextcrmProfile|null;mirror?:{digest:string;revision:number;lastSyncedAt:string}|null;remoteDigest?:string;requiresReconciliation?:boolean;mapping?:{accountId:string;instanceKey:string;verifiedAt:string}};
+type NextcrmContext={mapped:boolean;state:'synchronized'|'reconciliation_required'|'profile_unavailable'|'not_linked'|'not_configured'|'unavailable'|'invalid';message?:string;profile?:NextcrmProfile|null;sync?:{status:'pending'|'processing'|'completed'|'blocked'|'dead';attempts:number;lastErrorCode:string|null;occurredAt:string;processedAt:string|null}|null;mirror?:{digest:string;revision:number;lastSyncedAt:string}|null;remoteDigest?:string;requiresReconciliation?:boolean;mapping?:{accountId:string;instanceKey:string;verifiedAt:string}};
 type List={items:Client[];pageInfo:{total:number;sourceTotal:number;hasMore:boolean}};
 function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateOrder:(client:Client)=>void;onOrders:(id:string)=>void;initialClientId?:string}){
  const [result,setResult]=useState<List|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[context,setContext]=useState<Context|null>(null),[contextLoading,setContextLoading]=useState(false),[contextError,setContextError]=useState(''),[nextcrm,setNextcrm]=useState<NextcrmContext|null>(null),[nextcrmLoading,setNextcrmLoading]=useState(false),[nextcrmError,setNextcrmError]=useState(''),[dialog,setDialog]=useState<{key:string;client:Client|null}|null>(null),[saving,setSaving]=useState(false),[commandError,setCommandError]=useState(''),[crmEditing,setCrmEditing]=useState(false);
+ const [syncOverview,setSyncOverview]=useState<{total:number;pending:number;processing:number;completed:number;blocked:number;dead:number}|null>(null);
+ const [crmPortalUrl,setCrmPortalUrl]=useState<string|null>(null);
  const listRequest=useRef<AbortController|null>(null),detailRequest=useRef<AbortController|null>(null),openedInitial=useRef(''),generation=useRef(0),busy=useRef(false),panel=useRef<HTMLElement>(null),commandAttempt=useRef<{key:string;body:string}|null>(null);
  function invalidateList(){listRequest.current?.abort();generation.current++;setResult(null);setLoading(true);setError('');}
  const load=useCallback(async()=>{listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;const g=++generation.current;setResult(null);setLoading(true);setError('');try{const r=await fetch('/api/clients?'+new URLSearchParams({q,...(status?{status}:{}),page:String(page),pageSize:'25',sort:'name.asc'}),{signal:controller.signal,cache:'no-store'});const d=await r.json() as List&{error?:string};if(!r.ok)throw new Error(d.error);if(g===generation.current&&!controller.signal.aborted)setResult(d);}catch(e){if(g===generation.current&&!controller.signal.aborted)setError(e instanceof Error?e.message:'Consulta indisponível.');}finally{if(g===generation.current&&!controller.signal.aborted)setLoading(false);}},[q,status,page]);
@@ -24,7 +26,7 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
  async function open(id:string){
   detailRequest.current?.abort();
   const controller=new AbortController();detailRequest.current=controller;
-  setContext(null);setContextLoading(true);setNextcrmLoading(true);
+  setCrmPortalUrl(null);setContext(null);setContextLoading(true);setNextcrmLoading(true);
   setContextError('');setNextcrmError('');setNextcrm(null);setCommandError('');
   try{
    const contextResponse=await fetch('/api/clients/'+encodeURIComponent(id),{signal:controller.signal,cache:'no-store'});
@@ -56,7 +58,57 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
   const timer=setTimeout(()=>void open(initialClientId),0);
   return()=>clearTimeout(timer);
  },[initialClientId]);
+ useEffect(()=>{
+  const ctrl=new AbortController();
+  let active=true;
+  const fetchSummary=async()=>{
+   try{
+    const response=await fetch('/api/integrations/nextcrm/sync-summary',
+      {cache:'no-store',signal:ctrl.signal});
+    if(!response.ok)return;
+    const result=await response.json() as {counts?:typeof syncOverview};
+    if(active&&result.counts)setSyncOverview(result.counts);
+   }catch{/* Existing ERP functionality is independent of CRM telemetry. */}
+  };
+  void fetchSummary();
+  const interval=setInterval(()=>void fetchSummary(),30000);
+  return()=>{active=false;clearInterval(interval);ctrl.abort();};
+ },[]);
+
  useEffect(()=>()=>detailRequest.current?.abort(),[]);
+ useEffect(()=>{
+  if(!context?.id)return;
+  let active=true;
+  void fetch('/api/integrations/nextcrm/navigation',{cache:'no-store'})
+   .then(async response=>{
+    if(!response.ok)return null;
+    const result=await response.json() as {enabled?:boolean;href?:string|null};
+    const allowed=['https://nextcrm-gateway-production.up.railway.app/en',
+      'https://nextcrm-gateway-staging.up.railway.app/en'];
+    return result.enabled===true&&typeof result.href==='string'&&
+     allowed.includes(result.href)?result.href:null;
+   })
+   .then(link=>{if(active)setCrmPortalUrl(link);})
+   .catch(()=>{if(active)setCrmPortalUrl(null);});
+  return()=>{active=false;};
+ },[context?.id]);
+
+ // Refresh automatic sync status without resetting the form or requiring an
+ // operator to issue manual reconciliation commands.
+ useEffect(()=>{
+  if(!context?.id||!nextcrm?.sync||!['pending','processing'].includes(nextcrm.sync.status))return;
+  let active=true;
+  const timer=setInterval(async()=>{
+   try{
+    const response=await fetch('/api/clients/'+encodeURIComponent(context.id)+'/nextcrm',{cache:'no-store'});
+    if(!response.ok)return;
+    const current=await response.json() as NextcrmContext;
+    if(active)setNextcrm(current);
+   }catch{/* Leave the last verified state visible on transient network loss. */}
+  },15000);
+  return()=>{active=false;clearInterval(timer);};
+ },[context?.id,nextcrm?.sync?.status]);
+
  async function send(url:string,body:object){const encoded=JSON.stringify(body);const prior=commandAttempt.current;if(prior&&prior.body!==encoded)throw new Error('O conteúdo mudou após uma tentativa. Feche e reabra o comando para gerar uma nova chave.');commandAttempt.current={key:(body as {key?:string}).key??'',body:encoded};const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:encoded});const d=await r.json() as {error?:string;data?:unknown};if(!r.ok)throw new Error(d.error);commandAttempt.current=null;return d;}
  async function submit(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy.current||!dialog)return;busy.current=true;setSaving(true);setCommandError('');
@@ -137,6 +189,17 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
  return <div className="cisne-reference-modular-workspace">
  <EnterprisePageHeader eyebrow="CLIENTES · CADASTRO OPERACIONAL" title="Clientes e propostas"
   description="Clientes autorizados, contatos, histórico e operações comerciais vinculadas."/>
+ <section className="cisne-ref-verified-metrics" aria-label="Indicadores reais da integração NextCRM">
+  {[
+    {name:'Sincronizados',value:syncOverview?.completed},
+    {name:'Pendentes',value:syncOverview?.pending},
+    {name:'Em processamento',value:syncOverview?.processing},
+    {name:'Aguardando vínculo',value:syncOverview?.blocked},
+    {name:'Exigem intervenção',value:syncOverview?.dead},
+  ].map(metric=><div className="cisne-ref-metric" key={metric.name}>
+    <small>{metric.name}</small><strong>{metric.value??'—'}</strong>
+  </div>)}
+ </section>
  <section className="cisne-ref-verified-metrics" aria-label="Indicadores dos clientes autorizados">
   {[
    {label:'Clientes no filtro',value:!loading&&!error&&result?result.pageInfo.total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
@@ -160,7 +223,11 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
     {key:'status',title:'Situação',render:c=><span className="badge">{c.state.label}</span>,
       text:c=>c.state.label,sortValue:c=>c.state.label},
   ] satisfies EnterpriseSmartColumn<Client>[]}/>:<div className="empty"><h3>{result?.pageInfo.sourceTotal?'Nenhum cliente nesta consulta':'Nenhum cliente cadastrado'}</h3><p>{result?.pageInfo.sourceTotal?'Ajuste os filtros para retomar os clientes.':'Cadastre o cliente para criar ordens com vínculo rastreável.'}</p></div>}<footer className="table-footer"><span>{loading||error?'Resultado indisponível':`${result?.pageInfo.total??'—'} clientes · página ${page}`}</span><div className="pagination"><button disabled={loading||!!error||page===1} onClick={()=>{invalidateList();setPage(n=>n-1)}}>Anterior</button><button disabled={loading||!!error||!result?.pageInfo.hasMore} onClick={()=>{invalidateList();setPage(n=>n+1)}}>Próxima</button></div></footer>{contextLoading&&<p role="status" className="linked-info">Consultando contexto…</p>}{contextError&&<p className="form-error" role="alert">{contextError}</p>}
- {context&&!dialog&&<div className="overlay"><aside ref={panel} className="drawer enterprise-object-detail" role="dialog" aria-modal="true" aria-label="Contexto do cliente"><header><div><span className="eyebrow">OBJECT PAGE · CLIENTE</span><span className="badge">{context.state.label}</span></div><button className="icon-button" aria-label="Fechar cliente" disabled={saving} onClick={()=>{setContext(null);commandAttempt.current=null;}}><X size={20}/></button></header><EnterpriseObjectSectionNavigation label="Seções do cliente" sections={[{id:"client-identity",label:"Identificação"},{id:"client-integration",label:"Integrações"},{id:"client-relations",label:"Relacionamentos"},{id:"client-history",label:"Histórico"}]}/><section id="client-identity"><EnterpriseObjectSummary type="CLIENTE" reference={context.id.slice(0,8).toUpperCase()} title={context.legalName} subtitle={context.tradeName??undefined} status={context.state.label} facts={[{label:"Documento informado",value:context.document??"Não informado"},{label:"OS relacionadas",value:context.related?.orders.total??"—"},{label:"Versão",value:context.state.rowVersion}]}/><dl id="client-identity-fields">{[['Nome fantasia',context.tradeName],['Documento informado',context.document],['E-mail',context.email],['Telefone',context.phone]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'Não informado'}</dd></div>)}</dl><div className="command-buttons">{context.availableCommands.some(c=>c.id==='revise')&&<button className="secondary" disabled={saving} onClick={()=>edit(context)}>Atualizar cadastro</button>}<button className="secondary" disabled={saving} onClick={()=>void changeState()}>{saving?'Executando…':context.availableCommands.find(c=>c.id!=='revise')?.label}</button>{context.state.code==='active'&&<button className="primary" disabled={saving} onClick={()=>onCreateOrder(context)}>Criar ordem de serviço</button>}{nextcrm?.state==='not_linked'&&<button className="secondary" disabled={saving} onClick={()=>void linkNextcrm()}>{saving?'Vinculando…':'Vincular conta NextCRM'}</button>}</div>{commandError&&<div role="alert" className="form-error">{commandError}<button className="text-button" disabled={saving} onClick={()=>{commandAttempt.current=null;void open(context.id);}}>Atualizar contexto</button></div>}</section><h3 id="client-integration">Integração NextCRM</h3>{nextcrmLoading?<p role="status" className="linked-info">Consultando vínculo aprovado…</p>:nextcrm?.mapped?<div className="linked-info"><strong>{nextcrm.state==='synchronized'?'Perfil NextCRM sincronizado':nextcrm.state==='reconciliation_required'?'Perfil NextCRM — conciliação pendente':'Vínculo NextCRM aprovado; perfil indisponível'}</strong><small>Conta {nextcrm.mapping?.accountId.slice(0,8).toUpperCase()} · instância {nextcrm.mapping?.instanceKey} · verificado em {new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Porto_Velho',dateStyle:'short',timeStyle:'short'}).format(new Date(nextcrm.mapping!.verifiedAt))}</small>{nextcrm.state==='reconciliation_required'&&nextcrm.profile&&<button
+ {context&&!dialog&&<div className="overlay"><aside ref={panel} className="drawer enterprise-object-detail" role="dialog" aria-modal="true" aria-label="Contexto do cliente"><header><div><span className="eyebrow">OBJECT PAGE · CLIENTE</span><span className="badge">{context.state.label}</span></div><button className="icon-button" aria-label="Fechar cliente" disabled={saving} onClick={()=>{setContext(null);commandAttempt.current=null;}}><X size={20}/></button></header><EnterpriseObjectSectionNavigation label="Seções do cliente" sections={[{id:"client-identity",label:"Identificação"},{id:"client-integration",label:"Integrações"},{id:"client-relations",label:"Relacionamentos"},{id:"client-history",label:"Histórico"}]}/><section id="client-identity"><EnterpriseObjectSummary type="CLIENTE" reference={context.id.slice(0,8).toUpperCase()} title={context.legalName} subtitle={context.tradeName??undefined} status={context.state.label} facts={[{label:"Documento informado",value:context.document??"Não informado"},{label:"OS relacionadas",value:context.related?.orders.total??"—"},{label:"Versão",value:context.state.rowVersion}]}/><dl id="client-identity-fields">{[['Nome fantasia',context.tradeName],['Documento informado',context.document],['E-mail',context.email],['Telefone',context.phone]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'Não informado'}</dd></div>)}</dl><div className="command-buttons">{context.availableCommands.some(c=>c.id==='revise')&&<button className="secondary" disabled={saving} onClick={()=>edit(context)}>Atualizar cadastro</button>}<button className="secondary" disabled={saving} onClick={()=>void changeState()}>{saving?'Executando…':context.availableCommands.find(c=>c.id!=='revise')?.label}</button>{context.state.code==='active'&&<button className="primary" disabled={saving} onClick={()=>onCreateOrder(context)}>Criar ordem de serviço</button>}{nextcrm?.state==='not_linked'&&<button className="secondary" disabled={saving} onClick={()=>void linkNextcrm()}>{saving?'Vinculando…':'Vincular conta NextCRM'}</button>}</div>{commandError&&<div role="alert" className="form-error">{commandError}<button className="text-button" disabled={saving} onClick={()=>{commandAttempt.current=null;void open(context.id);}}>Atualizar contexto</button></div>}</section><h3 id="client-integration">Integração NextCRM</h3>{context&&crmPortalUrl&&<a className="secondary" href={crmPortalUrl}
+ target="_blank" rel="noopener noreferrer">Abrir NextCRM — autenticação independente</a>}{nextcrm?.sync&&<div className="linked-info" role="status">
+<strong>{nextcrm.sync.status==='pending'?'Sincronização automática pendente':nextcrm.sync.status==='processing'?'Sincronização automática em processamento':nextcrm.sync.status==='completed'?'Último evento ERP processado':nextcrm.sync.status==='blocked'?'Automação aguardando pré-requisito empresarial':'Automação requer intervenção técnica'}</strong>
+<small>{nextcrm.sync.lastErrorCode==='IDENTITY_MAPPING_REQUIRED'?'Vincule uma identidade NextCRM autorizada para iniciar a operação.':nextcrm.sync.lastErrorCode==='ACCOUNT_MAPPING_CONFLICT'?'O vínculo de conta deve ser revisado.':nextcrm.sync.lastErrorCode==='NEXTCRM_UNAVAILABLE'?'Falha temporária de comunicação; o processamento será repetido.':'O status apresentado provém do processamento persistido no ERP.'}</small>
+</div>}{nextcrmLoading?<p role="status" className="linked-info">Consultando vínculo aprovado…</p>:nextcrm?.mapped?<div className="linked-info"><strong>{nextcrm.state==='synchronized'?'Perfil NextCRM sincronizado':nextcrm.state==='reconciliation_required'?'Perfil NextCRM — conciliação pendente':'Vínculo NextCRM aprovado; perfil indisponível'}</strong><small>Conta {nextcrm.mapping?.accountId.slice(0,8).toUpperCase()} · instância {nextcrm.mapping?.instanceKey} · verificado em {new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Porto_Velho',dateStyle:'short',timeStyle:'short'}).format(new Date(nextcrm.mapping!.verifiedAt))}</small>{nextcrm.state==='reconciliation_required'&&nextcrm.profile&&<button
  className="secondary" disabled={saving} onClick={()=>void reconcileNextcrm()}>
  {saving?'Conciliando…':'Conciliar dados de relacionamento'}
 </button>}</div>:<div className="linked-info"><strong>{nextcrm?.state==='unavailable'?'NextCRM indisponível — ERP continua operacional':'Cliente sem vínculo NextCRM'}</strong><small>{nextcrm?.message??'O vínculo aprovado ainda não está disponível para este contexto.'}</small>{nextcrmError&&<small>{nextcrmError}</small>}</div>}{nextcrm?.mapped&&nextcrm.profile&&<section className="crm-profile" aria-label="Perfil empresarial NextCRM">

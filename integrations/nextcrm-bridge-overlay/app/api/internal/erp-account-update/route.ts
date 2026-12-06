@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import {emitCisneAccountSyncReceipt} from "@/lib/erp-bridge/account-sync-event";
 import { z } from "zod";
 import { prismadb } from "@/lib/prisma";
 import { accountReadScopeWhere, mapLegacyRole } from "@/lib/authz";
@@ -23,7 +24,7 @@ const input = z.object({
 }).strict();
 
 const FIELDS:Record<string,string>={
-  officePhone:"office_phone",website:"website",fax:"fax",email:"email",companyId:"company_id",vat:"vat",
+  name:"name",officePhone:"office_phone",website:"website",fax:"fax",email:"email",companyId:"company_id",vat:"vat",
   billingStreet:"billing_street",billingPostalCode:"billing_postal_code",billingCity:"billing_city",
   billingState:"billing_state",billingCountry:"billing_country",
   shippingStreet:"shipping_street",shippingPostalCode:"shipping_postal_code",shippingCity:"shipping_city",
@@ -96,6 +97,8 @@ export async function POST(req: NextRequest) {
     const changed=await prismadb.crm_Accounts.updateMany({where:scope,
       data:{...data,updatedBy:subjectId} as never});
     if(changed.count!==1)return reply(404,{authorized:false});
+    await emitCisneAccountSyncReceipt({erpClientId,accountId,tenantKey:instanceKey,
+      operation:"update",changes});
     return reply(200,{authorized:true,tenantKey:instanceKey,accountId,erpClientId});
   } catch {
     return reply(503,{error:"Unavailable"});

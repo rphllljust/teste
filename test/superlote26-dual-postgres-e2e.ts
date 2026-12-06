@@ -9,6 +9,9 @@ import { GET as getProfile } from '../app/api/clients/[id]/nextcrm/route';
 import { POST as reconcileProfile } from '../app/api/clients/[id]/nextcrm/reconcile/route';
 import { POST as attachDocument, GET as listDocuments } from '../app/api/orders/[id]/documents/route';
 import { closeDatabase } from '../db/raw';
+import { processOutbox,pollRemoteProfiles } from '../lib/integrations/nextcrm/automatic-sync';
+import { createNextcrmHttpAccountVerifier } from '../lib/integrations/nextcrm/nextcrm-http-account-verifier';
+import { getNextcrmBridgeConfig } from '../lib/integrations/nextcrm/config';
 
 const url=new URL(process.env.DATABASE_URL??'http://invalid');
 if(process.env.NODE_ENV!=='test' ||
@@ -164,6 +167,120 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
 
     const events=await db.query('SELECT count(*)::int AS n FROM nextcrm_erp_profile_sync_events WHERE erp_client_id=$1',[clientId]);
     assert.equal(events.rows[0].n,2);
+    // Superlote 27 — emit a business event in the SAME PostgreSQL transaction
+    // as the original client creation, then run the real processor through
+    // HMAC/Caddy/NextCRM. No production fixtures or mocked remote APIs.
+    const automatedId=randomUUID();
+    await db.query(`INSERT INTO clients
+      (id,owner_id,legal_name,status,created_at,updated_at)
+      VALUES($1,$2,$3,'active',now()::text,now()::text)`,
+      [automatedId,actor,'S27 initial CI legal name']);
+    const eventRows=await db.query(
+      "SELECT status,source_version,event_kind FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1",
+      [automatedId]);
+    assert.equal(eventRows.rows.length,1,'client insertion and outbox are atomic');
+    assert.equal(eventRows.rows[0].source_version,1);
+    assert.equal(eventRows.rows[0].status,'pending');
+    const out1=await processOutbox(db);
+    assert.ok(out1.completed>=1,'automatic processor must complete at least one committed event');
+    const autoMapping=await db.query(
+      `SELECT nextcrm_account_id,verified_by FROM nextcrm_erp_client_account_mappings
+      WHERE erp_client_id=$1 AND erp_owner_id=$2 AND active=true`,
+      [automatedId,actor]);
+    assert.equal(autoMapping.rows.length,1,'approved identity creates real CRM mapping automatically');
+    assert.equal(autoMapping.rows[0].verified_by,subject);
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),'1');
+    assert.equal(cmd(`SELECT name FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
+      'S27 initial CI legal name');
+
+    await db.query(`UPDATE clients SET legal_name=$1,row_version=row_version+1,updated_at=now()::text
+      WHERE id=$2 AND owner_id=$3`,['S27 revised CI legal name',automatedId,actor]);
+    const out2=await processOutbox(db);
+    assert.ok(out2.completed>=1,'revised ERP value must propagate by signed update');
+    assert.equal(cmd(`SELECT name FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
+      'S27 revised CI legal name','ERP authoritative name must reach CRM');
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
+      '1','revisions cannot duplicate accounts');
+
+    // Simulate legitimate NextCRM-side relationship edit via its signed API;
+    // the automatic inbound poll mirrors only CRM-owned attributes.
+    const verifier=createNextcrmHttpAccountVerifier(getNextcrmBridgeConfig());
+    await verifier.updateAccountForClient(subject,automatedId,instanceKey,
+      autoMapping.rows[0].nextcrm_account_id,{officePhone:'S27 555-1001'});
+    const inbound=await pollRemoteProfiles(db,20);
+    assert.ok(inbound.mirrored>=1,'signed inbound poll must detect CRM relationship change');
+    const mirror=await db.query(`
+      SELECT relationship_fields,revision FROM nextcrm_erp_client_profile_snapshots
+      WHERE erp_client_id=$1 AND erp_owner_id=$2`,[automatedId,actor]);
+    assert.equal(mirror.rows.length,1);
+    assert.equal(mirror.rows[0].relationship_fields.officePhone,'S27 555-1001');
+    const official=await db.query('SELECT legal_name FROM clients WHERE id=$1',[automatedId]);
+    assert.equal(official.rows[0].legal_name,'S27 revised CI legal name',
+      'CRM-owned fields must never rewrite the ERP legal name');
+
+    // Replays produce no extra account or duplicate immutable client event.
+    const replay=await processOutbox(db);
+    assert.equal(replay.attempted>=0,true);
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),'1');
+    const count=await db.query(`
+      SELECT count(*)::int AS n FROM nextcrm_erp_sync_outbox
+       WHERE erp_client_id=$1 AND event_kind='client.changed' AND source_version=2`,
+      [automatedId]);
+    assert.equal(count.rows[0].n,1,'outbox event is unique per client/version');
+
+    // A client without approved cross-system identity is BLOCKED, not provisioned
+    // with administrator powers or a fabricated NextCRM principal.
+    const unauthorizedClient=randomUUID();
+    await db.query(`INSERT INTO clients
+      (id,owner_id,legal_name,status,created_at,updated_at)
+      VALUES($1,$2,$3,'active',now()::text,now()::text)`,
+      [unauthorizedClient,foreign,'S27 blocked CI client']);
+    const noIdentity=await processOutbox(db);
+    assert.ok(noIdentity.blocked>=1);
+    const blocked=await db.query(`
+      SELECT status,last_error_code FROM nextcrm_erp_sync_outbox
+      WHERE erp_client_id=$1 LIMIT 1`,[unauthorizedClient]);
+    assert.equal(blocked.rows[0].status,'blocked');
+    assert.equal(blocked.rows[0].last_error_code,'IDENTITY_MAPPING_REQUIRED');
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${unauthorizedClient}'`),'0');
+    // A real delivery outage after the NextCRM Prisma commit must leave an ERP
+    // event retryable. Recovery must not duplicate the CRM account. This uses
+    // Docker pause/unpause in disposable CI only, never any Railway service.
+    await db.query(`UPDATE clients SET legal_name=$1,row_version=row_version+1,updated_at=now()::text
+      WHERE id=$2 AND owner_id=$3`,['S27 recovered CI legal name',automatedId,actor]);
+    execFileSync('docker',['pause','nextcrm-runtime-inngest'],{timeout:10000});
+    try{
+      const failedDelivery=await processOutbox(db);
+      assert.ok(failedDelivery.retried>=1,
+        'signed CRM mutation without Inngest acceptance must remain retryable');
+    }finally{
+      execFileSync('docker',['unpause','nextcrm-runtime-inngest'],{timeout:10000});
+    }
+    const retryRow=await db.query(`
+      SELECT status,attempts,last_error_code FROM nextcrm_erp_sync_outbox
+      WHERE erp_client_id=$1 AND event_kind='client.changed' AND source_version=3`,
+      [automatedId]);
+    assert.equal(retryRow.rows.length,1);
+    assert.equal(retryRow.rows[0].status,'pending');
+    assert.equal(Number(retryRow.rows[0].attempts),1);
+    assert.equal(retryRow.rows[0].last_error_code,'NEXTCRM_UNAVAILABLE');
+
+    // Skip wall-clock backoff ONLY in the CI throwaway database. In production
+    // the scheduler must honor available_at; no retry loop is ever bypassed.
+    await db.query(`UPDATE nextcrm_erp_sync_outbox SET available_at=now()
+      WHERE erp_client_id=$1 AND source_version=3 AND status='pending'`,[automatedId]);
+    const recovered=await processOutbox(db);
+    assert.ok(recovered.completed>=1,'event replay must finish after real Inngest recovery');
+    const finalStatus=await db.query(`
+      SELECT status,attempts FROM nextcrm_erp_sync_outbox
+      WHERE erp_client_id=$1 AND source_version=3`,[automatedId]);
+    assert.equal(finalStatus.rows[0].status,'completed');
+    assert.equal(Number(finalStatus.rows[0].attempts),2);
+    assert.equal(cmd(`SELECT name FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
+      'S27 recovered CI legal name');
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),'1');
+    console.log('PASS S27 real Inngest transport outage -> retry with bounded backoff -> resumed signed CRM update without duplicate accounts.');
+    console.log('PASS S27 transactional ERP outbox -> private HMAC CRM create/update -> mirrored inbound CRM edit; no duplicates, identity denial, ERP authority preserved.');
     console.log('PASS S26 dual-PostgreSQL + private bridge: signed client create/lookup/update, ERP CRM mirror, OS-to-CRM document metadata link, replay, ACL, two databases.');
   }finally{
     await db.end();

@@ -17,6 +17,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const instanceKey = getNextcrmInstanceKey();
     if (!instanceKey) return respond({ mapped: false, state: 'not_configured', message: 'A integração NextCRM não está configurada neste ambiente.' }, context);
     const pool = databasePool();
+    const queued = await pool.query(`
+      SELECT status,attempts,last_error_code AS "lastErrorCode",occurred_at AS "occurredAt",
+        processed_at AS "processedAt"
+      FROM nextcrm_erp_sync_outbox
+      WHERE erp_client_id=$1 AND erp_owner_id=$2
+      ORDER BY occurred_at DESC,id DESC LIMIT 1
+    `,[id,context.actorId]);
+    const sync = queued.rows[0] ? {
+      status:queued.rows[0].status,attempts:queued.rows[0].attempts,
+      lastErrorCode:queued.rows[0].lastErrorCode,
+      occurredAt:queued.rows[0].occurredAt,processedAt:queued.rows[0].processedAt,
+    } : null;
     const mapping = await pool.query(`
       SELECT m.nextcrm_account_id AS "accountId", m.instance_key AS "instanceKey", m.verified_at AS "verifiedAt"
       FROM nextcrm_erp_client_account_mappings m
@@ -25,14 +37,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         AND m.active=true AND m.verified_at IS NOT NULL AND c.status='active'
       LIMIT 1
     `, [id, context.actorId, instanceKey]);
-    if (!mapping.rows[0]) return respond({ mapped: false, state: 'not_linked', message: 'O cliente ainda não possui vínculo NextCRM aprovado.' }, context);
+    if (!mapping.rows[0]) return respond({ mapped: false,
+      state: 'not_linked',sync,
+      message: sync?.status==='pending'||sync?.status==='processing'
+       ? 'Vinculação automática em processamento.' :
+        'Vínculo NextCRM pendente de identidade empresarial aprovada.' }, context);
     const identity = await pool.query(`SELECT nextcrm_subject_id AS "subjectId" FROM nextcrm_erp_identity_mappings WHERE erp_actor_id=$1 AND instance_key=$2 AND active=true AND verified_at IS NOT NULL LIMIT 1`, [context.actorId, instanceKey]);
     const subjectId = identity.rows[0]?.subjectId;
     if (!subjectId) return respond({ mapped: false, state: 'unavailable', message: 'A identidade empresarial NextCRM não está disponível.' }, context);
     const evidence = await createNextcrmHttpAccountVerifier(getNextcrmBridgeConfig()).lookupAccountForClient(subjectId, id, instanceKey);
     if (!evidence || evidence.accountId !== mapping.rows[0].accountId) return respond({ mapped: false, state: 'invalid', message: 'O vínculo NextCRM não pôde ser confirmado pelo serviço autorizado.' }, context);
     if (!evidence.profile) {
-      return respond({mapped:true,state:'profile_unavailable',mapping:mapping.rows[0],
+      return respond({mapped:true,state:'profile_unavailable',mapping:mapping.rows[0],sync,
         profile:null,mirror:null},context);
     }
     const remoteDigest=digestCrmRelationshipSnapshot(canonicalCrmRelationshipSnapshot(evidence.profile));
@@ -45,7 +61,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const mirror=local.rows[0]??null;
     return respond({mapped:true,
       state:mirror?.digest===remoteDigest?'synchronized':'reconciliation_required',
-      mapping:mapping.rows[0],profile:evidence.profile,
+      mapping:mapping.rows[0],sync,profile:evidence.profile,
       mirror:mirror?{digest:mirror.digest,revision:Number(mirror.revision),
         lastSyncedAt:mirror.lastSyncedAt}:null,
       remoteDigest,requiresReconciliation:mirror?.digest!==remoteDigest},context);

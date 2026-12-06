@@ -6,6 +6,11 @@ import {
   NEXTCRM_ACCOUNT_CREATE_PATH,NEXTCRM_ACCOUNT_LOOKUP_PATH,NEXTCRM_ACCOUNT_UPDATE_PATH,
 } from "@/lib/erp-bridge/bridge-protocol";
 jest.mock("@/lib/auth-server",()=>({getSession:jest.fn()}));
+// This Prisma/ACL integration suite isolates event transport only. A separate
+// Docker E2E executes real Inngest event emission, registration and receipt.
+jest.mock("@/lib/erp-bridge/account-sync-event",()=>({
+ emitCisneAccountSyncReceipt:jest.fn(async()=>undefined),
+}));
 import { POST as createAccount } from "../../erp-account-create/route";
 import { POST as lookupAccount } from "../route";
 import { POST as updateAccount } from "../../erp-account-update/route";
