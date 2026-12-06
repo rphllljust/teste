@@ -45,6 +45,10 @@ test('S27 integration overview reports actor-scoped persisted counts only and gu
  const ui=readFileSync(new URL('../app/ClientsWorkspace.tsx',import.meta.url),'utf8');
  assert.match(ui,/Indicadores reais da integração NextCRM/);
  assert.match(ui,/api\/integrations\/nextcrm\/sync-summary/);
- assert.match(ui,/api\/integrations\/nextcrm\/navigation/);
- assert.match(ui,/noopener noreferrer/);
+ assert.match(ui,/Gerencie contas, atualizações e conciliação NextCRM diretamente no CISNE ERP/);
+ assert.doesNotMatch(ui,/target="_blank"|Abrir NextCRM — autenticação independente/);
+ const navigation=readFileSync(new URL('../app/api/integrations/nextcrm/navigation/route.ts',import.meta.url),'utf8');
+ assert.match(navigation,/moduleHash\("Clientes e propostas"\)/);
+ assert.match(navigation,/accessMode:"erp_only"/);
+ assert.doesNotMatch(navigation,/resolveNextcrmNavigationHref/);
 });
