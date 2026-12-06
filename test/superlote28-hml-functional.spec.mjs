@@ -9,7 +9,15 @@ const proof=[];
 const mark=(id,result,observed)=>proof.push({id,result,observed,sha:expected,environment:'homologation',utc:new Date().toISOString()});
 test.use({trace:'off',video:'off',screenshot:'off'});
 test.afterAll(async()=>{await mkdir(dir,{recursive:true});await writeFile(join(dir,'evidence.json'),JSON.stringify(proof,null,2));});
+async function assertApprovedRuntime(request){
+ const res=await request.get(base+'/api/health/ready',{timeout:20000});
+ expect(res.status(),'BLOCKED: Railway HML readiness HTTP status').toBe(200);
+ const h=await res.json();
+ expect(h.ready,'BLOCKED: Railway HML not ready').toBe(true);
+ expect(h.deploymentSha,'BLOCKED: Railway HML is running another SHA. Deploy the reviewed PR HEAD before authenticated E2E').toBe(expected);
+}
 async function login(context,who){
+ await assertApprovedRuntime(context.request);
  const r=await context.request.get(base+'/api/auth/staging-login');
  expect(r.status()).toBe(200);
  const state=await r.json();
@@ -31,6 +39,14 @@ async function login(context,who){
  expect((await session.json()).authenticated).toBe(true);
  return state.authMode;
 }
+test('Auth preflight | owner B credentials exposed to GitHub Actions',async({request})=>{
+ const r=await request.get(base+'/api/auth/staging-login');
+ expect(r.status()).toBe(200);
+ const auth=await r.json();
+ const pass=process.env.CISNE_HML_OWNER_B_PASSPHRASE||process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
+ expect(pass.length,'BLOCKED: GitHub Actions cannot access CISNE_HML_OWNER_B_PASSPHRASE or CISNE_HML_LOGIN_PASSPHRASE. Set a repository or homologation environment secret; values must stay private').toBeGreaterThanOrEqual(auth.authMode==='individual'?32:24);
+ mark('AUTH-PREFLIGHT','PASS',{mode:auth.authMode,owner:'B',secretsPresent:true});
+});
 test('REL-04 | runtime SHA equals approved commit',async({request})=>{
  test.setTimeout(10*60*1000);
  await expect.poll(async()=>{
@@ -67,7 +83,7 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  const page=await ctx.newPage();
  const errors=[];
  page.on('pageerror',e=>errors.push(e.name));
- const authMode=await login(ctx,'A');
+ const authMode=await login(ctx,'B');
  mark('UI-01','PASS',{authMode});
  const clientId=randomUUID();
  const legalName='CISNE S28 SYNTHETIC '+clientId.slice(0,8);
