@@ -29,7 +29,8 @@ test('S28 named owner requires verified owner identity and never embeds a passph
  assert.match(api,/CISNE_HML_NAMED_LOGIN==='rafael'/);
  assert.match(api,/RAILWAY_ENVIRONMENT_NAME==='homologation'/);
  assert.match(api,/d.owner_key='rafael' AND d.identity_state='verified'/);
- assert.match(api,/d.identity_actor_id=\? LIMIT 1/);
+ assert.match(api,/d.identity_actor_id IS NOT NULL LIMIT 1/);
+ assert.match(api,/issuePersonalStagingSession\(String\(owner.actorId\)/);
  assert.match(api,/timingSafeEqual\(submitted,expected\)/);
  assert.match(ui,/named_shared/);
 });
