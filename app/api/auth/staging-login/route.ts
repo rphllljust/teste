@@ -15,7 +15,7 @@ const personalInput=z.object({login:z.string().trim().min(3).max(80),passphrase:
 const personalMode=()=>process.env.CISNE_STAGING_AUTH_MODE==='individual';
 function publicOrigin(){return process.env.CISNE_STAGING_PUBLIC_ORIGIN;}
 function environmentAllowed(){return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'||(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28');}
-function validOrigin(){return process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'?publicOrigin()==='https://cisne-erp-hml-homologation.up.railway.app':/^https:\\/\\/cisne-web-staging-staging[.]up[.]railway[.]app$/.test(publicOrigin()??'');}
+function validOrigin(){return publicOrigin()===(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'?'https://cisne-erp-hml-homologation.up.railway.app':'https://cisne-web-staging-staging.up.railway.app');}
 function configured(){
   const hash=process.env.CISNE_STAGING_LOGIN_HASH;
   return environmentAllowed()&&
