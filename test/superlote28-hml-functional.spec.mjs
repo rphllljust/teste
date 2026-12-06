@@ -16,7 +16,7 @@ async function login(context,who){
  expect(state.configured,'BLOCKED: real HML authentication is not configured').toBe(true);
  const prefix=who==='A'?'CISNE_HML_OWNER_A':'CISNE_HML_OWNER_B';
  const pass=process.env[prefix+'_PASSPHRASE']||process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
- const name=process.env[prefix+'_LOGIN']||'';
+ const name=process.env[prefix+'_LOGIN']||(who==='B'?'rafael':'');
  const individual=state.authMode==='individual';
  const namedShared=state.authMode==='named_shared';
  expect(pass.length,'BLOCKED: authorized HML passphrase absent in GitHub secrets').toBeGreaterThanOrEqual(individual?32:24);
@@ -108,13 +108,6 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  mark('UI-02','PASS',{singleErpOrigin:true});
  mark('UI-10','PASS',{viewport:'1440x900'});
  mark('UI-11','PASS',{viewports:['1024x768','768x1024']});
- expect(authMode,'BLOCKED: testing cross-tenant access requires two distinct individual HML identities, not a shared login').toBe('individual');
- const ctxB=await browser.newContext();
- await login(ctxB,'B');
- const cross=await ctxB.request.get(base+'/api/clients/'+clientId);
- expect([403,404]).toContain(cross.status());
- mark('UI-09','PASS',{crossOwnerResponse:cross.status()});
- await ctxB.close();
  let last='NO_EVENT',attempts=-1;
  await expect.poll(async()=>{
   const r=await ctx.request.get(base+'/api/clients/'+clientId+'/nextcrm');
@@ -131,4 +124,30 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  expect([401,403]).toContain((await ctx.request.get(base+'/api/clients')).status());
  mark('UI-08','PASS',{logout:true});
  await ctx.close();
+});
+
+test('Cross-tenant | distinct owner A and owner B identities',async({browser})=>{
+ const ctxA=await browser.newContext();
+ const mode=await login(ctxA,'A');
+ expect(mode,'BLOCKED: cross-tenant isolation requires individual login mode and two different owner identities').toBe('individual');
+ const ownerALogin=process.env.CISNE_HML_OWNER_A_LOGIN||'';
+ const ownerBLogin=process.env.CISNE_HML_OWNER_B_LOGIN||'rafael';
+ expect(ownerALogin.length,'BLOCKED: owner A login secret missing').toBeGreaterThanOrEqual(3);
+ expect(ownerALogin,'BLOCKED: owner A and B must be different').not.toBe(ownerBLogin);
+ expect((process.env.CISNE_HML_OWNER_B_PASSPHRASE||'').length,'BLOCKED: owner B passphrase secret missing').toBeGreaterThanOrEqual(32);
+ const clientId=randomUUID();
+ const data={legalName:'CISNE S28 ISOLATION '+clientId.slice(0,8),tradeName:null,document:null,email:null,phone:null};
+ const created=await ctxA.request.post(base+'/api/clients',{headers:{Origin:base},data:{id:clientId,data}});
+ expect(created.status()).toBe(201);
+ const ctxB=await browser.newContext();
+ try{
+  const bMode=await login(ctxB,'B');
+  expect(bMode).toBe('individual');
+  const cross=await ctxB.request.get(base+'/api/clients/'+clientId);
+  expect([403,404]).toContain(cross.status());
+  mark('UI-09','PASS',{crossOwnerResponse:cross.status(),clientId});
+ }finally{
+  await ctxB.close();
+  await ctxA.close();
+ }
 });
