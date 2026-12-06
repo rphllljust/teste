@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/cisne-s28-hml-functional.yml'
       - 'test/superlote28-hml-functional.spec.mjs'
+      - 'app/api/auth/staging-login/route.ts'
+      - 'lib/api/staging-session.mjs'
+      - 'scripts/provision-s28-hml-rafael.mjs'
+      - 'scripts/migrate-postgres.mjs'
   workflow_dispatch:
 permissions:
   contents: read
