@@ -153,28 +153,31 @@ test('Owner A | Abrahim independent HML signed session',async({browser})=>{
   mark('AUTH-A','PASS',{owner:'A',mode,session:true});
  }finally{await ctx.close();}
 });
-test('Cross-tenant | distinct owner A and owner B identities',async({browser})=>{
+test('Co-owners | Abrahim and Rafael have independent signed sessions on one CISNE tenant',async({browser})=>{
  const ctxA=await browser.newContext();
- const mode=await login(ctxA,'A');
- expect(mode,'BLOCKED: cross-tenant isolation requires individual login mode and two different owner identities').toBe('individual');
- const ownerALogin=process.env.CISNE_HML_OWNER_A_LOGIN||'';
- const ownerBLogin=process.env.CISNE_HML_OWNER_B_LOGIN||'rafael';
- expect(ownerALogin.length,'BLOCKED: owner A login secret missing').toBeGreaterThanOrEqual(3);
- expect(ownerALogin,'BLOCKED: owner A and B must be different').not.toBe(ownerBLogin);
- expect((process.env.CISNE_HML_OWNER_B_PASSPHRASE||'').length,'BLOCKED: owner B passphrase secret missing').toBeGreaterThanOrEqual(32);
- const clientId=randomUUID();
- const data={legalName:'CISNE S28 ISOLATION '+clientId.slice(0,8),tradeName:null,document:null,email:null,phone:null};
- const created=await ctxA.request.post(base+'/api/clients',{headers:{Origin:base},data:{id:clientId,data}});
- expect(created.status()).toBe(201);
  const ctxB=await browser.newContext();
  try{
+  const aMode=await login(ctxA,'A');
   const bMode=await login(ctxB,'B');
-  expect(bMode).toBe('individual');
-  const cross=await ctxB.request.get(base+'/api/clients/'+clientId);
-  expect([403,404]).toContain(cross.status());
-  mark('UI-09','PASS',{crossOwnerResponse:cross.status(),clientId});
- }finally{
-  await ctxB.close();
-  await ctxA.close();
- }
+  expect(['named_shared','individual']).toContain(aMode);
+  expect(bMode).toBe(aMode);
+  const getSubject=async ctx=>{
+   const cookie=(await ctx.cookies(base)).find(c=>c.name==='__Host-cisne_staging')?.value;
+   expect(cookie,'BLOCKED: authenticated HttpOnly cookie missing').toBeTruthy();
+   const claims=JSON.parse(Buffer.from(cookie.split('.')[0],'base64url').toString('utf8'));
+   expect(claims.v).toBe(2);
+   return claims.sub;
+  };
+  const actorA=await getSubject(ctxA);
+  const actorB=await getSubject(ctxB);
+  expect(actorA,'BLOCKED: both owners cannot share one authenticated actor').not.toBe(actorB);
+  const clientId=randomUUID();
+  const data={legalName:'CISNE S28 COOWNERS '+clientId.slice(0,8),tradeName:null,document:null,email:null,phone:null};
+  const created=await ctxA.request.post(base+'/api/clients',{headers:{Origin:base},data:{id:clientId,data}});
+  expect(created.status()).toBe(201);
+  const sameTenant=await ctxB.request.get(base+'/api/clients/'+clientId);
+  expect(sameTenant.status(),'Both verified co-owners of the SAME CISNE tenant must have authorized access').toBe(200);
+  mark('OWNER-A-B','PASS',{separateActors:true,sameTenant:true,mode:aMode});
+  mark('CROSS-TENANT','BLOCKED',{reason:'Abrahim and Rafael are co-owners of the same tenant; independent other-tenant fixture required'});
+ }finally{await ctxB.close();await ctxA.close();}
 });
