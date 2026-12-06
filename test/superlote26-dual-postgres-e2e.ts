@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { Pool } from 'pg';
 import { setTestIdentity } from '../lib/api/test-identity.mjs';
+import { POST as registerClient } from '../app/api/clients/route';
+import { POST as commandClient } from '../app/api/clients/[id]/commands/route';
 import { POST as createProfile, PATCH as updateProfile } from '../app/api/clients/[id]/nextcrm/profile/route';
 import { GET as getProfile } from '../app/api/clients/[id]/nextcrm/route';
 import { POST as reconcileProfile } from '../app/api/clients/[id]/nextcrm/reconcile/route';
@@ -73,6 +75,33 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal((await repeated.json() as {created:boolean}).created,false);
     const rows=cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${clientId}'`);
     assert.equal(rows,'1','NextCRM persisted a single mapped account after retry');
+
+    // S28: the ordinary account-create endpoint must NEVER reapprove a
+    // business mapping that was explicitly revoked. Only an authorized
+    // separate approval may turn active back on.
+    await db.query(
+      'UPDATE nextcrm_erp_client_account_mappings SET active=false WHERE erp_client_id=$1 AND erp_owner_id=$2',
+      [clientId,actor]);
+    const unauthorizedReapproval=await createProfile(
+      invoke('POST',profilePath,actor,{key:randomUUID(),changes:{officePhone:'not-authorized'}}),ctx);
+    assert.equal(unauthorizedReapproval.status,403,
+      'revoked mapping may not be reactivated by the ordinary create endpoint');
+    const revokedMapping=await db.query(
+      'SELECT active FROM nextcrm_erp_client_account_mappings WHERE erp_client_id=$1',
+      [clientId]);
+    assert.equal(revokedMapping.rows[0].active,false,
+      'revoked mapping must remain inactive after rejected create');
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${clientId}'`),'1',
+      'revocation denial must not duplicate the remote account');
+
+    // CI simulates a separate, explicitly authorized approval operation.
+    await db.query(
+      'UPDATE nextcrm_erp_client_account_mappings SET active=true WHERE erp_client_id=$1 AND erp_owner_id=$2',
+      [clientId,actor]);
+    const reapprovedMapping=await createProfile(
+      invoke('POST',profilePath,actor,{key:randomUUID(),changes:{email:'first@s26.invalid'}}),ctx);
+    assert.equal(reapprovedMapping.status,200);
+    assert.equal((await reapprovedMapping.json() as {created:boolean}).created,false);
 
     const before=await getProfile(invoke('GET',getPath,actor),ctx);
     assert.equal(before.status,200);
@@ -171,14 +200,25 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     // as the original client creation, then run the real processor through
     // HMAC/Caddy/NextCRM. No production fixtures or mocked remote APIs.
     const automatedId=randomUUID();
-    await db.query(`INSERT INTO clients
-      (id,owner_id,legal_name,status,created_at,updated_at)
-      VALUES($1,$2,$3,'active',now()::text,now()::text)`,
-      [automatedId,actor,'S27 initial CI legal name']);
+    const syntheticClient={
+      id:automatedId,
+      data:{legalName:'S27 initial CI legal name',tradeName:null,document:null,email:null,phone:null},
+    };
+    const savedErpClient=await registerClient(
+      invoke('POST','/api/clients',actor,syntheticClient));
+    assert.equal(savedErpClient.status,201,
+      'ERP client creation handler must commit a real business registration');
+    const erpPersisted=await db.query(
+      'SELECT owner_id,legal_name,row_version FROM clients WHERE id=$1',[automatedId]);
+    assert.equal(erpPersisted.rows.length,1);
+    assert.equal(erpPersisted.rows[0].owner_id,actor);
+    assert.equal(erpPersisted.rows[0].legal_name,syntheticClient.data.legalName);
     const eventRows=await db.query(
-      "SELECT status,source_version,event_kind FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1",
+      "SELECT id,status,source_version,event_kind FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1",
       [automatedId]);
-    assert.equal(eventRows.rows.length,1,'client insertion and outbox are atomic');
+    assert.equal(eventRows.rows.length,1,'client handler insertion and outbox trigger are atomic');
+    assert.match(eventRows.rows[0].id,/^[0-9a-f-]{36}$/i);
+    assert.equal(eventRows.rows[0].event_kind,'client.changed');
     assert.equal(eventRows.rows[0].source_version,1);
     assert.equal(eventRows.rows[0].status,'pending');
     const out1=await processOutbox(db);
@@ -193,8 +233,18 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal(cmd(`SELECT name FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
       'S27 initial CI legal name');
 
-    await db.query(`UPDATE clients SET legal_name=$1,row_version=row_version+1,updated_at=now()::text
-      WHERE id=$2 AND owner_id=$3`,['S27 revised CI legal name',automatedId,actor]);
+    const revisedErpClient=await commandClient(
+      invoke('POST','/api/clients/'+automatedId+'/commands',actor,{
+        key:randomUUID(),version:1,command:'revise',
+        data:{...syntheticClient.data,legalName:'S27 revised CI legal name'},
+      }),{params:Promise.resolve({id:automatedId})});
+    assert.equal(revisedErpClient.status,200,
+      'ERP client command must commit a versioned edit');
+    const revisedEvents=await db.query(
+      "SELECT status FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1 AND event_kind='client.changed' AND source_version=2",
+      [automatedId]);
+    assert.equal(revisedEvents.rows.length,1,'versioned ERP handler must generate its own outbox event');
+    assert.equal(revisedEvents.rows[0].status,'pending');
     const out2=await processOutbox(db);
     assert.ok(out2.completed>=1,'revised ERP value must propagate by signed update');
     assert.equal(cmd(`SELECT name FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
