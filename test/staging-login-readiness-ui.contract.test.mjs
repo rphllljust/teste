@@ -37,3 +37,18 @@ test('S28 named owner requires verified owner identity and never embeds a passph
  assert.match(api,/timingSafeEqual\(submitted,expected\)/);
  assert.match(ui,/named_shared/);
 });
+
+test('S28 HML co-owner client reads require verified actors sharing an active tenant',()=>{
+ const client=readFileSync(new URL('../app/api/clients/[id]/route.ts',import.meta.url),'utf8');
+ assert.match(client,/RAILWAY_ENVIRONMENT_NAME==='homologation'/);
+ assert.match(client,/CISNE_HML_RELEASE_CHANNEL==='superlote28'/);
+ assert.match(client,/viewer\.actor_id=\?/);
+ assert.match(client,/viewer\.role='owner' AND viewer\.status='active'/);
+ assert.match(client,/owner_member\.role='owner' AND owner_member\.status='active'/);
+ assert.match(client,/owner_member\.tenant_id=viewer\.tenant_id/);
+ assert.match(client,/t\.status='active'/);
+ assert.match(client,/viewer_decl\.identity_state='verified'/);
+ assert.match(client,/owner_decl\.identity_state='verified'/);
+ assert.match(client,/if\(!row\)throw new ApiError\(404,'NOT_FOUND'/);
+ assert.doesNotMatch(client,/UPDATE clients|DELETE FROM clients/i);
+});
