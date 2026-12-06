@@ -37,7 +37,7 @@ export function createNextcrmHttpDocumentVerifier(
   // No arbitrary external destination is permitted (SSRF protection).
   const crossProjectProduction = process.env.RAILWAY_ENVIRONMENT_NAME === 'production' &&
     url.protocol === 'https:' &&
-    url.hostname === 'nextcrm-bridge-production.up.railway.app' &&
+    url.hostname === 'nextcrm-bridge-gateway-production.up.railway.app' &&
     !url.port;
   const loopbackTest = process.env.NODE_ENV === 'test' &&
     url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number(url.port) > 0;
