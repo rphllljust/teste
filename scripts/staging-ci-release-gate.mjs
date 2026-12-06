@@ -94,7 +94,8 @@ export async function assertApprovedS28StagingRelease(sha,{fetcher=fetch}={}){
 }
 
 export async function gateStagingPredeploy(env=process.env,options={}){
- if(env.RAILWAY_ENVIRONMENT_NAME!=='staging')return null;
+ if(env.RAILWAY_ENVIRONMENT_NAME==='homologation' && env.CISNE_HML_RELEASE_CHANNEL!=='superlote28')throw Error('NO_GO:HML28_RELEASE_CHANNEL_REQUIRED');
+ if(!['staging','homologation'].includes(env.RAILWAY_ENVIRONMENT_NAME))return null;
  const channel=env.CISNE_HML_RELEASE_CHANNEL;
  if(channel!==undefined && channel!=='superlote28')throw Error('NO_GO:UNKNOWN_HML_RELEASE_CHANNEL');
  const result=channel==='superlote28'
