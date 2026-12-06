@@ -1,17 +1,21 @@
 /**
- * Public-only navigation between independent Railway staging applications.
- * This never grants a session, exchanges identity, or maps customer records.
- * The exact allowlist prevents a misconfigured environment variable from
- * becoming an open redirect or an unintended production -> HML entry point.
+ * Public navigation is never an SSO assertion or an authorization token.
+ * Every origin is an exact audited HTTPS endpoint per environment.
+ * The server route additionally requires an authenticated, approved CRM identity.
  */
 export const NEXTCRM_STAGING_ORIGIN = "https://nextcrm-gateway-staging.up.railway.app";
 export const NEXTCRM_STAGING_ENTRY = NEXTCRM_STAGING_ORIGIN + "/en";
+export const NEXTCRM_PRODUCTION_ORIGIN = "https://nextcrm-gateway-production.up.railway.app";
+export const NEXTCRM_PRODUCTION_ENTRY = NEXTCRM_PRODUCTION_ORIGIN + "/en";
 
 export function resolveNextcrmNavigationHref(
   railwayEnvironmentName: string | undefined,
   configuredPublicOrigin: string | undefined,
 ): string | null {
-  if (railwayEnvironmentName !== "staging") return null;
-  if (configuredPublicOrigin !== NEXTCRM_STAGING_ORIGIN) return null;
-  return NEXTCRM_STAGING_ENTRY;
+  const expected = railwayEnvironmentName === "production"
+    ? NEXTCRM_PRODUCTION_ORIGIN
+    : railwayEnvironmentName === "staging"
+      ? NEXTCRM_STAGING_ORIGIN : null;
+  if (!expected || configuredPublicOrigin !== expected) return null;
+  return expected + "/en";
 }
