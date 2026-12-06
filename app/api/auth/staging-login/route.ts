@@ -72,7 +72,7 @@ export async function POST(request:Request){
   }
   const input=namedHmlMode()?namedHmlInput.safeParse(parsed):loginInput.safeParse(parsed);
   if(!input.success)return json({error:'Credencial inválida.'},400);
-  const namedOwner=namedHmlMode()?input.data.login:null;
+  const namedOwner=namedHmlMode()&&'login' in input.data?input.data.login:null;
   if(namedOwner==='abrahim'&&!namedHmlOwnerAReady())return json({error:'Credencial não autorizada.'},401);
   const chosenHash=namedOwner==='abrahim'?process.env.CISNE_HML_OWNER_A_LOGIN_HASH:process.env.CISNE_STAGING_LOGIN_HASH;
   if(!chosenHash||!/^[a-f0-9]{64}$/.test(chosenHash))return json({error:'Credencial não autorizada.'},401);
