@@ -38,3 +38,12 @@ test('client CRM calls remain same-origin ERP session gated and private signed N
   assert.match(accountWrite,/requestContext\(request,\s*true\)/);
   assert.doesNotMatch(clients,/document\.cookie|localStorage|sessionStorage/);
 });
+
+test('NextCRM sign-up never silently promotes the first registrant to administrator',()=>{
+  const auth = read('integrations/nextcrm-bridge-overlay/lib/auth.ts');
+  assert.match(auth,/defaultValue: "user"/);
+  assert.match(auth,/defaultValue: isDemo \? "ACTIVE" : "PENDING"/);
+  assert.match(auth,/if \(count > 1 && !isDemo\)/);
+  assert.doesNotMatch(auth,/role:\s*["']admin["']\s*,\s*userStatus:\s*["']ACTIVE["']/);
+  assert.match(auth,/newUserNotify\(dbUser\)/);
+});
