@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     const result=await prismadb.$transaction(async tx=>{
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       const existing=await tx.crm_Accounts.findFirst({
-        where:{external_ref:erpClientId,deletedAt:null,...accountReadScopeWhere(actor)},
+        where:{external_ref:erpClientId,...accountReadScopeWhere(actor)},
         select:{id:true},
       });
       if(existing)return {accountId:existing.id,created:false};
