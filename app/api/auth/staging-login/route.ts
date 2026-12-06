@@ -13,12 +13,13 @@ const jsonHeaders={'Cache-Control':'no-store, private','X-Content-Type-Options':
 const loginInput=z.object({passphrase:z.string().min(24).max(160)}).strict();
 const personalInput=z.object({login:z.string().trim().min(3).max(80),passphrase:z.string().min(32).max(160)}).strict();
 // HML-only named shared authentication; must never impersonate another actor.
-const namedHmlInput=z.object({login:z.literal('rafael'),passphrase:z.string().min(24).max(160)}).strict();
+const namedHmlInput=z.object({login:z.enum(['rafael','abrahim']),passphrase:z.string().min(24).max(160)}).strict();
 const namedHmlMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&
   process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28'&&
   process.env.CISNE_HML_NAMED_LOGIN==='rafael'&&
   process.env.CISNE_STAGING_AUTH_MODE!=='individual';
 const personalMode=()=>process.env.CISNE_STAGING_AUTH_MODE==='individual';
+const namedHmlOwnerAReady=()=>namedHmlMode()&&/^[a-f0-9]{64}$/.test(process.env.CISNE_HML_OWNER_A_LOGIN_HASH||'');
 function publicOrigin(){return process.env.CISNE_STAGING_PUBLIC_ORIGIN;}
 function environmentAllowed(){return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'||(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28');}
 function validOrigin(){return publicOrigin()===(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'?'https://cisne-erp-hml-homologation.up.railway.app':'https://cisne-web-staging-staging.up.railway.app');}
@@ -43,7 +44,7 @@ export async function GET(request:Request){
   if(!environmentAllowed())
     return json({error:'Not found'},404);
   const ready=configured();
-  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':namedHmlMode()?'named_shared':'shared',configured:ready});
+  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':namedHmlMode()?'named_shared':'shared',configured:ready,ownerALoginEnabled:namedHmlOwnerAReady()});
 }
 export async function POST(request:Request){
   if(!environmentAllowed())
@@ -71,8 +72,12 @@ export async function POST(request:Request){
   }
   const input=namedHmlMode()?namedHmlInput.safeParse(parsed):loginInput.safeParse(parsed);
   if(!input.success)return json({error:'Credencial inválida.'},400);
+  const namedOwner=namedHmlMode()?input.data.login:null;
+  if(namedOwner==='abrahim'&&!namedHmlOwnerAReady())return json({error:'Credencial não autorizada.'},401);
+  const chosenHash=namedOwner==='abrahim'?process.env.CISNE_HML_OWNER_A_LOGIN_HASH:process.env.CISNE_STAGING_LOGIN_HASH;
+  if(!chosenHash||!/^[a-f0-9]{64}$/.test(chosenHash))return json({error:'Credencial não autorizada.'},401);
   const submitted=createHash('sha256').update(input.data.passphrase,'utf8').digest();
-  const expected=Buffer.from(process.env.CISNE_STAGING_LOGIN_HASH!,'hex');
+  const expected=Buffer.from(chosenHash,'hex');
   if(submitted.length!==expected.length||!timingSafeEqual(submitted,expected)){
     // Homologation-only diagnostic: NEVER log supplied credentials, hashes or actor IDs.
     if(namedHmlMode())console.warn('CISNE_HML_OWNER_LOGIN_REJECTED:credential_digest_mismatch');
@@ -87,9 +92,9 @@ export async function POST(request:Request){
         JOIN enterprise_tenant_memberships m ON m.actor_id=d.identity_actor_id
           AND m.status='active' AND m.role='owner'
         JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active'
-        WHERE d.owner_key='rafael' AND d.identity_state='verified'
+        WHERE d.owner_key=? AND d.identity_state='verified'
           AND d.identity_actor_id IS NOT NULL LIMIT 1
-      `).bind().first();
+      `).bind(namedOwner).first();
       if(!owner){
         // Inspect only authorization state in internal Railway logs, never IDs or PII.
         const record=await database().prepare(`
@@ -99,8 +104,8 @@ export async function POST(request:Request){
               JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active'
               WHERE m.actor_id=d.identity_actor_id
                 AND m.status='active' AND m.role='owner') AS active_owner
-          FROM cisne_erp_owner_declarations d WHERE d.owner_key='rafael'
-        `).bind().first();
+          FROM cisne_erp_owner_declarations d WHERE d.owner_key=?
+        `).bind(namedOwner).first();
         const reason=!record?'owner_declaration_absent':
           record.state!=='verified'?'owner_declaration_unlinked':
           record.active_owner!==true?'owner_membership_inactive':'owner_authorization_unknown';
