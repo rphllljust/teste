@@ -1,0 +1,41 @@
+name: CISNE production NextCRM read-only smoke
+on:
+  pull_request:
+    branches: [feat/cisne-superlote-operacional-0025]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-production-smoke:
+    name: Read-only ERP + NextCRM production endpoints
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'release/cisne-nextcrm-production-20261206'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check exact public endpoints without business writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_200() {
+            label="$1"; url="$2"
+            code="$(curl --silent --show-error --location --max-redirs 4 --connect-timeout 10 --max-time 30 --retry 2 --output /dev/null --write-out '%{http_code}' "$url")"
+            echo "$label HTTP $code"
+            test "$code" = "200"
+          }
+          check_200 "ERP ready" "https://teste-production-c4f9f56e.up.railway.app/api/health/ready"
+          check_200 "NextCRM public gateway" "https://nextcrm-gateway-production.up.railway.app/__gateway_health"
+          check_200 "NextCRM sign-in" "https://nextcrm-gateway-production.up.railway.app/en/sign-in"
+          check_200 "NextCRM signed-bridge gateway" "https://nextcrm-bridge-gateway-production.up.railway.app/__bridge_health"
+          check_200 "NextCRM MinIO" "https://nextcrm-minio-production.up.railway.app/minio/health/live"
+          status="$(curl -sS --connect-timeout 10 --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' 'https://nextcrm-gateway-production.up.railway.app/api/internal/erp-document-authorization')"
+          echo "Public auth gateway protects internal path: HTTP $status"
+          test "$status" = "404"
+          status="$(curl -sS --connect-timeout 10 --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' 'https://nextcrm-bridge-gateway-production.up.railway.app/api/internal/erp-document-authorization')"
+          echo "Private bridge without signed headers denied: HTTP $status"
+          test "$status" = "404"
+          status="$(curl -sS --connect-timeout 10 --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'X-Cisne-Bridge-Timestamp: 0000000000000' -H 'X-Cisne-Bridge-Nonce: 00000000000000000000000000000000' -H 'X-Cisne-Bridge-Signature: v1=0000000000000000000000000000000000000000000000000000000000000000' --data '{}' 'https://nextcrm-bridge-gateway-production.up.railway.app/api/internal/erp-document-authorization')"
+          echo "Bridge rejects forged HMAC: HTTP $status"
+          test "$status" = "401"
+          echo "PASS: read-only production ingress and authentication negative checks"
