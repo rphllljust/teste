@@ -17,9 +17,11 @@ export function getNextcrmBridgeConfig(): NextcrmBridgeConfig {
     ? NEXTCRM_PRODUCTION_BRIDGE_ORIGIN
     : environment === 'staging'
       ? NEXTCRM_STAGING_PRIVATE_ORIGIN
-      : process.env.NODE_ENV === 'test' ? process.env.CISNE_NEXTCRM_BASE_URL : undefined;
+      : process.env.NODE_ENV === 'test'
+        ? (process.env.CISNE_NEXTCRM_BASE_URL || 'http://127.0.0.1:5555') : undefined;
   const configured = process.env.CISNE_NEXTCRM_BASE_URL ??
-    (environment === 'staging' ? NEXTCRM_STAGING_PRIVATE_ORIGIN : '');
+    (environment === 'staging' ? NEXTCRM_STAGING_PRIVATE_ORIGIN :
+      !environment && process.env.NODE_ENV === 'test' ? 'http://127.0.0.1:5555' : '');
   const instanceKey = getNextcrmInstanceKey();
   const secret = process.env.CISNE_NEXTCRM_BRIDGE_SECRET ?? '';
   if (!expected || !configured || configured !== expected ||
