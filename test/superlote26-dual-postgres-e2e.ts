@@ -13,7 +13,7 @@ const url=new URL(process.env.DATABASE_URL??'http://invalid');
 if(process.env.NODE_ENV!=='test' ||
    !['127.0.0.1','localhost'].includes(url.hostname) ||
    url.pathname!=='/cisne_test' ||
-   process.env.CISNE_NEXTCRM_BASE_URL!=='http://127.0.0.1:13100' ||
+   process.env.CISNE_NEXTCRM_BASE_URL!=='http://127.0.0.1:13181' ||
    process.env.CISNE_NEXTCRM_INSTANCE_KEY!=='ci-runtime-2026' ||
    !/^[a-f0-9]{64,128}$/.test(process.env.CISNE_NEXTCRM_BRIDGE_SECRET??''))
   throw Error('S26 isolation gate: disposable CISNE+NextCRM databases only');
