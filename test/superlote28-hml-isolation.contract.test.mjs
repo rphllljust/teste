@@ -23,7 +23,7 @@ test('S28 HML refuses untrusted identity headers and retains actual HMAC session
 });
 
 test('S28 HML uses dedicated private CRM host and allows worker only on owned ERP database',()=>{
- assert.match(bridge,/NEXTCRM_HML28_PRIVATE_ORIGIN = 'http:\/\/nextcrm-web-hml\.railway\.internal:3000'/);
+ assert.match(bridge,/NEXTCRM_HML28_PRIVATE_ORIGIN = 'http:\/\/nextcrm-gateway-hml\.railway\.internal:8080'/);
  assert.match(sync,/url\.hostname==='cisne-postgres-hml\.railway\.internal'/);
  assert.match(sync,/CISNE_HML_RELEASE_CHANNEL==='superlote28'/);
  assert.match(sync,/CISNE_NEXTCRM_SYNC_WORKER==='enabled'/);
