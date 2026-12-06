@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
       - name: Verify gitlink pin and install opt-in bridge overlay
         run: |
           set -euo pipefail
@@ -68,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for var in CI_DB_PASSWORD CI_MINIO_PASSWORD CI_AUTH_SECRET CI_EMAIL_KEY CI_EVENT_KEY CI_SIGNING_KEY CI_BRIDGE_SECRET; do
+          for var in CI_DB_PASSWORD CI_ERP_DB_PASSWORD CI_MINIO_PASSWORD CI_AUTH_SECRET CI_EMAIL_KEY CI_EVENT_KEY CI_SIGNING_KEY CI_BRIDGE_SECRET; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
             printf '%s=%s\n' "$var" "$value" >> "$GITHUB_ENV"
@@ -88,8 +91,15 @@ jobs:
             -e MINIO_ROOT_USER=ci-nextcrm -e MINIO_ROOT_PASSWORD="$CI_MINIO_PASSWORD" \
             pgsty/minio:RELEASE.2026-08-04T00-00-00Z \
             server /data --console-address :9001
+          docker run -d --rm --name nextcrm-runtime-erp-db \
+            --network nextcrm-bridge-runtime-ci --network-alias erp-postgres \
+            -p 127.0.0.1:15432:5432 \
+            -e POSTGRES_USER=cisne_ci -e POSTGRES_DB=cisne_test \
+            -e POSTGRES_PASSWORD="$CI_ERP_DB_PASSWORD" \
+            postgres:18-alpine
           for i in $(seq 1 90); do
             if docker exec nextcrm-runtime-db pg_isready -U nextcrm -d nextcrm >/dev/null 2>&1 &&
+               docker exec nextcrm-runtime-erp-db pg_isready -U cisne_ci -d cisne_test >/dev/null 2>&1 &&
                docker exec nextcrm-runtime-minio curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
               exit 0
             fi
@@ -97,6 +107,32 @@ jobs:
           done
           echo 'CI-only NextCRM PostgreSQL/MinIO failed readiness' >&2
           exit 1
+      - name: Start pinned real Inngest server on disposable private network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name nextcrm-runtime-inngest \
+            --network nextcrm-bridge-runtime-ci --network-alias nextcrm-jobs.railway.internal \
+            -p 127.0.0.1:13288:8288 \
+            -e INNGEST_SIGNING_KEY="$CI_SIGNING_KEY" \
+            -e INNGEST_EVENT_KEY="$CI_EVENT_KEY" \
+            inngest/inngest:v1.53.0 inngest start \
+            --sdk-url http://nextcrm-web.railway.internal:3000/api/inngest \
+            --poll-interval 10 --sqlite-dir /var/lib/inngest
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 2 http://127.0.0.1:13288/ >/dev/null 2>&1; then
+              ready=1; break
+            fi
+            if ! docker ps --format '{{.Names}}' | grep -qx nextcrm-runtime-inngest; then
+              echo 'Disposable Inngest exited before function registration' >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$ready" -eq 1 || { echo 'Inngest not ready' >&2; exit 1; }
+          echo 'Real pinned Inngest server reachable on isolated Docker network.'
+
       - name: Boot custom NextCRM image with signed private endpoint (throwaway DB only)
         shell: bash
         run: |
@@ -115,8 +151,12 @@ jobs:
             -e BETTER_AUTH_URL=http://localhost:13100 \
             -e NEXT_PUBLIC_APP_URL=http://localhost:13100 \
             -e TEST_USER_EMAIL=ci-admin@example.invalid -e SEED_DEMO_DATA=0 \
+            -e INNGEST_ID=nextcrm-ci-runtime -e INNGEST_APP_NAME=NextCRM-CI \
+            -e INNGEST_SERVE_ORIGIN=http://nextcrm-web.railway.internal:3000 \
+            -e INNGEST_SERVE_PATH=/api/inngest \
             -e INNGEST_EVENT_KEY="$CI_EVENT_KEY" -e INNGEST_SIGNING_KEY="$CI_SIGNING_KEY" \
-            -e INNGEST_DEV=1 \
+            -e INNGEST_DEV=0 \
+            -e INNGEST_BASE_URL=http://nextcrm-jobs.railway.internal:8288 \
             -e CISNE_NEXTCRM_BRIDGE_SECRET="$CI_BRIDGE_SECRET" \
             -e CISNE_NEXTCRM_INSTANCE_KEY=ci-runtime-2026 \
             nextcrm-bridge-ci:verify
@@ -152,6 +192,26 @@ jobs:
             sleep 1
           done
           test "$ready" -eq 1
+      - name: Build and start private signed Caddy bridge gateway on CI-only network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t nextcrm-private-bridge-ci:verify integrations/nextcrm-production-bridge-gateway
+          docker run -d --rm --name nextcrm-runtime-private-bridge \
+            --network nextcrm-bridge-runtime-ci \
+            -p 127.0.0.1:13181:8080 \
+            nextcrm-private-bridge-ci:verify
+          ready=0
+          for i in $(seq 1 30); do
+            if [ "$(curl -fsS --max-time 3 http://127.0.0.1:13181/__bridge_health || true)" = ready ]; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" -eq 1
+          status="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' -X POST \
+            -H 'content-type: application/json' -d '{}' \
+            http://127.0.0.1:13181/api/internal/erp-account-lookup)"
+          test "$status" = 404 || { echo 'Unsigned Caddy bridge request was not denied' >&2; exit 1; }
+
       - name: Prove real NextCRM signed private API works internally and is blocked publicly
         shell: bash
         run: |
@@ -261,6 +321,91 @@ jobs:
           console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, duplicate retry, tenant/authorization denies.');
           JS
 
+      - name: Real ERP handler plus NextCRM HMAC gateway with two disposable PostgreSQL databases
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          export NODE_ENV=test
+          export DATABASE_URL="postgresql://cisne_ci:$CI_ERP_DB_PASSWORD@127.0.0.1:15432/cisne_test"
+          export CISNE_NEXTCRM_BRIDGE_SECRET="$CI_BRIDGE_SECRET"
+          export CISNE_NEXTCRM_INSTANCE_KEY="ci-runtime-2026"
+          export CISNE_NEXTCRM_BASE_URL="http://127.0.0.1:13181"
+          # Hard gate: the only migrations and writes target throwaway CI databases.
+          node -e 'const u=new URL(process.env.DATABASE_URL); if(u.hostname!=="127.0.0.1"||u.pathname!=="/cisne_test")process.exit(1)'
+          pnpm db:migrate
+          node --import tsx --test test/superlote26-dual-postgres-e2e.ts
+
+      - name: Real Inngest function execution correlated with event and persisted no-op
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { randomUUID } from 'node:crypto';
+          import { spawnSync } from 'node:child_process';
+
+          const base='http://127.0.0.1:13288';
+          const dbCommand=(sql)=>{
+            const r=spawnSync('docker',['exec',
+              '-e','PGPASSWORD='+process.env.CI_DB_PASSWORD,
+              'nextcrm-runtime-db','psql','-X','-qAt','-v','ON_ERROR_STOP=1',
+              '-U','nextcrm','-d','nextcrm','-c',sql],{encoding:'utf8',timeout:10000});
+            if(r.status!==0)throw Error('Disposable PostgreSQL read failed');
+            return r.stdout.trim();
+          };
+          const missingId=randomUUID();
+          const before=dbCommand('SELECT count(*) FROM "crm_Embeddings_Accounts"');
+          const accountBefore=dbCommand('SELECT count(*) FROM "crm_Accounts"');
+          const body={name:'crm/account.saved',data:{record_id:missingId}};
+          const res=await fetch(base+'/e/'+process.env.CI_EVENT_KEY,{
+            method:'POST',headers:{'content-type':'application/json'},
+            body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+          assert.equal(res.status,200,'Inngest Event API must accept isolated event');
+          const receipt=await res.json();
+          assert.equal(receipt.ids?.length,1);
+          const eventId=receipt.ids[0];
+          assert.match(eventId,/^[A-Za-z0-9_-]{20,36}$/);
+
+          const events=()=>{
+            const r=spawnSync('docker',['logs','--tail','300',
+              'nextcrm-runtime-inngest'],{encoding:'utf8',timeout:10000});
+            if(r.status!==0)throw Error('Inngest logs unavailable');
+            return (r.stdout+'\n'+r.stderr).split(/\r?\n/).flatMap(line=>{
+              try {const parsed=JSON.parse(line);return parsed&&typeof parsed==='object'?[parsed]:[];}
+              catch{return [];}
+            });
+          };
+
+          for(let attempt=0;attempt<60;attempt++){
+            const trace=events();
+            const started=trace.find(x=>x.msg==='initializing fn' &&
+              x.event_id===eventId && x.function==='Embed Account');
+            if(started){
+              const epoch=Date.parse(started.time);
+              const completion=trace.find(x=>x.msg==='received event' &&
+                x.event==='inngest/function.finished' &&
+                Number.isFinite(epoch) && Date.parse(x.time)>=epoch &&
+                Date.parse(x.time)-epoch<=10000);
+              const conflicting=trace.find(x=>x.msg==='initializing fn' &&
+                x.event_id!==eventId && Number.isFinite(epoch) &&
+                Date.parse(x.time)>=epoch &&
+                (!completion || Date.parse(x.time)<=Date.parse(completion.time)));
+              if(completion && !conflicting){
+                assert.equal(dbCommand('SELECT count(*) FROM "crm_Embeddings_Accounts"'),before,
+                  'Missing account must not create embeddings');
+                assert.equal(dbCommand('SELECT count(*) FROM "crm_Accounts"'),accountBefore,
+                  'Missing account must not create client records');
+                assert.equal(dbCommand(`SELECT count(*) FROM "crm_Accounts" WHERE id='${missingId}'`),'0');
+                console.log('PASS S26 real self-hosted Inngest: exact event initialized Embed Account, function.finished observed within 10s, verified zero unexpected PostgreSQL writes.');
+                process.exit(0);
+              }
+            }
+            await new Promise(resolve=>setTimeout(resolve,1000));
+          }
+          throw Error('S26 Inngest function did not initialize and finish for the exact isolated event.');
+          JS
+
       - name: Assert NextCRM auth and Inngest imports do not require an AI key
         shell: bash
         run: |
@@ -276,11 +421,25 @@ jobs:
           fi
           echo 'PASS: NextCRM startup and handler imports work without OPENAI_API_KEY.'
 
+      - name: Print sanitized Inngest registration and execution diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "S26 DIAGNOSTIC: Inngest registration/scheduling/error lines (synthetic env only):"
+          docker logs --tail 220 nextcrm-runtime-inngest 2>&1 | \
+            grep -iE 'sync|register|error|fail|warn|function|event|execut|run|reject' | \
+            sed -E 's/[A-Fa-f0-9]{64}/[REDACTED]/g' | tail -75 || true
+          echo "S26 DIAGNOSTIC: NextCRM Inngest runtime errors (no request bodies):"
+          docker logs --tail 150 nextcrm-runtime-app 2>&1 | \
+            grep -iE 'inngest|register|error|fail|warn' | \
+            sed -E 's/[A-Fa-f0-9]{64}/[REDACTED]/g' | tail -40 || true
+
       - name: Destroy disposable application, databases, gateway and Docker network
         if: always()
         shell: bash
         run: |
-          docker rm -f nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-minio nextcrm-runtime-db >/dev/null 2>&1 || true
+          docker rm -f nextcrm-runtime-private-bridge nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-inngest nextcrm-runtime-minio nextcrm-runtime-erp-db nextcrm-runtime-db >/dev/null 2>&1 || true
           docker network rm nextcrm-bridge-runtime-ci >/dev/null 2>&1 || true
       - name: No push, staging mutation or persistent resources
         run: echo 'CI images and PostgreSQL/MinIO exist only during this GitHub runner job; no Railway or GHCR pushes.'

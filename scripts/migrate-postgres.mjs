@@ -70,6 +70,7 @@ const migrations = [
   { id: '0053_superlote18_domain_events', file: '../drizzle-pg/0053_superlote18_domain_events.sql' },
   { id: '0054_crm_visit_interaction', file: '../drizzle-pg/0054_crm_visit_interaction.sql' },
   { id: '0055_enterprise_money_bigint', file: '../drizzle-pg/0055_enterprise_money_bigint.sql' },
+  { id: '0056_nextcrm_profile_reconciliation', file: '../drizzle-pg/0056_nextcrm_profile_reconciliation.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
