@@ -108,7 +108,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
           throw new NextcrmAccountLookupUnavailable();
         }
         const raw = await response.text();
-        if (Buffer.byteLength(raw, 'utf8') > 2048 ||
+        if (Buffer.byteLength(raw, 'utf8') > 16 * 1024 ||
             !verifyBridgeResponseForPath(
               config.secret, raw, response.status, proof,
               response.headers.get('x-cisne-bridge-response-signature') ?? '',
