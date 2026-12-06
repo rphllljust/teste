@@ -152,6 +152,8 @@ jobs:
             -e NEXT_PUBLIC_APP_URL=http://localhost:13100 \
             -e TEST_USER_EMAIL=ci-admin@example.invalid -e SEED_DEMO_DATA=0 \
             -e INNGEST_ID=nextcrm-ci-runtime -e INNGEST_APP_NAME=NextCRM-CI \
+            -e INNGEST_SERVE_ORIGIN=http://nextcrm-web.railway.internal:3000 \
+            -e INNGEST_SERVE_PATH=/api/inngest \
             -e INNGEST_EVENT_KEY="$CI_EVENT_KEY" -e INNGEST_SIGNING_KEY="$CI_SIGNING_KEY" \
             -e INNGEST_DEV=0 \
             -e INNGEST_BASE_URL=http://nextcrm-jobs.railway.internal:8288 \
