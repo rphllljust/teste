@@ -23,6 +23,12 @@ export function nextcrmSyncRuntimeAllowed():boolean {
   if(process.env.RAILWAY_ENVIRONMENT_NAME==='production')
    return process.env.CISNE_NEXTCRM_SYNC_WORKER==='enabled' &&
      (url.protocol==='postgresql:'||url.protocol==='postgres:');
+  if(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'){
+   return process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28' &&
+      process.env.CISNE_NEXTCRM_SYNC_WORKER==='enabled' &&
+      (url.protocol==='postgresql:'||url.protocol==='postgres:') &&
+      url.hostname==='cisne-postgres-hml.railway.internal';
+  }
   return process.env.NODE_ENV==='test' &&
     (url.hostname==='127.0.0.1'||url.hostname==='localhost') &&
     url.pathname==='/cisne_test';
