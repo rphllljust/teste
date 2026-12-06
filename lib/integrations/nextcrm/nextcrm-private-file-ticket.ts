@@ -78,6 +78,8 @@ export async function requestNextcrmFileTicket(
       tenantKey: input.tenantKey,
       requestId: randomUUID(),
       purpose: 'file',
+      expectedVersion: input.expectedVersion,
+      expectedSha256: input.expectedSha256,
     });
     const proof = signBridgeRequest(config.secret, body);
     const response = await (config.fetchImpl ?? fetch)(
