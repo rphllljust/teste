@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
       - name: Verify gitlink pin and install opt-in bridge overlay
         run: |
           set -euo pipefail
@@ -68,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for var in CI_DB_PASSWORD CI_MINIO_PASSWORD CI_AUTH_SECRET CI_EMAIL_KEY CI_EVENT_KEY CI_SIGNING_KEY CI_BRIDGE_SECRET; do
+          for var in CI_DB_PASSWORD CI_ERP_DB_PASSWORD CI_MINIO_PASSWORD CI_AUTH_SECRET CI_EMAIL_KEY CI_EVENT_KEY CI_SIGNING_KEY CI_BRIDGE_SECRET; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
             printf '%s=%s\n' "$var" "$value" >> "$GITHUB_ENV"
@@ -88,8 +91,15 @@ jobs:
             -e MINIO_ROOT_USER=ci-nextcrm -e MINIO_ROOT_PASSWORD="$CI_MINIO_PASSWORD" \
             pgsty/minio:RELEASE.2026-08-04T00-00-00Z \
             server /data --console-address :9001
+          docker run -d --rm --name nextcrm-runtime-erp-db \
+            --network nextcrm-bridge-runtime-ci --network-alias erp-postgres \
+            -p 127.0.0.1:15432:5432 \
+            -e POSTGRES_USER=cisne_ci -e POSTGRES_DB=cisne_test \
+            -e POSTGRES_PASSWORD="$CI_ERP_DB_PASSWORD" \
+            postgres:18-alpine
           for i in $(seq 1 90); do
             if docker exec nextcrm-runtime-db pg_isready -U nextcrm -d nextcrm >/dev/null 2>&1 &&
+               docker exec nextcrm-runtime-erp-db pg_isready -U cisne_ci -d cisne_test >/dev/null 2>&1 &&
                docker exec nextcrm-runtime-minio curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
               exit 0
             fi
@@ -288,6 +298,21 @@ jobs:
           console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, duplicate retry, tenant/authorization denies.');
           JS
 
+      - name: Real ERP handler plus NextCRM HMAC gateway with two disposable PostgreSQL databases
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          export NODE_ENV=test
+          export DATABASE_URL="postgresql://cisne_ci:$CI_ERP_DB_PASSWORD@127.0.0.1:15432/cisne_test"
+          export CISNE_NEXTCRM_BRIDGE_SECRET="$CI_BRIDGE_SECRET"
+          export CISNE_NEXTCRM_INSTANCE_KEY="ci-runtime-2026"
+          export CISNE_NEXTCRM_BASE_URL="http://127.0.0.1:13100"
+          # Hard gate: the only migrations and writes target throwaway CI databases.
+          node -e 'const u=new URL(process.env.DATABASE_URL); if(u.hostname!=="127.0.0.1"||u.pathname!=="/cisne_test")process.exit(1)'
+          pnpm db:migrate
+          node --import tsx --test test/superlote26-dual-postgres-e2e.ts
+
       - name: Real Inngest event execution and persistent run result (disposable only)
         shell: bash
         run: |
@@ -355,7 +380,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          docker rm -f nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-inngest nextcrm-runtime-minio nextcrm-runtime-db >/dev/null 2>&1 || true
+          docker rm -f nextcrm-runtime-gateway nextcrm-runtime-app nextcrm-runtime-inngest nextcrm-runtime-minio nextcrm-runtime-erp-db nextcrm-runtime-db >/dev/null 2>&1 || true
           docker network rm nextcrm-bridge-runtime-ci >/dev/null 2>&1 || true
       - name: No push, staging mutation or persistent resources
         run: echo 'CI images and PostgreSQL/MinIO exist only during this GitHub runner job; no Railway or GHCR pushes.'
