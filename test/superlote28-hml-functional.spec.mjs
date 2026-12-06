@@ -127,14 +127,26 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  mark('UI-10','PASS',{viewport:'1440x900'});
  mark('UI-11','PASS',{viewports:['1024x768','768x1024']});
  let last='NO_EVENT',attempts=-1;
- await expect.poll(async()=>{
+ let lastErrorCode='NOT_REPORTED';
+ const expires=Date.now()+11*60*1000;
+ let fullyMapped=false;
+ while(Date.now()<expires){
   const r=await ctx.request.get(base+'/api/clients/'+clientId+'/nextcrm');
-  if(r.status()!==200)return 'HTTP_'+r.status();
+  expect(r.status(),'HML NextCRM status endpoint unavailable').toBe(200);
   const d=await r.json();
   last=d.sync?.status||'NO_EVENT';
   attempts=d.sync?.attempts??-1;
-  return last==='completed'&&d.mapped===true?'COMPLETED_MAPPED':last;
- },{timeout:11*60*1000,intervals:[10000,20000,30000]}).toBe('COMPLETED_MAPPED');
+  lastErrorCode=d.sync?.lastErrorCode||'NOT_REPORTED';
+  if(last==='completed'&&d.mapped===true){fullyMapped=true;break;}
+  // A permanently blocked outbox is an authorization/configuration failure,
+  // not a slow polling condition. Preserve the FAIL with an actionable code.
+  if(last==='blocked'||last==='dead'){
+   mark('SYNC-03','BLOCKED',{status:last,reason:lastErrorCode,attempts,mapped:d.mapped===true});
+   throw new Error('CISNE_S28_NEXTCRM_SYNC_'+last.toUpperCase()+':'+lastErrorCode);
+  }
+  await new Promise(resolve=>setTimeout(resolve,10000));
+ }
+ expect(fullyMapped,'BLOCKED: HML NextCRM outbox did not complete and map the client').toBe(true);
  expect(attempts).toBeGreaterThanOrEqual(1);
  mark('SYNC-03','PASS',{clientId,status:last,attempts,mapped:true});
  const logout=await ctx.request.delete(base+'/api/auth/staging-login',{headers:{Origin:base}});
