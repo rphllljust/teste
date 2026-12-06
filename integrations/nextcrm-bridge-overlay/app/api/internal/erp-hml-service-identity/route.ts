@@ -57,7 +57,7 @@ export async function POST(req:NextRequest){
       "X-Cisne-Bridge-Response-Signature":signBridgeResponseForPath(
         secret,txt,status,proof,NEXTCRM_HML_SERVICE_IDENTITY_PATH)}});
   };
-  let parsed;
+  let parsed: ReturnType<typeof schema.safeParse>;
   try{parsed=schema.safeParse(JSON.parse(raw));}
   catch{return reply(400,{authorized:false});}
   if(!parsed.success||parsed.data.tenantKey!==instanceKey)
