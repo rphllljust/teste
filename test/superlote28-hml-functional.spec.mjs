@@ -1,0 +1,132 @@
+import { test, expect } from 'playwright/test';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+const base='https://cisne-erp-hml-homologation.up.railway.app';
+const expected=process.env.CISNE_S28_EXPECTED_SHA||'';
+const dir=process.env.CISNE_S28_EVIDENCE_DIR||'./evidence';
+const proof=[];
+const mark=(id,result,observed)=>proof.push({id,result,observed,sha:expected,environment:'homologation',utc:new Date().toISOString()});
+test.use({trace:'off',video:'off',screenshot:'off'});
+test.afterAll(async()=>{await mkdir(dir,{recursive:true});await writeFile(join(dir,'evidence.json'),JSON.stringify(proof,null,2));});
+async function login(context,who){
+ const r=await context.request.get(base+'/api/auth/staging-login');
+ expect(r.status()).toBe(200);
+ const state=await r.json();
+ expect(state.configured,'BLOCKED: real HML authentication is not configured').toBe(true);
+ const prefix=who==='A'?'CISNE_HML_OWNER_A':'CISNE_HML_OWNER_B';
+ const pass=process.env[prefix+'_PASSPHRASE']||process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
+ const name=process.env[prefix+'_LOGIN']||'';
+ const individual=state.authMode==='individual';
+ expect(pass.length,'BLOCKED: authorized HML passphrase absent in GitHub secrets').toBeGreaterThanOrEqual(individual?32:24);
+ if(individual)expect(name.length,'BLOCKED: individual login secret missing').toBeGreaterThanOrEqual(3);
+ const signin=await context.request.post(base+'/api/auth/staging-login',{
+  headers:{Origin:base,'Content-Type':'application/json'},
+  data:individual?{login:name,passphrase:pass}:{passphrase:pass}
+ });
+ expect(signin.status(),'Real HML authentication failure').toBe(200);
+ expect((await signin.json()).authenticated).toBe(true);
+ const session=await context.request.get(base+'/api/auth/staging-login');
+ expect((await session.json()).authenticated).toBe(true);
+ return state.authMode;
+}
+test('REL-04 | runtime SHA equals approved commit',async({request})=>{
+ test.setTimeout(10*60*1000);
+ await expect.poll(async()=>{
+  const res=await request.get(base+'/api/health/ready',{timeout:20000});
+  if(res.status()!==200)return 'HTTP_'+res.status();
+  const state=await res.json();
+  return state.ready?state.deploymentSha||'SHA_NOT_EXPOSED':'NOT_READY';
+ },{timeout:9*60*1000,intervals:[5000,10000,20000]}).toBe(expected);
+ mark('REL-04','PASS',{actualSha:expected,readiness:true});
+});
+test('Public HML | deny anonymous and forged API access',async({browser})=>{
+ await mkdir(dir,{recursive:true});
+ const ctx=await browser.newContext({viewport:{width:1440,height:900}});
+ await ctx.tracing.start({screenshots:true,snapshots:false,sources:false});
+ const page=await ctx.newPage();
+ const open=await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:30000});
+ expect(open?.status()).toBe(200);
+ await page.screenshot({path:join(dir,'public-shell.png')});
+ const r=await ctx.request.get(base+'/api/clients');
+ expect([401,403]).toContain(r.status());
+ const forged=await ctx.request.post(base+'/api/clients',{
+  headers:{Origin:'https://untrusted.example','Content-Type':'application/json','oai-authenticated-user-id':'forged'},
+  data:{id:randomUUID(),data:{legalName:'DENY',tradeName:null,document:null,email:null,phone:null}}
+ });
+ expect([401,403]).toContain(forged.status());
+ mark('UI-09','PASS',{anonymous:r.status(),forged:forged.status()});
+ await ctx.tracing.stop({path:join(dir,'public-shell-trace.zip')});
+ await ctx.close();
+});
+test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logout',async({browser})=>{
+ test.setTimeout(16*60*1000);
+ await mkdir(dir,{recursive:true});
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:'pt-BR'});
+ const page=await ctx.newPage();
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.name));
+ const authMode=await login(ctx,'A');
+ mark('UI-01','PASS',{authMode});
+ const clientId=randomUUID();
+ const legalName='CISNE S28 SYNTHETIC '+clientId.slice(0,8);
+ const data={legalName,tradeName:null,document:null,email:null,phone:null};
+ const create=await ctx.request.post(base+'/api/clients',{headers:{Origin:base},data:{id:clientId,data}});
+ expect(create.status()).toBe(201);
+ expect((await create.json()).resource.id).toBe(clientId);
+ mark('SYNC-01','PASS',{clientId,source:'real ERP HTTP handler'});
+ const retry=await ctx.request.post(base+'/api/clients',{headers:{Origin:base},data:{id:clientId,data}});
+ expect(retry.status()).toBe(201);
+ const get=await ctx.request.get(base+'/api/clients/'+clientId);
+ expect(get.status()).toBe(200);
+ const record=(await get.json()).projection;
+ expect(record.legalName).toBe(legalName);
+ const newName=legalName+' UPDATED';
+ const update=await ctx.request.post(base+'/api/clients/'+clientId+'/commands',{
+  headers:{Origin:base},data:{key:randomUUID(),command:'revise',version:record.state.rowVersion,data:{...data,legalName:newName}}
+ });
+ expect(update.status()).toBe(200);
+ const refreshed=await ctx.request.get(base+'/api/clients/'+clientId);
+ expect((await refreshed.json()).projection.legalName).toBe(newName);
+ mark('UI-04','PASS',{clientId,created:201,updated:200});
+ const nav=await ctx.request.get(base+'/api/integrations/nextcrm/navigation');
+ expect(nav.status()).toBe(200);
+ const n=await nav.json();
+ expect(n.accessMode).toBe('erp_only');
+ for(const view of [{name:'desktop',width:1440,height:900},{name:'tablet-landscape',width:1024,height:768},{name:'tablet-portrait',width:768,height:1024}]){
+  await page.setViewportSize(view);
+  const opened=await page.goto(base+'/#'+encodeURIComponent('Clientes e propostas'),{waitUntil:'domcontentloaded',timeout:30000});
+  expect(opened?.status()).toBe(200);
+  expect(new URL(page.url()).origin).toBe(base);
+  await expect(page.locator('body')).toContainText(/Cliente|CRM|Vendas/i);
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(24);
+  await page.screenshot({path:join(dir,'masked-'+view.name+'.png'),mask:[page.locator('main'),page.locator('table'),page.locator('input')],animations:'disabled'});
+ }
+ expect(errors).toEqual([]);
+ mark('UI-02','PASS',{singleErpOrigin:true});
+ mark('UI-10','PASS',{viewport:'1440x900'});
+ mark('UI-11','PASS',{viewports:['1024x768','768x1024']});
+ const ctxB=await browser.newContext();
+ await login(ctxB,'B');
+ const cross=await ctxB.request.get(base+'/api/clients/'+clientId);
+ expect([403,404]).toContain(cross.status());
+ mark('UI-09','PASS',{crossOwnerResponse:cross.status()});
+ await ctxB.close();
+ let last='NO_EVENT',attempts=-1;
+ await expect.poll(async()=>{
+  const r=await ctx.request.get(base+'/api/clients/'+clientId+'/nextcrm');
+  if(r.status()!==200)return 'HTTP_'+r.status();
+  const d=await r.json();
+  last=d.sync?.status||'NO_EVENT';
+  attempts=d.sync?.attempts??-1;
+  return last==='completed'&&d.mapped===true?'COMPLETED_MAPPED':last;
+ },{timeout:11*60*1000,intervals:[10000,20000,30000]}).toBe('COMPLETED_MAPPED');
+ expect(attempts).toBeGreaterThanOrEqual(1);
+ mark('SYNC-03','PASS',{clientId,status:last,attempts,mapped:true});
+ const logout=await ctx.request.delete(base+'/api/auth/staging-login',{headers:{Origin:base}});
+ expect(logout.status()).toBe(200);
+ expect([401,403]).toContain((await ctx.request.get(base+'/api/clients')).status());
+ mark('UI-08','PASS',{logout:true});
+ await ctx.close();
+});

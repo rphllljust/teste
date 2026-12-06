@@ -1,0 +1,54 @@
+name: CISNE S28 - Railway HML real functional Playwright
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-s28-hml-functional.yml'
+      - 'test/superlote28-hml-functional.spec.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-hml:
+    name: Published Railway HML + signed E2E (fail closed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Install pinned Playwright Chromium on disposable CI
+        run: |
+          mkdir -p "$RUNNER_TEMP/s28-playwright"
+          npm install --prefix "$RUNNER_TEMP/s28-playwright" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s28-playwright/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote28-hml-functional.spec.mjs "$RUNNER_TEMP/s28-playwright/superlote28-hml-functional.spec.mjs"
+      - name: Real HML signed journeys with synthetic business data
+        env:
+          CISNE_S28_EXPECTED_SHA: ${{ github.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_S28_EVIDENCE_DIR: ${{ runner.temp }}/s28-playwright/evidence
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s28-playwright/playwright-report
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s28-playwright/junit.xml
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s28-playwright"
+          ./node_modules/.bin/playwright test superlote28-hml-functional.spec.mjs --workers=1 --reporter=line,html,junit
+      - name: Attach safe results; no cookies or authenticated traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s28-live-hml-playwright-evidence
+          path: |
+            ${{ runner.temp }}/s28-playwright/evidence/
+            ${{ runner.temp }}/s28-playwright/playwright-report/
+            ${{ runner.temp }}/s28-playwright/junit.xml
+          retention-days: 7
+          if-no-files-found: warn
