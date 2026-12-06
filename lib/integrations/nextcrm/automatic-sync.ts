@@ -205,14 +205,17 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
     if(!remote||remote.accountId!==created.accountId)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
     await bindAccount(db,v,config.instanceKey,remote.accountId);
    }
-   // ERP owns legal_name; the signed NextCRM update endpoint can apply only the
-   // precise legal name, never an arbitrary browser-supplied list of fields.
-   if(remote.profile?.name!==v.legal_name){
-    await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
-      config.instanceKey,remote.accountId,{name:v.legal_name});
-    remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
-    if(!remote||remote.profile?.name!==v.legal_name)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
-   }
+   // Every committed outbox event sends a signed, idempotent name assertion.
+   // A previous CRM update may have committed while Inngest acknowledgement
+   // failed. Retrying only when names differ would lose the async receipt.
+   // Reasserting the same ERP-owned name is safe, and the NextCRM event id
+   // deduplicates the associated Inngest receipt.
+   if(!remote)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
+   await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
+     config.instanceKey,remote.accountId,{name:v.legal_name});
+   remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
+   if(!remote||remote.profile?.name!==v.legal_name)
+     throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
    if(await mirrorAccount(db,v.owner_id,v.erp_client_id,config.instanceKey,v.subject_id,
         remote.accountId,remote,row.id))summary.mirrored++;
    await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
