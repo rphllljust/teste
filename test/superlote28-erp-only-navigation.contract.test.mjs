@@ -35,6 +35,6 @@ test('client CRM calls remain same-origin ERP session gated and private signed N
   assert.match(clients,/fetch\('\/api\/clients\/'\+encodeURIComponent\(id\)\+'\/nextcrm'/);
   assert.match(profile,/requestContext\(request\)/);
   assert.match(profile,/createNextcrmHttpAccountVerifier\(getNextcrmBridgeConfig\(\)\)/);
-  assert.match(accountWrite,/requestContext\(request,true\)/);
+  assert.match(accountWrite,/requestContext\(request,\s*true\)/);
   assert.doesNotMatch(clients,/document\.cookie|localStorage|sessionStorage/);
 });
