@@ -243,6 +243,43 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal(blocked.rows[0].status,'blocked');
     assert.equal(blocked.rows[0].last_error_code,'IDENTITY_MAPPING_REQUIRED');
     assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${unauthorizedClient}'`),'0');
+    // A real delivery outage after the NextCRM Prisma commit must leave an ERP
+    // event retryable. Recovery must not duplicate the CRM account. This uses
+    // Docker pause/unpause in disposable CI only, never any Railway service.
+    await db.query(`UPDATE clients SET legal_name=$1,row_version=row_version+1,updated_at=now()::text
+      WHERE id=$2 AND owner_id=$3`,['S27 recovered CI legal name',automatedId,actor]);
+    execFileSync('docker',['pause','nextcrm-runtime-inngest'],{timeout:10000});
+    try{
+      const failedDelivery=await processOutbox(db);
+      assert.ok(failedDelivery.retried>=1,
+        'signed CRM mutation without Inngest acceptance must remain retryable');
+    }finally{
+      execFileSync('docker',['unpause','nextcrm-runtime-inngest'],{timeout:10000});
+    }
+    const retryRow=await db.query(`
+      SELECT status,attempts,last_error_code FROM nextcrm_erp_sync_outbox
+      WHERE erp_client_id=$1 AND event_kind='client.changed' AND source_version=3`,
+      [automatedId]);
+    assert.equal(retryRow.rows.length,1);
+    assert.equal(retryRow.rows[0].status,'pending');
+    assert.equal(Number(retryRow.rows[0].attempts),1);
+    assert.equal(retryRow.rows[0].last_error_code,'NEXTCRM_UNAVAILABLE');
+
+    // Skip wall-clock backoff ONLY in the CI throwaway database. In production
+    // the scheduler must honor available_at; no retry loop is ever bypassed.
+    await db.query(`UPDATE nextcrm_erp_sync_outbox SET available_at=now()
+      WHERE erp_client_id=$1 AND source_version=3 AND status='pending'`,[automatedId]);
+    const recovered=await processOutbox(db);
+    assert.ok(recovered.completed>=1,'event replay must finish after real Inngest recovery');
+    const finalStatus=await db.query(`
+      SELECT status,attempts FROM nextcrm_erp_sync_outbox
+      WHERE erp_client_id=$1 AND source_version=3`,[automatedId]);
+    assert.equal(finalStatus.rows[0].status,'completed');
+    assert.equal(Number(finalStatus.rows[0].attempts),2);
+    assert.equal(cmd(`SELECT name FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
+      'S27 recovered CI legal name');
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),'1');
+    console.log('PASS S27 real Inngest transport outage -> retry with bounded backoff -> resumed signed CRM update without duplicate accounts.');
     console.log('PASS S27 transactional ERP outbox -> private HMAC CRM create/update -> mirrored inbound CRM edit; no duplicates, identity denial, ERP authority preserved.');
     console.log('PASS S26 dual-PostgreSQL + private bridge: signed client create/lookup/update, ERP CRM mirror, OS-to-CRM document metadata link, replay, ACL, two databases.');
   }finally{
