@@ -18,11 +18,12 @@ async function login(context,who){
  const pass=process.env[prefix+'_PASSPHRASE']||process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
  const name=process.env[prefix+'_LOGIN']||'';
  const individual=state.authMode==='individual';
+ const namedShared=state.authMode==='named_shared';
  expect(pass.length,'BLOCKED: authorized HML passphrase absent in GitHub secrets').toBeGreaterThanOrEqual(individual?32:24);
  if(individual)expect(name.length,'BLOCKED: individual login secret missing').toBeGreaterThanOrEqual(3);
  const signin=await context.request.post(base+'/api/auth/staging-login',{
   headers:{Origin:base,'Content-Type':'application/json'},
-  data:individual?{login:name,passphrase:pass}:{passphrase:pass}
+  data:individual?{login:name,passphrase:pass}:namedShared?{login:'rafael',passphrase:pass}:{passphrase:pass}
  });
  expect(signin.status(),'Real HML authentication failure').toBe(200);
  expect((await signin.json()).authenticated).toBe(true);
@@ -107,6 +108,7 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  mark('UI-02','PASS',{singleErpOrigin:true});
  mark('UI-10','PASS',{viewport:'1440x900'});
  mark('UI-11','PASS',{viewports:['1024x768','768x1024']});
+ expect(authMode,'BLOCKED: testing cross-tenant access requires two distinct individual HML identities, not a shared login').toBe('individual');
  const ctxB=await browser.newContext();
  await login(ctxB,'B');
  const cross=await ctxB.request.get(base+'/api/clients/'+clientId);
