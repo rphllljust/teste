@@ -52,7 +52,7 @@ export type NextcrmAccountEvidence = {
 
 export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
   const url = new URL(config.baseUrl);
-  const internal = url.protocol === 'http:' &&
+  const internal = process.env.RAILWAY_ENVIRONMENT_NAME !== 'production' && url.protocol === 'http:' &&
     url.hostname === 'nextcrm-web.railway.internal' && url.port === '3000';
   // Public bridge is an exact HTTPS host dedicated to signed service-to-service requests.
   // No arbitrary external destination is permitted (SSRF protection).
