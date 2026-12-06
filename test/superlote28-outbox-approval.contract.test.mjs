@@ -47,3 +47,19 @@ test('S28 dual PostgreSQL E2E exercises actual ERP client handlers before the ou
  assert.match(e2e,/client handler insertion and outbox trigger are atomic/);
  assert.match(e2e,/versioned ERP handler must generate its own outbox event/);
 });
+
+test('SL29 owner-scoped HML synchronization exposes outbox and signed CRM provenance',()=>{
+ const route=readFileSync(new URL('../app/api/clients/[id]/nextcrm/route.ts',import.meta.url),'utf8');
+ const hml=readFileSync(new URL('./superlote28-hml-functional.spec.mjs',import.meta.url),'utf8');
+ assert.match(route,/RAILWAY_ENVIRONMENT_NAME === 'homologation'/);
+ assert.match(route,/CISNE_HML_RELEASE_CHANNEL === 'superlote28'/);
+ assert.match(route,/erp_owner_id=\$2/);
+ assert.match(route,/event_kind AS "eventKind"/);
+ assert.match(route,/source_version AS "sourceVersion"/);
+ assert.match(route,/hmlEvidence \? 16 : 1/);
+ assert.match(route,/\.\.\.outboxEvidence/);
+ assert.match(route,/lookupAccountForClient\(subjectId, id, instanceKey\)/);
+ assert.match(hml,/mark\('SYNC-02','PASS'/);
+ assert.match(hml,/mark\('SYNC-04','PASS'/);
+ assert.match(hml,/mark\('UI-12','PASS'/);
+});

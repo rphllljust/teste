@@ -95,6 +95,16 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  mark('SYNC-01','PASS',{clientId,source:'real ERP HTTP handler'});
  const retry=await ctx.request.post(base+'/api/clients',{headers:{Origin:base},data:{id:clientId,data}});
  expect(retry.status()).toBe(201);
+
+ const initialOutbox=await ctx.request.get(base+'/api/clients/'+clientId+'/nextcrm');
+ expect(initialOutbox.status()).toBe(200);
+ const initialEvents=(await initialOutbox.json()).outboxEvents;
+ expect(Array.isArray(initialEvents),'HML signed outbox provenance must be present').toBe(true);
+ const registrationEvents=initialEvents.filter(e=>e.eventKind==='client.changed'&&e.sourceVersion===1);
+ expect(registrationEvents,'Exactly one transactional event for the initial ERP client version').toHaveLength(1);
+ expect(registrationEvents[0].eventId).toMatch(/^[a-f0-9-]{36}$/i);
+ mark('SYNC-02','PASS',{clientId,eventId:registrationEvents[0].eventId,
+   eventKind:'client.changed',sourceVersion:1,source:'HML owner-scoped PostgreSQL outbox'});
  const get=await ctx.request.get(base+'/api/clients/'+clientId);
  expect(get.status()).toBe(200);
  const record=(await get.json()).projection;
@@ -118,11 +128,21 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
   if(opened)expect(opened.status()).toBe(200);
   expect(new URL(page.url()).origin).toBe(base);
   await expect(page.locator('body')).toContainText(/Cliente|CRM|Vendas/i);
+  const topbar=page.locator('.app[data-layout-system="tier1"]>.main>.topbar');
+  await expect(topbar).toBeVisible();
+  const corporate=await topbar.evaluate(node=>({
+   background:getComputedStyle(node).backgroundImage,
+   color:getComputedStyle(node).color,
+  }));
+  expect(corporate.background,'S29 must retain one corporate blue header').toContain('linear-gradient');
+  expect(corporate.color,'Corporate header foreground must be readable').toBe('rgb(239, 246, 255)');
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(24);
   await page.screenshot({path:join(dir,'masked-'+view.name+'.png'),mask:[page.locator('main'),page.locator('table'),page.locator('input')],animations:'disabled'});
  }
  expect(errors).toEqual([]);
+ mark('UI-12','PASS',{corporateBlueHeader:true,viewports:['1440x900','1024x768','768x1024']});
+ mark('UI-13-SAMPLED','PASS',{uncaughtJavascriptErrors:0,views:3});
  mark('UI-02','PASS',{singleErpOrigin:true});
  mark('UI-10','PASS',{viewport:'1440x900'});
  mark('UI-11','PASS',{viewports:['1024x768','768x1024']});
@@ -130,6 +150,7 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  let lastErrorCode='NOT_REPORTED';
  const expires=Date.now()+11*60*1000;
  let fullyMapped=false;
+ let finalEvidence=null;
  while(Date.now()<expires){
   const r=await ctx.request.get(base+'/api/clients/'+clientId+'/nextcrm');
   expect(r.status(),'HML NextCRM status endpoint unavailable').toBe(200);
@@ -137,7 +158,9 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
   last=d.sync?.status||'NO_EVENT';
   attempts=d.sync?.attempts??-1;
   lastErrorCode=d.sync?.lastErrorCode||'NOT_REPORTED';
-  if(last==='completed'&&d.mapped===true){fullyMapped=true;break;}
+  if(last==='completed'&&d.mapped===true&&d.profile?.name===newName){
+   fullyMapped=true;finalEvidence=d;break;
+  }
   // A permanently blocked outbox is an authorization/configuration failure,
   // not a slow polling condition. Preserve the FAIL with an actionable code.
   if(last==='blocked'||last==='dead'){
@@ -149,11 +172,46 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
  expect(fullyMapped,'BLOCKED: HML NextCRM outbox did not complete and map the client').toBe(true);
  expect(attempts).toBeGreaterThanOrEqual(1);
  mark('SYNC-03','PASS',{clientId,status:last,attempts,mapped:true});
+ const crmAccountId=finalEvidence?.mapping?.accountId;
+ expect(crmAccountId,'Signed NextCRM verifier must resolve a persisted account identifier').toMatch(/^[a-f0-9-]{36}$/i);
+ expect(finalEvidence.profile.name).toBe(newName);
+ const changed=finalEvidence.outboxEvents.filter(e=>e.eventKind==='client.changed');
+ expect(changed.filter(e=>e.sourceVersion===1)).toHaveLength(1);
+ expect(changed.filter(e=>e.sourceVersion===2)).toHaveLength(1);
+ expect(changed.find(e=>e.sourceVersion===2)?.status).toBe('completed');
+ mark('SYNC-04','PASS',{clientId,crmAccountId,proof:'HMAC-signed NextCRM Prisma/PostgreSQL account lookup'});
+ mark('SYNC-06','PASS',{clientId,crmAccountId,nameUpdated:true,sourceVersion:2});
  const logout=await ctx.request.delete(base+'/api/auth/staging-login',{headers:{Origin:base}});
  expect(logout.status()).toBe(200);
  expect([401,403]).toContain((await ctx.request.get(base+'/api/clients')).status());
  mark('UI-08','PASS',{logout:true});
  await ctx.close();
+});
+
+
+test('S29 | signed navigation across enterprise domains without a second CRM login',async({browser})=>{
+ test.setTimeout(3*60*1000);
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:'pt-BR'});
+ try{
+  await login(ctx,'B');
+  const page=await ctx.newPage();
+  const pageErrors=[];
+  page.on('pageerror',e=>pageErrors.push(e.name));
+  const critical=['CRM e Vendas','Clientes e propostas','Propostas e PO',
+   'Contratos','Compras','Ordens de serviço','Medições',
+   'Faturamento','Financeiro','Fiscal e tributos','Contabilidade'];
+  for(const name of critical){
+   const response=await page.goto(base+'/#'+encodeURIComponent(name),
+     {waitUntil:'domcontentloaded',timeout:30000});
+   if(response)expect(response.status()).toBe(200);
+   await expect(page.locator('.sidebar nav .nav-group button.active'))
+     .toContainText(name,{timeout:10000});
+   expect(new URL(page.url()).origin).toBe(base);
+  }
+  expect(pageErrors).toEqual([]);
+  mark('UI-03-SAMPLED','PASS',{criticalModules:critical,secondCrmLogin:false,
+   uncaughtJavascriptErrors:0,scope:'navigation; not transactional journey'});
+ }finally{await ctx.close();}
 });
 
 test('Owner A | Abrahim independent HML signed session',async({browser})=>{
