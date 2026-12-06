@@ -14,7 +14,7 @@ const env=process.env;
 const base='https://cisne-web-staging-staging.up.railway.app';
 const id=()=>randomUUID();
 const runId='CISNE-HML-P2P-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+id().slice(0,8);
-const today=new Date().toISOString().slice(0,10);
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Porto_Velho',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const ids={skuA:id(),skuB:id(),supplier:id(),po:id(),lineA:id(),lineB:id(),receipt1:id(),receipt2:id(),supplierInvoice:id(),expense:id(),liability:id(),cash:id(),paymentRun:id(),paymentCommand:id(),statement:id(),statementLine:id(),bankCommand:id()};
 const sessions={};
 const evidence=[];
