@@ -43,6 +43,7 @@ test('Auth preflight | owner B credentials exposed to GitHub Actions',async({req
  const r=await request.get(base+'/api/auth/staging-login');
  expect(r.status()).toBe(200);
  const auth=await r.json();
+ console.info('CISNE_HML_AUTH_MODE',auth.authMode,'configured',auth.configured===true);
  const pass=process.env.CISNE_HML_OWNER_B_PASSPHRASE||process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
  expect(pass.length,'BLOCKED: GitHub Actions cannot access CISNE_HML_OWNER_B_PASSPHRASE or CISNE_HML_LOGIN_PASSPHRASE. Set a repository or homologation environment secret; values must stay private').toBeGreaterThanOrEqual(auth.authMode==='individual'?32:24);
  mark('AUTH-PREFLIGHT','PASS',{mode:auth.authMode,owner:'B',secretsPresent:true});
