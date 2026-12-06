@@ -73,9 +73,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [loading,setLoading]=useState(true),[sending,setSending]=useState(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState<Notice|null>(null);
-  const [needsAuth,setNeedsAuth]=useState(false),[loginBusy,setLoginBusy]=useState(false);
-  const [authMode,setAuthMode]=useState<'shared'|'individual'>('shared');
-  const [nextcrmEntry,setNextcrmEntry]=useState<string|null>(null);
+  const [needsAuth,setNeedsAuth]=useState(false);
   const [tab,setTab]=useState<'leads'|'opportunities'>('leads');
   const [query,setQuery]=useState('');
   const [leadStatus,setLeadStatus]=useState<'all'|'new'|'qualified'|'disqualified'>('all');
@@ -96,20 +94,6 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
   const busy=useRef(false),opportunityRequest=useRef<AbortController|null>(null),listRequest=useRef<AbortController|null>(null),listGeneration=useRef(0);
   function invalidateList(){listRequest.current?.abort();listGeneration.current++;setSnapshot(null);setPages(null);setLoading(true);setError('');}
   useEffect(()=>()=>opportunityRequest.current?.abort(),[]);
-  useEffect(()=>{
-    const controller=new AbortController();
-    void fetch('/api/integrations/nextcrm/navigation',{
-      cache:'no-store',credentials:'same-origin',signal:controller.signal,
-    }).then(async response=>{
-      if(!response.ok)return null;
-      return response.json() as Promise<{enabled?:boolean;href?:string|null}>;
-    }).then(value=>{
-      if(!controller.signal.aborted)setNextcrmEntry(value?.enabled===true&&
-        typeof value.href==='string'&&value.href.startsWith('https://nextcrm-gateway-')
-        ? value.href : null);
-    }).catch(()=>{if(!controller.signal.aborted)setNextcrmEntry(null);});
-    return ()=>controller.abort();
-  },[needsAuth]);
   async function openOpportunity(id:string){
     opportunityRequest.current?.abort();
     const controller=new AbortController();opportunityRequest.current=controller;
@@ -141,9 +125,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
        if(responses[failed].status===401||responses[failed].status===403){
         if(signal?.aborted||generation!==listGeneration.current)return;
         setNeedsAuth(true);
-        void fetch('/api/auth/staging-login',{cache:'no-store'}).then(x=>x.json()).then((v:unknown)=>{
-          const auth=v as {authMode?:string};if(!signal?.aborted&&generation===listGeneration.current)setAuthMode(auth?.authMode==='individual'?'individual':'shared');
-        }).catch(()=>{});
+        // A sessao ERP expirou; nao abrir um segundo formulario no CRM.
        }
        throw Error(data[failed]?.error||'CRM indisponível.');
       }
@@ -164,26 +146,12 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
    return ()=>{window.clearTimeout(timer);controller.abort();};
   },[load]);
 
-  async function login(e:React.FormEvent<HTMLFormElement>){
-    e.preventDefault();if(loginBusy)return;
-    setLoginBusy(true);setNotice(null);
-    const form=e.currentTarget;
-    const fields=new FormData(form);
-    const passphrase=String(fields.get('passphrase')||'');
-    const loginHandle=String(fields.get('login')||'');
-    try{
-      const response=await fetch('/api/auth/staging-login',{
-        method:'POST',credentials:'same-origin',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(authMode==='individual'?{login:loginHandle,passphrase}:{passphrase}),
-      });
-      const body=await response.json() as {authenticated?:boolean;error?:string};
-      if(!response.ok||!body.authenticated)throw new Error(body.error||'Acesso não autorizado.');
-      form.reset();
-      setNotice({message:'Sessão de homologação autenticada. Dados liberados conforme o proprietário autorizado.',error:false});
-      await load();
-    }catch(err){setNotice({message:err instanceof Error?err.message:'Falha na autenticação.',error:true});}
-    finally{setLoginBusy(false);}
+  async function returnToErpLogin(){
+    // Reuse the ERP's existing login page; never collect passwords or OTP inside CRM.
+    const production=await fetch('/api/auth/production-login',{
+      cache:'no-store',credentials:'same-origin',
+    }).then(response=>response.ok).catch(()=>false);
+    window.location.assign(production?'/production-login':'/staging-login');
   }
   const send=useCallback(async(payload:Record<string,unknown>)=>{
     if(busy.current)return false;
@@ -317,10 +285,10 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
         <p>Leads, oportunidades e relacionamento no mesmo workspace do ERP, com dados persistidos no Field.</p>
       </div>
       <div className="cisne-crm-actions">
-        {nextcrmEntry&&<a className="secondary" href={nextcrmEntry} rel="noreferrer"
-          title="Acesso ao NextCRM sujeito à sua própria sessão e às permissões da conta">
-          NextCRM · Conta autorizada <ArrowRight size={16} aria-hidden="true"/>
-        </a>}
+        <button className="secondary" type="button" onClick={()=>onClients()}
+          title="Gerenciar os perfis NextCRM no cadastro de clientes do CISNE ERP">
+          Contas NextCRM no ERP <ArrowRight size={16} aria-hidden="true"/>
+        </button>
         <button className="secondary" onClick={()=>void load()} disabled={loading||sending}><RefreshCw size={16}/> Atualizar</button>
         <button className="primary" onClick={()=>{resetForms();setNewLeadOpen(true);}} disabled={sending}><Plus size={17}/> Novo lead</button>
       </div>
@@ -329,13 +297,13 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
     {error&&<div role="alert" className="cisne-crm-alert">
       <CircleAlert size={19}/><span><strong>Dados do CRM não disponíveis.</strong> {error}
       <small>Os registros só são exibidos após autenticação válida. Nenhum dado é inventado durante a falha de acesso.</small>
-      {needsAuth&&<form onSubmit={e=>void login(e)} className="cisne-crm-login">
-        {authMode==='individual'&&<label>Conta individual <input name="login" autoComplete="username" minLength={3} maxLength={80} required/></label>}
-        <label>Credencial de homologação <input name="passphrase" type="password" autoComplete="current-password"
-          minLength={authMode==='individual'?32:24} maxLength={160} placeholder="Credencial de acesso ao CISNE HML" required/></label>
-        <button className="primary" disabled={loginBusy}>{loginBusy?'Autenticando…':'Entrar no CISNE'}</button>
-        <small>{authMode==='individual'?'Sessão individual assinada de 30 minutos; acesso por perfil.':'Sessão compartilhada legada de até 8 horas; não valida segregação individual.'}</small>
-      </form>}</span>
+      {needsAuth&&<div className="cisne-crm-login" role="status">
+        <p>Sua sessão do CISNE ERP não está autorizada ou expirou. O NextCRM utiliza
+          exclusivamente o acesso autenticado ao ERP, sem outra senha ou OTP neste módulo.</p>
+        <button type="button" className="primary" onClick={()=>void returnToErpLogin()}>
+          Entrar pela tela existente do CISNE ERP
+        </button>
+      </div>}</span>
     </div>}
     {notice&&<div className={'cisne-crm-notice '+(notice.error?'is-error':'is-success')} role={notice.error?'alert':'status'}>
       {notice.error?<CircleAlert size={17}/>:<CheckCircle2 size={17}/>}<span>{notice.message}</span>
