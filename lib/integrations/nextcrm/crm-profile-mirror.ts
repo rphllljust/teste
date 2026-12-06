@@ -25,7 +25,7 @@ export function canonicalCrmRelationshipSnapshot(
   const value = {} as CrmRelationshipSnapshot;
   for (const field of CRM_RELATIONSHIP_FIELDS) {
     const raw = profile[field];
-    if (raw !== null && (typeof raw !== 'string' || raw.length > 500)) {
+    if (raw !== null && raw !== undefined && (typeof raw !== 'string' || raw.length > 500)) {
       throw new Error('NEXTCRM_PROFILE_FIELD_INVALID');
     }
     value[field] = raw ?? null;
