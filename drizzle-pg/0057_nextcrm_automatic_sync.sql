@@ -1,8 +1,10 @@
 -- Superlote 27: ERP-only transactional event outbox and CRM mirror poll cursor.
 -- Additive schema; no changes to existing rows; no demo data or backup.
+-- Outbox events retain historical client ID even after the business row is deleted.
+-- The polling cursor is only ephemeral derived state and follows its parent.
 CREATE TABLE nextcrm_erp_sync_outbox (
  id text PRIMARY KEY NOT NULL,
- erp_client_id text NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+ erp_client_id text NOT NULL,
  erp_owner_id text NOT NULL,
  event_kind text NOT NULL CHECK (event_kind IN ('client.changed','identity.approved','account.approved')),
  source_version integer NOT NULL CHECK(source_version>0),
@@ -24,7 +26,7 @@ CREATE INDEX nextcrm_sync_outbox_due ON nextcrm_erp_sync_outbox(status,available
 CREATE INDEX nextcrm_sync_outbox_owner ON nextcrm_erp_sync_outbox(erp_owner_id,erp_client_id,occurred_at DESC);
 --> statement-breakpoint
 CREATE TABLE nextcrm_erp_sync_poll_cursors (
- erp_client_id text NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+ erp_client_id text NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
  instance_key text NOT NULL,
  erp_owner_id text NOT NULL,
  nextcrm_account_id text NOT NULL,
