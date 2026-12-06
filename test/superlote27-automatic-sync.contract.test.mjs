@@ -34,3 +34,17 @@ test('S27 CRM-owned fields are mirrored without rewriting clients, OS or fiscal 
  assert.match(ui,/Sincronização automática pendente/);
  assert.match(ui,/sincronização automática em processamento/i);
 });
+
+test('S27 integration overview reports actor-scoped persisted counts only and guarded CRM links',()=>{
+ const api=readFileSync(new URL('../app/api/integrations/nextcrm/sync-summary/route.ts',import.meta.url),'utf8');
+ assert.match(api,/requestContext\(request\)/);
+ assert.match(api,/o.erp_owner_id=\$1/);
+ assert.match(api,/c.owner_id=o.erp_owner_id/);
+ assert.match(api,/DISTINCT ON \(o.erp_client_id\)/);
+ assert.doesNotMatch(api,/SELECT \*/);
+ const ui=readFileSync(new URL('../app/ClientsWorkspace.tsx',import.meta.url),'utf8');
+ assert.match(ui,/Indicadores reais da integração NextCRM/);
+ assert.match(ui,/api\/integrations\/nextcrm\/sync-summary/);
+ assert.match(ui,/api\/integrations\/nextcrm\/navigation/);
+ assert.match(ui,/noopener noreferrer/);
+});

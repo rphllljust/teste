@@ -16,6 +16,7 @@ type NextcrmContext={mapped:boolean;state:'synchronized'|'reconciliation_require
 type List={items:Client[];pageInfo:{total:number;sourceTotal:number;hasMore:boolean}};
 function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateOrder:(client:Client)=>void;onOrders:(id:string)=>void;initialClientId?:string}){
  const [result,setResult]=useState<List|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[context,setContext]=useState<Context|null>(null),[contextLoading,setContextLoading]=useState(false),[contextError,setContextError]=useState(''),[nextcrm,setNextcrm]=useState<NextcrmContext|null>(null),[nextcrmLoading,setNextcrmLoading]=useState(false),[nextcrmError,setNextcrmError]=useState(''),[dialog,setDialog]=useState<{key:string;client:Client|null}|null>(null),[saving,setSaving]=useState(false),[commandError,setCommandError]=useState(''),[crmEditing,setCrmEditing]=useState(false);
+ const [syncOverview,setSyncOverview]=useState<{total:number;pending:number;processing:number;completed:number;blocked:number;dead:number}|null>(null);
  const [crmPortalUrl,setCrmPortalUrl]=useState<string|null>(null);
  const listRequest=useRef<AbortController|null>(null),detailRequest=useRef<AbortController|null>(null),openedInitial=useRef(''),generation=useRef(0),busy=useRef(false),panel=useRef<HTMLElement>(null),commandAttempt=useRef<{key:string;body:string}|null>(null);
  function invalidateList(){listRequest.current?.abort();generation.current++;setResult(null);setLoading(true);setError('');}
@@ -57,6 +58,23 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
   const timer=setTimeout(()=>void open(initialClientId),0);
   return()=>clearTimeout(timer);
  },[initialClientId]);
+ useEffect(()=>{
+  const ctrl=new AbortController();
+  let active=true;
+  const fetchSummary=async()=>{
+   try{
+    const response=await fetch('/api/integrations/nextcrm/sync-summary',
+      {cache:'no-store',signal:ctrl.signal});
+    if(!response.ok)return;
+    const result=await response.json() as {counts?:typeof syncOverview};
+    if(active&&result.counts)setSyncOverview(result.counts);
+   }catch{/* Existing ERP functionality is independent of CRM telemetry. */}
+  };
+  void fetchSummary();
+  const interval=setInterval(()=>void fetchSummary(),30000);
+  return()=>{active=false;clearInterval(interval);ctrl.abort();};
+ },[]);
+
  useEffect(()=>()=>detailRequest.current?.abort(),[]);
  useEffect(()=>{
   if(!context?.id)return;
@@ -171,6 +189,17 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
  return <div className="cisne-reference-modular-workspace">
  <EnterprisePageHeader eyebrow="CLIENTES · CADASTRO OPERACIONAL" title="Clientes e propostas"
   description="Clientes autorizados, contatos, histórico e operações comerciais vinculadas."/>
+ <section className="cisne-ref-verified-metrics" aria-label="Indicadores reais da integração NextCRM">
+  {[
+    {name:'Sincronizados',value:syncOverview?.completed},
+    {name:'Pendentes',value:syncOverview?.pending},
+    {name:'Em processamento',value:syncOverview?.processing},
+    {name:'Aguardando vínculo',value:syncOverview?.blocked},
+    {name:'Exigem intervenção',value:syncOverview?.dead},
+  ].map(metric=><div className="cisne-ref-metric" key={metric.name}>
+    <small>{metric.name}</small><strong>{metric.value??'—'}</strong>
+  </div>)}
+ </section>
  <section className="cisne-ref-verified-metrics" aria-label="Indicadores dos clientes autorizados">
   {[
    {label:'Clientes no filtro',value:!loading&&!error&&result?result.pageInfo.total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
