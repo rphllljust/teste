@@ -38,3 +38,17 @@ test('S28 release verifies exact branch + completed fullstack, PostgreSQL and E2
  assert.match(gate,/CISNE_HML_RELEASE_CHANNEL/);
  assert.match(gate,/RAILWAY_ENVIRONMENT_NAME==='homologation'/);
 });
+
+test('S28 dedicated MinIO and Inngest HML retain image pins, owned volumes, explicit server entrypoints',()=>{
+ const minio=read('integrations/nextcrm-hml-minio/Dockerfile');
+ const inngest=read('integrations/nextcrm-hml-inngest/Dockerfile');
+ assert.match(minio,/FROM pgsty\/minio:RELEASE\.2026-08-04T00-00-00Z/);
+ assert.match(minio,/ENTRYPOINT \["\/usr\/bin\/docker-entrypoint\.sh"\]/);
+ assert.match(minio,/CMD \["minio", "server", "\/data", "--console-address", ":9001"\]/);
+ assert.match(inngest,/FROM inngest\/inngest:v1\.53\.0/);
+ assert.match(inngest,/ENTRYPOINT \["\/bin\/inngest"\]/);
+ assert.match(inngest,/CMD \["start", "--host", "0\.0\.0\.0", "--port", "8288"/);
+ assert.match(inngest,/nextcrm-web-hml\.railway\.internal:3000\/api\/inngest/);
+ assert.match(inngest,/--sqlite-dir", "\/var\/lib\/inngest"/);
+ assert.doesNotMatch(minio+inngest,/production\.up\.railway|DATABASE_URL|PASSWORD=|SECRET=/);
+});
