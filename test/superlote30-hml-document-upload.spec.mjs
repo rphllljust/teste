@@ -62,9 +62,13 @@ test('DOC-01..DOC-08 REL-08 | real HML OS PDF upload, NextCRM PostgreSQL, MinIO,
   const linkedList=await c.request.get(base+'/api/orders/'+orderId+'/documents');
   expect(linkedList.status()).toBe(200);
   const items=(await linkedList.json()).items;
-  const matches=items.filter(z=>z.nextcrmDocumentId===documentId||
-    z.nextcrm_document_id===documentId||z.documentId===documentId);
+  // The browser-safe ERP list deliberately exposes only the public link ID.
+  // Matching by the private NextCRM document UUID is an invalid E2E assertion.
+  const matches=items.filter(z=>z.id===receipt.resource.id);
   expect(matches).toHaveLength(1);
+  expect(matches[0]).toMatchObject({kind:'attachment',version:1,sha256:hash});
+  expect(Object.hasOwn(matches[0],'nextcrmDocumentId')).toBe(false);
+  expect(Object.hasOwn(matches[0],'nextcrm_document_id')).toBe(false);
   const file=await c.request.get(base+'/api/orders/'+orderId+'/documents/'+receipt.resource.id+'/file',{timeout:25000});
   expect(file.status()).toBe(200);
   const fetched=await file.body();
