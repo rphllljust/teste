@@ -35,9 +35,17 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/s30-minio" --no-audit --no-fund --no-save playwright@1.65.1
           "$RUNNER_TEMP/s30-minio/node_modules/.bin/playwright" install --with-deps chromium
           cp test/superlote30-hml-document-upload.spec.mjs "$RUNNER_TEMP/s30-minio/"
+      - name: Resolve actual app SHA excluding evidence workflow and test-only files
+        id: release
+        shell: bash
+        run: |
+          sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/cisne-s30-hml-nextcrm-document-e2e.yml' ':(exclude)test/superlote30-hml-document-upload.spec.mjs' ':(exclude)test/superlote30-hml-document-upload.contract.test.mjs' ':(exclude)docs/homologation/**')"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then exit 1; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Published application release expected: $sha"
       - name: Verify real Railway SHA and execute one HML MinIO path
         env:
-          CISNE_HML_APP_SHA: ${{ github.sha }}
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
           CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
           CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
           CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
