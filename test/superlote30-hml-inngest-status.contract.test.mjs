@@ -16,6 +16,8 @@ test('S30 HML engine run evidence never approves ingress-only results and enforc
  assert.match(erp,/verifyBridgeResponseForPath/);
  assert.match(crm,/verifyBridgeRequestForPath/);
  assert.match(crm,/accountReadScopeWhere\(actor\)/);
+ assert.doesNotMatch(crm,/deletedAt:null,\.\.\.accountReadScopeWhere\(actor\)/);
+
  assert.match(crm,/RAILWAY_ENVIRONMENT_NAME!=="homologation"/);
  assert.match(crm,/INNGEST_BASE_URL/);
  assert.match(crm,/INNGEST_SIGNING_KEY/);
