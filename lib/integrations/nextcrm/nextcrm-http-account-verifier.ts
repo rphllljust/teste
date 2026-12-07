@@ -48,6 +48,7 @@ export type NextcrmAccountEvidence = {
   erpClientId: string;
   tenantKey: string;
   profile?: NextcrmAccountProfile | null;
+  accountCount?: number;
 };
 
 export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
@@ -128,6 +129,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
         if (x.authorized !== true || x.tenantKey !== tenantKey ||
             x.erpClientId !== erpClientId || typeof x.accountId !== 'string' ||
             !UUID.test(x.accountId)) throw new NextcrmAccountLookupUnavailable();
+        if (x.accountCount !== undefined && x.accountCount !== 1) throw new NextcrmAccountLookupUnavailable();
         const profileValue = x.profile;
         let profile: NextcrmAccountProfile | null = null;
         if (profileValue && typeof profileValue === 'object') {
@@ -160,7 +162,8 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
             type: text('type'),
           };
         }
-        return profile ? {accountId: x.accountId, erpClientId, tenantKey, profile} : {accountId: x.accountId, erpClientId, tenantKey};
+        const verifiedCount = typeof x.accountCount === 'number' ? x.accountCount : undefined;
+        return profile ? {accountId: x.accountId, erpClientId, tenantKey, profile, accountCount:verifiedCount} : {accountId: x.accountId, erpClientId, tenantKey, accountCount:verifiedCount};
       } catch (error) {
         if (error instanceof NextcrmAccountLookupUnavailable) throw error;
         throw new NextcrmAccountLookupUnavailable();
@@ -172,11 +175,13 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
       tenantKey: string,
       accountId: string,
       changes: Record<string, string | null>,
+      sourceEventId?: string,
     ): Promise<{ accountId: string }> {
       if (![subjectId, erpClientId, accountId].every(x => UUID.test(x)) ||
           !INSTANCE.test(tenantKey) || tenantKey !== config.instanceKey) {
         throw new NextcrmAccountLookupUnavailable();
       }
+      if (sourceEventId !== undefined && !UUID.test(sourceEventId)) throw new NextcrmAccountLookupUnavailable();
       const allowed = new Set([
         'name', 'officePhone', 'website', 'fax', 'email', 'billingStreet',
         'billingPostalCode', 'billingCity', 'billingState', 'billingCountry',
@@ -196,7 +201,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
 
       const body = JSON.stringify({
         subjectId, erpClientId, tenantKey, accountId,
-        changes: safeChanges, requestId: randomUUID(),
+        changes: safeChanges, ...(sourceEventId ? {sourceEventId} : {}), requestId: randomUUID(),
       });
       let proof: ReturnType<typeof signBridgeRequestForPath>;
       try {
@@ -246,12 +251,14 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
       tenantKey: string,
       name: string,
       changes: Record<string, string | null>,
+      sourceEventId?: string,
     ): Promise<{ accountId: string; created: boolean }> {
       if (![subjectId, erpClientId].every(x => UUID.test(x)) ||
           !INSTANCE.test(tenantKey) || tenantKey !== config.instanceKey ||
           typeof name !== 'string' || name.trim().length < 2 || name.length > 200) {
         throw new NextcrmAccountLookupUnavailable();
       }
+      if (sourceEventId !== undefined && !UUID.test(sourceEventId)) throw new NextcrmAccountLookupUnavailable();
       const allowed = new Set([
         'officePhone', 'website', 'fax', 'email', 'billingStreet',
         'billingPostalCode', 'billingCity', 'billingState', 'billingCountry',
@@ -268,7 +275,8 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
         safeChanges[key] = value;
       }
       const body = JSON.stringify({
-        subjectId, erpClientId, tenantKey, name: name.trim(), changes: safeChanges, requestId: randomUUID(),
+        subjectId, erpClientId, tenantKey, name: name.trim(), changes: safeChanges,
+        ...(sourceEventId ? {sourceEventId} : {}), requestId: randomUUID(),
       });
       let proof: ReturnType<typeof signBridgeRequestForPath>;
       try { proof = signBridgeRequestForPath(config.secret, body, NEXTCRM_ACCOUNT_CREATE_PATH); }

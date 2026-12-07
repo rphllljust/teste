@@ -10,7 +10,8 @@ export const cisneAccountSyncReceipt=inngest.createFunction({
   typeof d.erp_client_id!=="string"||!UUID.test(d.erp_client_id)||
   typeof d.account_id!=="string"||!UUID.test(d.account_id)||
   typeof d.tenant_key!=="string"||!/^[A-Za-z0-9_-]{3,128}$/.test(d.tenant_key)||
-  !["create","update"].includes(String(d.operation))||d.schema_version!==1)
+  !["create","update"].includes(String(d.operation))||d.schema_version!==1||
+  (d.erp_event_id!==undefined&&(typeof d.erp_event_id!=="string"||!UUID.test(d.erp_event_id))))
   throw Error("CISNE_SYNC_EVENT_SCHEMA_INVALID");
  // Independently verify the durable NextCRM account. Accepting an HTTP
  // event is not enough: this job can only complete when the exact ERP
@@ -21,6 +22,12 @@ export const cisneAccountSyncReceipt=inngest.createFunction({
  });
  if(!account||account.external_ref!==d.erp_client_id||account.deletedAt)
   throw Error("CISNE_SYNC_ACCOUNT_NOT_PERSISTED_OR_REVOKED");
- // No ERP field is mutated and optional AI embeddings are never required.
- return {accepted:true,account_id:account.id,schema_version:1};
+ // Read the real NextCRM PostgreSQL before confirming this Inngest run.
+ // Structured correlation IDs contain no names, documents or credentials.
+ console.info("CISNE_INNGEST_ACCOUNT_RECEIPT_VERIFIED",JSON.stringify({
+  erpEventId:d.erp_event_id??null,inngestEventId:event.id??null,
+  clientId:d.erp_client_id,accountId:account.id,
+ }));
+ return {accepted:true,account_id:account.id,erp_event_id:d.erp_event_id??null,
+  inngest_event_id:event.id??null,schema_version:1};
 });

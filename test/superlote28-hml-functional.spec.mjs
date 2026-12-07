@@ -251,3 +251,129 @@ test('Co-owners | Abrahim and Rafael have independent signed sessions on one CIS
   mark('CROSS-TENANT','BLOCKED',{reason:'Abrahim and Rafael are co-owners of the same tenant; independent other-tenant fixture required'});
  }finally{await ctxB.close();await ctxA.close();}
 });
+
+
+test('S30 | authorized client form persists after browser reload',async({browser})=>{
+ test.setTimeout(3*60*1000);
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:'pt-BR'});
+ try{
+  await login(ctx,'B');
+  const page=await ctx.newPage(),errors=[];
+  page.on('pageerror',e=>errors.push(e.name));
+  await page.goto(base+'/#'+encodeURIComponent('Clientes e propostas'),{waitUntil:'domcontentloaded'});
+  const worklist=page.locator('.cisne-ref-inner-worklist');
+  await expect(worklist.getByRole('button',{name:'Cadastrar cliente'})).toBeVisible();
+  await worklist.getByRole('button',{name:'Cadastrar cliente'}).click();
+  const dialog=page.getByRole('dialog',{name:'Cadastrar cliente'});
+  await expect(dialog).toBeVisible();
+  const legalName='CISNE S30 UI SYNTHETIC '+randomUUID().slice(0,8);
+  await dialog.getByLabel('Razão social / nome').fill(legalName);
+  const pending=page.waitForResponse(r=>r.url().endsWith('/api/clients')&&r.request().method()==='POST');
+  await dialog.getByRole('button',{name:'Salvar cadastro'}).click();
+  const response=await pending;
+  expect(response.status()).toBe(201);
+  const {resource}=await response.json();
+  expect(resource.id).toMatch(/^[a-f0-9-]{36}$/i);
+  await expect(page.getByRole('dialog',{name:'Contexto do cliente'})).toBeVisible({timeout:20000});
+  await page.reload({waitUntil:'domcontentloaded'});
+  const search=page.getByLabel('Buscar clientes');
+  await expect(search).toBeVisible();
+  await search.fill(legalName);
+  await expect(worklist).toContainText(legalName,{timeout:20000});
+  const persisted=await ctx.request.get(base+'/api/clients/'+resource.id);
+  expect(persisted.status()).toBe(200);
+  expect((await persisted.json()).projection.legalName).toBe(legalName);
+  expect(errors).toEqual([]);
+  mark('UI-07','PASS',{clientId:resource.id,via:'real React form',reloaded:true,persisted:true});
+  mark('UI-13-SAMPLED','PASS',{journey:'new customer UI',javascriptExceptions:0});
+ }finally{await ctx.close();}
+});
+
+test('S30 | concurrent client idempotence, remote uniqueness and transaction rollback',async({browser})=>{
+ test.setTimeout(10*60*1000);
+ const ctx=await browser.newContext();
+ try{
+  await login(ctx,'B');
+  const id=randomUUID(),name='CISNE S30 CONCURRENCY '+id.slice(0,8);
+  const input={id,data:{legalName:name,tradeName:null,document:null,email:null,phone:null}};
+  const requests=await Promise.all(Array.from({length:10},()=>ctx.request.post(base+'/api/clients',{
+   headers:{Origin:base},data:input,timeout:45000
+  })));
+  for(const response of requests)expect(response.status()).toBe(201);
+  let proof=null;
+  await expect.poll(async()=>{
+   const response=await ctx.request.get(base+'/api/clients/'+id+'/nextcrm',{timeout:20000});
+   expect(response.status()).toBe(200);
+   proof=await response.json();
+   return proof.mapped===true&&proof.sync?.status==='completed'&&proof.accountCount===1;
+  },{timeout:8*60*1000,intervals:[5000,10000,15000]}).toBe(true);
+  const events=proof.outboxEvents.filter(e=>e.eventKind==='client.changed');
+  expect(events.filter(e=>e.sourceVersion===1)).toHaveLength(1);
+  expect(proof.profile.name).toBe(name);
+  expect(proof.mapping.accountId).toMatch(/^[a-f0-9-]{36}$/i);
+  mark('SYNC-07','PASS',{clientId:id,requests:10,committedVersion1Events:1,
+   crmAccountId:proof.mapping.accountId,crmAccountCount:proof.accountCount});
+  mark('SYNC-10','PASS',{clientId:id,parallelRequests:10,crmAccountCount:1,
+   source:'HMAC signed NextCRM Prisma count from PostgreSQL'});
+  // Legitimate handler rollback: a new idempotency reservation is rolled back
+  // when its customer document conflicts with the first persisted customer.
+  const originalId=randomUUID(),rejectedId=randomUUID(),doc='S30-ROLLBACK-'+originalId.slice(0,8);
+  const data={legalName:'CISNE S30 ROLLBACK '+originalId.slice(0,8),
+   tradeName:null,document:doc,email:null,phone:null};
+  const first=await ctx.request.post(base+'/api/clients',{headers:{Origin:base},
+   data:{id:originalId,data}});
+  expect(first.status()).toBe(201);
+  const conflict=await ctx.request.post(base+'/api/clients',{headers:{Origin:base},
+   data:{id:rejectedId,data:{...data,legalName:'CISNE S30 REJECTED '+originalId.slice(0,8)}}});
+  expect(conflict.status()).toBe(409);
+  expect((await ctx.request.get(base+'/api/clients/'+rejectedId)).status()).toBe(404);
+  const outbox=await ctx.request.get(base+'/api/clients/'+rejectedId+'/nextcrm');
+  expect(outbox.status()).toBe(200);
+  expect((await outbox.json()).outboxEvents).toEqual([]);
+  mark('SYNC-12','PASS',{originalClientId:originalId,rolledBackClientId:rejectedId,
+   httpConflict:409,clientNotFound:404,outboxEvents:0});
+ }finally{await ctx.close();}
+});
+
+test('S30 | two synthetic companies enforce independent tenant service-need ACLs',async({browser})=>{
+ test.setTimeout(4*60*1000);
+ const a=await browser.newContext(),b=await browser.newContext();
+ try{
+  await login(a,'A');await login(b,'B');
+  const tenantA=randomUUID(),tenantB=randomUUID(),suffix=randomUUID().slice(0,8);
+  for(const [ctx,id,marker] of [[a,tenantA,'a'],[b,tenantB,'b']]){
+   const create=await ctx.request.post(base+'/api/enterprise/tenants',{headers:{Origin:base},
+    data:{id,commandKey:randomUUID(),slug:'s30-uat-'+marker+'-'+suffix,
+     name:'CISNE S30 TENANT '+marker.toUpperCase()+' '+suffix}});
+   expect(create.status()).toBe(201);
+  }
+  const createNeed=async(ctx,tenantId,owner)=>{
+   const id=randomUUID();
+   const payload={id,commandKey:randomUUID(),channel:'portal',
+    originRef:'S30-ISOLATION-'+suffix,clientName:'CISNE S30 SYNTHETIC '+owner,
+    contactName:'TESTE EMPRESARIAL',serviceDescription:'Necessidade sintética de isolamento empresarial',
+    location:'Porto Velho RO UAT',requestedDate:new Date().toISOString().slice(0,10),priority:'normal'};
+   const result=await ctx.request.post(base+'/api/enterprise/tenants/'+tenantId+'/service-needs',
+    {headers:{Origin:base},data:payload});
+   expect(result.status()).toBe(201);
+   return {id,payload};
+  };
+  const needA=await createNeed(a,tenantA,'A'),needB=await createNeed(b,tenantB,'B');
+  for(const [owner,foreignTenant,foreignNeed,ownTenant,ownNeed] of [
+   [a,tenantB,needB,tenantA,needA],[b,tenantA,needA,tenantB,needB]
+  ]){
+   expect((await owner.request.get(base+'/api/enterprise/tenants/'+ownTenant+'/service-needs/'+ownNeed.id)).status()).toBe(200);
+   for(const route of [
+    '/api/enterprise/tenants/'+foreignTenant+'/members',
+    '/api/enterprise/tenants/'+foreignTenant+'/service-needs',
+    '/api/enterprise/tenants/'+foreignTenant+'/service-needs/'+foreignNeed.id
+   ]) expect((await owner.request.get(base+route)).status()).toBe(404);
+   const denied=await owner.request.post(base+'/api/enterprise/tenants/'+foreignTenant+'/service-needs',
+    {headers:{Origin:base},data:{...ownNeed.payload,id:randomUUID(),commandKey:randomUUID()}});
+   expect(denied.status()).toBe(404);
+  }
+  mark('REL-10-TENANTS-SAMPLED','PASS',{tenantA,tenantB,needA:needA.id,needB:needB.id,
+   verified:'tenant memberships and service needs ACLs',
+   remaining:'cross-tenant client, document and account ACLs not exercised'});
+ }finally{await b.close();await a.close();}
+});

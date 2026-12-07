@@ -10,5 +10,10 @@ try{
  const incoming=await pollRemoteProfiles(db,12);
  console.log(JSON.stringify({event:'cisne.nextcrm.sync.cycle',outbox:outgoing,
   poll:incoming,at:new Date().toISOString()}));
- if(outgoing.retried||outgoing.dead||incoming.pollErrors)process.exitCode=1;
+ // A durable pending retry is not a crashed cron. Terminal failures retain nonzero exit status.
+ if(outgoing.retried)console.warn('CISNE_SYNC_DEFERRED_RETRY',JSON.stringify({count:outgoing.retried}));
+ if(outgoing.dead||incoming.pollErrors){
+  console.error('CISNE_SYNC_TERMINAL_FAILURE',JSON.stringify({dead:outgoing.dead,pollErrors:incoming.pollErrors}));
+  process.exitCode=1;
+ }
 }finally{await db.end();}

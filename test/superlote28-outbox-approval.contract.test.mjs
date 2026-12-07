@@ -63,3 +63,29 @@ test('SL29 owner-scoped HML synchronization exposes outbox and signed CRM proven
  assert.match(hml,/mark\('SYNC-04','PASS'/);
  assert.match(hml,/mark\('UI-12','PASS'/);
 });
+
+
+test('S30 preserves real ERP outbox ID through signed bridge and Inngest, and escalates only terminal worker failures',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const verifier=read('lib/integrations/nextcrm/nextcrm-http-account-verifier.ts');
+ const worker=read('lib/integrations/nextcrm/automatic-sync.ts');
+ const emit=read('integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-event.ts');
+ const update=read('integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-update/route.ts');
+ const inngest=read('integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts');
+ const lookup=read('integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-lookup/route.ts');
+ const cron=read('scripts/nextcrm-automatic-sync.ts');
+ assert.match(worker,/remote\.accountId,\{name:v\.legal_name\},row\.id/);
+ assert.match(worker,/CISNE_SYNC_OUTBOX_COMPLETED/);
+ assert.match(verifier,/sourceEventId\?: string/);
+ assert.match(verifier,/sourceEventId \? \{sourceEventId\}/);
+ assert.match(update,/sourceEventId: uuid\.optional\(\)/);
+ assert.match(update,/receiptEventId/);
+ assert.match(emit,/erp_event_id:sourceEventId/);
+ assert.match(inngest,/CISNE_INNGEST_ACCOUNT_RECEIPT_VERIFIED/);
+ assert.match(inngest,/erp_event_id:d\.erp_event_id/);
+ assert.match(lookup,/crm_Accounts\.count/);
+ assert.match(lookup,/if\(accountCount!==1\)return reply\(404/);
+ assert.match(cron,/CISNE_SYNC_DEFERRED_RETRY/);
+ assert.match(cron,/if\(outgoing\.dead\|\|incoming\.pollErrors\)/);
+ assert.doesNotMatch(cron,/if\(outgoing\.retried\|\|outgoing\.dead/);
+});

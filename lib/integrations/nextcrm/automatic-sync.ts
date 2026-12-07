@@ -206,7 +206,7 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
     if(!remote||remote.accountId!==v.account_id)throw new SyncBlock('ACCOUNT_MAPPING_CONFLICT');
    }else{
     const created=await verifier.createAccountForClient(v.subject_id,v.erp_client_id,
-      config.instanceKey,v.legal_name,{description:null});
+      config.instanceKey,v.legal_name,{description:null},row.id);
     remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
     if(!remote||remote.accountId!==created.accountId)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
     await bindAccount(db,v,config.instanceKey,remote.accountId);
@@ -218,7 +218,7 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
    // deduplicates the associated Inngest receipt.
    if(!remote)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
    await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
-     config.instanceKey,remote.accountId,{name:v.legal_name});
+     config.instanceKey,remote.accountId,{name:v.legal_name},row.id);
    remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
    if(!remote||remote.profile?.name!==v.legal_name)
      throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
@@ -228,6 +228,11 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
      processed_at=now(),last_error_code=NULL,lease_until=NULL
      WHERE id=$1 AND status='processing' AND attempts=$2`,[row.id,row.attempts]);
    summary.completed++;
+   // Correlation IDs only: no contact fields, tokens, HMAC secrets or document contents.
+   console.info('CISNE_SYNC_OUTBOX_COMPLETED',JSON.stringify({
+     erpEventId:row.id,clientId:v.erp_client_id,accountId:remote.accountId,
+     eventKind:row.event_kind,sourceVersion:row.source_version,
+   }));
   }catch(error){
    const code=error instanceof SyncBlock?error.code:
      error instanceof NextcrmAccountLookupUnavailable?'NEXTCRM_UNAVAILABLE':'UNEXPECTED_ERROR';
@@ -240,6 +245,10 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
      WHERE id=$4 AND status='processing' AND attempts=$5`,
     [isBlock?'blocked':dead?'dead':'pending',
      allowedErrors.has(code)?code:'UNEXPECTED_ERROR',delay,row.id,row.attempts]);
+   console.warn('CISNE_SYNC_OUTBOX_DISPOSITION',JSON.stringify({
+     erpEventId:row.id,attempt:row.attempts,code:allowedErrors.has(code)?code:'UNEXPECTED_ERROR',
+     disposition:isBlock?'blocked':dead?'dead':'retry',
+   }));
    if(isBlock)summary.blocked++;else if(dead)summary.dead++;else summary.retried++;
   }
  }

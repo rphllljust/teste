@@ -73,6 +73,10 @@ export async function POST(req: NextRequest) {
       select:{id:true,role:true,userStatus:true,banned:true}});
     if (!user || user.userStatus!=="ACTIVE" || user.banned) return reply(404,{authorized:false});
     const actor={id:user.id,role:mapLegacyRole(user.role)};
+    // A signed findFirst can hide two accounts after a concurrency defect.
+    // Confirm exact SQL cardinality before authorizing the ERP mapping.
+    const accountCount=await prismadb.crm_Accounts.count({where:{external_ref:erpClientId,deletedAt:null}});
+    if(accountCount!==1)return reply(404,{authorized:false});
     const account=await prismadb.crm_Accounts.findFirst({
       where:{external_ref:erpClientId,...accountReadScopeWhere(actor)},
       select:{
@@ -84,6 +88,7 @@ export async function POST(req: NextRequest) {
     });
     if(!account)return reply(404,{authorized:false});
     return reply(200,{authorized:true,tenantKey:instanceKey,accountId:account.id,erpClientId,
+      accountCount,
       profile:{
         name:account.name,officePhone:account.office_phone,website:account.website,fax:account.fax,
         companyId:account.company_id,vat:account.vat,email:account.email,billingStreet:account.billing_street,
