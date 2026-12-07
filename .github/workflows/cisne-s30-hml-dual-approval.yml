@@ -1,0 +1,77 @@
+name: CISNE S30 HML verified dual-owner NextCRM reapproval
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-dual-approval.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-dual-approval.yml'
+  workflow_dispatch:
+concurrency:
+  group: cisne-s30-hml-dual-approval-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  hml-dual-approval:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Install pinned Chromium runner
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-dual-approval"
+          npm install --prefix "$RUNNER_TEMP/s30-dual-approval" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-dual-approval/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-dual-approval.spec.mjs "$RUNNER_TEMP/s30-dual-approval/"
+      - name: Prove deployed release and approved business tree match before writing HML data
+        id: release
+        shell: bash
+        run: |
+          approved="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          [[ "$approved" =~ ^[a-f0-9]{40}$ ]]
+          for attempt in {1..84}; do
+            payload="$(curl --silent --show-error --max-time 15 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' || true)"
+            actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty' 2>/dev/null || true)"
+            if [[ "$actual" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$actual^{commit}" 2>/dev/null &&
+              git diff --quiet "$approved" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'; then
+              echo "sha=$actual" >> "$GITHUB_OUTPUT"
+              echo "HML application tree matches approved business SHA $approved (runtime $actual)"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::The actual HML business-code version does not match the approved source'; exit 1
+      - name: Execute actual HML revocation, independent approval and outbox
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-dual-approval/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-dual-approval/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-dual-approval/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-dual-approval/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s30-dual-approval"
+          ./node_modules/.bin/playwright test superlote30-hml-dual-approval.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Persist sanitized HML findings even if a gate fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-dual-owner-approval-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-dual-approval/evidence/
+            ${{ runner.temp }}/s30-dual-approval/junit.xml
+            ${{ runner.temp }}/s30-dual-approval/results.json
+            ${{ runner.temp }}/s30-dual-approval/html/
