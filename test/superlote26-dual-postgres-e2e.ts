@@ -439,7 +439,7 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
       const logs=execFileSync('sh',['-c','docker logs nextcrm-runtime-app 2>&1'],
         {encoding:'utf8',timeout:10000,maxBuffer:4*1024*1024});
       const prefix='CISNE_INNGEST_ACCOUNT_RECEIPT_VERIFIED ';
-      for(const line of logs.split('\\n')){
+      for(const line of logs.split(String.fromCharCode(10))){
         const at=line.indexOf(prefix);
         if(at<0)continue;
         let receipt:Record<string,unknown>;
