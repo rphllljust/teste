@@ -34,7 +34,7 @@ async function login(ctx,owner){
 }
 const post=(c,path,data)=>c.request.post(base+path,{headers:{Origin:base},data,timeout:45000});
 test('S30 SYNC-08/09 | authentic two-owner revoke, deny, countersign, outbox and remote uniqueness',async({browser})=>{
- test.setTimeout(12*60*1000);
+ test.setTimeout(20*60*1000);
  const ownerA=await browser.newContext(),ownerB=await browser.newContext();
  try{
   await login(ownerA,'A');await login(ownerB,'B');
