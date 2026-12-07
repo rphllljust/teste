@@ -81,7 +81,7 @@ export async function POST(req:NextRequest){
   if(!user||user.userStatus!=="ACTIVE"||user.banned)return reply(404,{authorized:false});
   const actor={id:user.id,role:mapLegacyRole(user.role)};
   const account=await prismadb.crm_Accounts.findFirst({
-   where:{id:d.accountId,external_ref:d.erpClientId,deletedAt:null,...accountReadScopeWhere(actor)},
+   where:{id:d.accountId,external_ref:d.erpClientId,...accountReadScopeWhere(actor)},
    select:{id:true},
   });
   if(!account)return reply(404,{authorized:false});
