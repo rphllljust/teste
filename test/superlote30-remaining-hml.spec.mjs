@@ -85,7 +85,10 @@ test('UI-14 | real client form demonstrates loading, empty, success, network fai
   await expect(page.locator('.cisne-ref-inner-worklist [role="status"]')).toBeHidden({timeout:20000});
   await page.unroute('**/api/clients?*');
   await search.fill('NO_MATCH_'+suffix+'_'+randomUUID().slice(0,8));
-  await expect(page.getByText('Nenhum cliente nesta consulta')).toBeVisible({timeout:20000});
+  // Both zero-result headings are legitimate: sourceTotal may be zero for
+  // the scoped tenant. Confirm an empty grid, not one fixed translation.
+  await expect(page.locator('.cisne-ref-inner-worklist .empty h3'))
+   .toContainText(/Nenhum cliente (nesta consulta|cadastrado)/,{timeout:20000});
   await search.fill(name);
   await expect(page.locator('.cisne-ref-inner-worklist')).toContainText(name,{timeout:20000});
   await page.route('**/api/clients?*',route=>route.abort('failed'));
