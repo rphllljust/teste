@@ -66,6 +66,7 @@ async function signedUploadPhase(config:ReturnType<typeof getNextcrmBridgeConfig
  */
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){
  let ctx:RequestContext|undefined;
+ let stage='session';
  try{
   ctx=requestContext(request,true);
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='homologation'||
@@ -82,13 +83,16 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
   catch{throw new ApiError(400,'VALIDATION_FAILED','Nome de arquivo inválido.');}
   if(!/^[\p{L}\p{N} _().-]{2,120}\.pdf$/iu.test(name)||/[/\\]/.test(name))
    throw new ApiError(400,'VALIDATION_FAILED','Nome de arquivo inválido.');
+  stage='pdf_validation';
   const bytes=await pdfBytes(request),sha256=createHash('sha256').update(bytes).digest('hex');
   const config=getNextcrmBridgeConfig();
   const db=databasePool();
   const dependencies=createPostgresNextcrmLinkDependencies(db,ctx.actorId,config);
+  stage='order_authorization';
   const owned=await dependencies.findOwnedOrder(orderId,ctx.actorId);
   if(!owned||!owned.clientId)
    throw new ApiError(404,'NOT_FOUND','OS não encontrada.');
+  stage='identity_mapping';
   const identity=await dependencies.resolveMappedIdentity(ctx.actorId);
   const account=identity?await dependencies.findAccountMapping(owned.clientId,identity.tenantKey):null;
   if(!identity||!account)
@@ -97,6 +101,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    accountId:account.accountId,erpClientId:owned.clientId,
    tenantKey:identity.tenantKey,sha256,bytes:bytes.length,
    documentName:name,contentType:'application/pdf'};
+  stage='bridge_prepare';
   const prepare=await signedUploadPhase(config,{...input,phase:'prepare',requestId:crypto.randomUUID()});
   if(prepare.documentId!==documentId||prepare.sha256!==sha256||
      prepare.version!==1||prepare.expiresIn!==60||typeof prepare.uploadUrl!=='string')
@@ -109,14 +114,17 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
      signed.searchParams.get('X-Amz-Expires')!=='60'||
      !/^[a-f0-9]{64}$/i.test(signed.searchParams.get('X-Amz-Signature')??''))
    throw new ApiError(503,'NEXTCRM_UPLOAD_UNAVAILABLE','Destino MinIO não autorizado.');
+  stage='minio_put';
   const result=await fetch(signed.href,{method:'PUT',headers:{'Content-Type':'application/pdf'},
    body:new Uint8Array(bytes),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(result.status!==200)
    throw new ApiError(503,'NEXTCRM_UPLOAD_UNAVAILABLE','O MinIO não confirmou o armazenamento.');
+  stage='bridge_finalize';
   const final=await signedUploadPhase(config,{...input,phase:'finalize',requestId:crypto.randomUUID()});
   if(final.documentId!==documentId||final.sha256!==sha256||
      final.verified!==true||final.version!==1)
    throw new ApiError(503,'NEXTCRM_UPLOAD_UNAVAILABLE','Integridade documental não confirmada.');
+  stage='erp_link';
   const linked=await authorizeAndPersistOrderDocumentLink({
    payload:{serviceOrderId:orderId,nextcrmDocumentId:documentId,
     documentKind:'attachment',version:1,sha256},
@@ -128,6 +136,10 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    storageVerified:true,refreshPolicy:['serviceOrders.detail','serviceOrders.documents']},
    ctx,linked.created?201:200);
  }catch(err){
+  // HML-only operational diagnostics: no client/document IDs, bytes, URLs or secrets.
+  if(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation')
+   console.warn('CISNE_HML_DOCUMENT_UPLOAD_FAILED',JSON.stringify({stage,
+    code:err instanceof ApiError?err.code:err instanceof Error?err.name:'UNKNOWN'}));
   if(err instanceof TypeError||err instanceof DOMException)
    return failure(new ApiError(503,'NEXTCRM_UPLOAD_UNAVAILABLE','Serviço documental indisponível.'),ctx);
   return failure(err,ctx);
