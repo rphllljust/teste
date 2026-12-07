@@ -12,7 +12,7 @@ import {
 export const dynamic='force-dynamic',runtime='nodejs';
 const UUID=z.string().uuid(),MAX_BYTES=8*1024*1024;
 const HML_MINIO='https://nextcrm-minio-hml-homologation.up.railway.app';
-const HML_BUCKET='nextcrm';
+const HML_BUCKET='cisne-s28-documents';
 
 async function pdfBytes(request:Request):Promise<Buffer>{
  const length=request.headers.get('content-length');
