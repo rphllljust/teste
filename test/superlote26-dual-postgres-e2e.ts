@@ -408,6 +408,63 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal(cmd(`SELECT name FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),
       'S27 recovered CI legal name');
     assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${automatedId}'`),'1');
+    // S30: prove actual Inngest *terminal* success by engine runId.
+    // Uses the pinned local dev server and two disposable PostgreSQL stores
+    // only; unlike an ingress log or a durable step, Completed is read from
+    // Inngest's own run API and bound to the original ERP outbox event.
+    const eventRow=await db.query(
+      'SELECT id FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1 AND event_kind=$2 AND source_version=3',
+      [automatedId,'client.changed']);
+    const erpEventId=eventRow.rows[0]?.id as string;
+    assert.match(erpEventId,/^[a-f0-9-]{36}$/i);
+    const signedReceipt=await createNextcrmHttpAccountVerifier(getNextcrmBridgeConfig())
+      .updateAccountForClient(subject,automatedId,instanceKey,
+        autoMapping.rows[0].nextcrm_account_id,
+        {name:'S27 recovered CI legal name'},erpEventId);
+    assert.match(signedReceipt.receiptEventId,/^cisne-[a-f0-9]{64}$/,
+      'NextCRM must return the event identifier inside the signed HMAC response');
+    const signingKey=process.env.CI_SIGNING_KEY;
+    if(!signingKey||!/^[a-f0-9]{64}$/.test(signingKey))
+      throw Error('S30_NO_GO_CI_INNGEST_API_SIGNING_KEY_REQUIRED');
+    const apiHeaders={Authorization:'Bearer '+signingKey};
+    const endpoint='http://127.0.0.1:13288/v1/events/'+
+      encodeURIComponent(signedReceipt.receiptEventId)+'/runs';
+    let terminalRun:Record<string,unknown>|null=null;
+    for(let poll=0;poll<45;poll++){
+      const response=await fetch(endpoint,{headers:apiHeaders,
+        signal:AbortSignal.timeout(3000)});
+      if(response.status!==200&&response.status!==404)
+        throw Error('S30_NO_GO_INNGEST_EVENT_RUN_QUERY_HTTP_'+response.status);
+      if(response.status===200){
+        const payload=await response.json() as {data?:Record<string,unknown>[]};
+        for(const entry of payload.data??[]){
+          const status=String(entry.status??'').toUpperCase();
+          if(['FAILED','CANCELLED'].includes(status))
+            throw Error('S30_NO_GO_INNGEST_RUN_TERMINAL_FAILURE');
+          if(status==='COMPLETED'||status==='SUCCESS'){
+            terminalRun=entry;break;
+          }
+        }
+      }
+      if(terminalRun)break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    assert.ok(terminalRun,'the real Inngest event must reach terminal Completed');
+    const runId=String(terminalRun.run_id??'');
+    assert.ok(runId.length>=8,'terminal evidence requires an actual runId');
+    const runResponse=await fetch('http://127.0.0.1:13288/v1/runs/'+
+      encodeURIComponent(runId),{headers:apiHeaders,signal:AbortSignal.timeout(3000)});
+    assert.equal(runResponse.status,200,'must fetch the exact terminal run, not an ingress event');
+    const detail=await runResponse.json() as {data?:Record<string,unknown>};
+    assert.equal(String(detail.data?.run_id),runId);
+    assert.equal(String(detail.data?.status).toUpperCase(),'COMPLETED');
+    assert.ok(detail.data?.ended_at,'terminal run must contain ended_at');
+    const output=detail.data?.output as Record<string,unknown>|undefined;
+    assert.equal(output?.accepted,true,'durable Inngest function must accept the real CRM account');
+    assert.equal(output?.erp_event_id,erpEventId,'terminal run output must correlate to ERP outbox');
+    assert.equal(output?.account_id,autoMapping.rows[0].nextcrm_account_id);
+    assert.equal(output?.run_id,runId);
+    console.log('PASS S30 actual Inngest terminal runId and original ERP outbox receipt verified in disposable CI.');
     console.log('PASS S27 real Inngest transport outage -> retry with bounded backoff -> resumed signed CRM update without duplicate accounts.');
     console.log('PASS S27 transactional ERP outbox -> private HMAC CRM create/update -> mirrored inbound CRM edit; no duplicates, identity denial, ERP authority preserved.');
     console.log('PASS S26 dual-PostgreSQL + private bridge: signed client create/lookup/update, ERP CRM mirror, OS-to-CRM document metadata link, replay, ACL, two databases.');
