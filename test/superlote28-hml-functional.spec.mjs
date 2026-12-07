@@ -434,6 +434,33 @@ test('S30 pending | real tenant-bound PDF upload/download, cross-company denial 
   const swapped=await ownerA.request.get(base+'/api/enterprise/tenants/'+tenantB+
    '/service-needs/'+needB+'/attachments?category=commercial');
   expect(swapped.status()).toBe(404);
+  // Each endpoint has a distinct persisted domain and server-side tenant
+  // check. A shared ERP login/owner role cannot bypass a foreign tenant ID.
+  const tenantSensitive=['measurements','finance-assurance','commercial-origins',
+    'cost-to-serve','logistics','enterprise-journey'];
+  const deniedDomains=[];
+  for(const [viewer,foreignTenant,foreignNeed] of [
+    [ownerB,tenantA,needA],[ownerA,tenantB,needB]
+  ]){
+    for(const domain of tenantSensitive){
+      const route='/api/enterprise/tenants/'+foreignTenant+
+        '/service-needs/'+foreignNeed+'/'+domain;
+      const refused=await viewer.request.get(base+route);
+      expect(refused.status(),'Foreign tenant domain '+domain+' must deny all data').toBe(404);
+      deniedDomains.push(domain);
+    }
+    const rejectedMutation=await viewer.request.post(base+
+      '/api/enterprise/tenants/'+foreignTenant+
+      '/service-needs/'+foreignNeed+'/commercial-origins',{
+        headers:{Origin:base},data:{commandKey:randomUUID(),sourceType:'proposal',sourceId:randomUUID()}
+      });
+    expect(rejectedMutation.status(),'Foreign tenant commercial mutation must refuse').toBe(404);
+  }
+  mark('REL-10-BUSINESS-DOMAINS-SAMPLED','PASS',{
+    tenantA,tenantB,domains:tenantSensitive,checks:deniedDomains.length,
+    foreignCommercialWrites:2,deniedStatus:404,
+    remaining:'Other principals and cross-tenant NextCRM accounts/MinIO/finance still require full tests'
+  });
   const invalid=await ownerA.request.post(base+endpoint,{
    headers:{Origin:base,'Content-Type':'image/png',
     'x-cisne-evidence-category':'commercial','x-cisne-filename':'not-an-image.png'},
@@ -459,6 +486,24 @@ test('S30 pending | real tenant-bound PDF upload/download, cross-company denial 
   expect(unavailable.status()).toBe(404);
   const outsider=await ownerB.request.get(base+'/api/orders/'+orderId+'/documents/'+absentLink+'/file');
   expect(outsider.status()).toBe(404);
+  const foreignOrder=await ownerB.request.get(base+'/api/orders/'+orderId);
+  expect(foreignOrder.status()).toBe(404);
+  const foreignLinks=await ownerB.request.get(base+'/api/orders/'+orderId+'/documents');
+  expect(foreignLinks.status()).toBe(404);
+  // The two named owners are co-owners of another existing tenant; they
+  // must not be misrepresented as universally disjoint principals.
+  // Nevertheless the ERP->NextCRM account mapping remains actor-scoped.
+  const foreignCrm=await ownerB.request.get(base+'/api/clients/'+clientId+'/nextcrm');
+  expect(foreignCrm.status()).toBe(200);
+  const foreignCrmState=await foreignCrm.json();
+  expect(foreignCrmState.mapped).toBe(false);
+  expect(foreignCrmState.outboxEvents).toEqual([]);
+  expect(foreignCrmState.mapping).toBeUndefined();
+  mark('REL-10-ORDER-CRM-SAMPLED','PASS',{
+    orderId,clientId,foreignOrder:404,foreignDocumentLinks:404,
+    foreignCrmMapped:false,foreignCrmOutbox:0,
+    remaining:'Same-company co-owners; independent CRM subjects and MinIO document ACLs not fully tested'
+  });
   mark('DOC-HML-DOWNLOAD-NEGATIVE','PASS',{orderId,clientId,missingLink:absentLink,
    ownMissingLink:404,foreignOrder:404,fullMinioFlow:'NOT EXECUTED'});
  }finally{await ownerB.close();await ownerA.close();}
