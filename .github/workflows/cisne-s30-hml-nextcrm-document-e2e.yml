@@ -43,9 +43,24 @@ jobs:
           if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then exit 1; fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Published application release expected: $sha"
+      - name: Compare published HML runtime SHA to approved app source tree
+        id: runtime
+        shell: bash
+        env:
+          APPROVED_SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          payload="$(curl --fail --silent --show-error --retry 3 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready')"
+          actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty')"
+          if [[ ! "$actual" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::Runtime SHA absent"; exit 1; fi
+          git cat-file -e "$actual^{commit}"
+          # Runtime may report the PR HEAD including CI-only commits; ensure
+          # business code/CSS is byte-for-byte the CI-approved app release.
+          git diff --exit-code "$APPROVED_SHA" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Runtime SHA $actual has identical application tree to $APPROVED_SHA"
       - name: Verify real Railway SHA and execute one HML MinIO path
         env:
-          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_APP_SHA: ${{ steps.runtime.outputs.sha }}
           CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
           CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
           CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
