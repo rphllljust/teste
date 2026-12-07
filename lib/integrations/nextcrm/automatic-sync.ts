@@ -63,24 +63,35 @@ class SyncBlock extends Error {
 const block=(code:string):never=>{throw new SyncBlock(code);};
 
 type Identity={erp_client_id:string;owner_id:string;legal_name:string;row_version:number;
- subject_id:string;account_id:string|null;client_status:string};
+ subject_id:string;account_id:string|null;client_status:string;
+ account_active:boolean|null;account_instance:string|null;account_owner:string|null;
+ account_verified_at:Date|string|null};
 async function resolveIdentity(db:Pool,row:OutboxRow,instance:string):Promise<Identity>{
  const q=await db.query<Identity>(`
   SELECT c.id AS erp_client_id,c.owner_id,c.legal_name,c.row_version,
    c.status AS client_status,i.nextcrm_subject_id AS subject_id,
-   m.nextcrm_account_id AS account_id
+   m.nextcrm_account_id AS account_id,m.active AS account_active,
+   m.instance_key AS account_instance,m.erp_owner_id AS account_owner,
+   m.verified_at AS account_verified_at
   FROM clients c
   LEFT JOIN nextcrm_erp_identity_mappings i
    ON i.erp_actor_id=c.owner_id AND i.instance_key=$3
    AND i.active=true AND i.verified_at IS NOT NULL
-  LEFT JOIN nextcrm_erp_client_account_mappings m
-   ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id AND m.instance_key=$3
-   AND m.active=true AND m.verified_at IS NOT NULL
+  -- Do not hide revoked or conflicting mappings behind a filtered JOIN:
+  -- treating one as absent would invoke external account creation before
+  -- bindAccount can reject the old row. Existing mapping always wins.
+  LEFT JOIN nextcrm_erp_client_account_mappings m ON m.erp_client_id=c.id
   WHERE c.id=$1 AND c.owner_id=$2 LIMIT 1`,[row.erp_client_id,row.erp_owner_id,instance]);
  const v=q.rows[0];
  if(!v)block('CLIENT_NOT_FOUND');
  if(v.client_status!=='active')block('CLIENT_INACTIVE');
  if(!v.subject_id||!verified(v.subject_id))block('IDENTITY_MAPPING_REQUIRED');
+ if(v.account_id){
+  if(v.account_instance!==instance||v.account_owner!==v.owner_id)
+   block('ACCOUNT_MAPPING_CONFLICT');
+  if(v.account_active!==true||!v.account_verified_at)
+   block('OWNER_MAPPING_REVOKED');
+ }
  if(Number(v.row_version)<row.source_version)block('OUTBOX_STALE');
  return v;
 }

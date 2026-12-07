@@ -94,6 +94,22 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${clientId}'`),'1',
       'revocation denial must not duplicate the remote account');
 
+    // S30: a revoked mapping is NOT an absent mapping. The worker must
+    // classify it as blocked BEFORE any HMAC create/update request or
+    // accidental Inngest event, not merely reject the subsequent ERP UPSERT.
+    const revokedOutboxCycle=await processOutbox(db);
+    assert.ok(revokedOutboxCycle.blocked>=1,'revoked mapping must block the outbox');
+    const blockedOutbox=await db.query(
+      'SELECT status,last_error_code,attempts FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1 AND event_kind=$2 ORDER BY occurred_at LIMIT 1',
+      [clientId,'client.changed']);
+    assert.equal(blockedOutbox.rows[0]?.status,'blocked');
+    assert.equal(blockedOutbox.rows[0]?.last_error_code,'OWNER_MAPPING_REVOKED',
+      'worker must identify the revoked existing mapping before contacting NextCRM');
+    assert.equal(Number(blockedOutbox.rows[0]?.attempts),1,
+      'blocked events must not be treated as transient retries');
+    assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts" WHERE external_ref='${clientId}'`),'1',
+      'revocation must not cause a new or duplicate CRM account');
+
     // CI simulates a separate, explicitly authorized approval operation.
     await db.query(
       'UPDATE nextcrm_erp_client_account_mappings SET active=true WHERE erp_client_id=$1 AND erp_owner_id=$2',

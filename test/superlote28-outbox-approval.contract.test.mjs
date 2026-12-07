@@ -106,3 +106,14 @@ test('S30 HML dual-control account reapproval forbids single-owner bypass and wr
  assert.doesNotMatch(api,/ON CONFLICT[^\n]*DO UPDATE/i);
  assert.match(api,/replayed:true/);
 });
+
+test('S30 worker distinguishes revoked mapping from absent mapping before all remote mutations',()=>{
+ const worker=readFileSync(new URL('../lib/integrations/nextcrm/automatic-sync.ts',import.meta.url),'utf8');
+ const e2e=readFileSync(new URL('./superlote26-dual-postgres-e2e.ts',import.meta.url),'utf8');
+ assert.match(worker,/m\.active AS account_active/);
+ assert.match(worker,/LEFT JOIN nextcrm_erp_client_account_mappings m ON m\.erp_client_id=c\.id/);
+ assert.match(worker,/if\(v\.account_active!==true\|\|!v\.account_verified_at\)/);
+ assert.match(worker,/block\('OWNER_MAPPING_REVOKED'\)/);
+ assert.match(e2e,/revokedOutboxCycle=await processOutbox\(db\)/);
+ assert.match(e2e,/blockedOutbox\.rows\[0\]\?\.last_error_code,'OWNER_MAPPING_REVOKED'/);
+});
