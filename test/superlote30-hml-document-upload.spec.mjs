@@ -85,6 +85,45 @@ test('DOC-01..DOC-08 REL-08 | real HML OS PDF upload, NextCRM PostgreSQL, MinIO,
    const denied=await outsider.request.get(base+path);
    expect(denied.status()).toBe(404);
   }
+  // S30 SYNC-08: revocation must instantly deny the *existing* linked
+  // document and every other ERP-mediated NextCRM mutation, including replay.
+  // Real tenant owner and real MinIO object, no guessed/private S3 URL.
+  const revokeKey=randomUUID();
+  const revoke=await c.request.post(base+'/api/clients/'+clientId+'/nextcrm/approvals',{
+   headers:{Origin:base},data:{action:'revoke',key:revokeKey,
+    expectedVerifiedAt:new Date(linked.mapping.verifiedAt).toISOString(),
+    reason:'Revogação sintética de vínculo documental para homologação S30'}});
+  expect(revoke.status()).toBe(200);
+  expect((await revoke.json()).state).toBe('revoked');
+  const disabled=await c.request.get(base+'/api/orders/'+orderId+'/documents');
+  expect(disabled.status()).toBe(200);
+  expect(await disabled.json()).toMatchObject({enabled:false,reason:'ACCOUNT_MAPPING_REQUIRED',items:[]});
+  const fileAfterRevoke=await c.request.get(base+'/api/orders/'+orderId+'/documents/'+receipt.resource.id+'/file');
+  expect(fileAfterRevoke.status()).toBe(404);
+  const anotherDocumentId=randomUUID();
+  const deniedUpload=await c.request.post(endpoint,{
+   headers:{...headers,'X-Cisne-Document-Id':anotherDocumentId},data:pdf});
+  expect(deniedUpload.status()).toBe(403);
+  const deniedLink=await c.request.post(base+'/api/orders/'+orderId+'/documents',{
+   headers:{Origin:base},data:{key:randomUUID(),nextcrmDocumentId:documentId,
+    documentKind:'attachment',version:1,sha256:hash}});
+  expect(deniedLink.status()).toBe(404);
+  const deniedProfile=await c.request.patch(base+'/api/clients/'+clientId+'/nextcrm/profile',{
+   headers:{Origin:base},data:{key:randomUUID(),changes:{website:'https://invalid.example'}}});
+  expect(deniedProfile.status()).toBe(409);
+  const deniedCreate=await c.request.post(base+'/api/clients/'+clientId+'/nextcrm/profile',{
+   headers:{Origin:base},data:{key:randomUUID(),changes:{officePhone:'denied'}}});
+  expect(deniedCreate.status()).toBe(403);
+  const noOwnerBypass=await c.request.post(base+'/api/clients/'+clientId+'/nextcrm/approvals',{
+   headers:{Origin:base},data:{action:'approve',key:randomUUID(),revocationKey:revokeKey,
+    expectedVerifiedAt:new Date(linked.mapping.verifiedAt).toISOString(),
+    approvalReference:'DENY-SAME-OWNER-'+tag}});
+  expect(noOwnerBypass.status()).toBe(403);
+  mark('SYNC-08-DOCUMENT-REVOCATION',{
+   clientId,orderId,linkId:receipt.resource.id,
+   disabledList:true,deniedFileHttp:404,deniedUploadHttp:403,
+   deniedLinkHttp:404,deniedProfileHttp:409,deniedAccountCreateHttp:403,
+   deniedSelfReapprovalHttp:403,allOperationsDenied:true});
   mark('DOC-HML-MINIO-CHAIN',{
    clientId,orderId,documentId,linkId:receipt.resource.id,
    accountId:linked.mapping.accountId,bytes:pdf.length,sha256:hash,
