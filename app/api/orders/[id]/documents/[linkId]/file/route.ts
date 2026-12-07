@@ -40,7 +40,12 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
     const { id, linkId } = await params;
     if (!uuid.safeParse(id).success || !uuid.safeParse(linkId).success)
       throw new ApiError(400, 'VALIDATION_FAILED', 'Documento inválido.');
-    if (!['staging','production'].includes(process.env.RAILWAY_ENVIRONMENT_NAME ?? ''))
+    const environment = process.env.RAILWAY_ENVIRONMENT_NAME ?? '';
+    // S30 HML is an explicitly isolated release channel with a dedicated
+    // signed gateway. Never turn this into a catch-all nonproduction bypass.
+    const approvedHml = environment === 'homologation' &&
+      process.env.CISNE_HML_RELEASE_CHANNEL === 'superlote28';
+    if (!['staging','production'].includes(environment) && !approvedHml)
       throw new ApiError(503, 'DOWNLOAD_NOT_CONFIGURED', 'Download externo indisponível.');
 
     const config = {

@@ -43,7 +43,13 @@ export async function requestNextcrmFileTicket(
     const sameProjectStaging = process.env.RAILWAY_ENVIRONMENT_NAME !== 'production' &&
       privateUrl.protocol === 'http:' &&
       privateUrl.hostname === 'nextcrm-web.railway.internal' && privateUrl.port === '3000';
-    if ((!loopback && !crossProjectProduction && !sameProjectStaging) ||
+    // Allow ONLY the privately routed S28 homologation HMAC gateway.
+    // This is the same strict channel and DNS pin used by document metadata verification.
+    const isolatedHml28 = process.env.RAILWAY_ENVIRONMENT_NAME === 'homologation' &&
+      process.env.CISNE_HML_RELEASE_CHANNEL === 'superlote28' &&
+      privateUrl.protocol === 'http:' &&
+      privateUrl.hostname === 'nextcrm-gateway-hml.railway.internal' && privateUrl.port === '8080';
+    if ((!loopback && !crossProjectProduction && !sameProjectStaging && !isolatedHml28) ||
         privateUrl.username || privateUrl.password ||
         (privateUrl.pathname !== '/' && privateUrl.pathname !== '') ||
         privateUrl.search || privateUrl.hash ||
@@ -65,9 +71,11 @@ export async function requestNextcrmFileTicket(
         allowed.hostname !== (
           process.env.RAILWAY_ENVIRONMENT_NAME === 'production'
             ? 'nextcrm-minio-production.up.railway.app'
-            : process.env.RAILWAY_ENVIRONMENT_NAME === 'staging' ||
-              process.env.NODE_ENV === 'test'
-                ? 'nextcrm-minio-staging.up.railway.app' : ''
+            : isolatedHml28
+              ? 'nextcrm-minio-hml-homologation.up.railway.app'
+              : process.env.RAILWAY_ENVIRONMENT_NAME === 'staging' ||
+                process.env.NODE_ENV === 'test'
+                  ? 'nextcrm-minio-staging.up.railway.app' : ''
         ) || allowed.port) throw new NextcrmBridgeUnavailable();
 
     const body = JSON.stringify({

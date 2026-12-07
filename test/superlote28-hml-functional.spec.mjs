@@ -1,5 +1,5 @@
 import { test, expect } from 'playwright/test';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 const base='https://cisne-erp-hml-homologation.up.railway.app';
@@ -376,4 +376,90 @@ test('S30 | two synthetic companies enforce independent tenant service-need ACLs
    verified:'tenant memberships and service needs ACLs',
    remaining:'cross-tenant client, document and account ACLs not exercised'});
  }finally{await b.close();await a.close();}
+});
+
+
+test('S30 pending | real tenant-bound PDF upload/download, cross-company denial and HML document gate',async({browser})=>{
+ test.setTimeout(6*60*1000);
+ const ownerA=await browser.newContext(),ownerB=await browser.newContext();
+ try{
+  await login(ownerA,'A');await login(ownerB,'B');
+  const tenantA=randomUUID(),tenantB=randomUUID(),suffix=randomUUID().slice(0,8);
+  for(const [ctx,tenant,letter] of [[ownerA,tenantA,'a'],[ownerB,tenantB,'b']]){
+   const response=await ctx.request.post(base+'/api/enterprise/tenants',{
+    headers:{Origin:base},data:{id:tenant,commandKey:randomUUID(),
+      slug:'s30-pdf-'+letter+'-'+suffix,name:'CISNE PDF SYNTHETIC EMPRESA '+letter+' '+suffix}});
+   expect(response.status()).toBe(201);
+  }
+  const addNeed=async(ctx,tenant,letter)=>{
+   const needId=randomUUID();
+   const response=await ctx.request.post(base+'/api/enterprise/tenants/'+tenant+'/service-needs',{
+    headers:{Origin:base},data:{id:needId,commandKey:randomUUID(),channel:'portal',
+      originRef:'S30-DOCUMENT-'+suffix,clientName:'CISNE DOC SYNTHETIC '+letter,
+      contactName:'PESSOA SINTETICA',serviceDescription:'Arquivo PDF de evidência com integridade',
+      location:'Porto Velho RO',requestedDate:new Date().toISOString().slice(0,10),
+      priority:'normal'}});
+   expect(response.status()).toBe(201);
+   return needId;
+  };
+  const needA=await addNeed(ownerA,tenantA,'A'),needB=await addNeed(ownerB,tenantB,'B');
+  const endpoint='/api/enterprise/tenants/'+tenantA+'/service-needs/'+needA+'/attachments';
+  const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n','ascii');
+  const digest=createHash('sha256').update(pdf).digest('hex');
+  const uploaded=await ownerA.request.post(base+endpoint,{
+   headers:{Origin:base,'Content-Type':'application/pdf',
+    'x-cisne-evidence-category':'commercial','x-cisne-filename':'s30-hml-evidence.pdf'},
+   data:pdf});
+  expect(uploaded.status()).toBe(201);
+  const saved=(await uploaded.json()).file;
+  expect(saved.id).toMatch(/^[a-f0-9-]{36}$/i);
+  expect(saved.sha256).toBe(digest);
+  const list=await ownerA.request.get(base+endpoint+'?category=commercial');
+  expect(list.status()).toBe(200);
+  expect((await list.json()).items.some(x=>x.id===saved.id&&x.sha256===digest)).toBe(true);
+  const file=await ownerA.request.get(base+endpoint+'/'+saved.id);
+  expect(file.status()).toBe(200);
+  const downloaded=await file.body();
+  expect(createHash('sha256').update(downloaded).digest('hex')).toBe(digest);
+  expect(Buffer.compare(downloaded,pdf)).toBe(0);
+  expect(file.headers()['x-content-type-options']).toBe('nosniff');
+  for(const forbidden of [
+   base+endpoint+'?category=commercial',
+   base+endpoint+'/'+saved.id,
+   base+'/api/enterprise/tenants/'+tenantA+'/service-needs/'+needA
+  ]){
+   const denied=await ownerB.request.get(forbidden);
+   expect(denied.status()).toBe(404);
+  }
+  const swapped=await ownerA.request.get(base+'/api/enterprise/tenants/'+tenantB+
+   '/service-needs/'+needB+'/attachments?category=commercial');
+  expect(swapped.status()).toBe(404);
+  const invalid=await ownerA.request.post(base+endpoint,{
+   headers:{Origin:base,'Content-Type':'image/png',
+    'x-cisne-evidence-category':'commercial','x-cisne-filename':'not-an-image.png'},
+   data:pdf});
+  expect(invalid.status()).toBe(415);
+  mark('HML-POSTGRES-DOCUMENT-CHAIN','PASS',{tenantA,tenantB,needA,needB,fileId:saved.id,
+   sha256:digest,storage:'ERP PostgreSQL svc_evidence_files; NOT NextCRM MinIO',
+   upload:201,download:200,crossTenant:404,mimeMismatch:415});
+  // A missing order-document link must yield 404 in HML, NOT the old global
+  // 503 DOWNLOAD_NOT_CONFIGURED that blocked every document download.
+  const clientId=randomUUID(),orderId=randomUUID();
+  const newClient=await ownerA.request.post(base+'/api/clients',{headers:{Origin:base},
+   data:{id:clientId,data:{legalName:'CISNE HML DOCUMENT OS '+suffix,
+     tradeName:null,document:null,email:null,phone:null}}});
+  expect(newClient.status()).toBe(201);
+  const order=await ownerA.request.post(base+'/api/orders',{headers:{Origin:base},
+   data:{id:orderId,title:'OS DOCUMENT TEST '+suffix,
+     category:'Serviços',description:'Exercitar ACL documental HML',
+     dueDate:null,clientId,clientVersion:1}});
+  expect(order.status()).toBe(201);
+  const absentLink=randomUUID();
+  const unavailable=await ownerA.request.get(base+'/api/orders/'+orderId+'/documents/'+absentLink+'/file');
+  expect(unavailable.status()).toBe(404);
+  const outsider=await ownerB.request.get(base+'/api/orders/'+orderId+'/documents/'+absentLink+'/file');
+  expect(outsider.status()).toBe(404);
+  mark('DOC-HML-DOWNLOAD-NEGATIVE','PASS',{orderId,clientId,missingLink:absentLink,
+   ownMissingLink:404,foreignOrder:404,fullMinioFlow:'NOT EXECUTED'});
+ }finally{await ownerB.close();await ownerA.close();}
 });
