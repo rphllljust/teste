@@ -77,8 +77,10 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
   const documentId=request.headers.get('x-cisne-document-id')??'';
   if(!UUID.safeParse(documentId).success)
    throw new ApiError(400,'VALIDATION_FAILED','Informe o identificador idempotente UUID do documento.');
-  const name=request.headers.get('x-cisne-filename')??'';
-  if(!/^[A-Za-z0-9 _().-]{2,120}\.pdf$/i.test(name)||/[\\/]/.test(name))
+  let name:string;
+  try{name=decodeURIComponent(request.headers.get('x-cisne-filename')??'');}
+  catch{throw new ApiError(400,'VALIDATION_FAILED','Nome de arquivo inválido.');}
+  if(!/^[\p{L}\p{N} _().-]{2,120}\.pdf$/iu.test(name)||/[/\\]/.test(name))
    throw new ApiError(400,'VALIDATION_FAILED','Nome de arquivo inválido.');
   const bytes=await pdfBytes(request),sha256=createHash('sha256').update(bytes).digest('hex');
   const config=getNextcrmBridgeConfig();
