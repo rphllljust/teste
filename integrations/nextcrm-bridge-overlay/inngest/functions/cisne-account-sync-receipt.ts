@@ -14,6 +14,12 @@ export const cisneAccountSyncReceipt=inngest.createFunction({
   !["create","update"].includes(String(d.operation))||d.schema_version!==1||
   (d.erp_event_id!==undefined&&(typeof d.erp_event_id!=="string"||!UUID.test(d.erp_event_id))))
   throw Error("CISNE_SYNC_EVENT_SCHEMA_INVALID");
+ // Fail closed on tenant mismatches. The account identifier and ERP client ID
+ // alone are insufficient evidence that the event belongs to this deployed
+ // NextCRM instance. The check precedes every durable database operation.
+ const configuredTenant=process.env.CISNE_NEXTCRM_INSTANCE_KEY??"";
+ if(!/^[A-Za-z0-9_-]{3,128}$/.test(configuredTenant)||d.tenant_key!==configuredTenant)
+  throw Error("CISNE_SYNC_TENANT_SCOPE_MISMATCH");
  // Independently verify the durable NextCRM account. Accepting an HTTP
  // event is not enough: this job can only complete when the exact ERP
  // external reference and account row actually exist in PostgreSQL.

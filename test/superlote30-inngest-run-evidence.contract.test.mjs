@@ -22,5 +22,8 @@ test('S30 receipt uses durable Inngest run/step, verifies real PostgreSQL accoun
 test('S30 receipt rejects forged payload and does not assert Inngest terminal status before engine confirmation',()=>{
  assert.match(source,/CISNE_SYNC_EVENT_SCHEMA_INVALID/);
  assert.match(source,/CISNE_SYNC_ACCOUNT_NOT_PERSISTED_OR_REVOKED/);
+ assert.match(source,/CISNE_SYNC_TENANT_SCOPE_MISMATCH/);
+ assert.match(source,/d\.tenant_key!==configuredTenant/);
+ assert.match(source,/process\.env\.CISNE_NEXTCRM_INSTANCE_KEY/);
  assert.doesNotMatch(source,/run_status:\s*["'](?:SUCCESS|COMPLETED)["']/);
 });
