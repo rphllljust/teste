@@ -427,42 +427,71 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     if(!signingKey||!/^[a-f0-9]{64}$/.test(signingKey))
       throw Error('S30_NO_GO_CI_INNGEST_API_SIGNING_KEY_REQUIRED');
     const apiHeaders={Authorization:'Bearer '+signingKey};
-    const endpoint='http://127.0.0.1:13288/v1/events/'+
-      encodeURIComponent(signedReceipt.receiptEventId)+'/runs';
+    // Inngest stores an internal ULID distinct from the custom event id
+    // "cisne-<sha256>". The public /v1/events/{internalID}/runs endpoint
+    // rejects the custom id with HTTP 400. Locate the real runId from the
+    // application's durable-step correlation and then independently fetch
+    // its TERMINAL state from the Inngest server API; logs alone are never
+    // accepted as completion evidence.
+    const expectedAccountId=autoMapping.rows[0].nextcrm_account_id;
+    let runId='';
+    for(let poll=0;poll<40;poll++){
+      const logs=execFileSync('sh',['-c','docker logs nextcrm-runtime-app 2>&1'],
+        {encoding:'utf8',timeout:10000,maxBuffer:4*1024*1024});
+      const prefix='CISNE_INNGEST_ACCOUNT_RECEIPT_VERIFIED ';
+      for(const line of logs.split('\\n')){
+        const at=line.indexOf(prefix);
+        if(at<0)continue;
+        let receipt:Record<string,unknown>;
+        try{receipt=JSON.parse(line.slice(at+prefix.length)) as Record<string,unknown>;}
+        catch{continue;}
+        if(receipt.erpEventId===erpEventId &&
+           receipt.inngestEventId===signedReceipt.receiptEventId &&
+           receipt.clientId===automatedId &&
+           receipt.accountId===expectedAccountId &&
+           typeof receipt.runId==='string' &&
+           /^[0-9A-HJKMNP-TV-Z]{26}$/.test(receipt.runId)){
+          runId=receipt.runId;
+          break;
+        }
+      }
+      if(runId)break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    assert.match(runId,/^[0-9A-HJKMNP-TV-Z]{26}$/,
+      'a runId with exact ERP outbox/event/account correlation is required');
+
+    // Query the actual pinned Inngest service, not a log or event ingress.
     let terminalRun:Record<string,unknown>|null=null;
     for(let poll=0;poll<45;poll++){
-      const response=await fetch(endpoint,{headers:apiHeaders,
-        signal:AbortSignal.timeout(3000)});
+      const response=await fetch('http://127.0.0.1:13288/v1/runs/'+
+        encodeURIComponent(runId),{headers:apiHeaders,signal:AbortSignal.timeout(3000)});
       if(response.status!==200&&response.status!==404)
-        throw Error('S30_NO_GO_INNGEST_EVENT_RUN_QUERY_HTTP_'+response.status);
+        throw Error('S30_NO_GO_INNGEST_RUN_QUERY_HTTP_'+response.status);
       if(response.status===200){
-        const payload=await response.json() as {data?:Record<string,unknown>[]};
-        for(const entry of payload.data??[]){
-          const status=String(entry.status??'').toUpperCase();
+        const payload=await response.json() as {data?:Record<string,unknown>};
+        const run=payload.data;
+        if(run){
+          assert.equal(String(run.run_id),runId,'engine returned a different run');
+          const status=String(run.status??'').toUpperCase();
           if(['FAILED','CANCELLED'].includes(status))
-            throw Error('S30_NO_GO_INNGEST_RUN_TERMINAL_FAILURE');
-          if(status==='COMPLETED'||status==='SUCCESS'){
-            terminalRun=entry;break;
-          }
+            throw Error('S30_NO_GO_INNGEST_RUN_TERMINAL_FAILURE_'+status);
+          if(status==='COMPLETED'||status==='SUCCESS')terminalRun=run;
         }
       }
       if(terminalRun)break;
       await new Promise(resolve=>setTimeout(resolve,1000));
     }
-    assert.ok(terminalRun,'the real Inngest event must reach terminal Completed');
-    const runId=String(terminalRun.run_id??'');
-    assert.ok(runId.length>=8,'terminal evidence requires an actual runId');
-    const runResponse=await fetch('http://127.0.0.1:13288/v1/runs/'+
-      encodeURIComponent(runId),{headers:apiHeaders,signal:AbortSignal.timeout(3000)});
-    assert.equal(runResponse.status,200,'must fetch the exact terminal run, not an ingress event');
-    const detail=await runResponse.json() as {data?:Record<string,unknown>};
-    assert.equal(String(detail.data?.run_id),runId);
-    assert.equal(String(detail.data?.status).toUpperCase(),'COMPLETED');
-    assert.ok(detail.data?.ended_at,'terminal run must contain ended_at');
-    const output=detail.data?.output as Record<string,unknown>|undefined;
-    assert.equal(output?.accepted,true,'durable Inngest function must accept the real CRM account');
-    assert.equal(output?.erp_event_id,erpEventId,'terminal run output must correlate to ERP outbox');
-    assert.equal(output?.account_id,autoMapping.rows[0].nextcrm_account_id);
+    assert.ok(terminalRun,'the real Inngest run must reach terminal Completed');
+    assert.ok(terminalRun.ended_at,'terminal run requires ended_at');
+    const rawOutput=terminalRun.output;
+    const output=(typeof rawOutput==='string'?
+      JSON.parse(rawOutput):rawOutput) as Record<string,unknown>|undefined;
+    assert.equal(output?.accepted,true,
+      'the durable Inngest function must accept the persisted CRM account');
+    assert.equal(output?.erp_event_id,erpEventId,
+      'terminal output must correspond to the original ERP outbox event');
+    assert.equal(output?.account_id,expectedAccountId);
     assert.equal(output?.run_id,runId);
     console.log('PASS S30 actual Inngest terminal runId and original ERP outbox receipt verified in disposable CI.');
     console.log('PASS S27 real Inngest transport outage -> retry with bounded backoff -> resumed signed CRM update without duplicate accounts.');
