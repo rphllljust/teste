@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   remaining-hml:
-    name: Existing Railway HML only, six new E2E journeys
+    name: Real HML focused regressions for four harness errors
     runs-on: ubuntu-latest
     environment: homologation
     timeout-minutes: 24
@@ -57,12 +57,12 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP/s30-remaining"
-          ./node_modules/.bin/playwright test superlote30-remaining-hml.spec.mjs --workers=1 --reporter=line,junit,json,html
+          ./node_modules/.bin/playwright test superlote30-remaining-hml.spec.mjs --workers=1 --grep 'UI-03 UI-13|UI-14|SYNC-08 SYNC-09|ASYNC-09 SYNC-11' --reporter=line,junit,json,html
       - name: Preserve sanitized test results and masked screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cisne-s30-remaining-evidence
+          name: cisne-s30-remaining-harness-regression
           retention-days: 7
           if-no-files-found: warn
           path: |

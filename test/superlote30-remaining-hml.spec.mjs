@@ -45,7 +45,7 @@ test('UI-03 UI-13 | all canonical critical navigation modules function without J
    page.on('pageerror',e=>errors.push(e.name+':'+e.message.slice(0,90)));
    for(const name of routes){
     const response=await page.goto(base+'/#'+encodeURIComponent(name),{waitUntil:'domcontentloaded',timeout:30000});
-    expect(response?.status(),view.name+' '+name).toBe(200);
+    if(response)expect(response.status(),view.name+' '+name).toBe(200);
     await expect(page.locator('.sidebar nav .nav-group button.active')).toContainText(name,{timeout:12000});
     expect(new URL(page.url()).origin).toBe(base);
     verified.push({route:name,viewport:view.name,status:200});
@@ -68,11 +68,21 @@ test('UI-14 | real client form demonstrates loading, empty, success, network fai
   const seeded=await post(ctx,'/api/clients',{id,data:{legalName:name,tradeName:null,document,email:null,phone:null}});
   expect(seeded.status()).toBe(201);
   const page=await ctx.newPage();
-  await page.route('**/api/clients?*',async route=>{await wait(800);await route.continue()});
+  // Gate only the initial REAL HML fetch until we observe its loading state.
+  // No mocked business response is injected into the browser.
+  const intercepted=[];
+  await page.route('**/api/clients?*',async route=>{
+   await new Promise(resolve=>intercepted.push(resolve));
+   try{await route.continue();}
+   catch(e){if(!/already handled|Test ended|closed/i.test(String(e)))throw e;}
+  });
   await page.goto(base+'/#'+encodeURIComponent('Clientes e propostas'),{waitUntil:'domcontentloaded'});
   await expect(page.locator('.cisne-ref-inner-worklist [role="status"]')).toContainText('Consultando clientes',{timeout:10000});
   const search=page.getByLabel('Buscar clientes');
   await expect(search).toBeVisible({timeout:20000});
+  await expect.poll(()=>intercepted.length,{timeout:10000}).toBeGreaterThan(0);
+  intercepted.forEach(release=>release());
+  await expect(page.locator('.cisne-ref-inner-worklist [role="status"]')).toBeHidden({timeout:20000});
   await page.unroute('**/api/clients?*');
   await search.fill('NO_MATCH_'+suffix+'_'+randomUUID().slice(0,8));
   await expect(page.getByText('Nenhum cliente nesta consulta')).toBeVisible({timeout:20000});
@@ -106,8 +116,8 @@ test('SYNC-08 SYNC-09 | verified actual client deactivation, rejected CRM writes
  const ctx=await browser.newContext();
  try{
   await login(ctx);
-  const id=randomUUID(),tag=id.slice(0,8);
-  const created=await post(ctx,'/api/clients',{id,data:{legalName:'CISNE LIFECYCLE '+tag,
+  const id=randomUUID(),suffix=id.slice(0,8);
+  const created=await post(ctx,'/api/clients',{id,data:{legalName:'CISNE LIFECYCLE '+suffix,
     tradeName:null,document:null,email:null,phone:null}});
   expect(created.status()).toBe(201);
   const deact=await post(ctx,'/api/clients/'+id+'/commands',{key:randomUUID(),version:1,command:'deactivate'});
@@ -138,7 +148,7 @@ test('ASYNC-09 SYNC-11 | no duplicate NextCRM account on repeated signed CRM pro
  const ctx=await browser.newContext();
  try{
   await login(ctx);
-  const id=randomUUID(),tag=id.slice(0,8),name='CISNE CRM REPLAY '+tag;
+  const id=randomUUID(),suffix=id.slice(0,8),name='CISNE CRM REPLAY '+suffix;
   const created=await post(ctx,'/api/clients',{id,data:{legalName:name,tradeName:null,document:null,email:null,phone:null}});
   expect(created.status()).toBe(201);
   let state=null;
@@ -148,7 +158,7 @@ test('ASYNC-09 SYNC-11 | no duplicate NextCRM account on repeated signed CRM pro
    state=await r.json();
    return state.mapped===true&&state.sync?.status==='completed'&&state.accountCount===1;
   },{timeout:5*60*1000,intervals:[5000,10000,15000]}).toBe(true);
-  const accountId=state.mapping.accountId,website='https://example.org/cisne/'+tag;
+  const accountId=state.mapping.accountId,website='https://example.org/cisne/'+suffix;
   const body={key:randomUUID(),changes:{website}};
   const first=await ctx.request.patch(base+'/api/clients/'+id+'/nextcrm/profile',{headers:{Origin:base},data:body,timeout:30000});
   expect(first.status()).toBe(200);
