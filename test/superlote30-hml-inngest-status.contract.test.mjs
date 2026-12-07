@@ -29,5 +29,9 @@ test('S30 HML engine run evidence never approves ingress-only results and enforc
  assert.match(proto,/NEXTCRM_RUN_EVIDENCE_PATH/);
  assert.match(gateway,/erp-inngest-run-evidence/);
  assert.match(install,/erp-inngest-run-evidence/);
+ const docker=read('Dockerfile.nextcrm.production');
+ assert.match(docker,/COPY integrations\/nextcrm-bridge-overlay\/app\/api\/internal\/erp-inngest-run-evidence\/route\.ts \.\/app\/api\/internal\/erp-inngest-run-evidence\/route\.ts/);
+ const imageWorkflow=read('.github/workflows/nextcrm-bridge-image-build.yml');
+ assert.match(imageWorkflow,/for route in erp-account-create erp-account-lookup erp-account-update erp-inngest-run-evidence/);
  assert.doesNotMatch(erp,/INNGEST_SIGNING_KEY/);
 });

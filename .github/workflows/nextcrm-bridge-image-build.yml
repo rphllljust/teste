@@ -13,6 +13,7 @@ on:
       - 'drizzle-pg/0058_nextcrm_approval_event_reliability.sql'
       - 'scripts/migrate-postgres.mjs'
       - 'Dockerfile.nextcrm'
+      - 'Dockerfile.nextcrm.production'
       - 'scripts/verify-nextcrm-dockerfile-derivation.mjs'
       - '.dockerignore'
   workflow_dispatch:
@@ -66,7 +67,7 @@ jobs:
             test -f /app/server.js
             test -d /app/.next/server/app/api/internal/erp-document-authorization
             find /app/.next/server/app/api/internal/erp-document-authorization -type f -name "*.js" | grep -q .
-            for route in erp-account-create erp-account-lookup erp-account-update; do
+            for route in erp-account-create erp-account-lookup erp-account-update erp-inngest-run-evidence; do
               test -d "/app/.next/server/app/api/internal/$route"
             done
             echo "Custom NextCRM document + account routes compiled in standalone runner image."
