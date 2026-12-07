@@ -228,7 +228,7 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
    // Reasserting the same ERP-owned name is safe, and the NextCRM event id
    // deduplicates the associated Inngest receipt.
    if(!remote)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
-   await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
+   const delivery=await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
      config.instanceKey,remote.accountId,{name:v.legal_name},row.id);
    remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
    if(!remote||remote.profile?.name!==v.legal_name)
@@ -243,6 +243,7 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
    console.info('CISNE_SYNC_OUTBOX_COMPLETED',JSON.stringify({
      erpEventId:row.id,clientId:v.erp_client_id,accountId:remote.accountId,
      eventKind:row.event_kind,sourceVersion:row.source_version,
+     inngestEventId:delivery.receiptEventId,
    }));
   }catch(error){
    const code=error instanceof SyncBlock?error.code:

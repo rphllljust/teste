@@ -117,3 +117,14 @@ test('S30 worker distinguishes revoked mapping from absent mapping before all re
  assert.match(e2e,/revokedOutboxCycle=await processOutbox\(db\)/);
  assert.match(e2e,/blockedOutbox\.rows\[0\]\?\.last_error_code,'OWNER_MAPPING_REVOKED'/);
 });
+
+test('S30 the signed Inngest ingress receipt is validated and linked to the exact ERP outbox event',()=>{
+ const verifier=readFileSync(new URL('../lib/integrations/nextcrm/nextcrm-http-account-verifier.ts',import.meta.url),'utf8');
+ const worker=readFileSync(new URL('../lib/integrations/nextcrm/automatic-sync.ts',import.meta.url),'utf8');
+ assert.match(verifier,/receiptEventId: string/);
+ assert.match(verifier,/\^cisne-\[a-f0-9\]\{64\}\$/);
+ assert.match(verifier,/return \{ accountId, receiptEventId:x.receiptEventId \}/);
+ assert.match(worker,/const delivery=await verifier.updateAccountForClient/);
+ assert.match(worker,/inngestEventId:delivery.receiptEventId/);
+ assert.match(worker,/remote.accountId,\{name:v.legal_name\},row.id/);
+});

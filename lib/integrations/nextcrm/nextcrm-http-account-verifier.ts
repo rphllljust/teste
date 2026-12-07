@@ -176,7 +176,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
       accountId: string,
       changes: Record<string, string | null>,
       sourceEventId?: string,
-    ): Promise<{ accountId: string }> {
+    ): Promise<{ accountId: string; receiptEventId: string }> {
       if (![subjectId, erpClientId, accountId].every(x => UUID.test(x)) ||
           !INSTANCE.test(tenantKey) || tenantKey !== config.instanceKey) {
         throw new NextcrmAccountLookupUnavailable();
@@ -239,7 +239,13 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
             x.erpClientId !== erpClientId || x.accountId !== accountId) {
           throw new NextcrmAccountLookupUnavailable();
         }
-        return { accountId };
+        // The signed NextCRM receipt ID is a trace key, not a terminal
+        // Inngest run status. Reject missing/malformed acknowledgements;
+        // otherwise the ERP outbox could claim completion without ingress.
+        if(typeof x.receiptEventId!=='string' ||
+            !/^cisne-[a-f0-9]{64}$/.test(x.receiptEventId))
+          throw new NextcrmAccountLookupUnavailable();
+        return { accountId, receiptEventId:x.receiptEventId };
       } catch (error) {
         if (error instanceof NextcrmAccountLookupUnavailable) throw error;
         throw new NextcrmAccountLookupUnavailable();

@@ -68,6 +68,11 @@ test('S30 SYNC-08/09 | authentic two-owner revoke, deny, countersign, outbox and
    headers:{Origin:base},data:{key:randomUUID(),changes:{website:'https://invalid.example'}}});
   expect(illegal.status()).toBe(409);
   mark('SYNC-08-DENY-WHILE-REVOKED',{clientId,profileDeniedHttp:409});
+  // An ordinary create request must not resurrect a revoked mapping.
+  const recreate=await post(ownerB,'/api/clients/'+clientId+'/nextcrm/profile',{
+   key:randomUUID(),changes:{officePhone:'denied'}});
+  expect(recreate.status()).toBe(403);
+  mark('SYNC-08-DENY-ACCOUNT-CREATE',{clientId,createDeniedHttp:403});
   const approvedKey=randomUUID();
   const approveBody={action:'approve',key:approvedKey,revocationKey,expectedVerifiedAt:verifiedAt,
    approvalReference:'SECOND_OWNER_S30_TEST_'+tag};
