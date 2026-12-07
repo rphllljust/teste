@@ -62,6 +62,19 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
   const p=parsed.data,instance=getNextcrmInstanceKey();
   if(!instance)throw new ApiError(503,'NEXTCRM_NOT_CONFIGURED','Integração indisponível.');
   const hash=await fingerprint({actorId:ctx.actorId,clientId:id,payload:p});
+  // Replaying a committed command must not require the link to be in its
+  // old state or repeat an external HMAC lookup. Conflicting keys fail closed.
+  const prior=await databasePool().query(
+   'SELECT actor_id,entity_id,entity_type,command,request_hash,result FROM business_commands WHERE id=$1',
+   [p.key]);
+  if(prior.rows[0]){
+   const old=prior.rows[0];
+   if(old.actor_id!==ctx.actorId||old.entity_id!==id||
+      old.entity_type!=='nextcrmAccountApproval'||old.command!==p.action||
+      old.request_hash!==hash||!old.result)
+    throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Chave já utilizada.');
+   return respond({...JSON.parse(String(old.result)),replayed:true},ctx);
+  }
   // Outside the transaction: HMAC attestation is read-only and cannot
   // extend the lifetime of a PostgreSQL row lock.
   let verifiedRemote:{accountId:string;subjectId:string}|null=null;
