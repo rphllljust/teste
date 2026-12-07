@@ -127,7 +127,7 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
      [id,ctx!.actorId]);
     if(changed.rowCount!==1)throw new ApiError(409,'NEXTCRM_REVOKE_CONFLICT','Revogação concorrente.');
     output={ok:true,clientId:id,accountId:m.nextcrm_account_id,
-      verifiedAt:iso(m.verified_at),state:'revoked',revocationKey:p.key};
+      verifiedAt:iso(m.verified_at),state:'revoked',revocationKey:p.key,reason:p.reason};
    }else{
     if(m.active||!verifiedRemote||
       verifiedRemote.accountId!==m.nextcrm_account_id||
@@ -157,7 +157,7 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
     if(!outbox.rows[0]?.id)throw new ApiError(503,'NEXTCRM_APPROVAL_OUTBOX_MISSING','Evento transacional ausente.');
     output={ok:true,clientId:id,accountId:m.nextcrm_account_id,state:'approved',
       approvedBy:ctx!.actorId,revocationKey:p.revocationKey,
-      outboxEventId:outbox.rows[0].id,verifiedAt:iso(activated.rows[0].verified_at)};
+      outboxEventId:outbox.rows[0].id,verifiedAt:iso(activated.rows[0].verified_at),approvalReference:p.approvalReference};
    }
    await query([
     'INSERT INTO business_commands(id,actor_id,entity_type,entity_id,command,request_hash,',

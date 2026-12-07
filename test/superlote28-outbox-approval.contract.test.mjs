@@ -89,3 +89,20 @@ test('S30 preserves real ERP outbox ID through signed bridge and Inngest, and es
  assert.match(cron,/if\(outgoing\.dead\|\|incoming\.pollErrors\)/);
  assert.doesNotMatch(cron,/if\(outgoing\.retried\|\|outgoing\.dead/);
 });
+
+test('S30 HML dual-control account reapproval forbids single-owner bypass and writes an audited outbox event',()=>{
+ const api=readFileSync(new URL('../app/api/clients/[id]/nextcrm/approvals/route.ts',import.meta.url),'utf8');
+ assert.match(api,/RAILWAY_ENVIRONMENT_NAME!=='homologation'/);
+ assert.match(api,/CISNE_HML_RELEASE_CHANNEL!=='superlote28'/);
+ assert.match(api,/NEXTCRM_SECOND_OWNER_REQUIRED/);
+ assert.match(api,/d.identity_actor_id<>\$2/);
+ assert.match(api,/lookupAccountForClient\(m.nextcrm_subject_id,id,instance\)/);
+ assert.match(api,/NEXTCRM_REVOCATION_PROOF_REQUIRED/);
+ assert.match(api,/nextcrmAccountApproval/);
+ assert.match(api,/account.approved/);
+ assert.match(api,/verified_at=clock_timestamp\(\)/);
+ assert.match(api,/approvalReference:p.approvalReference/);
+ assert.match(api,/reason:p.reason/);
+ assert.doesNotMatch(api,/ON CONFLICT[^\n]*DO UPDATE/i);
+ assert.match(api,/replayed:true/);
+});
