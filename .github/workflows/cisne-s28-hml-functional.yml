@@ -25,6 +25,9 @@ on:
       - 'app/staging-login/page.tsx'
       - 'scripts/migrate-postgres.mjs'
   workflow_dispatch:
+concurrency:
+  group: cisne-s28-hml-functional-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -38,9 +41,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
+      - name: Resolve last application-changing SHA for HML release matching
+        id: release
+        shell: bash
+        run: |
+          release_sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/cisne-s28-hml-functional.yml' ':(exclude)docs/homologation/**')"
+          if [[ ! "$release_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=Release SHA unavailable::Could not resolve an application-changing commit"
+            exit 1
+          fi
+          echo "sha=$release_sha" >> "$GITHUB_OUTPUT"
+          echo "Expected published HML application SHA: $release_sha"
       - name: Verify authorized owner B HML secret before installing Playwright
         shell: bash
         env:
@@ -58,7 +73,7 @@ jobs:
           cp test/superlote28-hml-functional.spec.mjs "$RUNNER_TEMP/s28-playwright/superlote28-hml-functional.spec.mjs"
       - name: Real HML signed journeys with synthetic business data
         env:
-          CISNE_S28_EXPECTED_SHA: ${{ github.sha }}
+          CISNE_S28_EXPECTED_SHA: ${{ steps.release.outputs.sha }}
           CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
           CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
           CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
