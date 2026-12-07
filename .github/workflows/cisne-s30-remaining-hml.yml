@@ -1,0 +1,72 @@
+name: CISNE S30 remaining criteria: HML business and protection
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-s30-remaining-hml.yml'
+      - 'test/superlote30-remaining-hml.spec.mjs'
+  workflow_dispatch:
+concurrency:
+  group: cisne-s30-remaining-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  remaining-hml:
+    name: Existing Railway HML only, six new E2E journeys
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Resolve actual application SHA excluding test and documentation changes
+        id: release
+        shell: bash
+        run: |
+          sha="$(git log -1 --format=%H -- . ':(exclude)test/superlote30-remaining-hml.spec.mjs' ':(exclude).github/workflows/cisne-s30-remaining-hml.yml' ':(exclude)test/superlote30-pending-hml.spec.mjs' ':(exclude).github/workflows/cisne-s30-pending-hml.yml' ':(exclude)docs/homologation/**' ':(exclude).github/workflows/cisne-s28-hml-functional.yml')"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Expected running app SHA: $sha"
+      - name: Ensure approved corporate stylesheet unchanged since S29 baseline
+        shell: bash
+        run: |
+          git diff --exit-code dbb8be9e9fcb357dc8118e1d18ce742f79eb7203 HEAD -- '*.css' '*.scss' '*.sass'
+      - name: Install standalone Playwright for targeted-only tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-remaining"
+          npm install --prefix "$RUNNER_TEMP/s30-remaining" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-remaining/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-remaining-hml.spec.mjs "$RUNNER_TEMP/s30-remaining/"
+      - name: Run six new HML cases without resubmitting prior E2E
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-remaining/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-remaining/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-remaining/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-remaining/html
+          PLAYWRIGHT_HTML_OPEN: never
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/s30-remaining"
+          ./node_modules/.bin/playwright test superlote30-remaining-hml.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Preserve sanitized test results and masked screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-remaining-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-remaining/evidence/
+            ${{ runner.temp }}/s30-remaining/junit.xml
+            ${{ runner.temp }}/s30-remaining/results.json
+            ${{ runner.temp }}/s30-remaining/html/
