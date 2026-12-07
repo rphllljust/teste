@@ -16,6 +16,9 @@ test('HML-only PDF upload is signed, scoped to ERP-owned order and verified in r
  assert.match(erp,/findAccountMapping\(owned\.clientId,identity\.tenantKey\)/);
  assert.match(erp,/verifyBridgeResponseForPath/);
  assert.match(erp,/signed\.origin!==HML_MINIO/);
+ assert.match(erp,/const HML_BUCKET='cisne-s28-documents'/);
+ assert.match(crm,/MINIO_BUCKET!=="cisne-s28-documents"/);
+ assert.match(crm,/url\.pathname!=="\/"\+MINIO_BUCKET\+"\/"\+key/);
  assert.match(erp,/signed\.searchParams\.get\('X-Amz-Expires'\)!=='60'/);
  assert.match(erp,/method:'PUT'/);
  assert.match(erp,/authorizeAndPersistOrderDocumentLink/);
