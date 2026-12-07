@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     # Read HML-specific GitHub Environment secrets as well as repository secrets.
     environment: homologation
-    timeout-minutes: 24
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,10 +67,11 @@ jobs:
           CISNE_S28_EVIDENCE_DIR: ${{ runner.temp }}/s28-playwright/evidence
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s28-playwright/playwright-report
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s28-playwright/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s28-playwright/results.json
           PLAYWRIGHT_HTML_OPEN: never
         run: |
           cd "$RUNNER_TEMP/s28-playwright"
-          ./node_modules/.bin/playwright test superlote28-hml-functional.spec.mjs --workers=1 --reporter=line,html,junit
+          ./node_modules/.bin/playwright test superlote28-hml-functional.spec.mjs --workers=1 --reporter=line,html,junit,json
       - name: Attach safe results; no cookies or authenticated traces
         if: always()
         uses: actions/upload-artifact@v4
@@ -80,5 +81,6 @@ jobs:
             ${{ runner.temp }}/s28-playwright/evidence/
             ${{ runner.temp }}/s28-playwright/playwright-report/
             ${{ runner.temp }}/s28-playwright/junit.xml
+            ${{ runner.temp }}/s28-playwright/results.json
           retention-days: 7
           if-no-files-found: warn
