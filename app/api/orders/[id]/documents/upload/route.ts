@@ -108,7 +108,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
      !/^[a-f0-9]{64}$/i.test(signed.searchParams.get('X-Amz-Signature')??''))
    throw new ApiError(503,'NEXTCRM_UPLOAD_UNAVAILABLE','Destino MinIO não autorizado.');
   const result=await fetch(signed.href,{method:'PUT',headers:{'Content-Type':'application/pdf'},
-   body:bytes,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
+   body:new Uint8Array(bytes),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(result.status!==200)
    throw new ApiError(503,'NEXTCRM_UPLOAD_UNAVAILABLE','O MinIO não confirmou o armazenamento.');
   const final=await signedUploadPhase(config,{...input,phase:'finalize',requestId:crypto.randomUUID()});

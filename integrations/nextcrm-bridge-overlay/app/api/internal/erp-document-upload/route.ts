@@ -97,6 +97,13 @@ export async function POST(req:NextRequest){
         existing.content_hash!==d.sha256||existing.size!==d.bytes||
         existing.version!==1||existing.deletedAt||existing.document_name!==d.documentName)
       throw new Error("DOCUMENT_IDEMPOTENCY_CONFLICT");
+     // A retry must never share this immutable document with another account,
+     // even if the same CRM owner has permission to access both accounts.
+     const links=await tx.documentsToAccounts.findMany({
+      where:{document_id:d.documentId},select:{account_id:true},
+     });
+     if(links.length!==1||links[0].account_id!==d.accountId)
+      throw new Error("DOCUMENT_IDEMPOTENCY_CONFLICT");
     }else{
      await tx.documents.create({data:{
       id:d.documentId,document_name:d.documentName,
