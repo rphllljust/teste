@@ -29,6 +29,8 @@ const files = [
    'app/api/internal/erp-account-update/route.ts'],
   ['integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/route.ts',
    'app/api/internal/erp-hml-service-identity/route.ts'],
+  ['integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts',
+   'app/api/internal/erp-inngest-run-evidence/route.ts'],
   ['integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-event.ts',
    'lib/erp-bridge/account-sync-event.ts'],
   ['integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-lookup/__tests__/route.integration.test.ts',

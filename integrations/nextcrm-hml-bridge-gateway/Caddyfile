@@ -11,7 +11,7 @@
 
     @signed_bridge {
         method POST
-        path /api/internal/erp-document-authorization /api/internal/erp-document-upload /api/internal/erp-account-create /api/internal/erp-account-lookup /api/internal/erp-account-update /api/internal/erp-hml-service-identity
+        path /api/internal/erp-document-authorization /api/internal/erp-document-upload /api/internal/erp-account-create /api/internal/erp-account-lookup /api/internal/erp-account-update /api/internal/erp-hml-service-identity /api/internal/erp-inngest-run-evidence
         header Content-Type application/json*
         header X-Cisne-Bridge-Signature *
         header X-Cisne-Bridge-Timestamp *
