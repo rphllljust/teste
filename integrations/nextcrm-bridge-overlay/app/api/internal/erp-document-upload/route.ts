@@ -51,7 +51,7 @@ export async function POST(req:NextRequest){
  const secret=process.env.CISNE_NEXTCRM_BRIDGE_SECRET??"";
  const instance=process.env.CISNE_NEXTCRM_INSTANCE_KEY??"";
  if(!/^[a-f0-9]{64,128}$/.test(secret)||!/^[A-Za-z0-9_-]{3,128}$/.test(instance)||
-    MINIO_PUBLIC_URL!==hmlOrigin||MINIO_BUCKET!=="nextcrm")
+    MINIO_PUBLIC_URL!==hmlOrigin||MINIO_BUCKET!=="cisne-s28-documents")
   return Response.json({error:"Unavailable"},{status:503,headers:{"Cache-Control":"no-store"}});
  if(req.nextUrl.pathname!==NEXTCRM_UPLOAD_PATH||req.nextUrl.search||req.method!=="POST"||
     req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()!=="application/json")
@@ -124,7 +124,7 @@ export async function POST(req:NextRequest){
    const uploadUrl=await presignPut(key,"application/pdf",60);
    const url=new URL(uploadUrl);
    if(url.origin!==hmlOrigin||url.protocol!=="https:"||
-      url.pathname!=="/nextcrm/"+key||
+      url.pathname!=="/"+MINIO_BUCKET+"/"+key||
       url.searchParams.get("X-Amz-Expires")!=="60"||
       url.searchParams.get("X-Amz-Algorithm")!=="AWS4-HMAC-SHA256"||
       !/^[a-f0-9]{64}$/i.test(url.searchParams.get("X-Amz-Signature")??""))
