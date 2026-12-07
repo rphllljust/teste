@@ -7,6 +7,7 @@ on:
       - '.github/workflows/cisne-s30-hml-inngest-terminal.yml'
       - 'app/api/clients/**/nextcrm/runs/**'
       - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/**'
+      - 'Dockerfile.nextcrm.production'
   workflow_dispatch:
 permissions:
   contents: read
