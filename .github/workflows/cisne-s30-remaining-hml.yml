@@ -1,4 +1,4 @@
-name: CISNE S30 remaining criteria: HML business and protection
+name: "CISNE S30 remaining criteria: HML business and protection"
 on:
   push:
     branches: [feat/cisne-superlote28-outbox-hml-20261206]
