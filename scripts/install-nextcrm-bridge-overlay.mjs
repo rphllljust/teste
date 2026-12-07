@@ -19,6 +19,8 @@ const files = [
    'app/api/internal/erp-document-authorization/__tests__/route.test.ts'],
   ['integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-authorization/__tests__/route.integration.test.ts',
    'app/api/internal/erp-document-authorization/__tests__/route.integration.test.ts'],
+  ['integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-upload/route.ts',
+   'app/api/internal/erp-document-upload/route.ts'],
   ['integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-create/route.ts',
    'app/api/internal/erp-account-create/route.ts'],
   ['integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-lookup/route.ts',
