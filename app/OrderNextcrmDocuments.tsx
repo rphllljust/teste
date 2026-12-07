@@ -64,10 +64,9 @@ export default function OrderNextcrmDocuments({orderId}:{orderId:string}){
       const data=await response.json() as Result;
       if(!response.ok)throw new Error(data.error||'Upload documental não concluído.');
       uploadKey.current=null;
-      if(picker.current)picker.current.value='';
       setGeneration(v=>v+1);
     }catch(e){setError(e instanceof Error?e.message:'Upload indisponível.');}
-    finally{setUploading(false);}
+    finally{if(picker.current)picker.current.value='';setUploading(false);}
   }
 
   async function downloadAttachment(doc:AuthorizedDocument){
@@ -90,7 +89,8 @@ export default function OrderNextcrmDocuments({orderId}:{orderId:string}){
       try{
         const anchor=document.createElement('a');
         anchor.href=url;
-        anchor.download='nextcrm-'+doc.id.slice(0,8)+'.bin';
+        const suffix=(file.type==='application/pdf'||response.headers.get('content-type')?.includes('application/pdf'))?'.pdf':'.bin';
+        anchor.download='nextcrm-'+doc.id.slice(0,8)+suffix;
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
