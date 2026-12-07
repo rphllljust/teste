@@ -61,6 +61,10 @@ test('S30 ASYNC-05 REL-09 | HML real terminal engine status and cross-owner deni
    const res=await owner.request.get(route(fixture),{timeout:25000});
    observed.push({runId:fixture.runId,httpStatus:res.status()});
    if(res.status()===404)continue;
+   if(res.status()!==200){
+    const sanitized=await res.json().catch(()=>({}));
+    console.log('S30 HML engine evidence refusal:',res.status(),sanitized?.error?.code??'UNKNOWN');
+   }
    expect(res.status(),'A HML engine must attest status; a log does not count').toBe(200);
    const body=await res.json();
    expect(body.result).toMatchObject({erpEventId:fixture.erpEventId,

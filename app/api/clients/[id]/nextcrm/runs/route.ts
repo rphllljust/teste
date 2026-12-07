@@ -56,7 +56,14 @@ export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
    NEXTCRM_RUN_EVIDENCE_PATH))
    throw new ApiError(503,'INNGEST_UNAVAILABLE','Assinatura de evidência inválida.');
   if(response.status===404)throw new ApiError(404,'NOT_FOUND','Execução não autorizada.');
-  if(response.status!==200)throw new ApiError(503,'INNGEST_UNAVAILABLE','Execução não comprovada.');
+  if(response.status!==200){
+   let stage='UNAVAILABLE';
+   try{const detail=JSON.parse(raw) as Record<string,unknown>;
+    if(typeof detail.stage==='string'&&/^[a-z-]{3,40}$/.test(detail.stage))
+     stage=detail.stage.toUpperCase().replaceAll('-','_');
+   }catch{}
+   throw new ApiError(503,'INNGEST_HML_'+stage,'Conclusão empresarial ainda não comprovada.');
+  }
   const proofBody=JSON.parse(raw) as Record<string,unknown>;
   if(proofBody.authorized!==true||proofBody.eventVerified!==true||
    proofBody.erpEventId!==eventId||proofBody.erpClientId!==id||

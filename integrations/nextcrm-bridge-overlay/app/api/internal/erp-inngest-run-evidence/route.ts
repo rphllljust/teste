@@ -71,6 +71,7 @@ export async function POST(req:NextRequest){
  try{parsed=schema.safeParse(JSON.parse(raw));}catch{return reply(404,{authorized:false});}
  if(!parsed.success||parsed.data.tenantKey!==tenant)return reply(404,{authorized:false});
  const d=parsed.data;
+ let stage='account-acl';
  try{
   const user=await prismadb.users.findUnique({where:{id:d.subjectId},
    select:{id:true,role:true,userStatus:true,banned:true}});
@@ -79,14 +80,19 @@ export async function POST(req:NextRequest){
   const account=await prismadb.crm_Accounts.findFirst({where:{
    id:d.accountId,external_ref:d.erpClientId,deletedAt:null,...accountReadScopeWhere(actor)},select:{id:true}});
   if(!account)return reply(404,{authorized:false});
+  stage='engine-origin';
   const origin=engineOrigin(),key=process.env.INNGEST_SIGNING_KEY??"";
-  if(!origin||key.length<32||key.length>512)return reply(503,{error:"Unavailable"});
+  if(!origin||key.length<32||key.length>512)return reply(503,{error:"Unavailable",stage});
+  stage='engine-run-query';
   const response=await readEngine(origin,"/v1/runs/"+d.runId,key);
+  stage='engine-run-payload';
   const r=obj(response.data);
   if(!r||r.run_id!==d.runId||typeof r.event_id!=="string"||
     !ulid.safeParse(r.event_id).success||typeof r.function_id!=="string"||r.function_id.length<8)
-   return reply(503,{error:"Invalid engine run"});
+   return reply(503,{error:"Invalid engine run",stage});
+  stage='engine-event-query';
   const source=await readEngine(origin,"/v1/events/"+r.event_id,key);
+  stage='engine-event-correlation';
   const top=obj(source.data)??source;
   const events=[top,obj(top.event),obj(top.data),obj(obj(top.event)?.data)];
   const event=events.find(v=>v?.name==="cisne/account.synchronized"&&obj(v.data)?.erp_event_id===d.erpEventId);
@@ -96,12 +102,16 @@ export async function POST(req:NextRequest){
    return reply(404,{authorized:false});
   const state=String(r.status??"").toUpperCase();
   if(!["COMPLETED","FAILED","CANCELLED","RUNNING","QUEUED","SCHEDULED"].includes(state))
-   return reply(503,{error:"Unknown engine status"});
+   return reply(503,{error:"Unknown engine status",stage:"engine-status"});
   const endedAt=typeof r.ended_at==="string"&&Number.isFinite(Date.parse(r.ended_at))?r.ended_at:null;
-  if(state==="COMPLETED"&&!endedAt)return reply(503,{error:"Missing engine completion timestamp"});
+  if(state==="COMPLETED"&&!endedAt)return reply(503,{error:"Missing engine completion timestamp",stage:"engine-completion"});
   return reply(200,{authorized:true,tenantKey:tenant,erpClientId:d.erpClientId,
    accountId:d.accountId,erpEventId:d.erpEventId,runId:d.runId,
    eventId:r.event_id,functionId:r.function_id,status:state,
    endedAt,terminalSuccess:state==="COMPLETED"&&!!endedAt,eventVerified:true});
- }catch{return reply(503,{error:"Inngest evidence unavailable"});}
+ }catch(error){
+  console.warn('CISNE_HML_INNGEST_EVIDENCE_UNAVAILABLE',JSON.stringify({stage,
+   errorType:error instanceof Error?error.name:'UNKNOWN'}));
+  return reply(503,{error:"Inngest evidence unavailable",stage});
+ }
 }
