@@ -63,7 +63,8 @@ test('S30 ASYNC-05 REL-09 | HML real terminal engine status and cross-owner deni
    if(res.status()===404)continue;
    if(res.status()!==200){
     const sanitized=await res.json().catch(()=>({}));
-    console.log('S30 HML engine evidence refusal:',res.status(),sanitized?.error?.code??'UNKNOWN');
+    console.log('S30 HML engine evidence refusal:',res.status(),
+     typeof sanitized?.code==='string'&&/^INNGEST_HML_[A-Z_]+$/.test(sanitized.code)?sanitized.code:'UNSPECIFIED');
    }
    expect(res.status(),'A HML engine must attest status; a log does not count').toBe(200);
    const body=await res.json();
