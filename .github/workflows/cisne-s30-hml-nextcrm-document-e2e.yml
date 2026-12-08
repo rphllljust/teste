@@ -37,11 +37,11 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/s30-minio" --no-audit --no-fund --no-save playwright@1.65.1
           "$RUNNER_TEMP/s30-minio/node_modules/.bin/playwright" install --with-deps chromium
           cp test/superlote30-hml-document-upload.spec.mjs "$RUNNER_TEMP/s30-minio/"
-      - name: Resolve actual app SHA excluding evidence workflow and test-only files
+      - name: Resolve immutable application SHA excluding all tests, docs and CI workflows
         id: release
         shell: bash
         run: |
-          sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/cisne-s30-hml-nextcrm-document-e2e.yml' ':(exclude)test/superlote30-hml-document-upload.spec.mjs' ':(exclude)test/superlote30-hml-document-upload.contract.test.mjs' ':(exclude)docs/homologation/**')"
+          sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
           if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then exit 1; fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Published application release expected: $sha"
