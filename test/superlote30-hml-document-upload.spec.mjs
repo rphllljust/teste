@@ -160,6 +160,33 @@ test('DOC-01..DOC-08 REL-08 | real HML OS PDF upload, NextCRM PostgreSQL, MinIO,
     expectedVerifiedAt:new Date(linked.mapping.verifiedAt).toISOString(),
     approvalReference:'DENY-SAME-OWNER-'+tag}});
   expect(noOwnerBypass.status()).toBe(403);
+  // Exercise the remaining public NextCRM entrypoints against the same
+  // real persisted document and account AFTER revocation committed.
+  const deniedAudit=await c.request.post(ticketAudit,{
+   headers:{Origin:base},data:{phase:'issue'},timeout:25000});
+  expect(deniedAudit.status()).toBe(404);
+  const deniedReconcile=await c.request.post(
+   base+'/api/clients/'+clientId+'/nextcrm/reconcile',{
+    headers:{Origin:base},data:{key:randomUUID(),expectedHash:null},
+    timeout:25000});
+  expect(deniedReconcile.status()).toBe(403);
+  const realOutboxId=linked.sync?.eventId;
+  expect(realOutboxId).toMatch(/^[a-f0-9-]{36}$/);
+  const deniedTerminal=await c.request.get(
+   base+'/api/clients/'+clientId+'/nextcrm/runs?erpEventId='+
+   encodeURIComponent(realOutboxId)+'&runId=01M98SRRTZ3VP8EFHT2ZWZKPFA');
+  expect(deniedTerminal.status()).toBe(404);
+  const deniedReplayUpload=await c.request.post(endpoint,{
+   headers,data:pdf,timeout:30000});
+  expect(deniedReplayUpload.status()).toBe(403);
+  const notMapped=await c.request.get(base+'/api/clients/'+clientId+'/nextcrm');
+  expect(notMapped.status()).toBe(200);
+  expect((await notMapped.json()).mapped).toBe(false);
+  mark('SYNC-08-HML-EXTENDED-ROUTE-INVENTORY',{
+   signedTicketIssueAfterRevocation:404,crmReconciliationAfterRevocation:403,
+   terminalRunAfterRevocation:404,documentReplayAfterRevocation:403,
+   accountMapped:false,actualErpPostgres:true,actualNextcrm:true,
+   limitation:'No in-flight file-download race has been proven yet'});
   mark('SYNC-08-DOCUMENT-REVOCATION',{
    clientId,orderId,linkId:receipt.resource.id,
    disabledList:true,deniedFileHttp:404,deniedUploadHttp:403,
