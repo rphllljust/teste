@@ -5,7 +5,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {closeDatabase} from '../../db/raw';
-import {PATCH} from '../../app/api/clients/[id]/nextcrm/profile/route';
+import {PATCH,POST} from '../../app/api/clients/[id]/nextcrm/profile/route';
 import {
   NEXTCRM_ACCOUNT_LOOKUP_PATH,NEXTCRM_ACCOUNT_UPDATE_PATH,
   verifyBridgeRequestForPath,signBridgeResponseForPath,
@@ -33,8 +33,8 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
  let beginUpdate=()=>{},releaseUpdate=()=>{},beginLookup=()=>{},releaseLookup=()=>{};
  const updateSeen=new Promise<void>(resolve=>{beginUpdate=()=>resolve();});
  const updateGate=new Promise<void>(resolve=>{releaseUpdate=()=>resolve();});
- const lookupSeen=new Promise<void>(resolve=>{beginLookup=()=>resolve();});
- const lookupGate=new Promise<void>(resolve=>{releaseLookup=()=>resolve();});
+ let lookupSeen=new Promise<void>(resolve=>{beginLookup=()=>resolve();});
+ let lookupGate=new Promise<void>(resolve=>{releaseLookup=()=>resolve();});
  const server=createServer(async(req,res)=>{
   try{
    const chunks:Buffer[]=[];
@@ -92,6 +92,11 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
     method:'PATCH',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({key:randomUUID(),changes:{website:'https://after.invalid'}}),
    }),actor),resource);
+ const callCreate=(actor:string)=>POST(setTestIdentity(new Request(
+   'http://localhost/api/clients/'+clientId+'/nextcrm/profile',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({key:randomUUID(),changes:{website:'https://after.invalid'}}),
+   }),actor),resource);
  const maxDelay=<T>(p:Promise<T>,ms:number):Promise<T>=>Promise.race([p,new Promise<never>((_,reject)=>
   setTimeout(()=>reject(Error('SYNC08_CI_TIMEOUT')),ms))]);
  try{
@@ -138,7 +143,23 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
   const denied=await maxDelay(second,7500);
   assert.equal(denied.status,409);
   assert.equal(updateCalls,1,'revocation between preflight and lock MUST NOT call remote update');
-  console.log('S30 SYNC-08 PostgreSQL isolation: update-before-revoke serialized; revoke-before-update denied');
+
+  // Existing-account POST must also refuse a stale success if the second
+  // owner revoked after POST's initial snapshot and before remote attestation.
+  await pool.query('UPDATE nextcrm_erp_client_account_mappings SET active=true WHERE erp_client_id=$1',
+   [clientId]);
+  lookupSeen=new Promise<void>(resolve=>{beginLookup=()=>resolve();});
+  lookupGate=new Promise<void>(resolve=>{releaseLookup=()=>resolve();});
+  pauseLookup=true;
+  const createWhileRevoking=callCreate(owner);
+  await maxDelay(lookupSeen,6000);
+  await pool.query('UPDATE nextcrm_erp_client_account_mappings SET active=false WHERE erp_client_id=$1',
+   [clientId]);
+  releaseLookup();
+  const deniedPost=await maxDelay(createWhileRevoking,7500);
+  assert.equal(deniedPost.status,403,'stale account mapping cannot be reported synchronized');
+  assert.equal(updateCalls,1,'read-only CRM assertion may not bypass revocation');
+  console.log('S30 SYNC-08 PostgreSQL isolation: update-before-revoke serialized, stale PATCH and POST denied');
  }finally{
   releaseUpdate();releaseLookup();
   await pool.query('DELETE FROM nextcrm_erp_client_profile_snapshots WHERE erp_client_id=$1',[clientId]).catch(()=>{});

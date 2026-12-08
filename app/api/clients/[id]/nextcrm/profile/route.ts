@@ -171,11 +171,38 @@ export async function POST(request: Request, { params }: RouteContext) {
     const verifier = createNextcrmHttpAccountVerifier(config);
     if (existing.rows[0]) {
       assertApprovedMapping(existing.rows[0], context.actorId, instanceKey);
-      const external = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
-      if (!external || external.accountId !== existing.rows[0].accountId)
-        throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'A conta NextCRM aprovada não pôde ser confirmada.');
+      // The read-only remote attestation must not acknowledge a link that
+      // another owner revoked while the HTTP lookup was in flight. Lock the
+      // same exact mapping, client and identity rows as the approval route.
+      const current = await database().transaction(async query => {
+        const locked = await query(`
+          SELECT m.nextcrm_account_id AS "accountId",m.verified_at AS "verifiedAt",
+            i.nextcrm_subject_id AS "subjectId"
+          FROM clients c
+          JOIN nextcrm_erp_client_account_mappings m
+            ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
+          JOIN nextcrm_erp_identity_mappings i
+            ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+          WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+            AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
+            AND i.active=true AND i.verified_at IS NOT NULL
+          FOR SHARE OF c,m,i
+        `, [id, context!.actorId, instanceKey]);
+        const approved = locked.rows[0] as {
+          accountId:string;verifiedAt:string|Date;subjectId:string
+        }|undefined;
+        if (!approved || approved.accountId !== existing.rows[0].accountId ||
+            approved.subjectId !== identity.nextcrmSubjectId)
+          throw new ApiError(403, 'NEXTCRM_MAPPING_REVOKED',
+            'A aprovação empresarial mudou durante a confirmação CRM.');
+        const external = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
+        if (!external || external.accountId !== approved.accountId)
+          throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT',
+            'A conta NextCRM aprovada não pôde ser confirmada.');
+        return approved;
+      });
       return respond({ mapped: true, created: false, state: 'synchronized', mapping: {
-        accountId: existing.rows[0].accountId, instanceKey, verifiedAt: existing.rows[0].verifiedAt,
+        accountId: current.accountId, instanceKey, verifiedAt: current.verifiedAt,
       }}, context);
     }
     const created = await verifier.createAccountForClient(
