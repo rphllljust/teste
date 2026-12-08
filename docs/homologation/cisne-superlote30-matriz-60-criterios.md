@@ -169,3 +169,14 @@ A campanha **amplia REL-06 mas não o aprova**: as jornadas críticas restantes,
 [Prova extra de revogação de documentos 48128423219](https://github.com/rphllljust/teste/actions/runs/48128423219), artefato [16198782112](https://github.com/rphllljust/teste/actions/runs/48128423219/artifacts/16198782112): 1/1 PASS em HML real; ticket novo 404, reconciliação 403, consulta de execução 404, replay de upload 403 após revogação. **SYNC-08 permanece NOT TESTED** no requisito absoluto de 100% dos interleavings proibidos; o novo teste de corridas em rede é execução separada e só será incluído após seu resultado terminal.
 
 **Disponibilidade:** publicação `4ee12a94` inicialmente barrada pelo gate porque os checks ainda estavam em andamento; com 9/9 PASS, foi redeployada a imagem exata aprovada e o ERP retornou SUCCESS. Prova de que gate de release não foi desativado para maquiar verde. **Matriz inalterada neste fechamento: 48 PASS / 0 FAIL / 3 BLOCKED / 9 NOT TESTED, 80,00%.**
+
+
+### S30 — oito downloads concorrentes e negativas pós-revogação (HML real)
+
+[GitHub Actions 48133579486](https://github.com/rphllljust/teste/actions/runs/48133579486), [evidência real JSON/JUnit/HTML 16201697009](https://github.com/rphllljust/teste/actions/runs/48133579486/artifacts/16201697009): 1/1 Playwright **PASS**, 0 FAIL, 0 SKIP no deployment `4ee12a94b7fff549c2c6121558ebf4ac91736f4d`. E2E realmente criou cliente e OS no PostgreSQL ERP HML, sincronizou conta para NextCRM e enviou PDF ao MinIO. Validou hash SHA-256, replay idempotente, SigV4 íntegra 200, três alterações da URL rejeitadas 403, cápsula adulterada 400 e ticket cronologicamente expirado após **70.427 ms** negado 403.
+
+**Corrida de download:** oito GET `/api/orders/{id}/documents/{linkId}/file` iniciados em paralelo com POST de revogação foram todos 404 (0 respostas 5xx); após o commit da revogação, **oito novos GET** foram 404 e **três novas emissões de ticket** foram 404. Também foram rejeitados link documental, upload, replay de upload, edição de perfil CRM, criação de conta, reconciliação, consulta de execução e autoaprovação, com os status esperados.
+
+**Interpretação estrita:** a corrida real foi exercitada, mas as oito leituras iniciadas em paralelo perderam para a revogação; nenhuma demonstra o cenário inverso em que um GET já obteve o lock antes do COMMIT da revogação. O lock compartilhado transacional está implementado no código, mas o critério **SYNC-08 permanece NOT TESTED**, pois a prova não cobre todas as ordens possíveis nem todos os caminhos externos. **DOC-09 e DOC-10 preservam PASS** pelas provas MinIO repetidas. REL-06 também segue BLOCKED até demonstrar todas as jornadas empresariais do edital de aceite.
+
+**Matriz original permanece 48 PASS / 0 FAIL / 3 BLOCKED / 9 NOT TESTED (80%).** Nenhum estado foi alterado para produzir resultado verde artificial.
