@@ -63,7 +63,7 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     // suspended. Never approve empty/loading screenshots as UI baselines.
     await expect(page.getByText('Carregando estação empresarial...', {exact:true}))
       .toBeHidden({timeout:45000});
-    await expect(page.getByRole('heading',{level:1}).first())
+    await expect(page.getByRole('heading',{name:route.name,exact:true}).first())
       .toBeVisible({timeout:20000});
     await page.evaluate(()=>document.fonts.ready);
     expect(new URL(page.url()).origin).toBe(base);
