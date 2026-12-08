@@ -87,20 +87,47 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     if (!evidence || evidence.accountId !== mapping.accountId) {
       throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'A conta CRM confirmada não corresponde ao vínculo do cliente.');
     }
-    await verifier.updateAccountForClient(
-      identity.nextcrmSubjectId, id, instanceKey, mapping.accountId, parsed.data.changes,
-    );
-    const refreshed = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
-    if (!refreshed || refreshed.accountId !== mapping.accountId) {
-      throw new ApiError(503, 'NEXTCRM_PROFILE_REFRESH_FAILED', 'A atualização foi enviada, mas não pôde ser confirmada pelo NextCRM.');
-    }
-    return respond({
-      mapped: true,
-      state: 'synchronized',
-      accountId: mapping.accountId,
-      profile: refreshed.profile,
-      refreshPolicy: ['clients.detail'],
-    }, context);
+    // The read-only HMAC preflight can race with a second-owner revocation.
+    // Hold a lock on the exact approved mapping through the remote write and
+    // its verification. Approval/revocation locks these same PostgreSQL rows.
+    // A request already writing completes BEFORE a revocation may commit;
+    // an operation whose preflight races a committed revoke never writes.
+    return await database().transaction(async query => {
+      const locked = await query(`
+        SELECT m.nextcrm_account_id AS "accountId",
+          i.nextcrm_subject_id AS "subjectId"
+        FROM clients c
+        JOIN nextcrm_erp_client_account_mappings m
+          ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
+        JOIN nextcrm_erp_identity_mappings i
+          ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+        WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+          AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
+          AND i.active=true AND i.verified_at IS NOT NULL
+        FOR UPDATE OF m FOR SHARE OF c,i
+      `, [id, context!.actorId, instanceKey]);
+      const approved = locked.rows[0] as {accountId:string;subjectId:string}|undefined;
+      if (!approved || approved.accountId !== mapping.accountId ||
+          approved.subjectId !== identity.nextcrmSubjectId) {
+        throw new ApiError(409, 'NEXTCRM_MAPPING_REVOKED',
+          'O vínculo empresarial mudou antes da alteração CRM.');
+      }
+      await verifier.updateAccountForClient(
+        identity.nextcrmSubjectId, id, instanceKey, mapping.accountId, parsed.data.changes,
+      );
+      const refreshed = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
+      if (!refreshed || refreshed.accountId !== mapping.accountId) {
+        throw new ApiError(503, 'NEXTCRM_PROFILE_REFRESH_FAILED',
+          'A atualização foi enviada, mas não pôde ser confirmada pelo NextCRM.');
+      }
+      return respond({
+        mapped: true,
+        state: 'synchronized',
+        accountId: mapping.accountId,
+        profile: refreshed.profile,
+        refreshPolicy: ['clients.detail'],
+      }, context);
+    });
   } catch (error) {
     if (error instanceof NextcrmAccountLookupUnavailable) {
       return failure(new ApiError(503, 'NEXTCRM_UNAVAILABLE', 'O NextCRM não pôde confirmar a alteração.'), context);
