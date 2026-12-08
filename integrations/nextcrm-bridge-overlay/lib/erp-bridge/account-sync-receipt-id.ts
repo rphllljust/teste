@@ -24,10 +24,10 @@ export type CisneSyncReceiptIdentityInput={
  */
 export function cisneSyncReceiptEventId(input:CisneSyncReceiptIdentityInput):string{
  const {tenantKey,erpClientId,accountId,operation,changes,sourceEventId}=input;
- if(sourceEventId!==undefined&&(!UUID.test(sourceEventId)||typeof sourceEventId!=="string"))
+ if(sourceEventId!==undefined&&(typeof sourceEventId!=="string"||!UUID.test(sourceEventId)))
   throw Error("CISNE_SYNC_SOURCE_EVENT_INVALID");
  const source=sourceEventId
-  ? ["erp-outbox-v1",tenantKey,erpClientId,sourceEventId]
+  ? ["erp-outbox-v1",tenantKey,erpClientId.toLowerCase(),sourceEventId.toLowerCase()]
   : [tenantKey,erpClientId,accountId,operation,
      Object.entries(changes).sort(([a],[b])=>a.localeCompare(b))];
  return "cisne-"+createHash("sha256").update(JSON.stringify(source)).digest("hex");
