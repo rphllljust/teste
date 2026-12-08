@@ -300,20 +300,30 @@ jobs:
               res.headers.get('x-cisne-bridge-response-signature')??'',path));
             return {status:res.status,body:JSON.parse(raw)};
           }
-          const input={subjectId:id,erpClientId,tenantKey,requestId:randomUUID()};
+          const input={subjectId:id,erpClientId,tenantKey,requestId:randomUUID(),sourceEventId:randomUUID()};
           const created=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
           assert.equal(created.status,201);
           assert.equal(created.body.created,true);
+          assert.match(created.body.receiptEventId,/^cisne-[a-f0-9]{64}$/);
           const accountId=created.body.accountId;
           const again=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
           assert.equal(again.status,200);
           assert.equal(again.body.accountId,accountId);
+          assert.equal(again.body.receiptEventId,created.body.receiptEventId,
+            'same ERP source event must dedupe an already created remote account');
           const lookup=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
           assert.equal(lookup.status,200);
           assert.equal(lookup.body.profile.email,'ci@fixture.invalid');
           const updated=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,
             changes:{email:'updated@fixture.invalid'}});
           assert.equal(updated.status,200);
+          assert.equal(updated.body.receiptEventId,created.body.receiptEventId,
+            'same ERP source event must remain stable from CREATE to UPDATE despite different changes');
+          const revised=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,
+            changes:{email:'updated@fixture.invalid',website:'https://fixture.invalid/s30'}});
+          assert.equal(revised.status,200);
+          assert.equal(revised.body.receiptEventId,created.body.receiptEventId,
+            'same ERP source event must remain stable if mutable profile changes again');
           const fresh=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
           assert.equal(fresh.body.profile.email,'updated@fixture.invalid');
           assert.equal((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...input,subjectId:randomUUID()})).status,404);
@@ -323,7 +333,7 @@ jobs:
             'nextcrm-runtime-db','psql','-At','-U','nextcrm','-d','nextcrm','-c',
             "SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+erpClientId+"'"],{encoding:'utf8'}).trim();
           assert.equal(count,'1','real database must contain exactly one account after retry');
-          console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, duplicate retry, tenant/authorization denies.');
+          console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, stable UUID ingress across CREATE/UPDATE retries, tenant/authorization denies.');
           JS
 
       - name: Real ERP handler plus NextCRM HMAC gateway with two disposable PostgreSQL databases
