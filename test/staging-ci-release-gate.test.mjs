@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
- assertApprovedStagingRelease,gateStagingPredeploy,CISNE_GITHUB_API,CISNE_STAGING_BRANCH,
+ assertApprovedStagingRelease,assertApprovedS28StagingRelease,gateStagingPredeploy,CISNE_GITHUB_API,CISNE_STAGING_BRANCH,CISNE_S28_HML_BRANCH,
 } from '../scripts/staging-ci-release-gate.mjs';
 
 const SHA='a'.repeat(40),NEXT='b'.repeat(40);
@@ -55,4 +55,91 @@ test('staging predeploy enforces SHA; disposable CI is never bound to Railway',a
  await assert.rejects(()=>gateStagingPredeploy({RAILWAY_ENVIRONMENT_NAME:'staging'}, {fetcher:fixture()}),/SHA_REQUIRED/);
  const approvedGate=await gateStagingPredeploy({RAILWAY_ENVIRONMENT_NAME:'staging',RAILWAY_GIT_COMMIT_SHA:SHA},{fetcher:fixture()});
  assert.equal(approvedGate.sha,SHA);
+});
+
+
+const HML_SHA='c'.repeat(40),HML_HEAD='d'.repeat(40);
+const hmlRequired=[
+ ['CISNE full-stack checks','.github/workflows/fullstack.yml'],
+ ['PostgreSQL-only gate and real handler integration','.github/workflows/postgres-only-integration.yml'],
+ ['NextCRM custom bridge end-to-end image smoke (ephemeral)','.github/workflows/nextcrm-bridge-image-build.yml'],
+];
+function hmlGateFixture({head=HML_SHA,afterHead=head,
+ files=[{filename:'.github/workflows/test.yml',status:'modified'}],
+ compareStatus='ahead',baseSha=HML_SHA,diffCommits=1,
+ runs=hmlRequired.map(([name,path],i)=>({
+  name,path,head_sha:HML_SHA,head_branch:CISNE_S28_HML_BRANCH,
+  event:'pull_request',status:'completed',conclusion:'success',id:100+i,
+ }))}={}){
+ let refReads=0;
+ return async(url,options)=>{
+  assert.ok(url.startsWith(CISNE_GITHUB_API));
+  assert.equal(options.redirect,'error');
+  const path=url.slice(CISNE_GITHUB_API.length);
+  let result;
+  if(path==='git/ref/heads/'+CISNE_S28_HML_BRANCH){
+   refReads++;
+   const current=refReads===1?head:afterHead;
+   result={ref:'refs/heads/'+CISNE_S28_HML_BRANCH,
+    object:{type:'commit',sha:current}};
+  }else if(path==='actions/runs?head_sha='+HML_SHA+'&per_page=100'){
+   result={workflow_runs:runs};
+  }else if(path==='compare/'+HML_SHA+'...'+head){
+   result={status:compareStatus,
+    base_commit:{sha:baseSha},ahead_by:diffCommits,
+    total_commits:diffCommits,
+    commits:Array.from({length:diffCommits},
+     (_,i)=>({sha:i===diffCommits-1?head:('e'.repeat(40))})),
+    files,
+   };
+  }else throw Error('Unexpected HML release-gate API request '+path);
+  return {ok:true,status:200,json:async()=>result};
+ };
+}
+test('S28 already-approved release stays restartable after only workflow/document/test PR commits',async()=>{
+ const approved=await assertApprovedS28StagingRelease(HML_SHA,{
+  fetcher:hmlGateFixture({head:HML_HEAD,
+   files:[{filename:'docs/homologation/report.md',status:'modified'},
+    {filename:'test/evidence.spec.mjs',status:'added'},
+    {filename:'.github/workflows/evidence.yml',status:'modified'}]})});
+ assert.equal(approved.sha,HML_SHA);
+ assert.equal(approved.branch,CISNE_S28_HML_BRANCH);
+ assert.equal(approved.channel,'superlote28');
+ assert.equal(approved.checks.length,3);
+ const exact=await assertApprovedS28StagingRelease(HML_SHA,{fetcher:hmlGateFixture()});
+ assert.equal(exact.checks.length,3);
+});
+test('S28 immutable release refuses modified runtime, renamed sources and divergent history',async()=>{
+ for(const files of [
+  [{filename:'app/api/clients/route.ts',status:'modified'}],
+  [{filename:'scripts/migrate-postgres.mjs',status:'modified'}],
+  [{filename:'test/renamed.ts',previous_filename:'lib/application/finance.ts',status:'renamed'}],
+  [{filename:'.github/workflows/build.yml',previous_filename:'app/api/orders/route.ts',status:'renamed'}],
+ ]){
+  await assert.rejects(()=>assertApprovedS28StagingRelease(HML_SHA,{
+   fetcher:hmlGateFixture({head:HML_HEAD,files})}),/RUNTIME_TREE_CHANGED/);
+ }
+ for(const options of [
+  {head:HML_HEAD,compareStatus:'diverged'},
+  {head:HML_HEAD,baseSha:'b'.repeat(40)},
+  {head:HML_HEAD,diffCommits:51},
+  {head:HML_HEAD,files:[]},
+ ]){
+  await assert.rejects(()=>assertApprovedS28StagingRelease(HML_SHA,{
+   fetcher:hmlGateFixture(options)}),/RUNTIME_TREE_CHANGED/);
+ }
+});
+test('S28 immutable gate rejects branch movement during attestation and failed or wrong-source CI',async()=>{
+ await assert.rejects(()=>assertApprovedS28StagingRelease(HML_SHA,{
+  fetcher:hmlGateFixture({head:HML_HEAD,afterHead:HML_SHA})}),/BRANCH_MOVED/);
+ await assert.rejects(()=>assertApprovedS28StagingRelease(HML_SHA,{
+  fetcher:hmlGateFixture({runs:hmlRequired.map(([name,path],i)=>({
+   name,path,head_sha:HML_SHA,head_branch:CISNE_S28_HML_BRANCH,
+   event:'pull_request',status:'completed',conclusion:i===0?'failure':'success',id:100+i,
+  }))})}),/CI_NOT_APPROVED/);
+ await assert.rejects(()=>assertApprovedS28StagingRelease(HML_SHA,{
+  fetcher:hmlGateFixture({runs:hmlRequired.slice(1).map(([name,path],i)=>({
+   name,path,head_sha:HML_SHA,head_branch:CISNE_S28_HML_BRANCH,
+   event:'pull_request',status:'completed',conclusion:'success',id:100+i,
+  }))})}),/CI_MISSING/);
 });
