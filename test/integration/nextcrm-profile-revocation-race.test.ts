@@ -31,13 +31,13 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
  let updateCalls=0,remoteWebsite='https://before.invalid';
  let pauseLookup=false;
  let beginUpdate=()=>{},releaseUpdate=()=>{},beginLookup=()=>{},releaseLookup=()=>{};
- const updateSeen=new Promise(resolve=>{beginUpdate=resolve});
- const updateGate=new Promise(resolve=>{releaseUpdate=resolve});
- const lookupSeen=new Promise(resolve=>{beginLookup=resolve});
- const lookupGate=new Promise(resolve=>{releaseLookup=resolve});
+ const updateSeen=new Promise<void>(resolve=>{beginUpdate=()=>resolve();});
+ const updateGate=new Promise<void>(resolve=>{releaseUpdate=()=>resolve();});
+ const lookupSeen=new Promise<void>(resolve=>{beginLookup=()=>resolve();});
+ const lookupGate=new Promise<void>(resolve=>{releaseLookup=()=>resolve();});
  const server=createServer(async(req,res)=>{
   try{
-   const chunks=[];
+   const chunks:Buffer[]=[];
    for await (const chunk of req)chunks.push(Buffer.from(chunk));
    const body=Buffer.concat(chunks).toString('utf8');
    const proof={
@@ -80,19 +80,19 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
    res.writeHead(500);res.end();
   }
  });
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',()=>resolve()));
  const address=server.address();
  if(!address||typeof address==='string')throw Error('Missing loopback port');
  process.env.CISNE_NEXTCRM_BASE_URL='http://127.0.0.1:'+address.port;
  process.env.CISNE_NEXTCRM_INSTANCE_KEY=instance;
  process.env.CISNE_NEXTCRM_BRIDGE_SECRET=secret;
  const resource={params:Promise.resolve({id:clientId})};
- const call=actor=>PATCH(setTestIdentity(new Request(
+ const call=(actor:string)=>PATCH(setTestIdentity(new Request(
    'http://localhost/api/clients/'+clientId+'/nextcrm/profile',{
     method:'PATCH',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({key:randomUUID(),changes:{website:'https://after.invalid'}}),
    }),actor),resource);
- const maxDelay=(p,ms)=>Promise.race([p,new Promise((_,reject)=>
+ const maxDelay=<T>(p:Promise<T>,ms:number):Promise<T>=>Promise.race([p,new Promise<never>((_,reject)=>
   setTimeout(()=>reject(Error('SYNC08_CI_TIMEOUT')),ms))]);
  try{
   const now=new Date().toISOString();
@@ -147,7 +147,7 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
   await pool.query('DELETE FROM clients WHERE id=$1',[clientId]).catch(()=>{});
   await pool.end();
   await closeDatabase();
-  await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));
+  await new Promise<void>((resolve,reject)=>server.close(err=>err?reject(err):resolve()));
   for(const [name,value] of [
    ['CISNE_NEXTCRM_BASE_URL',previous.base],
    ['CISNE_NEXTCRM_BRIDGE_SECRET',previous.secret],
