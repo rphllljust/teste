@@ -117,3 +117,14 @@
 **Lacunas não resolvidas por este resultado:** as duas identidades HML atuais são proprietários do mesmo tenant ERP sintético e compartilham principal NextCRM; logo **DOC-08/REL-10 continuam pendentes** de dois tenants CRM realmente independentes. SYNC-08 não teve inventário exaustivo de todas as operações; SYNC-11/ASYNC-08/09/10 não tiveram fault injection real HML; UI-15 não tem baseline visual oficialmente aprovada; REL-11 exige auditoria funcional integral; REL-12 depende das 60 aprovações.
 
 **Decisão:** manutenção e testes na HML autorizados, **NO-GO para homologação empresarial integral e produção**. Nenhum critério foi indevidamente promovido.
+
+
+### Complemento transacional S30 — Equipamentos e Fiscal manual, Railway HML
+
+**Commit de teste, sem novo deploy:** [5fc0db62680fe932a1d9b01596596feb511e97fa](https://github.com/rphllljust/teste/commit/5fc0db62680fe932a1d9b01596596feb511e97fa), corrigindo a concorrência entre dois processos de evidência Playwright. [Workflow HML 47952082561 — 2/2 PASS, 0 FAIL, 0 SKIP](https://github.com/rphllljust/teste/actions/runs/47952082561) e [artefato JSON/JUnit/HTML 16118109439](https://github.com/rphllljust/teste/actions/runs/47952082561/artifacts/16118109439). Ambos os cenários verificaram o SHA de aplicação realmente implantado antes de escrever em HML.
+
+**Equipamentos reais ERP HML:** cadastro de ativo sintético 201, consulta persistida 200, início de manutenção 200, ativação indevida durante manutenção negada 409, conclusão de manutenção 200, revisão cadastral 200, repetição idempotente do comando 200, leitura/alteração pelo outro proprietário negadas 404. Auditoria e versões consultadas; sem mudança estética.
+
+**Fiscal manual real ERP HML:** registro 201, detalhe persistido status registered e integrationProvider manual, aviso de não transmissão, auditoria; repetição idempotente do registro 200; cancelamento 200, reconsulta status cancelled e dois eventos; nova tentativa de cancelamento 409; outro proprietário negado HTTP 404 em leitura e cancelamento. Nenhum documento foi transmitido à SEFAZ ou prefeitura e não se afirmou integração fiscal eletrônica.
+
+**Classificação invariável:** essas duas jornadas acrescentam provas direcionadas de REL-06/11, mas não certificam 100% das jornadas críticas nem zero defeitos críticos em todo o ERP. REL-06 permanece BLOCKED, REL-11 NOT TESTED, e a matriz mantém **46 PASS, 0 FAIL, 3 BLOCKED e 11 NOT TESTED**. DOC-08/REL-10 ainda dependem de empresas realmente distintas, não apenas usuários diferentes.
