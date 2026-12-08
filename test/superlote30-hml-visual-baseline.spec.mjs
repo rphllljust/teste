@@ -6,7 +6,7 @@ import {join} from 'node:path';
 const base='https://cisne-erp-hml-homologation.up.railway.app';
 const sha=process.env.CISNE_HML_APP_SHA||'';
 const root=process.env.CISNE_HML_VISUAL_DIR||'./visual-evidence';
-const manifest={criterion:'UI-15',state:'CAPTURED_NOT_APPROVED',
+const manifest={criterion:'UI-15',state:'CAPTURE_INCOMPLETE',
  environment:'homologation',runtimeSha:sha,viewports:[],screenshots:[],
  note:'Candidate screenshots only. Pixel baselines require explicit design-owner approval and later comparison.'};
 test.use({trace:'off',video:'off',screenshot:'off'});
@@ -59,6 +59,12 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     const response=await page.goto(target,{waitUntil:'domcontentloaded',timeout:30000});
     if(response)expect(response.status()).toBe(200);
     await expect(page.locator('.sidebar nav .nav-group button.active')).toContainText(route.name,{timeout:20000});
+    // A selected navigation entry can render while the module is still
+    // suspended. Never approve empty/loading screenshots as UI baselines.
+    await expect(page.getByText('Carregando estação empresarial...', {exact:true}))
+      .toBeHidden({timeout:45000});
+    await expect(page.getByRole('heading',{level:1}).first())
+      .toBeVisible({timeout:20000});
     await page.evaluate(()=>document.fonts.ready);
     expect(new URL(page.url()).origin).toBe(base);
     expect(page.viewportSize()).toEqual({width:view.width,height:view.height});
@@ -76,4 +82,5 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
   }finally{await ctx.close();}
  }
  expect(manifest.screenshots).toHaveLength(9);
+ manifest.state='CAPTURED_NOT_APPROVED';
 });
