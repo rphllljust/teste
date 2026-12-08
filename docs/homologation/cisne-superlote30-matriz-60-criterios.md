@@ -102,3 +102,18 @@
 | Evidência verificável | [Workflow PASS](https://github.com/rphllljust/teste/actions/runs/47948563395) · [JSON/JUnit/HTML](https://github.com/rphllljust/teste/actions/runs/47948563395/artifacts/16117902588) |
 | SHA de aplicação e ambiente | `49272a30f6cdf5696624046e2100eebc6e9edf6a` · Railway `cisne-superlote28-hml` / `homologation` |
 | Estados finais | ASYNC-05: PASS; REL-09: PASS; REL-12: BLOCKED até 60/60 |
+
+
+### Superlote 30 — evidências complementares de engenharia e Suprimentos (07/12/2026)
+
+**Estados preservados: 46 PASS, 0 FAIL, 3 BLOCKED, 11 NOT TESTED (76,67%).** Não promover critérios com evidência parcial.
+
+**Código funcional real:** [commit 07806cd20b7a](https://github.com/rphllljust/teste/commit/07806cd20b7ae905ae2371ab0f6a980d97c70249). Na HML, o bridge HMAC transmite a chave exata de objeto autorizada, e o ERP confere correspondência com a URL pré-assinada e rejeita parâmetros obrigatórios SigV4 duplicados. Os testes contratuais cobrem caminho de outro documento, assinatura repetida, expiração adulterada, caminho codificado e protocolo inválido. **DOC-01, DOC-09 e DOC-10 permanecem NOT TESTED** porque ainda faltam a matriz real de destinos e o teste do ticket realmente expirado na HML.
+
+**Publicação real:** todos os seis serviços de aplicação Railway homologation receberam o SHA exato 07806cd20b7ae905ae2371ab0f6a980d97c70249, status SUCCESS; três PostgreSQL online, sem staged changes. Para esse SHA funcional, **9/9 gates obrigatórios PR SUCCESS, 0 FAIL**. Nenhuma alteração de produção, CSS, merge, volumes, bancos ou snapshots HML.
+
+**Nova prova de Suprimentos:** [commit exclusivamente de teste b6a06370](https://github.com/rphllljust/teste/commit/b6a06370eba14d58def8ceaade3774811d65b878), [Playwright HML 47951518636 — 1/1 PASS, 0 FAIL, 0 SKIP](https://github.com/rphllljust/teste/actions/runs/47951518636), [artefato sanitizado JSON/JUnit/HTML 16118237872](https://github.com/rphllljust/teste/actions/runs/47951518636/artifacts/16118237872). Validou árvore funcional e runtime SHA antes das transações reais: material 201; fornecedor 201; requisição 201; aprovação 200; conversão para pedido 200; aprovação do pedido 200; recebimento físico 201; repetição idempotente 200 sem duplicar movimento; saldo 3.000 milésimos; conciliação física; cancelamento posterior 409; leituras e alteração por outro proprietário ERP negadas 404. **REL-06 continua BLOCKED** pois Suprimentos e Inventário não demonstram as demais jornadas empresariais exigidas.
+
+**Lacunas não resolvidas por este resultado:** as duas identidades HML atuais são proprietários do mesmo tenant ERP sintético e compartilham principal NextCRM; logo **DOC-08/REL-10 continuam pendentes** de dois tenants CRM realmente independentes. SYNC-08 não teve inventário exaustivo de todas as operações; SYNC-11/ASYNC-08/09/10 não tiveram fault injection real HML; UI-15 não tem baseline visual oficialmente aprovada; REL-11 exige auditoria funcional integral; REL-12 depende das 60 aprovações.
+
+**Decisão:** manutenção e testes na HML autorizados, **NO-GO para homologação empresarial integral e produção**. Nenhum critério foi indevidamente promovido.
