@@ -129,6 +129,13 @@ test('DOC-01..DOC-08 REL-08 | real HML OS PDF upload, NextCRM PostgreSQL, MinIO,
   // S30 SYNC-08: revocation must instantly deny the *existing* linked
   // document and every other ERP-mediated NextCRM mutation, including replay.
   // Real tenant owner and real MinIO object, no guessed/private S3 URL.
+  // SYNC-08 HML: invoke actual private-object downloads concurrently
+  // with the revocation transaction. A request begun before the commit may
+  // finish authorized (200), or may lose the race (404). Nothing may return
+  // 5xx, and every NEW request after commit MUST fail closed.
+  const fileUrl=base+'/api/orders/'+orderId+'/documents/'+receipt.resource.id+'/file';
+  const racingDownloads=Array.from({length:8},()=>
+   c.request.get(fileUrl,{timeout:25000}).then(r=>({status:r.status()})));
   const revokeKey=randomUUID();
   const revoke=await c.request.post(base+'/api/clients/'+clientId+'/nextcrm/approvals',{
    headers:{Origin:base},data:{action:'revoke',key:revokeKey,
@@ -136,6 +143,22 @@ test('DOC-01..DOC-08 REL-08 | real HML OS PDF upload, NextCRM PostgreSQL, MinIO,
     reason:'Revogação sintética de vínculo documental para homologação S30'}});
   expect(revoke.status()).toBe(200);
   expect((await revoke.json()).state).toBe('revoked');
+  const raceOutcomes=await Promise.all(racingDownloads);
+  expect(raceOutcomes.every(x=>[200,404].includes(x.status))).toBe(true);
+  const postCommitDownloads=await Promise.all(
+   Array.from({length:8},()=>c.request.get(fileUrl,{timeout:25000})));
+  expect(postCommitDownloads.map(x=>x.status())).toEqual(Array(8).fill(404));
+  const postCommitTickets=await Promise.all(
+   Array.from({length:3},()=>c.request.post(ticketAudit,{
+    headers:{Origin:base},data:{phase:'issue'},timeout:25000})));
+  expect(postCommitTickets.map(x=>x.status())).toEqual([404,404,404]);
+  mark('SYNC-08-HML-SIGNED-FILE-REVOCATION-CONCURRENCY',{
+   raceStartedRequests:8,raceHttp:racingDownloads.length,
+   raceOutcomes:raceOutcomes.map(x=>x.status),
+   postCommitNewFileReads:8,postCommitHttpStatuses:Array(8).fill(404),
+   postCommitTicketRequests:3,postCommitTicketStatuses:[404,404,404],
+   realNextcrmMinio:true,realErpPostgres:true,
+   limitation:'A real network race samples the interleavings; does not prove all possible schedules or every NextCRM operation'});
   const disabled=await c.request.get(base+'/api/orders/'+orderId+'/documents');
   expect(disabled.status()).toBe(200);
   expect(await disabled.json()).toMatchObject({enabled:false,reason:'ACCOUNT_MAPPING_REQUIRED',items:[]});
