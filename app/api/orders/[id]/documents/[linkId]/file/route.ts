@@ -84,6 +84,9 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         approved.version !== link.document_version || approved.sha256 !== link.sha256)
       throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
 
+    const authorizedClientId = owned.clientId;
+    const approvedSha256 = link.sha256;
+
     // A successful preflight does not confer a timeless download right.
     // Serialize the complete signed MinIO transfer with the second-owner
     // approval/revocation transaction (which updates these exact rows).
@@ -114,10 +117,10 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
       documentId: link.nextcrm_document_id,
       subjectId: identity.nextcrmSubjectId,
       accountId: account.accountId,
-      erpClientId: owned.clientId,
+      erpClientId: authorizedClientId,
       tenantKey: identity.tenantKey,
       expectedVersion: link.document_version,
-      expectedSha256: link.sha256,
+      expectedSha256: approvedSha256,
     });
     if (!ticket)
       throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
