@@ -104,9 +104,9 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
   await pool.query('INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$4,$4)',
    [clientId,owner,'S30 mapped CI client',now]);
   await pool.query('INSERT INTO nextcrm_erp_identity_mappings (erp_actor_id,nextcrm_subject_id,instance_key,verified_source,verified_by,verified_at,active) VALUES($1,$2,$3,$4,$5,now(),true)',
-   [owner,subject,instance,'ci-test','reviewer']);
+   [owner,subject,instance,'s30-ci-signed-approval','reviewer']);
   await pool.query('INSERT INTO nextcrm_erp_client_account_mappings (erp_client_id,erp_owner_id,nextcrm_account_id,instance_key,verified_source,verified_by,verified_at,active) VALUES($1,$2,$3,$4,$5,$6,now(),true)',
-   [clientId,owner,account,instance,'ci-test','reviewer']);
+   [clientId,owner,account,instance,'s30-ci-signed-approval','reviewer']);
   // Network update is deliberately paused AFTER ERP took the row lock.
   const first=call(owner);
   await maxDelay(updateSeen,6000);
