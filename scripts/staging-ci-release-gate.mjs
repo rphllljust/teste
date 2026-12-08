@@ -66,13 +66,36 @@ export async function assertApprovedS28StagingRelease(sha,{fetcher=fetch}={}){
  if(!SHA.test(sha||''))throw Error('NO_GO:S28_RELEASE_SHA_REQUIRED');
  const expected=sha.toLowerCase();
  const refPath='git/ref/heads/'+CISNE_S28_HML_BRANCH;
- const verifyHead=async()=>{
-  const ref=await api(fetcher,refPath);
-  if(ref?.ref!=='refs/heads/'+CISNE_S28_HML_BRANCH ||
-    ref?.object?.type!=='commit'||ref?.object?.sha!==expected)
-   throw Error('NO_GO:S28_RELEASE_BRANCH_MOVED');
+ // The deployment is immutable even when subsequent test, documentation or
+ // workflow-only commits advance the PR. Refusing to restart that already
+ // CI-approved application would create an availability fault. Accept such
+ // descendants ONLY after the GitHub compare API proves every changed path
+ // is non-application content, and pin the branch head for the whole check.
+ const allowNonRuntimePath=path=>typeof path==='string'&&
+   (path.startsWith('test/')||path.startsWith('docs/')||
+    path.startsWith('.github/workflows/'));
+ const readHead=async()=>{
+   const ref=await api(fetcher,refPath);
+   if(ref?.ref!=='refs/heads/'+CISNE_S28_HML_BRANCH||
+      ref?.object?.type!=='commit'||!SHA.test(ref?.object?.sha??''))
+     throw Error('NO_GO:S28_RELEASE_BRANCH_MOVED');
+   return ref.object.sha.toLowerCase();
  };
- await verifyHead();
+ const head=await readHead();
+ if(head!==expected){
+   const diff=await api(fetcher,'compare/'+expected+'...'+head);
+   if(diff?.status!=='ahead'||diff?.base_commit?.sha!==expected||
+      !Number.isSafeInteger(diff.ahead_by)||diff.ahead_by<1||diff.ahead_by>50||
+      !Number.isSafeInteger(diff.total_commits)||diff.total_commits<1||
+      diff.total_commits>50||!Array.isArray(diff.commits)||
+      diff.commits.length!==diff.total_commits||
+      diff.commits.at(-1)?.sha!==head||
+      !Array.isArray(diff.files)||diff.files.length<1||diff.files.length>=300||
+      diff.files.some(file=>!allowNonRuntimePath(file.filename)||
+        (file.previous_filename!==undefined&&!allowNonRuntimePath(file.previous_filename))))
+     throw Error('NO_GO:S28_RELEASE_RUNTIME_TREE_CHANGED');
+ }
+
  const listing=await api(fetcher,'actions/runs?head_sha='+expected+'&per_page=100');
  if(!Array.isArray(listing?.workflow_runs))throw Error('NO_GO:S28_RELEASE_RUNS_INVALID');
  const checks=[];
@@ -89,7 +112,8 @@ export async function assertApprovedS28StagingRelease(sha,{fetcher=fetch}={}){
    throw Error('NO_GO:S28_RELEASE_CI_NOT_APPROVED_'+required.name.replace(/[^a-z0-9]/gi,'_'));
   checks.push({workflow:required.name,runId:candidates[0].id});
  }
- await verifyHead();
+ // A moving branch cannot authorize a stale diff or a substituted CI result.
+ if(await readHead()!==head)throw Error('NO_GO:S28_RELEASE_BRANCH_MOVED');
  return {sha:expected,branch:CISNE_S28_HML_BRANCH,checks,channel:'superlote28'};
 }
 
