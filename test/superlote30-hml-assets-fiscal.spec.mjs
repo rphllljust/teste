@@ -7,7 +7,7 @@ const dir=process.env.CISNE_HML_EVIDENCE_DIR||'./evidence',records=[];
 const uid=()=>randomUUID(),tag=()=>uid().replaceAll('-','').slice(0,12);
 const post=(ctx,path,data)=>ctx.request.post(base+path,{headers:{Origin:base},data,timeout:30000});
 test.use({trace:'off',video:'off',screenshot:'off'});
-test.afterAll(async()=>{await mkdir(dir,{recursive:true});await writeFile(join(dir,'evidence.json'),JSON.stringify({sha,environment:'homologation',records},null,2));});
+test.afterAll(async()=>{await mkdir(dir,{recursive:true});await writeFile(join(dir,'evidence-'+process.pid+'.json'),JSON.stringify({sha,environment:'homologation',records},null,2));});
 async function login(ctx,owner){
  const h=await ctx.request.get(base+'/api/health/ready');
  expect(h.status()).toBe(200);
