@@ -152,7 +152,7 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
    ['CISNE_NEXTCRM_BASE_URL',previous.base],
    ['CISNE_NEXTCRM_BRIDGE_SECRET',previous.secret],
    ['CISNE_NEXTCRM_INSTANCE_KEY',previous.instance],
-  ]){
+  ] as const){
    if(value===undefined)delete process.env[name];else process.env[name]=value;
   }
  }
