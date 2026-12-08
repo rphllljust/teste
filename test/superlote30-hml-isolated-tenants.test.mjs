@@ -31,7 +31,7 @@ function makePool({sharedOwner=false,multipleMembership=false,legacyMap=false,
  const old=legacyMap?[{erp_actor_id:IDs.actors[0],nextcrm_subject_id:IDs.subjects[0],
   instance_key:KEY,active:true,verified_at:new Date(),verified_by:'cisne-s28-hml-bridge'}]:[];
  const query=async(sql,args=[])=>{
-  sql=sql.trim().replace(/\\s+/g,' ');
+  sql=sql.trim().replace(/\s+/g,' ');
   if(sql.includes('SELECT t.id AS tenant_id,d.identity_actor_id AS actor_id'))
    return {rows:owners,rowCount:owners.length};
   if(sql.includes('count(DISTINCT tenant_id)'))
