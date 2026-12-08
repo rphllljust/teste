@@ -73,6 +73,24 @@ test('S30 SYNC-08/09 | authentic two-owner revoke, deny, countersign, outbox and
    key:randomUUID(),changes:{officePhone:'denied'}});
   expect(recreate.status()).toBe(403);
   mark('SYNC-08-DENY-ACCOUNT-CREATE',{clientId,createDeniedHttp:403});
+  // Real HML concurrent rejected writes after the revocation committed.
+  // These requests share only this freshly minted synthetic ERP client.
+  const afterRevocation=await Promise.all([
+   ownerB.request.patch(base+'/api/clients/'+clientId+'/nextcrm/profile',{
+    headers:{Origin:base},data:{key:randomUUID(),changes:{website:'https://no-revoked-write.invalid'}}}),
+   ownerB.request.patch(base+'/api/clients/'+clientId+'/nextcrm/profile',{
+    headers:{Origin:base},data:{key:randomUUID(),changes:{description:'S30 denied after revocation'}}}),
+   ownerB.request.patch(base+'/api/clients/'+clientId+'/nextcrm/profile',{
+    headers:{Origin:base},data:{key:randomUUID(),changes:{officePhone:'999'}}}),
+  ]);
+  expect(afterRevocation.map(r=>r.status())).toEqual([409,409,409]);
+  const stillRevoked=await ownerB.request.get(base+'/api/clients/'+clientId+'/nextcrm');
+  expect(stillRevoked.status()).toBe(200);
+  expect((await stillRevoked.json()).mapped).toBe(false);
+  mark('SYNC-08-HML-POST-REVOCATION-PARALLEL',{
+   clientId,deniedConcurrentUpdates:3,statuses:[409,409,409],
+   note:'Actual HML negative writes after revoke; initial in-flight race independently tested with disposable PostgreSQL locks'
+  });
   const approvedKey=randomUUID();
   const approveBody={action:'approve',key:approvedKey,revocationKey,expectedVerifiedAt:verifiedAt,
    approvalReference:'SECOND_OWNER_S30_TEST_'+tag};
@@ -101,5 +119,24 @@ test('S30 SYNC-08/09 | authentic two-owner revoke, deny, countersign, outbox and
   },{timeout:8*60*1000,intervals:[5000,10000,17000]}).toBe(true);
   mark('SYNC-09-OUTBOX-COMPLETED',{clientId,accountId,
    kind:'account.approved',eventId:result.outboxEventId,accountCount:1});
+  // A legitimate owner must regain the original CRUD capability ONLY after
+  // second-owner countersign, not through ordinary profile writes.
+  const website='https://example.org/cisne-reapproved/'+tag;
+  const resumed=await ownerB.request.patch(base+'/api/clients/'+clientId+'/nextcrm/profile',{
+   headers:{Origin:base},data:{key:randomUUID(),changes:{website}},timeout:35000});
+  expect(resumed.status()).toBe(200);
+  const resumedBody=await resumed.json();
+  expect(resumedBody).toMatchObject({mapped:true,state:'synchronized',accountId});
+  expect(resumedBody.profile.website).toBe(website);
+  const finalState=await ownerB.request.get(base+'/api/clients/'+clientId+'/nextcrm');
+  expect(finalState.status()).toBe(200);
+  const current=await finalState.json();
+  expect(current.mapping.accountId).toBe(accountId);
+  expect(current.accountCount).toBe(1);
+  expect(current.profile.website).toBe(website);
+  mark('SYNC-08-HML-REAPPROVAL-UNBLOCKS-ONLY-APPROVED-OWNER',{
+   clientId,accountId,concurrentRevokedWritesDenied:3,
+   reapprovedOwnerUpdateHttp:200,remoteProfileConsistent:true,
+   noDuplicateAccount:true});
  }finally{await ownerB.close();await ownerA.close();}
 });
