@@ -126,7 +126,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
         accountId: mapping.accountId,
         profile: refreshed.profile,
         refreshPolicy: ['clients.detail'],
-      }, context);
+      }, context!);
     });
   } catch (error) {
     if (error instanceof NextcrmAccountLookupUnavailable) {
