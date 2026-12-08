@@ -144,8 +144,9 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
   assert.equal(denied.status,409);
   assert.equal(updateCalls,1,'revocation between preflight and lock MUST NOT call remote update');
 
-  // Existing-account POST must also refuse a stale success if the second
-  // owner revoked after POST's initial snapshot and before remote attestation.
+  // Existing-account POST performs its remote attestation UNDER a shared
+  // mapping lock. Revocation must not commit until that response completes.
+  // Before the lock, however, a committed revoke must still deny the POST.
   await pool.query('UPDATE nextcrm_erp_client_account_mappings SET active=true WHERE erp_client_id=$1',
    [clientId]);
   lookupSeen=new Promise<void>(resolve=>{beginLookup=()=>resolve();});
@@ -153,13 +154,24 @@ test('SYNC-08: real PostgreSQL row lock serializes signed CRM mutation and revoc
   pauseLookup=true;
   const createWhileRevoking=callCreate(owner);
   await maxDelay(lookupSeen,6000);
-  await pool.query('UPDATE nextcrm_erp_client_account_mappings SET active=false WHERE erp_client_id=$1',
-   [clientId]);
+  let postRevokeCommitted=false;
+  const revokeDuringPost=pool.query(
+   'UPDATE nextcrm_erp_client_account_mappings SET active=false WHERE erp_client_id=$1',
+   [clientId]).then(()=>{postRevokeCommitted=true;});
+  const postRace=await Promise.race([
+   revokeDuringPost.then(()=> 'committed'),
+   new Promise(resolve=>setTimeout(()=>resolve('blocked'),160)),
+  ]);
+  assert.equal(postRace,'blocked','POST attestation must hold the mapping lock');
+  assert.equal(postRevokeCommitted,false);
   releaseLookup();
-  const deniedPost=await maxDelay(createWhileRevoking,7500);
-  assert.equal(deniedPost.status,403,'stale account mapping cannot be reported synchronized');
+  const beforeRevocation=await maxDelay(createWhileRevoking,7500);
+  assert.equal(beforeRevocation.status,200,'a verified read precedes the waiting revocation');
+  await maxDelay(revokeDuringPost,7500);
+  const afterRevocation=await callCreate(owner);
+  assert.equal(afterRevocation.status,403,'POST after committed revocation must not claim synchronized');
   assert.equal(updateCalls,1,'read-only CRM assertion may not bypass revocation');
-  console.log('S30 SYNC-08 PostgreSQL isolation: update-before-revoke serialized, stale PATCH and POST denied');
+  console.log('S30 SYNC-08 PostgreSQL isolation: PATCH/POST serialized, every post-revoke call denied');
  }finally{
   releaseUpdate();releaseLookup();
   await pool.query('DELETE FROM nextcrm_erp_client_profile_snapshots WHERE erp_client_id=$1',[clientId]).catch(()=>{});
