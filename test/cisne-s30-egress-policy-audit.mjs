@@ -51,17 +51,24 @@ for(const full of files){
    lineSha256:createHash('sha256').update(line.trim()).digest('hex')});
  });
 }
+const operationCounts={fetch:0,send:0,urlConstruction:0,other:0};
+for(const site of calls)for(const op of site.operations){
+ if(op==='fetch(')operationCounts.fetch++;
+ else if(op==='.send(')operationCounts.send++;
+ else if(op==='new URL(')operationCounts.urlConstruction++;
+ else operationCounts.other++;
+}
 const digest=createHash('sha256').update(JSON.stringify({assertions,calls})).digest('hex');
 const report={schemaVersion:1,applicationCommit:process.env.GITHUB_SHA||null,
  generatedAt:new Date().toISOString(),scope:targets,
- limitation:'Source inventory only; DOC-01 requires runtime and negative-path allowlist proof',
- sourceFilesScanned:files.length,networkCallSites:calls.length,
+ limitation:'Candidates include URL parsing and test scripts, NOT all actual network connections. DOC-01 still requires runtime and negative-path allowlist proof',
+ sourceFilesScanned:files.length,sourceCandidateSites:calls.length,operationCounts,
  guardPassed:assertions.filter(a=>a.passed).length,requiredGuards:assertions.length,
  digest,assertions,calls};
 mkdirSync(dirname(output),{recursive:true});
 writeFileSync(output,JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
- networkCallSites:report.networkCallSites,guardPassed:report.guardPassed,
+ sourceCandidateSites:report.sourceCandidateSites,operationCounts:report.operationCounts,guardPassed:report.guardPassed,
  requiredGuards:report.requiredGuards,digest:report.digest}));
 const missing=assertions.filter(a=>!a.passed);
 assert.deepEqual(missing,[],'Missing HML egress guards: '+missing.map(a=>a.name).join(', '));
