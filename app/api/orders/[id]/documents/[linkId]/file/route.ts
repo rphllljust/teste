@@ -84,6 +84,32 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         approved.version !== link.document_version || approved.sha256 !== link.sha256)
       throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
 
+    // A successful preflight does not confer a timeless download right.
+    // Serialize the complete signed MinIO transfer with the second-owner
+    // approval/revocation transaction (which updates these exact rows).
+    // If revocation has already committed, the locked query yields no row;
+    // if this GET owns the shared lock first, revocation cannot commit until
+    // the authenticated bytes have been validated in memory.
+    return await database().transaction(async query => {
+      const locked = await query(`
+        SELECT m.nextcrm_account_id AS "accountId",
+          i.nextcrm_subject_id AS "subjectId"
+        FROM clients c
+        JOIN nextcrm_erp_client_account_mappings m
+          ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
+        JOIN nextcrm_erp_identity_mappings i
+          ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+        WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+          AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
+          AND i.active=true AND i.verified_at IS NOT NULL
+        FOR SHARE OF c,m,i
+      `, [owned.clientId, context!.actorId, config.instanceKey]);
+      const live = locked.rows[0] as {accountId: string;subjectId: string}|undefined;
+      if (!live || live.accountId !== account.accountId ||
+          live.subjectId !== identity.nextcrmSubjectId ||
+          live.accountId !== link.nextcrm_account_id)
+        throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
+
     const ticket = await requestNextcrmFileTicket(config, {
       documentId: link.nextcrm_document_id,
       subjectId: identity.nextcrmSubjectId,
@@ -139,6 +165,7 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
       },
+    });
     });
   } catch (error) {
     const safe = error instanceof NextcrmBridgeUnavailable
