@@ -35,7 +35,18 @@ async function login(ctx,owner){
 // private, HMAC-validated CRM run receipts. These are not CI-created ephemeral runs.
 // The test never assumes the owner; it checks both authorized identities and
 // demands that the original ERP outbox and CRM mapping are still active.
+const minEndedAt=Date.parse(process.env.CISNE_HML_MIN_ENGINE_ENDED_AT||'');
+if(!Number.isFinite(minEndedAt)||minEndedAt<Date.parse('2026-12-08T21:44:51Z'))
+ throw Error('S30_CURRENT_RELEASE_INNGEST_CUTOFF_REQUIRED');
 const knownRuns=[
+ // Actual post-deployment 0de967c2 Inngest run IDs extracted from Railway's
+ // runtime logs; never substitute an old SUCCESS run to certify this release.
+ {clientId:'f8d59fdd-41e6-4dc0-ba13-ec82a8beeebc',
+  erpEventId:'c4371e49-7e63-4d7e-8586-9a16900b018e',
+  runId:'01M9BT96CXWBZ8025PKQP43398'},
+ {clientId:'1c41ae1c-b64c-46c9-9d42-5a69beb4589f',
+  erpEventId:'1de228c5-6eaa-4bc3-885a-42aecbbae6ea',
+  runId:'01M9BT6T385XVXJBWTWDQ9H7H3'},
  {clientId:'d43bcf6c-8433-4bcb-8b83-ebea26312a6f',
   erpEventId:'f931db25-4e6f-46b7-bff1-d9b10cb65e4c',
   runId:'01M98SRRTZ3VP8EFHT2ZWZKPFA'},
@@ -89,7 +100,7 @@ test('S30 ASYNC-05 REL-09 | read persisted real HML run and deny foreign owner',
      runId:f.runId,status:'COMPLETED',terminalSuccess:true,
      eventVerified:true,source:'inngest-homologation-engine'});
     expect(mapping?.mapped).toBe(true);
-    expect(Date.parse(body.result.endedAt)).toBeGreaterThan(0);
+    expect(Date.parse(body.result.endedAt)).toBeGreaterThanOrEqual(minEndedAt);
     expect(typeof body.result.functionId).toBe('string');
     const repeat=await ctx.request.get(runUrl(f),{timeout:18000});
     expect(repeat.status()).toBe(200);
@@ -101,7 +112,8 @@ test('S30 ASYNC-05 REL-09 | read persisted real HML run and deny foreign owner',
     expect(denied.status()).toBe(404);
     const forged=await ctx.request.get(runUrl({...f,erpEventId:randomUUID()}),{timeout:18000});
     expect(forged.status()).toBe(404);
-    verified={...f,owner,functionId:body.result.functionId,
+    verified={...f,owner,requirePostDeployCompletion:true,
+     minEndedAt:new Date(minEndedAt).toISOString(),functionId:body.result.functionId,
      endedAt:body.result.endedAt,engineEventId:body.result.engineEventId,
      foreignOwnerDenied:404,forgedEventDenied:404,repeatTerminal:true};
     break;
