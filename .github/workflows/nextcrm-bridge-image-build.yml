@@ -10,6 +10,8 @@ on:
       - '.github/workflows/nextcrm-bridge-image-build.yml'
       - 'test/superlote26-dual-postgres-e2e.ts'
       - 'test/superlote28-outbox-approval.contract.test.mjs'
+      - 'test/cisne-s30-inngest-terminal-failure-ci.mjs'
+      - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
       - 'drizzle-pg/0058_nextcrm_approval_event_reliability.sql'
       - 'scripts/migrate-postgres.mjs'
       - 'Dockerfile.nextcrm'
@@ -390,6 +392,12 @@ jobs:
           }
           throw Error('S27 signed CRM account sync event did not finish in self-hosted Inngest.');
           JS
+
+      - name: S30 real Inngest permanent failure is terminal and leaves PostgreSQL unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          node test/cisne-s30-inngest-terminal-failure-ci.mjs
 
       - name: Real Inngest function execution correlated with event and persisted no-op
         shell: bash
