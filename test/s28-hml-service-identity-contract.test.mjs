@@ -7,7 +7,7 @@ test('S28 synthetic CRM service principal exists only behind HML and verified HM
  const route=read('integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/route.ts');
  assert.match(route,/RAILWAY_ENVIRONMENT_NAME==="homologation"/);
  assert.match(route,/CISNE_HML_RELEASE_CHANNEL==="superlote28"/);
- assert.match(route,/CISNE_HML_NEXTCRM_SYNTHETIC_SERVICE_CONFIRM===APPROVAL/);
+ assert.match(route,/CISNE_HML_NEXTCRM_SYNTHETIC_SERVICE_CONFIRM!==APPROVAL/);
  assert.match(route,/verifyBridgeRequestForPath\(secret,raw,proof,NEXTCRM_HML_SERVICE_IDENTITY_PATH\)/);
  assert.match(route,/signBridgeResponseForPath\(/);
  assert.match(route,/userStatus:"ACTIVE"/);
@@ -15,6 +15,11 @@ test('S28 synthetic CRM service principal exists only behind HML and verified HM
  assert.match(route,/password:null/);
  assert.match(route,/emailVerified:false/);
  assert.match(route,/user\.password!==null/);
+ assert.match(route,/user\.name!==name/);
+ assert.match(route,/const NAME="CISNE S28 HML Synthetic Integration Principal"/);
+ assert.match(route,/ISOLATED_APPROVAL/);
+ assert.match(route,/erpTenantId:z\.string\(\)\.uuid\(\)\.optional\(\)/);
+ assert.match(route,/const isolated=parsed\.data\.purpose===ISOLATED_PURPOSE/);
  assert.doesNotMatch(route,/role:"admin"|role:"manager"/);
  const gateway=read('integrations/nextcrm-hml-bridge-gateway/Caddyfile');
  assert.match(gateway,/\/api\/internal\/erp-hml-service-identity/);
