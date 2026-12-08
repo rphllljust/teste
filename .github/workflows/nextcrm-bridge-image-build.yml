@@ -300,13 +300,14 @@ jobs:
               res.headers.get('x-cisne-bridge-response-signature')??'',path));
             return {status:res.status,body:JSON.parse(raw)};
           }
-          const input={subjectId:id,erpClientId,tenantKey,requestId:randomUUID(),sourceEventId:randomUUID()};
-          const created=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
+          const sourceEventId=randomUUID();
+          const input={subjectId:id,erpClientId,tenantKey,requestId:randomUUID()};
+          const created=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,sourceEventId,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
           assert.equal(created.status,201);
           assert.equal(created.body.created,true);
           assert.match(created.body.receiptEventId,/^cisne-[a-f0-9]{64}$/);
           const accountId=created.body.accountId;
-          const again=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
+          const again=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,sourceEventId,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
           assert.equal(again.status,200);
           assert.equal(again.body.accountId,accountId);
           assert.equal(again.body.receiptEventId,created.body.receiptEventId,
@@ -314,12 +315,12 @@ jobs:
           const lookup=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
           assert.equal(lookup.status,200);
           assert.equal(lookup.body.profile.email,'ci@fixture.invalid');
-          const updated=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,
+          const updated=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,sourceEventId,accountId,
             changes:{email:'updated@fixture.invalid'}});
           assert.equal(updated.status,200);
           assert.equal(updated.body.receiptEventId,created.body.receiptEventId,
             'same ERP source event must remain stable from CREATE to UPDATE despite different changes');
-          const revised=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,
+          const revised=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,sourceEventId,accountId,
             changes:{email:'updated@fixture.invalid',website:'https://fixture.invalid/s30'}});
           assert.equal(revised.status,200);
           assert.equal(revised.body.receiptEventId,created.body.receiptEventId,
@@ -327,7 +328,7 @@ jobs:
           const fresh=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
           assert.equal(fresh.body.profile.email,'updated@fixture.invalid');
           assert.equal((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...input,subjectId:randomUUID()})).status,404);
-          assert.equal((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,changes:{status:'inactive'}})).status,404);
+          assert.equal((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,sourceEventId,accountId,changes:{status:'inactive'}})).status,404);
           assert.equal((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input,true)).status,401);
           const count=execFileSync('docker',['exec','-e','PGPASSWORD='+process.env.CI_DB_PASSWORD,
             'nextcrm-runtime-db','psql','-At','-U','nextcrm','-d','nextcrm','-c',
