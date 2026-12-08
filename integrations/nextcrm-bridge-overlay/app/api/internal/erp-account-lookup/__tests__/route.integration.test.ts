@@ -105,3 +105,57 @@ it("real signed account CRUD is tenant-scoped, idempotent, persistent and denies
   await prismaBase.users.update({where:{id:subjectId},data:{banned:true}});
   expect((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,base)).status).toBe(404);
 });
+
+
+it("S30 two independently owned CRM account scopes deny every cross-owner lookup and update",async()=>{
+  const owners=[randomUUID(),randomUUID()];
+  const clients=[randomUUID(),randomUUID()];
+  const accounts:string[]=[];
+  await prismaBase.users.createMany({data:owners.map((id,i)=>({
+    id,email:"s30-independent-"+i+"-"+id+"@example.invalid",
+    role:"user",userStatus:"ACTIVE",password:null,emailVerified:false,
+  }))});
+  try{
+    for(let i=0;i<2;i++){
+      const result=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{
+        subjectId:owners[i],erpClientId:clients[i],tenantKey,
+        requestId:randomUUID(),name:"S30 isolated account "+i,changes:{},
+      });
+      expect(result.status).toBe(201);
+      expect(result.body.created).toBe(true);
+      accounts.push(String(result.body.accountId));
+    }
+    expect(accounts[0]).not.toBe(accounts[1]);
+    for(let i=0;i<2;i++){
+      const other=i===0?1:0;
+      const own=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{
+        subjectId:owners[i],erpClientId:clients[i],tenantKey,requestId:randomUUID(),
+      });
+      expect(own.status).toBe(200);
+      expect(own.body.accountId).toBe(accounts[i]);
+      const crossRead=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{
+        subjectId:owners[i],erpClientId:clients[other],tenantKey,requestId:randomUUID(),
+      });
+      expect(crossRead.status).toBe(404);
+      const crossWrite=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{
+        subjectId:owners[i],erpClientId:clients[other],accountId:accounts[other],
+        tenantKey,requestId:randomUUID(),changes:{website:"https://denied.invalid"},
+      });
+      expect(crossWrite.status).toBe(404);
+      const ownAgain=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{
+        subjectId:owners[other],erpClientId:clients[other],
+        tenantKey,requestId:randomUUID(),
+      });
+      expect(ownAgain.status).toBe(200);
+      expect(ownAgain.body.profile.website).not.toBe("https://denied.invalid");
+    }
+    // This proves real NextCRM user ACL and account ownership in an ephemeral
+    // PostgreSQL, NOT the full ERP-to-CRM two-tenant HML acceptance.
+    expect(await prismaBase.crm_Accounts.count({
+      where:{id:{in:accounts},deletedAt:null},
+    })).toBe(2);
+  }finally{
+    await prismaBase.crm_Accounts.deleteMany({where:{id:{in:accounts}}}).catch(()=>{});
+    await prismaBase.users.deleteMany({where:{id:{in:owners}}}).catch(()=>{});
+  }
+});
