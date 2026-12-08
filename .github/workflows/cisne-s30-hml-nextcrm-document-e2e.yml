@@ -4,6 +4,8 @@ on:
     branches: [feat/cisne-superlote28-outbox-hml-20261206]
     paths:
       - 'app/api/orders/**/documents/upload/route.ts'
+      - 'app/api/orders/**/documents/**/file/route.ts'
+      - 'app/api/orders/**/documents/**/ticket-audit/route.ts'
       - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-upload/route.ts'
       - 'test/superlote30-hml-document-upload.spec.mjs'
       - '.github/workflows/cisne-s30-hml-nextcrm-document-e2e.yml'
