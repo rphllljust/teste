@@ -162,6 +162,7 @@ test('S30 HML: exact private gateway and HML MinIO origin produce authorized 60-
  process.env.CISNE_HML_RELEASE_CHANNEL='superlote28';
  const hmlOrigin='https://nextcrm-minio-hml-homologation.up.railway.app';
  const hmlTicket=signedUrl.replace('https://nextcrm-minio-staging.up.railway.app',hmlOrigin);
+ let issuedUrl=hmlTicket, issuedKey='documents/ci-fake.txt';
  let calls=0;
  const fetchImpl:typeof fetch=async(target,init)=>{
    calls++;
@@ -178,7 +179,7 @@ test('S30 HML: exact private gateway and HML MinIO origin produce authorized 60-
    assert.equal(payload.purpose,'file');
    const body=JSON.stringify({authorized:true,id:payload.documentId,accountId:payload.accountId,
     tenantKey:payload.tenantKey,version:payload.expectedVersion,
-    sha256:payload.expectedSha256,expiresIn:60,fileUrl:hmlTicket});
+    sha256:payload.expectedSha256,expiresIn:60,objectKey:issuedKey,fileUrl:issuedUrl});
    return new Response(body,{status:200,headers:{
     'x-cisne-bridge-response-signature':signBridgeResponse(secret,body,200,proof),
    }});
@@ -189,6 +190,22 @@ test('S30 HML: exact private gateway and HML MinIO origin produce authorized 60-
  try{
    assert.equal(await requestNextcrmFileTicket(config,input),hmlTicket);
    assert.equal(calls,1);
+   for(const altered of [
+     hmlTicket.replace('/ci-fake.txt','/a-different-document.txt'),
+     hmlTicket + '&X-Amz-Signature=' + 'f'.repeat(64),
+     hmlTicket.replace('X-Amz-Expires=60','X-Amz-Expires=61'),
+     hmlTicket.replace('/nextcrm/documents/','/nextcrm/documents%2F'),
+     hmlTicket.replace('https://','http://'),
+   ]){
+     issuedUrl=altered;
+     await assert.rejects(()=>requestNextcrmFileTicket(config,input),
+       (e:unknown)=>e instanceof NextcrmBridgeUnavailable);
+   }
+   issuedUrl=hmlTicket;
+   issuedKey='documents/another-object.txt';
+   await assert.rejects(()=>requestNextcrmFileTicket(config,input),
+     (e:unknown)=>e instanceof NextcrmBridgeUnavailable);
+   issuedKey='documents/ci-fake.txt';
    for(const invalid of [
      {...config,baseUrl:'http://attacker.internal:8080'},
      {...config,minioPublicOrigin:'https://nextcrm-minio-production.up.railway.app'},
@@ -198,11 +215,11 @@ test('S30 HML: exact private gateway and HML MinIO origin produce authorized 60-
      await assert.rejects(()=>requestNextcrmFileTicket(invalid,input),
        (e:unknown)=>e instanceof NextcrmBridgeUnavailable);
    }
-   assert.equal(calls,1,'untrusted DNS/scheme rejected before HMAC or network request');
+   assert.equal(calls,7,'untrusted DNS/scheme rejected before HMAC or network request');
    process.env.CISNE_HML_RELEASE_CHANNEL='wrong-channel';
    await assert.rejects(()=>requestNextcrmFileTicket(config,input),
      (e:unknown)=>e instanceof NextcrmBridgeUnavailable);
-   assert.equal(calls,1,'HML without approved channel cannot issue a ticket');
+   assert.equal(calls,7,'HML without approved channel cannot issue a ticket');
  }finally{
    if(priorEnvironment===undefined)delete process.env.RAILWAY_ENVIRONMENT_NAME;
    else process.env.RAILWAY_ENVIRONMENT_NAME=priorEnvironment;
