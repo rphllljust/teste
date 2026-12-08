@@ -1,0 +1,67 @@
+/**
+ * Superlote 30: fail-closed inventory of outbound integration callsites.
+ * STATIC evidence only. The DOC-01 HML full-allowlist criterion is NOT
+ * approved merely because this audit passes.
+ */
+import {readFileSync,readdirSync,mkdirSync,writeFileSync} from 'node:fs';
+import {join,relative,dirname,resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+
+const root=resolve(process.env.GITHUB_WORKSPACE||process.cwd());
+const output=resolve(process.env.CISNE_EGRESS_AUDIT_OUTPUT||join(root,'s30-egress-audit.json'));
+const targets=['app/api','lib/integrations/nextcrm','integrations/nextcrm-bridge-overlay',
+ 'integrations/nextcrm-hml-bridge-gateway','scripts','db'];
+const extensions=/\.(?:mjs|cjs|js|jsx|ts|tsx)$/;
+const networkCall=/\b(?:fetch|axios|got|request|https?\.request|https?\.get|new\s+WebSocket|new\s+S3Client|new\s+URL|\.send)\s*\(/g;
+const ignored=new Set(['node_modules','.git','.next','dist','build','coverage','__snapshots__']);
+const files=[];
+function visit(path){
+ for(const ent of readdirSync(path,{withFileTypes:true})){
+  if(ignored.has(ent.name))continue;
+  const full=join(path,ent.name);
+  if(ent.isDirectory())visit(full);
+  else if(ent.isFile()&&(extensions.test(ent.name)||ent.name==='Caddyfile'))files.push(full);
+ }
+}
+for(const target of targets)visit(join(root,target));
+const checks=[
+ {file:'lib/integrations/nextcrm/config.ts',name:'ERP NextCRM HML gateway pinned',re:/NEXTCRM_HML28_PRIVATE_ORIGIN\s*=\s*'http:\/\/nextcrm-gateway-hml\.railway\.internal:8080'/},
+ {file:'lib/integrations/nextcrm/config.ts',name:'Bridge config matches expected origin',re:/configured\s*!==\s*expected/},
+ {file:'lib/integrations/nextcrm/nextcrm-private-file-ticket.ts',name:'Ticket pins private HML gateway',re:/privateUrl\.hostname\s*===\s*'nextcrm-gateway-hml\.railway\.internal'/},
+ {file:'lib/integrations/nextcrm/nextcrm-private-file-ticket.ts',name:'Ticket pins public HML MinIO',re:/nextcrm-minio-hml-homologation\.up\.railway\.app/},
+ {file:'lib/integrations/nextcrm/nextcrm-private-file-ticket.ts',name:'Signed ticket matches allowed origin',re:/signed\.origin\s*!==\s*allowed\.origin/},
+ {file:'lib/integrations/nextcrm/nextcrm-private-file-ticket.ts',name:'Signed ticket refuses redirects',re:/redirect:\s*'error'/},
+ {file:'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts',name:'Inngest fixed internal origin',re:/nextcrm-jobs-hml\.railway\.internal/},
+ {file:'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts',name:'Engine refuses redirects',re:/redirect:\s*"error"/},
+ {file:'scripts/staging-ci-release-gate.mjs',name:'Release CI pins GitHub API repository',re:/CISNE_GITHUB_API\s*=\s*'https:\/\/api\.github\.com\/repos\/rphllljust\/teste\/'/},
+ {file:'scripts/staging-ci-release-gate.mjs',name:'Release CI refuses redirects',re:/redirect:\s*'error'/},
+ {file:'integrations/nextcrm-hml-bridge-gateway/Caddyfile',name:'HML reverse proxy pins NextCRM upstream',re:/nextcrm-web-hml\.railway\.internal/},
+];
+const assertions=checks.map(({file,name,re})=>({file,name,passed:re.test(readFileSync(join(root,file),'utf8'))}));
+const calls=[];
+for(const full of files){
+ const source=readFileSync(full,'utf8');
+ const path=relative(root,full).replaceAll('\\','/');
+ source.split(/\r?\n/).forEach((line,index)=>{
+  networkCall.lastIndex=0;
+  const operations=[...line.matchAll(networkCall)].map(m=>m[0].trim());
+  if(!operations.length)return;
+  calls.push({file:path,line:index+1,operations,
+   lineSha256:createHash('sha256').update(line.trim()).digest('hex')});
+ });
+}
+const digest=createHash('sha256').update(JSON.stringify({assertions,calls})).digest('hex');
+const report={schemaVersion:1,applicationCommit:process.env.GITHUB_SHA||null,
+ generatedAt:new Date().toISOString(),scope:targets,
+ limitation:'Source inventory only; DOC-01 requires runtime and negative-path allowlist proof',
+ sourceFilesScanned:files.length,networkCallSites:calls.length,
+ guardPassed:assertions.filter(a=>a.passed).length,requiredGuards:assertions.length,
+ digest,assertions,calls};
+mkdirSync(dirname(output),{recursive:true});
+writeFileSync(output,JSON.stringify(report,null,2)+'\n');
+console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
+ networkCallSites:report.networkCallSites,guardPassed:report.guardPassed,
+ requiredGuards:report.requiredGuards,digest:report.digest}));
+const missing=assertions.filter(a=>!a.passed);
+assert.deepEqual(missing,[],'Missing HML egress guards: '+missing.map(a=>a.name).join(', '));
