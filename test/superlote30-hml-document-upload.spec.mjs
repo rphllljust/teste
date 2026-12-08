@@ -77,6 +77,47 @@ test('DOC-01..DOC-08 REL-08 | real HML OS PDF upload, NextCRM PostgreSQL, MinIO,
   const replay=await c.request.post(endpoint,{headers,data:pdf,timeout:90000});
   expect(replay.status()).toBe(200);
   expect((await replay.json()).created).toBe(false);
+  // DOC-01/09/10: REAL HML MinIO SigV4, not a mocked or disposable S3 server.
+  // Private ERP route never exposes the raw signed ticket; an AES-GCM
+  // capsule is tied to this exact authenticated owner/order/document.
+  const ticketAudit=base+'/api/orders/'+orderId+'/documents/'+receipt.resource.id+'/ticket-audit';
+  const foreignTicket=await outsider.request.post(ticketAudit,{
+   headers:{Origin:base},data:{phase:'issue'},timeout:25000});
+  expect(foreignTicket.status()).toBe(404);
+  const issued=await c.request.post(ticketAudit,{
+   headers:{Origin:base},data:{phase:'issue'},timeout:65000});
+  expect(issued.status()).toBe(200);
+  const ticketProof=await issued.json();
+  expect(ticketProof).toMatchObject({proof:'real-hml-minio',phase:'issue',
+   validStatus:200,validSha256:true,tamperedSignatureStatus:403,
+   tamperedExpiryStatus:403,tamperedPathStatus:403,
+   externalHostDeniedWithoutNetwork:true,
+   duplicateSignatureParamDenied:true,expiresInSeconds:60});
+  expect(ticketProof.capsule).toMatch(/^[A-Za-z0-9_.-]{60,8192}$/);
+  expect(Object.hasOwn(ticketProof,'url')).toBe(false);
+  expect(Object.hasOwn(ticketProof,'fileUrl')).toBe(false);
+  mark('DOC-01-09-10-HML-SIGV4-ISSUE',{
+   validHttp:200,sha256Matches:true,signatureTampered:403,
+   lifetimeTampered:403,objectPathTampered:403,
+   wrongHostBlocked:true,duplicateSignatureParamBlocked:true,
+   foreignOwnerDenied:404,realMinio:true,rawUrlNotExposed:true});
+  const badCapsule=await c.request.post(ticketAudit,{
+   headers:{Origin:base},data:{phase:'expire',
+    capsule:ticketProof.capsule.slice(0,-1)+(ticketProof.capsule.at(-1)==='A'?'B':'A')}});
+  expect(badCapsule.status()).toBe(400);
+  // This delay is essential: a clock simulation or pre-expiry rejection
+  // does not prove MinIO actually enforces a one-minute SigV4 deadline.
+  await new Promise(resolve=>setTimeout(resolve,70000));
+  const elapsed=await c.request.post(ticketAudit,{
+   headers:{Origin:base},data:{phase:'expire',capsule:ticketProof.capsule},timeout:25000});
+  expect(elapsed.status()).toBe(200);
+  const expiredProof=await elapsed.json();
+  expect(expiredProof).toMatchObject({proof:'real-hml-minio',
+   phase:'expire',expiredStatus:403,expiredDenied:true});
+  expect(expiredProof.ageMs).toBeGreaterThanOrEqual(66000);
+  mark('DOC-09-HML-REAL-TICKET-EXPIRY',{
+   realMinioExpiredGetStatus:403,elapsedMs:expiredProof.ageMs,
+   authenticSigV4:true,capsuleTamperDenied:400,noRawTicketExposed:true});
   for(const path of [
    '/api/orders/'+orderId,
    '/api/orders/'+orderId+'/documents',
