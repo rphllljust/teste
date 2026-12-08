@@ -4,6 +4,8 @@ on:
     paths:
       - 'integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-*'
       - 'test/cisne-s30-inngest-receipt-idempotency.test.mjs'
+      - 'test/cisne-s30-inngest-failure-classification.contract.test.mjs'
+      - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
       - 'Dockerfile.nextcrm.production'
       - 'scripts/install-nextcrm-bridge-overlay.mjs'
       - '.github/workflows/cisne-s30-inngest-idempotency.yml'
@@ -12,6 +14,8 @@ on:
     paths:
       - 'integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-*'
       - 'test/cisne-s30-inngest-receipt-idempotency.test.mjs'
+      - 'test/cisne-s30-inngest-failure-classification.contract.test.mjs'
+      - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
       - 'Dockerfile.nextcrm.production'
       - 'scripts/install-nextcrm-bridge-overlay.mjs'
       - '.github/workflows/cisne-s30-inngest-idempotency.yml'
@@ -31,6 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-strip-types --test test/cisne-s30-inngest-receipt-idempotency.test.mjs
+          node --test test/cisne-s30-inngest-failure-classification.contract.test.mjs
       - name: Preserve pinned image assembly and checked legacy authorization guards
         run: |
           set -euo pipefail
