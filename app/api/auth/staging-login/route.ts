@@ -53,7 +53,7 @@ export async function GET(request:Request){
   if(!environmentAllowed())
     return json({error:'Not found'},404);
   const ready=configured();
-  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:syntheticOwnerMode()?'s30_synthetic_owner':legacyAuthModeContract().authMode,configured:ready,ownerALoginEnabled:namedHmlOwnerAReady(),syntheticOwnerLoginEnabled:syntheticOwnerMode()});
+  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:legacyAuthModeContract().authMode,configured:ready,ownerALoginEnabled:namedHmlOwnerAReady(),syntheticOwnerLoginEnabled:syntheticOwnerMode()});
 }
 export async function POST(request:Request){
   if(!environmentAllowed())
@@ -66,7 +66,9 @@ export async function POST(request:Request){
   if(raw.length>1024)return json({error:'Credencial inválida.'},400);
   let parsed:unknown;
   try{parsed=JSON.parse(raw);}catch{return json({error:'Credencial inválida.'},400);}
-  if(syntheticOwnerMode()){
+  const syntheticRequested=Boolean(parsed)&&typeof parsed==='object'&&
+    (parsed as Record<string,unknown>).login==='s30-synthetic-owner';
+  if(syntheticOwnerMode()&&syntheticRequested){
     const check=syntheticOwnerInput.safeParse(parsed);
     if(!check.success)return json({error:'Credencial inválida.'},400);
     const allowed=syntheticTenantIds();
@@ -91,6 +93,8 @@ export async function POST(request:Request){
       return json({error:'Identidade sintética indisponível.'},503);
     }
   }
+  if(syntheticOwnerMode()&&!personalMode()&&!namedHmlMode())
+    return json({error:'Autenticação sintética não autoriza login compartilhado.'},503);
   if(personalMode()){
     const check=personalInput.safeParse(parsed);
     if(!check.success)return json({error:'Credencial inválida.'},400);
