@@ -185,7 +185,9 @@ it("S30 real Prisma refuses an unlisted NextCRM principal even with valid HMAC",
     });
     const response=await provisionTenantPrincipal(req);
     const text=await response.text();
-    if(response.status!==401){
+    // The HML handler signs each business decision; the disabled production
+    // endpoint intentionally returns an empty, unsigned 404 before parsing.
+    if(response.status!==401&&process.env.RAILWAY_ENVIRONMENT_NAME==="homologation"){
       expect(verifyBridgeResponseForPath(secret,text,response.status,proof,
         response.headers.get("x-cisne-bridge-response-signature")??"",
         NEXTCRM_HML_SERVICE_IDENTITY_PATH)).toBe(true);
