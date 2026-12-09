@@ -45,11 +45,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
-      - name: Resolve last application-changing SHA for HML release matching
+      - name: Resolve immutable reviewed GitHub SHA for HML release matching
         id: release
         shell: bash
         run: |
-          release_sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          release_sha="$(git rev-parse HEAD)"
+          if [[ "$release_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error title=HML release mismatch::Checkout SHA differs from reviewed workflow SHA"
+            exit 1
+          fi
           if [[ ! "$release_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error title=Release SHA unavailable::Could not resolve an application-changing commit"
             exit 1
