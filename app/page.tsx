@@ -2645,7 +2645,7 @@ function HomeView() {
           ) : page === "Necessidades de serviço" ? (
             <ServiceNeedsWorkspace onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
           ) : page === "Minha caixa de OS" ? (
-            <ServiceNeedsWorkspace mode="inbox" onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
+            <ServiceNeedsWorkspace mode="inbox" onManageNeeds={()=>navigate("Necessidades de serviço")} onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
           ) : page === "Governança empresarial" ? (
             <EnterpriseGovernanceWorkspace />
           ) : page === "Dossiês empresariais" ? (
