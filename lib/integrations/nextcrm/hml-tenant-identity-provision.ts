@@ -13,6 +13,7 @@ import {
  * Does not create ERP tenants, owners, accounts, or change production state.
  */
 const CONFIRM='HML_ONLY_NEXTCRM_TENANT_IDENTITY_V1';
+const SYNTHETIC_OWNER_CONFIRM='HML_ONLY_S30_SYNTHETIC_OWNERS_V1';
 const PURPOSE='cisne-s30-hml-isolated-tenant';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
@@ -21,6 +22,58 @@ type Mapping={erp_actor_id:string;nextcrm_subject_id:string;instance_key:string;
  active:boolean;verified_at:Date|string|null;verified_by:string};
 export type S30TenantProvision={state:'disabled'|'verified';tenants?:number;created?:number;
  alreadyVerified?:number;requeued?:number};
+
+async function bootstrapSyntheticOwners(db:Pool,ids:string[]):Promise<Owner[]|null>{
+ const enabled=process.env.CISNE_HML_S30_SYNTHETIC_OWNER_CONFIRM;
+ if(!enabled)return null;
+ if(enabled!==SYNTHETIC_OWNER_CONFIRM||
+    process.env.RAILWAY_ENVIRONMENT_NAME!=='homologation'||
+    process.env.CISNE_HML_RELEASE_CHANNEL!=='superlote28'||
+    process.env.CISNE_NEXTCRM_SYNC_WORKER!=='enabled')
+  throw Error('S30_SYNTHETIC_OWNER_PROVISION_NOT_HML');
+ const conn=await db.connect();
+ try{
+  await conn.query('BEGIN');
+  await conn.query('SELECT pg_advisory_xact_lock($1)',[510230332]);
+  const owners:Owner[]=[];
+  for(const tenantId of ids){
+   const actorId='hml-s30-owner-'+tenantId;
+   const slug='cisne-s30-hml-'+tenantId.slice(0,8);
+   const name='CISNE S30 HML - '+tenantId.slice(0,8);
+   const tenant=await conn.query(`
+    SELECT id,slug,name,status FROM enterprise_tenants WHERE id=$1 FOR UPDATE`,[tenantId]);
+   if(tenant.rows.length){
+    const row=tenant.rows[0];
+    if(row.slug!==slug||row.name!==name||row.status!=='active')
+     throw Error('S30_SYNTHETIC_TENANT_ID_REUSED');
+   }else{
+    await conn.query(`
+     INSERT INTO enterprise_tenants(id,slug,name,status,created_by,created_at)
+     VALUES($1,$2,$3,'active',$4,now()::text)`,
+     [tenantId,slug,name,actorId]);
+   }
+   const memberships=await conn.query(`
+    SELECT tenant_id,role,status FROM enterprise_tenant_memberships
+    WHERE actor_id=$1 AND status='active' FOR UPDATE`,[actorId]);
+   if(memberships.rows.some(row=>row.tenant_id!==tenantId)||
+      memberships.rows.some(row=>row.role!=='owner'))
+    throw Error('S30_SYNTHETIC_OWNER_MEMBERSHIP_CONFLICT');
+   if(!memberships.rows.length){
+    await conn.query(`
+     INSERT INTO enterprise_tenant_memberships(tenant_id,actor_id,role,status,created_at)
+     VALUES($1,$2,'owner','active',now()::text)`,[tenantId,actorId]);
+   }
+   const count=await conn.query(`
+    SELECT count(DISTINCT tenant_id)::text AS count
+    FROM enterprise_tenant_memberships WHERE actor_id=$1 AND status='active'`,[actorId]);
+   if(count.rows[0]?.count!=='1')throw Error('S30_SYNTHETIC_OWNER_NOT_SINGLE_TENANT');
+   owners.push({tenant_id:tenantId,actor_id:actorId});
+  }
+  await conn.query('COMMIT');
+  return owners;
+ }catch(error){await conn.query('ROLLBACK').catch(()=>{});throw error;}
+ finally{conn.release();}
+}
 
 async function attestTenant(tenantId:string):Promise<string>{
  const config=getNextcrmBridgeConfig();
@@ -62,21 +115,28 @@ export async function provisionS30HmlIsolatedTenants(db:Pool):Promise<S30TenantP
  if(ids.length!==2||new Set(ids).size!==2||ids.some(x=>!UUID.test(x)))
   throw Error('S30_TENANT_EXACT_TWO_IDS_REQUIRED');
  const config=getNextcrmBridgeConfig();
- // An owner in multiple active companies cannot be safely assigned one
- // CRM principal by the legacy actor-keyed identity table. Fail closed.
- const result=await db.query<Owner>(`
-  SELECT t.id AS tenant_id,d.identity_actor_id AS actor_id
-  FROM enterprise_tenants t
-  JOIN enterprise_tenant_memberships m ON m.tenant_id=t.id
-   AND m.role='owner' AND m.status='active'
-  JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=m.actor_id
-   AND d.identity_state='verified'
-  WHERE t.id=ANY($1::text[]) AND t.status='active'
- `,[ids]);
- const owners=result.rows;
- if(owners.length!==2||new Set(owners.map(x=>x.tenant_id)).size!==2||
-    new Set(owners.map(x=>x.actor_id)).size!==2)
-  throw Error('S30_TENANT_OWNER_NOT_INDEPENDENT');
+ // Default path remains fail-closed for legacy owners with multiple memberships.
+ // The opt-in HML bootstrap creates two fresh actor+tenant contexts without
+ // touching any existing membership or owner declaration.
+ const syntheticOwners=await bootstrapSyntheticOwners(db,ids);
+ let owners:Owner[];
+ if(syntheticOwners){
+  owners=syntheticOwners;
+ }else{
+  const result=await db.query<Owner>(`
+   SELECT t.id AS tenant_id,d.identity_actor_id AS actor_id
+   FROM enterprise_tenants t
+   JOIN enterprise_tenant_memberships m ON m.tenant_id=t.id
+    AND m.role='owner' AND m.status='active'
+   JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=m.actor_id
+    AND d.identity_state='verified'
+   WHERE t.id=ANY($1::text[]) AND t.status='active'
+  `,[ids]);
+  owners=result.rows;
+  if(owners.length!==2||new Set(owners.map(x=>x.tenant_id)).size!==2||
+     new Set(owners.map(x=>x.actor_id)).size!==2)
+   throw Error('S30_TENANT_OWNER_NOT_INDEPENDENT');
+ }
  for(const owner of owners){
   const count=await db.query<{count:string}>(`
     SELECT count(DISTINCT tenant_id)::text AS count
