@@ -14,8 +14,15 @@ export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
     process.env.CISNE_HML_RELEASE_CHANNEL!=='superlote28')
    throw new ApiError(404,'NOT_FOUND','Evidência não disponível.');
   const {id}=await params,url=new URL(req.url);
+  if(!uuid.safeParse(id).success)
+   throw new ApiError(404,'NOT_FOUND','Execução não autorizada.');
+  const owned=await databasePool().query<{id:string}>(
+   "SELECT id FROM clients WHERE id=$1 AND owner_id=$2 AND status='active' LIMIT 1",
+   [id,ctx.actorId]);
+  if(!owned.rows[0])throw new ApiError(404,'NOT_FOUND','Execução não autorizada.');
   const eventId=url.searchParams.get('erpEventId'),runId=url.searchParams.get('runId');
-  if(!uuid.safeParse(id).success||!uuid.safeParse(eventId).success||
+  if(!uuid.safeParse(eventId).success||
+
    !ulid.safeParse(runId).success||url.searchParams.size!==2)
    throw new ApiError(400,'VALIDATION_FAILED','Identificadores inválidos.');
   const config=getNextcrmBridgeConfig();
