@@ -1,3 +1,4 @@
+# S30 HML terminal proof: rerun against the pinned published application
 name: CISNE S30 HML Inngest terminal proof
 on:
   push:
