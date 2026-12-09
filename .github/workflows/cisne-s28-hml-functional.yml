@@ -49,7 +49,7 @@ jobs:
         id: release
         shell: bash
         run: |
-          release_sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/cisne-s28-hml-functional.yml' ':(exclude)docs/homologation/**')"
+          release_sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
           if [[ ! "$release_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error title=Release SHA unavailable::Could not resolve an application-changing commit"
             exit 1
