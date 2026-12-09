@@ -269,7 +269,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder,onManage
    {notice&&<p role="status" className="linked-info">{notice}</p>}
   </div>}
   {tenantId&&mode==='inbox'&&<div className="enterprise-governance-panel">
-   <h2>Ordens atribuídas a esta identidade</h2>
+   <h2>{tenant?.role==='operator'?'Ordens atribuídas a esta identidade':'Controle de atribuições da empresa'}</h2>
    {tenant?.role!=='operator'&&<p role="status">Este acesso tem função {tenant?.role??'não identificada'}. Confirmação de recebimento e execução exigem a conta individual do empregado. O acompanhamento administrativo abaixo não concede permissão de agir em nome de terceiros.</p>}
    {tenant?.role==='operator'&&!loading&&!error&&!inbox.length&&<p role="status">Nenhuma OS foi atribuída a este operador. É necessário login pessoal habilitado, vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição pelo controlador. Atualizar a consulta não cria ordens.</p>}
    {['owner','admin'].includes(tenant?.role??'')&&<section className="enterprise-governance-panel" aria-label="Acompanhamento de atribuições da empresa">
