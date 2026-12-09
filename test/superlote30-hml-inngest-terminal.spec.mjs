@@ -19,13 +19,24 @@ async function login(ctx,owner){
  expect(release.deploymentSha).toBe(expectedSha);
  const preflight=await ctx.request.get(base+'/api/auth/staging-login');
  expect(preflight.status()).toBe(200);
- const mode=(await preflight.json()).authMode;
- const pass=process.env['CISNE_HML_OWNER_'+owner+'_PASSPHRASE']||
-  process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
- expect(pass.length).toBeGreaterThanOrEqual(mode==='individual'?32:24);
- const payload=['individual','named_shared'].includes(mode)?{
-  login:process.env['CISNE_HML_OWNER_'+owner+'_LOGIN']||
-   (owner==='B'?'rafael':'abrahim'),passphrase:pass}:{passphrase:pass};
+ const readiness=await preflight.json();
+ const mode=readiness.authMode;
+ let payload;
+ if(readiness.syntheticOwnerLoginEnabled===true){
+  const tenants=(process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS||'')
+   .split(',').map(x=>x.trim()).filter(Boolean);
+  expect(tenants).toHaveLength(2);
+  const proof=process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM||'';
+  expect(proof.length).toBeGreaterThanOrEqual(32);
+  payload={login:'s30-synthetic-owner',tenantId:tenants[owner==='A'?0:1],proof};
+ }else{
+  const pass=process.env['CISNE_HML_OWNER_'+owner+'_PASSPHRASE']||
+   process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
+  expect(pass.length).toBeGreaterThanOrEqual(mode==='individual'?32:24);
+  payload=['individual','named_shared'].includes(mode)?{
+   login:process.env['CISNE_HML_OWNER_'+owner+'_LOGIN']||
+    (owner==='B'?'rafael':'abrahim'),passphrase:pass}:{passphrase:pass};
+ }
  const response=await ctx.request.post(base+'/api/auth/staging-login',{
   headers:{Origin:base},data:payload,timeout:20000});
  expect(response.status()).toBe(200);
