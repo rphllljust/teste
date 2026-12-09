@@ -52,3 +52,10 @@ test('S28 HML co-owner client reads require verified actors sharing an active te
  assert.match(client,/if\(!row\)throw new ApiError\(404,'NOT_FOUND'/);
  assert.doesNotMatch(client,/UPDATE clients|DELETE FROM clients/i);
 });
+
+test('S30 synthetic owner mode is explicit and preserves only verified legacy login paths',()=>{
+ assert.match(api,/syntheticOwnerLoginEnabled:syntheticOwnerMode\(\)/);
+ assert.match(api,/const syntheticRequested=.*s30-synthetic-owner/);
+ assert.match(api,/if\(syntheticOwnerMode\(\)&&syntheticRequested\)/);
+ assert.match(api,/if\(syntheticOwnerMode\(\)&&!personalMode\(\)&&!namedHmlMode\(\)\)/);
+});
