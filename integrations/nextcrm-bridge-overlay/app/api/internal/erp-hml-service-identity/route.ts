@@ -73,6 +73,17 @@ export async function POST(req:NextRequest){
     ? process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANTS_CONFIRM!==ISOLATED_APPROVAL
     : process.env.CISNE_HML_NEXTCRM_SYNTHETIC_SERVICE_CONFIRM!==APPROVAL)
     return reply(404,{authorized:false});
+  // HML-only provisioned service identities must be limited to the exact
+  // two ERP tenants authorized by the worker. A valid bridge signature does
+  // not authorize inventing a third tenant or creating unlimited principals.
+  if(isolated){
+    const allowed=(process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS??"")
+      .split(",").map(id=>id.trim());
+    if(allowed.length!==2||new Set(allowed).size!==2||
+       allowed.some(id=>!z.string().uuid().safeParse(id).success)||
+       !allowed.includes(parsed.data.erpTenantId??""))
+      return reply(404,{authorized:false});
+  }
   // A distinct, non-login, user-scoped NextCRM identity per immutable ERP tenant.
   // The signed ERP attestation must verify corporate ownership independently.
   // Never overwrite the historical S28 shared principal during migration.
