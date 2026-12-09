@@ -56,7 +56,7 @@ async function createChain(ctx,x){
   const contract=await post(ctx,'/api/contracts',{id:x.contractId,proposalId:x.proposalId,proposalVersion:3,purchaseOrderId:null,reference:'S30 CONTRACT '+x.tag,terms:{scope:'Synthetic isolation proof',startsOn:new Date().toISOString().slice(0,10),endsOn:null}});
   expect(contract.status()).toBe(201);
   expect((await post(ctx,'/api/contracts/'+x.contractId+'/commands',{key:randomUUID(),version:1,command:'activate',signedReference:'S30 '+x.tag})).status()).toBe(200);
-  const order=await post(ctx,'/api/orders',{id:x.orderId,title:'S30 ORDER '+x.tag,category:'Services',description:'Synthetic isolation proof',dueDate:null,clientId:x.clientId,clientVersion:1,contractId:x.contractId,contractVersion:2});
+  const order=await post(ctx,'/api/orders',{id:x.orderId,title:'S30 ORDER '+x.tag,category:'Serviços',description:'Synthetic isolation proof',dueDate:null,clientId:x.clientId,clientVersion:1,contractId:x.contractId,contractVersion:2});
   expect(order.status()).toBe(201);
   return x;
 }
