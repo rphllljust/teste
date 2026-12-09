@@ -12,6 +12,7 @@ export const dynamic='force-dynamic';
 const jsonHeaders={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'};
 const loginInput=z.object({passphrase:z.string().min(24).max(160)}).strict();
 const personalInput=z.object({login:z.string().trim().min(3).max(80),passphrase:z.string().min(32).max(160)}).strict();
+const syntheticOwnerInput=z.object({login:z.literal('s30-synthetic-owner'),tenantId:z.string().uuid(),proof:z.string().min(16).max(160)}).strict();
 // HML-only named shared authentication; must never impersonate another actor.
 const namedHmlInput=z.object({login:z.enum(['rafael','abrahim']),passphrase:z.string().min(24).max(160)}).strict();
 const namedHmlMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&
@@ -19,6 +20,12 @@ const namedHmlMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&
   process.env.CISNE_HML_NAMED_LOGIN==='rafael'&&
   process.env.CISNE_STAGING_AUTH_MODE!=='individual';
 const personalMode=()=>process.env.CISNE_STAGING_AUTH_MODE==='individual';
+const syntheticOwnerMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&
+  process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28'&&
+  process.env.CISNE_HML_S30_SYNTHETIC_OWNER_CONFIRM==='HML_ONLY_S30_SYNTHETIC_OWNERS_V1'&&
+  typeof process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM==='string'&&
+  process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM.length>=32;
+function syntheticTenantIds(){return (process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS||'').split(',').map(x=>x.trim()).filter(x=>/^[0-9a-f-]{36}$/.test(x));}
 const namedHmlOwnerAReady=()=>namedHmlMode()&&/^[a-f0-9]{64}$/.test(process.env.CISNE_HML_OWNER_A_LOGIN_HASH||'');
 function publicOrigin(){return process.env.CISNE_STAGING_PUBLIC_ORIGIN;}
 function environmentAllowed(){return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'||(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28');}
@@ -28,10 +35,10 @@ function configured(){
   return environmentAllowed()&&
     typeof publicOrigin()==='string'&&
     validOrigin()&&
-    (personalMode()||typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash))&&
+    (personalMode()||syntheticOwnerMode()||typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash))&&
     typeof process.env.CISNE_STAGING_SESSION_SECRET==='string'&&
     process.env.CISNE_STAGING_SESSION_SECRET.length>=32&&
-    (personalMode()||typeof process.env.CISNE_STAGING_ACTOR_ID==='string'&&
+    (personalMode()||syntheticOwnerMode()||typeof process.env.CISNE_STAGING_ACTOR_ID==='string'&&
     process.env.CISNE_STAGING_ACTOR_ID.length>=8);
 }
 function allowedOrigin(request:Request){
@@ -44,7 +51,7 @@ export async function GET(request:Request){
   if(!environmentAllowed())
     return json({error:'Not found'},404);
   const ready=configured();
-  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:personalMode()?'individual':namedHmlMode()?'named_shared':'shared',configured:ready,ownerALoginEnabled:namedHmlOwnerAReady()});
+  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:syntheticOwnerMode()?'s30_synthetic_owner':personalMode()?'individual':namedHmlMode()?'named_shared':'shared',configured:ready,ownerALoginEnabled:namedHmlOwnerAReady(),syntheticOwnerLoginEnabled:syntheticOwnerMode()});
 }
 export async function POST(request:Request){
   if(!environmentAllowed())
@@ -57,6 +64,31 @@ export async function POST(request:Request){
   if(raw.length>1024)return json({error:'Credencial inválida.'},400);
   let parsed:unknown;
   try{parsed=JSON.parse(raw);}catch{return json({error:'Credencial inválida.'},400);}
+  if(syntheticOwnerMode()){
+    const check=syntheticOwnerInput.safeParse(parsed);
+    if(!check.success)return json({error:'Credencial inválida.'},400);
+    const allowed=syntheticTenantIds();
+    if(allowed.length!==2||!allowed.includes(check.data.tenantId)||
+      check.data.proof!==process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM)
+      return json({error:'Credencial não autorizada.'},401);
+    try{
+      const owner=await database().prepare(`
+        SELECT m.actor_id AS "actorId"
+        FROM enterprise_tenant_memberships m
+        JOIN enterprise_tenants t ON t.id=m.tenant_id AND t.status='active'
+        WHERE m.tenant_id=? AND m.status='active' AND m.role='owner'
+        GROUP BY m.actor_id
+        HAVING count(*)=1
+      `).bind(check.data.tenantId).all();
+      if(owner.results.length!==1)return json({error:'Identidade sintética ambígua.'},409);
+      const token=issuePersonalStagingSession(String(owner.results[0].actorId),
+        process.env.CISNE_STAGING_SESSION_SECRET!);
+      return json({authenticated:true,tenantId:check.data.tenantId},200,
+        {'Set-Cookie':personalStagingSessionCookieHeader(token)});
+    }catch{
+      return json({error:'Identidade sintética indisponível.'},503);
+    }
+  }
   if(personalMode()){
     const check=personalInput.safeParse(parsed);
     if(!check.success)return json({error:'Credencial inválida.'},400);
