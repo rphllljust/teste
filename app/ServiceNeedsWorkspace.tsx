@@ -167,12 +167,14 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder,onManage
  },[tenantId,selected,revision,mode]);
  // Management reads are separate from employee acknowledgements and execution.
  useEffect(()=>{
-  setMonitor(null);setMonitorError('');
-  if(mode!=='inbox'||!tenantId||!['owner','admin'].includes(tenant?.role??'')){
-   setMonitorLoading(false);return;
-  }
   let live=true;const controller=new AbortController();
-  setMonitorLoading(true);
+  const eligible=mode==='inbox'&&Boolean(tenantId)&&['owner','admin'].includes(tenant?.role??'');
+  // Reset the displayed view in a scheduled callback rather than synchronously
+  // cascading a React render from within the effect itself.
+  queueMicrotask(()=>{if(live&&!controller.signal.aborted){
+   setMonitor(null);setMonitorError('');setMonitorLoading(eligible);
+  }});
+  if(!eligible)return()=>{live=false;controller.abort();};
   const base='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
   void api<AssignmentMonitor>(base+'/assignment-monitor?page='+monitorPage,undefined,controller.signal)
    .then(report=>{
