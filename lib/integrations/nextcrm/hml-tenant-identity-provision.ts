@@ -167,13 +167,20 @@ export async function provisionS30HmlIsolatedTenants(db:Pool):Promise<S30TenantP
   await conn.query('SELECT pg_advisory_xact_lock($1)',[510230331]);
   let created=0,requeued=0,alreadyVerified=0;
   for(const owner of owners){
-   const inScope=await conn.query(`
-    SELECT t.id FROM enterprise_tenants t
-    JOIN enterprise_tenant_memberships m ON m.tenant_id=t.id
-     AND m.actor_id=$2 AND m.role='owner' AND m.status='active'
-    JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=$2
-     AND d.identity_state='verified'
-    WHERE t.id=$1 AND t.status='active' FOR SHARE OF t,m,d`,
+   const inScope=await conn.query(
+    syntheticOwners
+     ? `
+       SELECT t.id FROM enterprise_tenants t
+       JOIN enterprise_tenant_memberships m ON m.tenant_id=t.id
+        AND m.actor_id=$2 AND m.role='owner' AND m.status='active'
+       WHERE t.id=$1 AND t.status='active' FOR SHARE OF t,m`
+     : `
+       SELECT t.id FROM enterprise_tenants t
+       JOIN enterprise_tenant_memberships m ON m.tenant_id=t.id
+        AND m.actor_id=$2 AND m.role='owner' AND m.status='active'
+       JOIN cisne_erp_owner_declarations d ON d.identity_actor_id=$2
+        AND d.identity_state='verified'
+       WHERE t.id=$1 AND t.status='active' FOR SHARE OF t,m,d`,
     [owner.tenant_id,owner.actor_id]);
    if(inScope.rowCount!==1)throw Error('S30_TENANT_OWNER_SCOPE_CHANGED');
    const membership=await conn.query<{count:string}>(`
