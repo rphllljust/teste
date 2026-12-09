@@ -197,3 +197,13 @@ A nova execução [48168944130](https://github.com/rphllljust/teste/actions/runs
 **Retificação documental sem mudar gabarito:** foram adicionados links diretos a doze linhas `PASS` antigas de ASYNC/REL que já continham descrições de prova e referência de SHA, mas apenas texto não clicável no campo de evidências. O gate automático dos 60 critérios pode agora auditar essa rastreabilidade. Não houve promoção de nenhum critério pendente.**
 
 **Matriz original: 48 PASS, 0 FAIL, 3 BLOCKED, 9 NOT TESTED (80%).** DOC-01, DOC-08, SYNC-08, SYNC-11, UI-15, ASYNC-08, ASYNC-09, ASYNC-10, REL-06, REL-10, REL-11 e REL-12 seguem sem aceite integral. GO limitado a demonstrações/ensaios HML; NO-GO para release empresarial integral e produção.
+
+
+## Evidência pós-publicação — SHA 65f88509 — 09/12/2026
+
+- O commit corretivo completo é `65f88509a3514d22c580f1ddba6d594a7e7159a5`. O diff em relação à aplicação publicada `0de967c2c3e86305675245ef4df991aedcd1bff7` contém alterações funcionais no bridge/Inngest, não apenas testes.
+- A correção foi publicada somente nos serviços afetados da HML: `cisne-erp-hml`, `nextcrm-web-hml` e `cisne-sync-worker-hml`. Gateway, MinIO, PostgreSQL e produção permaneceram sem alteração.
+- Deploys HML SUCCESS: ERP `94d7bdca-b5f9-4fdf-8461-1246626def2d`; NextCRM Web `0f0910b8-77c0-48b8-baf0-b2835b772903`; worker `908952b6-c828-4e77-8f87-26b0b151889f`. Os três serviços reportam o SHA corretivo.
+- Workflow real HML de evidência Inngest: [48204994274](https://github.com/rphllljust/teste/actions/runs/48204994274), 1/1 SUCCESS; artefato sanitizado [16237801425](https://github.com/rphllljust/teste/actions/runs/48204994274/artifacts/16237801425). A prova confirmou o SHA publicado e uma execução terminal real consultável na HML.
+- Essa execução não cobre, sozinha, reenvio com mutação de payload, concorrência, cardinalidade empresarial nem injeção de falha permanente. **ASYNC-09 e ASYNC-10 permanecem NOT TESTED; nenhum critério foi promovido.**
+- Contagem vinculante preservada: **48 PASS / 0 FAIL / 3 BLOCKED / 9 NOT TESTED = 80,00%**.
