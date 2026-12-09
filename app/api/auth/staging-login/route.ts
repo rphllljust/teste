@@ -25,8 +25,9 @@ const syntheticOwnerMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologatio
   process.env.CISNE_HML_S30_SYNTHETIC_OWNER_CONFIRM==='HML_ONLY_S30_SYNTHETIC_OWNERS_V1'&&
   typeof process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM==='string'&&
   process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM.length>=32;
-function syntheticTenantIds(){return (process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS||'').split(',').map(x=>x.trim()).filter(x=>/^[0-9a-f-]{36}$/.test(x));}
+const syntheticTenantIds=()=> (process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS||'').split(',').map(x=>x.trim()).filter(x=>/^[0-9a-f-]{36}$/.test(x));
 const namedHmlOwnerAReady=()=>namedHmlMode()&&/^[a-f0-9]{64}$/.test(process.env.CISNE_HML_OWNER_A_LOGIN_HASH||'');
+const legacyAuthMode=()=>personalMode()?'individual':namedHmlMode()?'named_shared':'shared';
 function publicOrigin(){return process.env.CISNE_STAGING_PUBLIC_ORIGIN;}
 function environmentAllowed(){return process.env.RAILWAY_ENVIRONMENT_NAME==='staging'||(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28');}
 function validOrigin(){return publicOrigin()===(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'?'https://cisne-erp-hml-homologation.up.railway.app':'https://cisne-web-staging-staging.up.railway.app');}
@@ -51,7 +52,7 @@ export async function GET(request:Request){
   if(!environmentAllowed())
     return json({error:'Not found'},404);
   const ready=configured();
-  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:syntheticOwnerMode()?'s30_synthetic_owner':personalMode()?'individual':namedHmlMode()?'named_shared':'shared',configured:ready,ownerALoginEnabled:namedHmlOwnerAReady(),syntheticOwnerLoginEnabled:syntheticOwnerMode()});
+  return json({authenticated:ready&&Boolean(validateStagingSession(request)),authMode:syntheticOwnerMode()?'s30_synthetic_owner':legacyAuthMode(),configured:ready,ownerALoginEnabled:namedHmlOwnerAReady(),syntheticOwnerLoginEnabled:syntheticOwnerMode()});
 }
 export async function POST(request:Request){
   if(!environmentAllowed())
