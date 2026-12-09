@@ -17,6 +17,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const instanceKey = getNextcrmInstanceKey();
     if (!instanceKey) return respond({ mapped: false, state: 'not_configured', message: 'A integração NextCRM não está configurada neste ambiente.' }, context);
     const pool = databasePool();
+    const owned = await pool.query(
+      "SELECT id FROM clients WHERE id=$1 AND owner_id=$2 AND status='active' LIMIT 1",
+      [id, context.actorId],
+    );
+    if (!owned.rows[0]) throw new ApiError(404, 'NOT_FOUND', 'Cliente não encontrado.');
     // S29 HML-only provenance: never expose detailed outbox rows to production clients.
     const hmlEvidence = process.env.RAILWAY_ENVIRONMENT_NAME === 'homologation' &&
       process.env.CISNE_HML_RELEASE_CHANNEL === 'superlote28';
