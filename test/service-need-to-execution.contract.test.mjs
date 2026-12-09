@@ -152,7 +152,7 @@ test('controller assignment monitor is tenant-scoped, paginated and cannot imper
  assert.match(route,/getServiceAssignmentMonitor/);
  assert.match(workspace,/tenant\?\.role==='operator'\?api<\{items:InboxItem\[\]\}>/);
  assert.match(workspace,/Acompanhamento de atribuições da empresa/);
- assert.match(workspace,/mode='inbox'/);
+ assert.match(workspace,/mode==='inbox'/);
  assert.match(entry,/onManageNeeds=\{\(\)=>navigate\("Necessidades de serviço"\)\}/);
  assert.doesNotMatch(route,/export async function POST|issueStagingSession|setTestIdentity/);
 });
