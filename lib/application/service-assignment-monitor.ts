@@ -7,8 +7,8 @@ type Options={page:number;pageSize:number};
 /**
  * Read-only controller view. It deliberately does not grant access to the
  * employee's personal inbox or allow anyone to acknowledge work on their behalf.
- * Every relation is scoped by tenant_id; no prices or internal financials leave
- * this endpoint.
+ * Every relation is scoped by tenant_id; no prices, contracts or accounting
+ * data leave this endpoint.
  */
 export async function getServiceAssignmentMonitor(q:Query,c:Context,options:Options){
  const role=await memberRole(q,c.tenantId,c.actorId,false);
