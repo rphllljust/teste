@@ -22,7 +22,14 @@ async function login(ctx,owner){
  const readiness=await preflight.json();
  const mode=readiness.authMode;
  let payload;
- if(readiness.syntheticOwnerLoginEnabled===true){
+ if(['individual','named_shared'].includes(mode)){
+  const pass=process.env['CISNE_HML_OWNER_'+owner+'_PASSPHRASE']||
+   process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
+  expect(pass.length).toBeGreaterThanOrEqual(mode==='individual'?32:24);
+  payload={
+   login:process.env['CISNE_HML_OWNER_'+owner+'_LOGIN']||
+    (owner==='B'?'rafael':'abrahim'),passphrase:pass};
+ }else if(readiness.syntheticOwnerLoginEnabled===true){
   const tenants=(process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS||'')
    .split(',').map(x=>x.trim()).filter(Boolean);
   expect(tenants).toHaveLength(2);
@@ -30,12 +37,9 @@ async function login(ctx,owner){
   expect(proof.length).toBeGreaterThanOrEqual(32);
   payload={login:'s30-synthetic-owner',tenantId:tenants[owner==='A'?0:1],proof};
  }else{
-  const pass=process.env['CISNE_HML_OWNER_'+owner+'_PASSPHRASE']||
-   process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
-  expect(pass.length).toBeGreaterThanOrEqual(mode==='individual'?32:24);
-  payload=['individual','named_shared'].includes(mode)?{
-   login:process.env['CISNE_HML_OWNER_'+owner+'_LOGIN']||
-    (owner==='B'?'rafael':'abrahim'),passphrase:pass}:{passphrase:pass};
+  const pass=process.env.CISNE_HML_LOGIN_PASSPHRASE||'';
+  expect(pass.length).toBeGreaterThanOrEqual(24);
+  payload={passphrase:pass};
  }
  const response=await ctx.request.post(base+'/api/auth/staging-login',{
   headers:{Origin:base},data:payload,timeout:20000});
