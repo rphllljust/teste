@@ -54,32 +54,18 @@ const minEndedAt=Date.parse(process.env.CISNE_HML_MIN_ENGINE_ENDED_AT||'');
 if(!Number.isFinite(minEndedAt)||minEndedAt<Date.parse('2026-12-08T21:44:51Z'))
  throw Error('S30_CURRENT_RELEASE_INNGEST_CUTOFF_REQUIRED');
 const knownRuns=[
- // Actual post-deployment 0de967c2 Inngest run IDs extracted from Railway's
- // runtime logs; never substitute an old SUCCESS run to certify this release.
- {clientId:'f8d59fdd-41e6-4dc0-ba13-ec82a8beeebc',
-  erpEventId:'c4371e49-7e63-4d7e-8586-9a16900b018e',
-  runId:'01M9BT96CXWBZ8025PKQP43398'},
- {clientId:'1c41ae1c-b64c-46c9-9d42-5a69beb4589f',
-  erpEventId:'1de228c5-6eaa-4bc3-885a-42aecbbae6ea',
-  runId:'01M9BT6T385XVXJBWTWDQ9H7H3'},
- {clientId:'d43bcf6c-8433-4bcb-8b83-ebea26312a6f',
-  erpEventId:'f931db25-4e6f-46b7-bff1-d9b10cb65e4c',
-  runId:'01M98SRRTZ3VP8EFHT2ZWZKPFA'},
- {clientId:'d43bcf6c-8433-4bcb-8b83-ebea26312a6f',
-  erpEventId:'a273c65e-0fda-43c6-a0f4-8df0908eb1a6',
-  runId:'01M98T29B5FREEQG2M6RBYAKAT'},
- {clientId:'7949a35c-133c-4f95-b83d-bd89a3bb7769',
-  erpEventId:'10ff3091-e922-4a1d-87c6-79b90051e63b',
-  runId:'01M98QEYAQXRPZCGPTD4P5FXD2'},
- {clientId:'b4ad1570-a3df-49df-9c9f-b4499bb157bc',
-  erpEventId:'71199020-e40b-455c-b696-202a11fe5e15',
-  runId:'01M98ES0838Z2N5ASW5CPYRG0C'},
- {clientId:'5c57ac50-c20e-4115-a56d-63124300a197',
-  erpEventId:'d463081c-6075-4a97-8be7-42cc836423c2',
-  runId:'01M98ERZA1XQE76SCA7GMTYQVG'},
- {clientId:'3c970b34-17de-42da-8b30-1ea2fc8006f3',
-  erpEventId:'af49afb4-fa00-45cd-8d92-423b61f43414',
-  runId:'01M98ERZ612EM8ABTRWE3Q9FDA'},
+ // Fresh HML receipt correlations observed on 09/12/2026 after reviewed
+ // deployment d69c316f. A receipt is a candidate, never a terminal PASS;
+ // only the real signed ERP endpoint and Inngest engine can confirm COMPLETED.
+ {clientId:'2bcc0427-db23-4818-84a6-8e30d18706d0',
+  erpEventId:'6b6a87a9-3c7c-4c90-b830-3f7ee4a04ca7',
+  runId:'01M9E946RC1DHQHT7M31VCWSMY'},
+ {clientId:'2bcc0427-db23-4818-84a6-8e30d18706d0',
+  erpEventId:'a821c922-7457-48f5-9eec-2dcfa48acb9b',
+  runId:'01M9E9E9TGA2TNPP0VST00NDYR'},
+ {clientId:'20d788a4-a112-4c1f-a081-402e957be642',
+  erpEventId:'1ef54957-c413-4881-b080-2aad279d88df',
+  runId:'01M9E9QCCNRGNRTZD9EAFKPRCQ'},
 ];
 const runUrl=f=>base+'/api/clients/'+f.clientId+'/nextcrm/runs?erpEventId='+
  encodeURIComponent(f.erpEventId)+'&runId='+encodeURIComponent(f.runId);

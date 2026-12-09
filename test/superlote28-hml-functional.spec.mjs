@@ -301,12 +301,25 @@ test('S30 | concurrent client idempotence, remote uniqueness and transaction rol
   })));
   for(const response of requests)expect(response.status()).toBe(201);
   let proof=null;
-  await expect.poll(async()=>{
-   const response=await ctx.request.get(base+'/api/clients/'+id+'/nextcrm',{timeout:20000});
-   expect(response.status()).toBe(200);
-   proof=await response.json();
-   return proof.mapped===true&&proof.sync?.status==='completed'&&proof.accountCount===1;
-  },{timeout:8*60*1000,intervals:[5000,10000,15000]}).toBe(true);
+  try{
+   await expect.poll(async()=>{
+    const response=await ctx.request.get(base+'/api/clients/'+id+'/nextcrm',{timeout:20000});
+    expect(response.status()).toBe(200);
+    proof=await response.json();
+    return proof.mapped===true&&proof.sync?.status==='completed'&&proof.accountCount===1;
+   },{timeout:8*60*1000,intervals:[5000,10000,15000]}).toBe(true);
+  }catch(cause){
+   // Fail closed with only tenant-safe business state; no credentials, PII or CRM payloads.
+   const safe={clientId:id,mapped:proof?.mapped===true,
+    state:typeof proof?.state==='string'?proof.state:'missing',
+    syncStatus:typeof proof?.sync?.status==='string'?proof.sync.status:'missing',
+    syncVersion:Number.isSafeInteger(proof?.sync?.sourceVersion)?proof.sync.sourceVersion:null,
+    accountCount:Number.isSafeInteger(proof?.accountCount)?proof.accountCount:null,
+    hasRemoteProfile:!!proof?.profile,
+    outboxEventCount:Array.isArray(proof?.outboxEvents)?proof.outboxEvents.length:null};
+   mark('SYNC-07','NOT_PROVEN',safe);
+   throw new Error('HML_CONCURRENT_CRM_UNIQUENESS_NOT_PROVEN '+JSON.stringify(safe),{cause});
+  }
   const events=proof.outboxEvents.filter(e=>e.eventKind==='client.changed');
   expect(events.filter(e=>e.sourceVersion===1)).toHaveLength(1);
   expect(proof.profile.name).toBe(name);
@@ -494,14 +507,12 @@ test('S30 pending | real tenant-bound PDF upload/download, cross-company denial 
   // must not be misrepresented as universally disjoint principals.
   // Nevertheless the ERP->NextCRM account mapping remains actor-scoped.
   const foreignCrm=await ownerB.request.get(base+'/api/clients/'+clientId+'/nextcrm');
-  expect(foreignCrm.status()).toBe(200);
-  const foreignCrmState=await foreignCrm.json();
-  expect(foreignCrmState.mapped).toBe(false);
-  expect(foreignCrmState.outboxEvents).toEqual([]);
-  expect(foreignCrmState.mapping).toBeUndefined();
+  // The real owner-scoped handler must hide the entire foreign client as 404,
+  // not leak even an empty mapping/outbox projection to another principal.
+  expect(foreignCrm.status()).toBe(404);
   mark('REL-10-ORDER-CRM-SAMPLED','PASS',{
     orderId,clientId,foreignOrder:404,foreignDocumentLinks:404,
-    foreignCrmMapped:false,foreignCrmOutbox:0,
+    foreignCrmDenied:404,
     remaining:'Same-company co-owners; independent CRM subjects and MinIO document ACLs not fully tested'
   });
   mark('DOC-HML-DOWNLOAD-NEGATIVE','PASS',{orderId,clientId,missingLink:absentLink,
