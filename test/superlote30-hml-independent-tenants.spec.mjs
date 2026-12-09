@@ -37,8 +37,10 @@ async function post(ctx,path,data){
 }
 async function deny(ctx,path){
   const r=await ctx.request.get(base+path,{timeout:20000});
-  expect([403,404]).toContain(r.status());
-  return r.status();
+  const status=r.status();
+  if(![403,404].includes(status))
+    throw new Error('CROSS_TENANT_ACCESS path='+path+' status='+status);
+  return status;
 }
 function ids(tag){
   return {clientId:randomUUID(),proposalId:randomUUID(),contractId:randomUUID(),orderId:randomUUID(),tag};
