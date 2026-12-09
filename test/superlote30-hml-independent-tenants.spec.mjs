@@ -22,7 +22,8 @@ async function login(ctx,tenantId){
   const preflight=await ctx.request.get(base+'/api/auth/staging-login');
   expect(preflight.status()).toBe(200);
   const mode=await preflight.json();
-  expect(mode.authMode).toBe('s30_synthetic_owner');
+  expect(mode.authMode).toMatch(/^(individual|named_shared|shared)$/);
+  expect(mode.configured).toBe(true);
   expect(mode.syntheticOwnerLoginEnabled).toBe(true);
   const signed=await ctx.request.post(base+'/api/auth/staging-login',{
     headers:{Origin:base},
