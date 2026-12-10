@@ -34,7 +34,9 @@ test('failed payment-runs queries cannot masquerade as empty financial portfolio
 test('finance overview avoids describing missing financial checks as zero exceptions',()=>{
  const source=read('app/FinanceOverviewWorkspace.tsx');
  assert.match(source,/some\(action=>action\.count===null\)/);
- assert.match(source,/knownIssues===null\?'Contagem indisponível'/);
+ assert.match(source,/knownIssues===null\?'Verificações incompletas'/);
+ assert.match(source,/knownIssues===null\?'Apuração incompleta'/);
+ assert.match(source,/knownIssues\+' de 3 verificações com ocorrência'/);
 });
 
 test('service needs and personal inbox cancel obsolete tenant-scoped GET queries',()=>{
