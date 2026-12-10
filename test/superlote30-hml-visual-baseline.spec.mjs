@@ -65,6 +65,25 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
       .toBeHidden({timeout:45000});
     await expect(page.getByRole('heading',{name:route.name,exact:true}).first())
       .toBeVisible({timeout:20000});
+    // A visible heading is not evidence that the authenticated API query has finished.
+    // Previous HML captures showed "Consultando contratos…" and
+    // "Consultando registros comerciais…" despite a green visual workflow.
+    if(route.id==='crm'){
+     await expect(page.getByText('Consultando registros comerciais…',{exact:true}))
+      .toHaveCount(0,{timeout:60000});
+     await expect(page.locator('.cisne-crm-alert[role="alert"]'))
+      .toHaveCount(0,{timeout:10000});
+    }else if(route.id==='contracts'){
+     await expect(page.getByText('Consultando contratos…',{exact:true}))
+      .toHaveCount(0,{timeout:60000});
+     await expect(page.locator('section.worklist .empty[role="alert"]'))
+      .toHaveCount(0,{timeout:10000});
+     await expect(page.locator('section.worklist .table-footer'))
+      .not.toContainText('Resultado indisponível',{timeout:10000});
+    }else if(route.id==='orders'){
+     await expect(page.getByRole('status').filter({hasText:'Carregando ordens de serviço'}))
+      .toHaveCount(0,{timeout:60000});
+    }
     await page.evaluate(()=>document.fonts.ready);
     expect(new URL(page.url()).origin).toBe(base);
     expect(page.viewportSize()).toEqual({width:view.width,height:view.height});
