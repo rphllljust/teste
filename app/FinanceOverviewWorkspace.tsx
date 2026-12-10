@@ -19,7 +19,14 @@ type Reconciliation={summary:{withoutVerifiedPostingCount:number;missingReceivab
 type CashAccounting={summary:{unpostedEvents:number}};
 type Treasury={items:Array<{accountReference:string;unmatchedCount:number}>;pageInfo:{sourceTotal:number;hasMore:boolean}};
 type Assurance={accounting:Reconciliation|null;cash:CashAccounting|null;treasury:Treasury|null};
-const metricMoney=(m:Metric)=>m.status==='available'&&m.value!==null?moneyScaled(m.value):'Indisponível';
+const metricMoney=(m:Metric)=>m.status!=='available'||m.value===null?'Indisponível':
+ m.metricId==='finance.period.closed'?(m.authority==='finance.persistedPeriodCloses.v1'&&
+  (m.value==='1'||m.value==='0')&&m.count===Number(m.value)?(m.value==='1'?'Fechado':'Em aberto'):'Indisponível'):
+ moneyScaled(m.value);
+const metricCountLabel=(m:Metric)=>m.metricId==='billing.invoiced'?'fatura(s) emitida(s)':
+ m.metricId==='receivables.settled'?'recebimento(s) ativo(s)':
+ m.metricId==='accounting.invoices.posted'?'fatura(s) contabilizada(s)':
+ m.metricId==='finance.period.closed'?'competência(s) integralmente fechada(s)':'título(s)';
 const verifiedCount=(value:unknown):number|null=>
  typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
 async function get<T>(url:string,signal:AbortSignal):Promise<T>{
@@ -119,7 +126,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
        <span>{i===0||i===1?<Wallet size={16}/>:<CalendarClock size={16}/>}
         {m.label}</span>
        <strong>{metricMoney(m)}</strong>
-       <small>{m.count} título(s) · abrir fila autorizada <ArrowRight size={12}/></small>
+       <small>{m.count} {metricCountLabel(m)} · consultar origem <ArrowRight size={12}/></small>
       </button>)}
     </section>}
    <div className="finance-compact-commands" aria-label="Atalhos financeiros">

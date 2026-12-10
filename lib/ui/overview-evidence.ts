@@ -35,3 +35,19 @@ export function isCertifiedReceivableMetric(m:FinanceMetric|undefined,id:string)
   m.status==='available'&&m.authority==='receivables.persistedSettlementLedger.v1'&&
   count(m.count)&&typeof m.value==='string'&&/^\d+$/.test(m.value));
 }
+
+/** Owner-scoped financial values require their exact, auditable ledger authority. */
+const cycleAuthorities:Readonly<Record<string,string>>={
+ 'billing.invoiced':'billing.persistedInvoiceLedger.v1',
+ 'receivables.settled':'receivables.persistedSettlementLedger.v1',
+ 'accounting.invoices.posted':'accounting.verifiedInvoiceJournal.v1',
+};
+export function isCertifiedCycleMetric(m:FinanceMetric|undefined,id:string):m is FinanceMetric{
+ return Boolean(m&&cycleAuthorities[id]&&m.metricId===id&&m.authority===cycleAuthorities[id]&&
+  m.status==='available'&&count(m.count)&&typeof m.value==='string'&&/^\d+$/.test(m.value));
+}
+export function isCertifiedClosedPeriodMetric(m:FinanceMetric|undefined):m is FinanceMetric{
+ return Boolean(m&&m.metricId==='finance.period.closed'&&
+  m.authority==='finance.persistedPeriodCloses.v1'&&m.status==='available'&&
+  (m.value==='0'||m.value==='1')&&count(m.count)&&m.count===Number(m.value));
+}

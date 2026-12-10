@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {formatCivilDatePTBR} from '../lib/ui/civil-date.ts';
-import {isTrustedOperationsResponse,isTrustedFinanceSnapshot,isCertifiedReceivableMetric} from '../lib/ui/overview-evidence.ts';
+import {isTrustedOperationsResponse,isTrustedFinanceSnapshot,isCertifiedReceivableMetric,isCertifiedCycleMetric,isCertifiedClosedPeriodMetric} from '../lib/ui/overview-evidence.ts';
 const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 test('civil date is stable and rejects invalid calendar dates',()=>{
  assert.equal(formatCivilDatePTBR('2026-12-05'),'05/12/2026');
@@ -53,4 +53,32 @@ test('receivables require an available, nonnegative persisted-ledger authority',
  assert.equal(isCertifiedReceivableMetric({...metric,status:'unknown'},'receivables.outstanding'),false);
  assert.equal(isCertifiedReceivableMetric({...metric,metricId:'receivables.overdue'},'receivables.outstanding'),false);
  assert.equal(isTrustedFinanceSnapshot({generatedAt:'2026-12-10T20:50:36Z',metrics:[{...metric,count:NaN}]}),false);
+});
+
+test('cycle metrics must come from a matching source and remain exact nonnegative integers',()=>{
+ for(const [id,authority] of [
+  ['billing.invoiced','billing.persistedInvoiceLedger.v1'],
+  ['receivables.settled','receivables.persistedSettlementLedger.v1'],
+  ['accounting.invoices.posted','accounting.verifiedInvoiceJournal.v1']
+ ]){
+  const metric={metricId:id,authority,value:'0',count:0,status:'available'};
+  assert.equal(isCertifiedCycleMetric(metric,id),true);
+  assert.equal(isCertifiedCycleMetric({...metric,value:'123456789123456789'},id),true);
+  assert.equal(isCertifiedCycleMetric({...metric,authority:'unknown'},id),false);
+  assert.equal(isCertifiedCycleMetric({...metric,value:'-1'},id),false);
+  assert.equal(isCertifiedCycleMetric({...metric,count:-1},id),false);
+  assert.equal(isCertifiedCycleMetric({...metric,status:'unknown'},id),false);
+  assert.equal(isCertifiedCycleMetric({...metric,metricId:'receivables.outstanding'},id),false);
+ }
+ assert.equal(isCertifiedCycleMetric(undefined,'billing.invoiced'),false);
+ assert.equal(isCertifiedCycleMetric({metricId:'billing.invoiced',authority:'billing.persistedInvoiceLedger.v1',value:'1',count:1,status:'available'},'unknown'),false);
+});
+test('period closure is certified only by the correct stored competence source',()=>{
+ const closed={metricId:'finance.period.closed',authority:'finance.persistedPeriodCloses.v1',value:'1',count:1,status:'available'};
+ assert.equal(isCertifiedClosedPeriodMetric(closed),true);
+ assert.equal(isCertifiedClosedPeriodMetric({...closed,value:'0',count:0}),true);
+ assert.equal(isCertifiedClosedPeriodMetric({...closed,value:'0'}),false);
+ assert.equal(isCertifiedClosedPeriodMetric({...closed,value:'2',count:2}),false);
+ assert.equal(isCertifiedClosedPeriodMetric({...closed,authority:'unverified'}),false);
+ assert.equal(isCertifiedClosedPeriodMetric({...closed,status:'unknown'}),false);
 });

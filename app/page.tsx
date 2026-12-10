@@ -1316,6 +1316,18 @@ function HomeView() {
       setDrillFilters(d.filters);
       return;
     }
+    if (d.viewKey === "operation.invoices") {
+      navigate("Faturamento");
+      return;
+    }
+    if (d.viewKey === "accounting.ledger") {
+      navigate("Razão contábil");
+      return;
+    }
+    if (d.viewKey === "finance.periods") {
+      navigate("Fechamentos");
+      return;
+    }
     navigate("Financeiro");
     setLinkedQuery(d.filters.q ?? "");
     setSettlementState(d.filters.settlementState ?? "");
