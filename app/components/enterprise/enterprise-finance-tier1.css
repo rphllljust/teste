@@ -306,3 +306,35 @@
 .cisne-collections-events p{font-size:11px;color:#375d71;white-space:pre-wrap;}
 @media(max-width:980px){.cisne-collections-columns,.cisne-collections-detail-grid{grid-template-columns:minmax(0,1fr);}}
 @media(max-width:580px){.cisne-collections-columns{padding:8px;}.cisne-collections-detail{margin:8px;}}
+
+
+/* Financial evidence expansion is scoped; established navigation and KPI grid are untouched. */
+.app[data-workspace="finance"] .finance-payables-audit {
+ margin:10px 12px;border:1px solid #d7e4eb;border-radius:7px;background:#fafcfd;
+ color:#31556a;font-size:11px;min-width:0;
+}
+.app[data-workspace="finance"] .finance-payables-audit > summary {
+ display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+ padding:11px 13px;cursor:pointer;font-weight:700;
+}
+.app[data-workspace="finance"] .finance-payables-audit > p {padding:0 13px 10px;line-height:1.5;}
+.app[data-workspace="finance"] .finance-payables-audit-state {margin-left:auto;color:#306e58;font-weight:700;}
+.app[data-workspace="finance"] .finance-payables-audit-state[data-state="divergent"] {color:#925b30;}
+.app[data-workspace="finance"] .finance-payables-audit-state[data-state="partial"],
+.app[data-workspace="finance"] .finance-payables-audit-state[data-state="unavailable"] {color:#6f7c87;}
+.app[data-workspace="finance"] .finance-payables-audit-table {overflow-x:auto;max-width:100%;}
+.app[data-workspace="finance"] .finance-payables-audit-table table {width:100%;border-collapse:collapse;min-width:580px;}
+.app[data-workspace="finance"] .finance-payables-audit-table td,
+.app[data-workspace="finance"] .finance-payables-audit-table th {
+ text-align:left;padding:9px 12px;border-top:1px solid #e1eaf0;vertical-align:middle;
+}
+.app[data-workspace="finance"] .finance-payables-audit button {
+ display:inline-flex;gap:5px;align-items:center;margin:5px 10px 10px;
+ padding:7px 10px;min-height:32px;border:1px solid #d1e1e8;border-radius:5px;
+ background:#fff;color:#155c70;cursor:pointer;font-size:11px;
+}
+.app[data-workspace="finance"] .finance-payables-audit button:hover {background:#eff7f9;}
+.app[data-workspace="finance"] .finance-payables-audit button:focus-visible,
+.app[data-workspace="finance"] .finance-payables-audit > summary:focus-visible {
+ outline:2px solid #0e6e7d;outline-offset:2px;
+}
