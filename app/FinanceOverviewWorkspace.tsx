@@ -53,6 +53,7 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
   const controller=new AbortController();
   const timer=window.setTimeout(async()=>{
    setLoading(true);setError('');setSnapshot(null);setPayableEvidence(null);
+   setAssurance({accounting:null,cash:null,treasury:null});
    const params=asOf?'?'+new URLSearchParams({asOf}):'';
    const [financial,accounting,cash,treasury,payables]=await Promise.allSettled([
     get<Snapshot>('/api/finance/workspace'+params,controller.signal),
