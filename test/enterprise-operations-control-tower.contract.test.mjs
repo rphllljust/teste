@@ -176,3 +176,17 @@ test('finance cards derive values from a single read-only repeatable-read Postgr
  assert.match(finance,/WHERE p\.actor_id=\?/);
  assert.doesNotMatch(finance,/Math\.random|faker|mockBalance/);
 });
+
+
+test('reference overview labels its counters accurately and verifies monetary evidence before display',()=>{
+ const ui=read('app/CisneReferenceHome.tsx');
+ const guard=read('lib/ui/overview-evidence.ts');
+ for(const token of ['Carteira de ordens de serviço','OS planejadas / autorizadas','Medições pendentes','Planejadas / autorizadas','Valor não disponível nesta consulta'])
+  assert.ok(ui.includes(token),token);
+ assert.doesNotMatch(ui,/<h2>Ordens em andamento/);
+ for(const token of ['isTrustedOperationsResponse(body)','isTrustedFinanceSnapshot(payload)','isCertifiedReceivableMetric(metric,id)',"setLoading(true);setError('');setData(null)"])
+  assert.ok(ui.includes(token),token);
+ assert.match(guard,/receivables\.persistedSettlementLedger\.v1/);
+ assert.match(guard,/postgres_owner_scoped_operations/);
+ assert.doesNotMatch(ui,/mockOrders|Math\.random|faker/);
+});
