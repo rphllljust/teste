@@ -11,5 +11,9 @@ test('readiness is public to Railway probes but requires actual migrated enterpr
  const response=await readiness();
  assert.equal(response.status,200);
  assert.equal(response.headers.get('cache-control'),'no-store, private');
- assert.deepEqual(await response.json(),{ready:true});
+ const candidate=process.env.RAILWAY_GIT_COMMIT_SHA||'';
+ assert.deepEqual(await response.json(),{
+  ready:true,
+  deploymentSha:/^[0-9a-f]{40}$/i.test(candidate)?candidate.toLowerCase():null,
+ });
 });

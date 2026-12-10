@@ -6,27 +6,27 @@
  * Page patterns remain distinct (List Report, Object Page, Analytical, Wizard).
  * Business actions, authorization, data, filters and navigation are untouched.
  *
- * Desktop >=1280  : navigation 248/64, topbar 56, gutter 24, content 1760 max.
+ * Desktop >=1280  : reference navigation 252/64, header 58, gutter 28, content 1680 max.
  * Tablet 801–1279 : same navigation, gutter 20, responsive document controls.
  * Mobile <=800    : overlay navigation, topbar 56, gutter 14, full-width content.
  */
 :root {
-  --cisne-tier1-header: 56px;
-  --cisne-tier1-navigation: 248px;
+  --cisne-tier1-header: 58px;
+  --cisne-tier1-navigation: 252px;
   --cisne-tier1-navigation-mini: 64px;
-  --cisne-tier1-content-max: 1760px;
-  --cisne-tier1-content-gutter: 24px;
-  --cisne-tier1-content-top: 20px;
-  --cisne-tier1-page-heading: 24px;
+  --cisne-tier1-content-max: 1680px;
+  --cisne-tier1-content-gutter: 28px;
+  --cisne-tier1-content-top: 26px;
+  --cisne-tier1-page-heading: 32px;
   --cisne-tier1-section-heading: 16px;
   --cisne-tier1-body: 14px;
   --cisne-tier1-detail: 12px;
   --cisne-tier1-eyebrow: 10px;
   --cisne-tier1-control: 36px;
-  --cisne-tier1-row: 42px;
-  --cisne-tier1-card-padding: 16px;
-  --cisne-tier1-card-radius: 6px;
-  --cisne-tier1-gap: 12px;
+  --cisne-tier1-row: 56px;
+  --cisne-tier1-card-padding: 20px;
+  --cisne-tier1-card-radius: 14px;
+  --cisne-tier1-gap: 18px;
 }
 
 .app[data-layout-system="tier1"] {
@@ -41,12 +41,12 @@
 }
 .app[data-layout-system="tier1"][data-density="compact"] {
   --cisne-tier1-control: 32px;
-  --cisne-tier1-row: 36px;
+  --cisne-tier1-row: 42px;
   --cisne-tier1-card-padding: 12px;
 }
 .app[data-layout-system="tier1"][data-density="comfortable"] {
   --cisne-tier1-control: 40px;
-  --cisne-tier1-row: 48px;
+  --cisne-tier1-row: 56px;
   --cisne-tier1-card-padding: 20px;
 }
 

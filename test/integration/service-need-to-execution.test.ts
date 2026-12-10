@@ -12,8 +12,10 @@ import {GET as needDetail} from '../../app/api/enterprise/tenants/[id]/service-n
 import {POST as command,GET as fieldPreflight} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/commands/route';
 import {POST as linkEmployee} from '../../app/api/enterprise/tenants/[id]/employee-links/route';
 import {GET as inboxGet} from '../../app/api/enterprise/tenants/[id]/employee-inbox/route';
+import {GET as ownerMonitorGet} from '../../app/api/enterprise/tenants/[id]/assignment-monitor/route';
 import {POST as orderCommand} from '../../app/api/commands/route';
 import {GET as orderDetail} from '../../app/api/orders/[id]/route';
+import {GET as orderAudit} from '../../app/api/orders/[id]/audit/route';
 import {GET as orderList} from '../../app/api/orders/route';
 import {serviceGoReadiness} from '../../lib/application/service-go-readiness';
 import {getPeriodCloseReadiness} from '../../lib/application/finance';
@@ -36,6 +38,7 @@ import {GET as fulfillment} from '../../app/api/enterprise/tenants/[id]/service-
 import {POST as inventoryPost} from '../../app/api/inventory/route';
 import {POST as procurementCommandWave12} from '../../app/api/procurement/[id]/commands/route';
 import {POST as allocateResource} from '../../app/api/resources/allocations/route';
+import {validateEmployeeInbox} from '../../app/ServiceNeedsWorkspace';
 
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)throw new Error('Service need integration requires disposable PostgreSQL');
 const u=new URL(process.env.DATABASE_URL);
@@ -219,10 +222,26 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal(auth.status,201,JSON.stringify(await auth.clone().json()));
  assert.equal((await orderDetail(get(rafael),{params:Promise.resolve({id:orderId})})).status,200,'co-owner sees order');
  assert.equal((await orderDetail(get(admin),{params:Promise.resolve({id:orderId})})).status,404,'admin not owner of linked OS');
+ const auditRequest=(who:string)=>setTestIdentity(new Request('http://localhost/api/orders/'+orderId+'/audit'),who);
+ assert.equal((await orderAudit(auditRequest(rafael),{params:Promise.resolve({id:orderId})})).status,200,
+  'verified active tenant co-owner can inspect the linked OS append-only audit trace');
+ assert.equal((await orderAudit(auditRequest(admin),{params:Promise.resolve({id:orderId})})).status,404,
+  'unverified admin remains unable to inspect the linked OS audit trace');
+ assert.equal((await orderAudit(auditRequest(otherOwner),{params:Promise.resolve({id:orderId})})).status,404,
+  'owner from another tenant remains unable to inspect the linked OS audit trace');
  const otherOwnerWorklist=await (await orderList(get(rafael))).json() as any;
  assert.ok(otherOwnerWorklist.items.some((x:any)=>x.id===orderId),'verified co-owner sees linked order in canonical worklist');
  assert.equal((await cmd(admin,tenantA,needId,{command:'release'})).status,403,'admin cannot release');
  assert.equal((await cmd(abrahim,tenantA,needId,{command:'release'})).status,200);
+ const pendingMonitorResponse=await ownerMonitorGet(get(abrahim),tp(tenantA));
+ assert.equal(pendingMonitorResponse.status,200,'owner sees unassigned released need in their tenant');
+ const pendingMonitor=await pendingMonitorResponse.json() as any;
+ assert.equal(pendingMonitor.summary.unassigned,1);
+ assert.ok(pendingMonitor.items.some((x:any)=>x.needId===needId&&x.assignmentId===null));
+ assert.equal((await ownerMonitorGet(get(employee),tp(tenantA))).status,403,
+  'operator never sees the owner monitor');
+ assert.equal((await ownerMonitorGet(get(otherOwner),tp(tenantA))).status,404,
+  'foreign tenant cannot access monitoring');
  // Concrete supply chain and workforce transactions before the assignment.
  // Neither a draft OS nor a tenant outsider can reserve this stock.
  const materialId=randomUUID(),materialReservationId=randomUUID();
@@ -338,18 +357,86 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const lk=(who:string,actorId:string,prof:string)=>linkEmployee(post(who,{commandKey:randomUUID(),employeeActorId:actorId,professionalId:prof}),tp(tenantA));
  assert.equal((await lk(admin,employee,professional)).status,403);
  assert.equal((await lk(abrahim,outsider,professional)).status,404,'link target must be tenant member');
- assert.equal((await lk(rafael,employee,professional)).status,201);
+ assert.equal((await lk(abrahim,admin,professional)).status,404,'non-operator cannot be linked');
+ assert.equal((await lk(abrahim,employee2,professional2)).status,404,'operator without personal login cannot be linked');
+ const employeeLink={commandKey:randomUUID(),employeeActorId:employee,professionalId:professional};
+ assert.equal((await linkEmployee(post(rafael,employeeLink),tp(tenantA))).status,201);
+ assert.equal((await linkEmployee(post(rafael,employeeLink),tp(tenantA))).status,200,'same command replays safely');
+ const auditLink=await pool.query(
+  "SELECT count(*)::int AS n FROM enterprise_permission_events WHERE tenant_id=$1 AND action='employee.professional.linked' AND resource_id=$2",
+  [tenantA,employee]);
+ assert.equal(Number(auditLink.rows[0]?.n),1,'replay must not duplicate audit evidence');
  const readiness=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
  assert.equal(readiness.status,'READY_FOR_PERSONAL_UAT','all three synthetic actors are configured and linked');
  assert.equal(readiness.findings.every(x=>x.ok),true);
+ // GO must use the same accounting invariants as the posting handlers. Legacy
+ // or manually corrupted rules must never make the readiness check say READY.
+ const billingRule=(await pool.query(
+  "SELECT id,debit_account_id,credit_account_id FROM accounting_posting_rules WHERE actor_id=$1 AND source_type='invoice_billing'",
+  [abrahim])).rows[0];
+ const receiptRule=(await pool.query(
+  "SELECT id,debit_account_id,credit_account_id FROM accounting_posting_rules WHERE actor_id=$1 AND source_type='receivable_receipt'",
+  [abrahim])).rows[0];
+ const unrelatedAsset=randomUUID();
+ await pool.query("INSERT INTO chart_accounts(id,code,name,type,active,created_at,actor_id,request_hash) VALUES($1,$2,'Unrelated asset','asset',1,$3,$4,$5)",
+  [unrelatedAsset,'OTHER-'+abrahim.slice(0,8),now,abrahim,'synthetic-go-invariant']);
+ const expectFinancialNoGo=async(label:string)=>{
+  const result=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
+  assert.equal(result.status,'NO_GO',`${label}: invalid ledger rules must not be certified as READY`);
+  assert.equal(result.findings.find(x=>x.code==='dual_owner_financial_posting')?.ok,false,
+   `${label}: financial posting finding must identify the incomplete owner configuration`);
+ };
+ await pool.query("UPDATE chart_accounts SET type='liability' WHERE id=$1",[billingRule.debit_account_id]);
+ try{await expectFinancialNoGo('invoice debit must be asset/receivables');}
+ finally{await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[billingRule.debit_account_id]);}
+ await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[billingRule.credit_account_id]);
+ try{await expectFinancialNoGo('invoice credit must be revenue');}
+ finally{await pool.query("UPDATE chart_accounts SET type='revenue' WHERE id=$1",[billingRule.credit_account_id]);}
+ await pool.query("UPDATE chart_accounts SET type='liability' WHERE id=$1",[receiptRule.debit_account_id]);
+ try{await expectFinancialNoGo('receipt debit must be cash/bank asset');}
+ finally{await pool.query("UPDATE chart_accounts SET type='asset' WHERE id=$1",[receiptRule.debit_account_id]);}
+ await pool.query('UPDATE accounting_posting_rules SET credit_account_id=$2 WHERE id=$1',[receiptRule.id,unrelatedAsset]);
+ try{await expectFinancialNoGo('receipt credit must match invoice receivables debit');}
+ finally{await pool.query('UPDATE accounting_posting_rules SET credit_account_id=$2 WHERE id=$1',[receiptRule.id,receiptRule.credit_account_id]);}
+ assert.equal((await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'))).status,
+  'READY_FOR_PERSONAL_UAT','restoring valid same-owner AR/revenue and cash/AR rules restores GO');
+ await assert.rejects(
+  ()=>database().transaction(q=>serviceGoReadiness(q,tenantA,otherOwner,'individual')),
+  (error:any)=>error?.status===404,
+  'an owner belonging only to another tenant must not probe tenant A readiness or learn its ledger state',
+ );
+ await pool.query("UPDATE professionals SET status='inactive' WHERE id=$1",[professional]);
+ const professionalInactive=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'individual'));
+ assert.equal(professionalInactive.status,'NO_GO','inactive professionals cannot certify field readiness');
+ assert.equal((await cmd(rafael,tenantA,needId,{command:'assign',employeeActorId:employee})).status,409,
+  'released OS must reject inactive professional assignment');
+ await pool.query("UPDATE professionals SET status='active' WHERE id=$1",[professional]);
  const disabledMode=await database().transaction(q=>serviceGoReadiness(q,tenantA,abrahim,'shared'));
  assert.equal(disabledMode.status,'NO_GO','shared actor mode must fail an integral GO');
  assert.equal((await database().transaction(q=>serviceGoReadiness(q,tenantA,admin,'individual')).catch(()=>null)),null,'admins cannot self-approve GO');
  assert.equal((await lk(rafael,employee,professional2)).status,409);
  const asg=await cmd(rafael,tenantA,needId,{command:'assign',employeeActorId:employee});assert.equal(asg.status,200);
  const assignmentId=asg.body.assignmentId as string;
+ const assignedMonitor=await (await ownerMonitorGet(get(abrahim),tp(tenantA))).json() as any;
+ const monitored=assignedMonitor.items.find((x:any)=>x.assignmentId===assignmentId);
+ assert.equal(assignedMonitor.summary.unassigned,0);
+ assert.equal(assignedMonitor.summary.awaitingReceipt,1);
+ assert.equal(monitored?.operatorLogin,'test-employee');
+ assert.equal(monitored?.operatorEligible,true);
+ assert.equal(monitored?.received,false);
+ assert.equal(monitored?.viewed,false);
+ assert.ok(!('commercialLimitCents' in monitored)&&!('commercialTerms' in monitored),
+  'manager monitor excludes restricted financials');
  let inbox=await (await inboxGet(get(employee),tp(tenantA))).json() as any;
  assert.deepEqual(inbox.items[0].events,['assigned']);
+ assert.deepEqual(validateEmployeeInbox(inbox)[0].events,['assigned'],
+  'UI must preserve newly assigned work without ever inventing received or viewed events');
+ assert.equal((await inboxGet(get(otherOwner),tp(tenantA))).status,404,
+  'owner of another company cannot enumerate field work in this company');
+ const controllerInbox=await inboxGet(get(abrahim),tp(tenantA));
+ assert.equal(controllerInbox.status,200);
+ assert.equal(validateEmployeeInbox(await controllerInbox.json()).length,0,
+  'controller access cannot impersonate the individual worker inbox');
  assert.ok(!('commercialLimitCents' in inbox.items[0])&&!('commercialTerms' in inbox.items[0]));
  assert.equal((await (await inboxGet(get(employee2),tp(tenantA))).json() as any).items.length,0,'other employee sees nothing');
  // (7) execution only after receipt, only by the assigned employee
@@ -359,6 +446,11 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal((await cmd(abrahim,tenantA,needId,{command:'mark_received',assignmentId})).status,404,'owner cannot fake receipt');
  assert.equal((await cmd(employee,tenantA,needId,{command:'mark_viewed',assignmentId})).status,200);
  assert.equal((await cmd(employee,tenantA,needId,{command:'mark_received',assignmentId})).status,200);
+ const receiptMonitor=await (await ownerMonitorGet(get(rafael),tp(tenantA))).json() as any;
+ assert.equal(receiptMonitor.summary.awaitingReceipt,0);
+ const confirmed=receiptMonitor.items.find((x:any)=>x.assignmentId===assignmentId);
+ assert.equal(confirmed?.viewed,true);
+ assert.equal(confirmed?.received,true);
  assert.equal((await cmd(employee2,tenantA,needId,{command:'start_execution',assignmentId})).status,404);
  const started=await cmd(employee,tenantA,needId,{command:'start_execution',assignmentId});
  assert.equal(started.status,200);
@@ -436,13 +528,44 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const fieldUpload=await putEvidence(employee,tenantA,needId,'field');
  assert.equal(fieldUpload.status,201,JSON.stringify(await fieldUpload.clone().json()));
  const fieldId=((await fieldUpload.json() as any).file.evidenceRef as string).slice('cisne-file:'.length);
+ const secondAssignmentId=randomUUID();
+ await pool.query('INSERT INTO svc_employee_links(tenant_id,employee_actor_id,professional_id,linked_by_actor_id) VALUES($1,$2,$3,$4)',
+  [tenantA,employee2,professional2,abrahim]);
+ await pool.query('INSERT INTO svc_assignments(id,tenant_id,need_id,employee_actor_id,assigned_by_actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+  [secondAssignmentId,tenantA,needId,employee2,abrahim,now]);
+ // Real PostgreSQL array_agg returns NULL before any inbox event. Prove that the
+ // authorized worker sees the new assignment and the frontend normalizes only events.
+ const colleagueCredentials=await hashPersonalPassword('CI-Synthetic-Second-Worker-Personal-Login');
+ await pool.query('INSERT INTO cisne_login_accounts(actor_id,login_handle,salt,password_hash) VALUES($1,$2,$3,$4)',
+  [employee2,'ci-second-'+employee2.slice(0,8),colleagueCredentials.salt,colleagueCredentials.hash]);
+ const untouched=await inboxGet(get(employee2),tp(tenantA));
+ assert.equal(untouched.status,200);
+ const rawInbox=await untouched.json() as {items:Array<{assignmentId:string;needId:string;events:string[]|null}>};
+ const untouchedAssignment=rawInbox.items.find(item=>item.assignmentId===secondAssignmentId);
+ assert.ok(untouchedAssignment,'a newly assigned individual must find their own persisted work');
+ assert.equal(untouchedAssignment.events,null,'an untouched assignment has no activity rows in PostgreSQL');
+ const normalized=validateEmployeeInbox(rawInbox);
+ assert.deepEqual(normalized.find(item=>item.assignmentId===secondAssignmentId)?.events,[],
+  'no-event assignments must display without pretending they were viewed or accepted');
+ assert.equal((await inboxGet(get(otherOwner),tp(tenantA))).status,404);
+ assert.equal((await inboxGet(get(employee),tp(tenantB))).status,404);
+ await pool.query("INSERT INTO svc_evidence_files(id,tenant_id,need_id,assignment_id,category,filename,mime_type,byte_size,sha256,contents,uploaded_by_actor_id) VALUES($1,$2,$3,$4,'field','colleague.pdf','application/pdf',$5,$6,$7,$8)",
+  [randomUUID(),tenantA,needId,secondAssignmentId,pdfEvidence.length,createHash('sha256').update(pdfEvidence).digest('hex'),pdfEvidence,employee2]);
+ const secondFieldId=(await pool.query("SELECT id FROM svc_evidence_files WHERE tenant_id=$1 AND need_id=$2 AND assignment_id=$3",[tenantA,needId,secondAssignmentId])).rows[0].id as string;
  const bytes=await evidenceFile(get(employee),evidenceParams(tenantA,needId,fieldId));
  assert.equal(bytes.status,200);
  assert.deepEqual(Buffer.from(await bytes.arrayBuffer()),pdfEvidence);
  assert.equal((await evidenceFile(get(employee2),evidenceParams(tenantA,needId,fieldId))).status,404,'unassigned employee cannot access evidence');
+ assert.equal((await evidenceFile(get(employee),evidenceParams(tenantA,needId,secondFieldId))).status,404,'assigned employee cannot download another assignment evidence');
+ const ownFieldList=await evidenceList(setTestIdentity(new Request('http://localhost/list?category=field'),employee),np(tenantA,needId));
+ assert.equal(ownFieldList.status,200);
+ assert.deepEqual(((await ownFieldList.json() as any).items as any[]).map(x=>x.id),[fieldId],'employee listing includes only own assignment evidence');
+ const colleagueFieldList=await evidenceList(setTestIdentity(new Request('http://localhost/list?category=field'),employee2),np(tenantA,needId));
+ assert.equal(colleagueFieldList.status,200);
+ assert.deepEqual(((await colleagueFieldList.json() as any).items as any[]).map(x=>x.id),[secondFieldId]);
  const ownerListing=await evidenceList(setTestIdentity(new Request('http://localhost/list?category=field'),abrahim),np(tenantA,needId));
  assert.equal(ownerListing.status,200);
- assert.equal((await ownerListing.json() as any).items.length,1);
+ assert.equal((await ownerListing.json() as any).items.length,2,'verified owner can list both assignments');
  assert.deepEqual((await pool.query('SELECT status,version FROM service_orders WHERE id=$1',[orderId])).rows[0],{status:'executing',version:3});
  assert.equal((await pool.query("SELECT count(*)::int AS n FROM order_events WHERE order_id=$1 AND command='start'",[orderId])).rows[0].n,1);
  inbox=await (await inboxGet(get(employee),tp(tenantA))).json();
@@ -478,6 +601,8 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const requestId=randomUUID();
  assert.equal((await cmd(employee,tenantA,needId,{command:'request_additional',id:requestId,assignmentId,kind:'hour',description:'Duas horas extras',reason:'Espera técnica',quantityMilli:2000,unit:'h',evidenceRef:'boletim-ficticio-002'})).status,200);
  assert.equal((await cmd(admin,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Sem poderes'})).status,403);
+ assert.equal((await cmd(rafael,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Preço não foi definido',approvedInternalCostCents:2800})).status,400,'a priced operational addition cannot be approved with NULL sale price');
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM svc_additional_decisions WHERE request_id=$1',[requestId])).rows[0].n,0,'rejected unpriced decision must not persist an approval or audit side effect');
  assert.equal((await cmd(rafael,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Autorizado após evidência',approvedInternalCostCents:2800,approvedSalePriceCents:4900})).status,200);
  assert.equal((await cmd(rafael,tenantA,needId,{command:'decide_additional',requestId,decision:'approved',reason:'Duplica decisão'})).status,409);
  const decision=await pool.query('SELECT decision,approved_internal_cost_cents,approved_sale_price_cents FROM svc_additional_decisions WHERE request_id=$1',[requestId]);
@@ -526,6 +651,17 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const finish=await cmd(rafael,tenantA,needId,{command:'review_work_report',reportId:report2,decision:'accepted',reason:'Conferido e aceito mediante evidência operacional'});
  assert.equal(finish.status,200);assert.equal(finish.body.status,'completed');assert.equal(finish.body.readyForMeasurement,true);
  assert.deepEqual((await pool.query('SELECT status,version FROM service_orders WHERE id=$1',[orderId])).rows[0],{status:'completed',version:4});
+ const closedAllocation=await pool.query(`SELECT a.status,a.row_version,e.command,e.version,e.actor_id,e.result->'source' AS source
+  FROM resource_allocations a JOIN resource_allocation_events e ON e.allocation_id=a.id
+  WHERE a.id=$1 AND e.command='release'`,[allocationId]);
+ assert.equal(closedAllocation.rows.length,1,'accepted field report must release the linked OS booking');
+ assert.equal(closedAllocation.rows[0].status,'released');
+ assert.equal(Number(closedAllocation.rows[0].row_version),2);
+ assert.equal(closedAllocation.rows[0].command,'release');
+ assert.equal(Number(closedAllocation.rows[0].version),2);
+ assert.equal(closedAllocation.rows[0].actor_id,rafael,'the independent owner reviewer is the auditable release actor');
+ assert.deepEqual(closedAllocation.rows[0].source,{type:'serviceOrder',id:orderId,command:'complete'});
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM resource_allocations WHERE owner_id=$1 AND resource_type='professional' AND resource_id=$2 AND status='active' AND starts_at<'2026-12-10T17:00:00Z' AND ends_at>'2026-12-10T08:00:00Z'",[abrahim,professional])).rows[0].n,0,'released capacity can be booked again');
  // W12: cross-domain journey observes actual facts and MUST NEVER declare human GO.
  assert.equal((await journeyGet(get(employee),np(tenantA,needId))).status,403);
  assert.equal((await journeyGet(get(otherOwner),np(tenantA,needId))).status,404);
@@ -660,7 +796,18 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  const secondaryDossier=await (await measurementGet(get(rafael),np(tenantA,needId))).json() as any;
  assert.equal(secondaryDossier.canSettleReceivable,false,'secondary controller sees amounts but cannot book cash in wrong ledger');
  assert.equal(secondaryDossier.settlements.length,0);
+ // The already existing un-reconciled bank receipt now falls outside the first
+ // 200 prioritized needs. Only the global financial total must still flag it.
+ await pool.query(`INSERT INTO svc_needs
+   (id,tenant_id,channel,origin_ref,client_name,contact_name,service_description,
+    location,requested_date,priority,created_by_actor_id)
+   SELECT gen_random_uuid(),$1,'email','CI-OVER-200','Synthetic enterprise client',
+    'Synthetic contact','Large tenant enterprise control test',
+    'Test address','2026-01-01','urgent',$2
+   FROM generate_series(1,205)`,[tenantA,abrahim]);
  const afterCashTower=await (await controlTowerGet(get(rafael),tp(tenantA))).json() as any;
+ assert.equal(afterCashTower.financialIntegrity.sampleLimited,true);
+ assert.equal(afterCashTower.financialIntegrity.scope,'tenant_owned_service_needs_full_scope');
  assert.equal(afterCashTower.finance.billed_cents,'450000','cash settlement does not rewrite original revenue');
  assert.equal(afterCashTower.finance.received_cents,'100000');
  assert.equal(afterCashTower.financialIntegrity.invoiceJournalGaps,0,
@@ -669,8 +816,10 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
   'posted receipt with matching journal must not be flagged');
  assert.equal(afterCashTower.financialIntegrity.bankUnmatchedReceipts,1,
   'a receipt without an imported statement remains visible in the operational control tower');
- assert.ok(afterCashTower.exceptions.some((x:any)=>x.code==='BANK_RECONCILIATION_PENDING'),
-  'controller action queue must include bank reconciliation before GO');
+ assert.ok(!afterCashTower.exceptions.some((x:any)=>x.code==='BANK_RECONCILIATION_PENDING'),
+  'visual 200-row sample must not claim coverage of this lower-priority receipt');
+ assert.equal(afterCashTower.financialIntegrity.bankUnmatchedReceipts,1,
+  'full-scope bank integrity must keep the real missing match after row 200');
  assert.equal(afterCashTower.finance.open_receivables,1);
  assert.equal(afterCashTower.finance.overdue_receivables,0);
  const closeAfterCash=await database().transaction(q=>getPeriodCloseReadiness(q,abrahim,currentMonthStart,nextMonthStart));
@@ -882,6 +1031,36 @@ test('tenant isolation: tenant B cannot read, list, or command tenant A needs; o
  await assert.rejects(()=>pool.query("INSERT INTO svc_needs(id,tenant_id,channel,origin_ref,client_name,contact_name,service_description,location,requested_date,priority,created_by_actor_id) VALUES(gen_random_uuid(),$1,'phone','x','Cli','Con','desc','loc','2026-12-01','low','')",[tenantA]),/check/);
  // unauthenticated
  assert.equal((await listNeeds(new Request('http://localhost/x'),tp(tenantA))).status,401);
+});
+
+test('paged service-need discovery searches the entire tenant and fails closed to cross-tenant actors',async()=>{
+ const marker='HML27-'+randomUUID().slice(0,12);
+ for(let i=0;i<3;i++){
+  const create=await postNeed(post(abrahim,{...needBody(randomUUID()),clientName:marker+'-'+i}),tp(tenantA));
+  assert.equal(create.status,201);
+ }
+ const search=(who:string,tenant:string,page:number,size:number,q:string)=>{
+  const request=setTestIdentity(new Request('http://localhost/api/enterprise/tenants/'+tenant+'/service-needs?page='+page+
+    '&pageSize='+size+'&q='+encodeURIComponent(q)),who);
+  return listNeeds(request,tp(tenant));
+ };
+ const first=await search(abrahim,tenantA,1,2,marker);
+ assert.equal(first.status,200);
+ const a=await first.json() as any;
+ assert.equal(a.pageInfo.total,3);
+ assert.equal(a.pageInfo.hasMore,true);
+ assert.equal(a.items.length,2);
+ const second=await search(abrahim,tenantA,2,2,marker);
+ assert.equal(second.status,200);
+ const b=await second.json() as any;
+ assert.equal(b.items.length,1);
+ assert.equal(b.pageInfo.hasMore,false);
+ const adminPage=await search(admin,tenantA,1,2,marker);
+ assert.equal(adminPage.status,200);
+ const adminBody=await adminPage.json() as any;
+ assert.ok(!('commercialTerms' in adminBody.items[0]),'sensitive data redacted from admin');
+ assert.equal((await search(otherOwner,tenantA,1,2,marker)).status,404,'other tenant cannot enumerate');
+ assert.equal((await search(abrahim,tenantA,1,0,marker)).status,400,'unsafe page size rejected');
 });
 
 test('unverified owner declarations grant nothing (fail closed)',async()=>{

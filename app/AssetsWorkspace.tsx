@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Search, X } from "lucide-react";
+import FleetLogisticsWorkbench from "./components/enterprise/FleetLogisticsWorkbench";
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from "./components/enterprise/EnterpriseSmartGrid";
 import {
   EnterprisePageHeader,
@@ -36,7 +37,7 @@ const money = (v: number | null) =>
       }).format(v / 100);
 const statusLabel = (v: string) =>
   v === "active" ? "Ativo" : v === "maintenance" ? "Em manutenção" : "Inativo";
-export default function AssetsWorkspace() {
+export default function AssetsWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=>void}={}) {
   const [items, setItems] = useState<Asset[]>([]),
     [q, setQ] = useState(""),
     [kind, setKind] = useState(""),
@@ -51,8 +52,13 @@ export default function AssetsWorkspace() {
     [form, setForm] = useState<Asset | true | false>(false),
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState("");
+  const listRequest = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
+    setError("");
     try {
       const r = await fetch(
         "/api/assets?" +
@@ -63,26 +69,28 @@ export default function AssetsWorkspace() {
             page: String(page),
             pageSize: "25",
           }),
+        { signal: controller.signal, cache: "no-store" },
       );
       const d = (await r.json()) as {
         items: Asset[];
         pageInfo?: { total: number; hasMore: boolean };
         error?: string;
       };
-      if (!r.ok) throw new Error(d.error);
+      if (!r.ok) throw new Error(d.error || `Consulta indisponível (${r.status}).`);
+      if (controller.signal.aborted) return;
       setItems(d.items);
       setTotal(d.pageInfo?.total ?? d.items.length);
       setHasMore(Boolean(d.pageInfo?.hasMore));
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ativos indisponíveis.");
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Ativos indisponíveis.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [q, kind, status, page]);
   useEffect(() => {
     const t = setTimeout(() => void load(), 150);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); listRequest.current?.abort(); };
   }, [load]);
   useEffect(() => {
     const t = setTimeout(() => setPage(1), 0);
@@ -185,10 +193,18 @@ export default function AssetsWorkspace() {
     (item) => item.id !== "revise",
   );
   return (
-    <section
-      className="worklist business-workspace assets-workspace"
-      aria-label="Frota e ativos"
-    >
+    <div className="cisne-reference-resource-stack">
+    <section className="cisne-ref-verified-metrics" aria-label="Indicadores da frota autorizada">
+      {[
+        {label:'Ativos no filtro',value:!loading&&!error?total.toLocaleString('pt-BR'):'—',hint:'Consulta autorizada'},
+        {label:'Nesta página',value:!loading&&!error?items.length.toLocaleString('pt-BR'):'—',hint:'Registros apresentados'},
+        {label:'Ativos operacionais',value:!loading&&!error?items.filter(x=>x.status==='active').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+        {label:'Em manutenção',value:!loading&&!error?items.filter(x=>x.status==='maintenance').length.toLocaleString('pt-BR'):'—',hint:'Na página atual'},
+      ].map(metric=><div className="cisne-ref-verified-kpi" key={metric.label}><small>{metric.label}</small><strong>{metric.value}</strong><span>{metric.hint}</span></div>)}
+    </section>
+    <section className="worklist business-workspace assets-workspace cisne-ref-inner-worklist" aria-label="Frota e ativos">
+      <header className="list-title"><div><h2>Cadastro de frota e ativos</h2><p>Veículos, equipamentos e ativos documentados no contexto autorizado.</p></div>
+      <button type="button" className="primary" onClick={()=>setForm(true)}><Plus size={16}/> Cadastrar ativo</button></header>
       <div className="filters">
         <label className="search-input">
           <Search size={16} />
@@ -286,6 +302,7 @@ export default function AssetsWorkspace() {
           </button>
         </div>
       </footer>
+      <FleetLogisticsWorkbench onOpenOrder={onOpenOrder}/>
       {context && (
         <div className="overlay">
           <aside
@@ -501,5 +518,6 @@ export default function AssetsWorkspace() {
         </div>
       )}
     </section>
+    </div>
   );
 }

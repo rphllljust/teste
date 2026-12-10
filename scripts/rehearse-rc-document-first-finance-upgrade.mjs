@@ -201,8 +201,21 @@ async function run() {
     });
     const canonical=[
       ...preexisting,'0003_finance_audit','0004_cash_transfers','0005_finance_period_closes',
-      '0006_professionals','0007_assets','0008_inventory_ledger','0009_workflow_approvals','0010_resource_allocations','0011_inventory_consumption','0012_field_service_measurements','0013_workflow_business_commands','0014_manual_fiscal_documents','0015_fiscal_bigint_integrity','0016_field_service_measurement_lifecycle','0017_enterprise_tenancy_foundation','0018_accounting_invoice_links','0019_native_invoice_posting_rules','0020_receivable_cash_ledger','0021_chart_accounts_tenant_unique','0022_native_payable_accounting','0023_procurement_supplier_three_way_match','0024_enterprise_owner_query_indexes','0025_controlling_budgets','0025_finance_payment_runs','0026_bank_assisted_match_batches','0027_finance_collection_cases','0028_enterprise_project_cost_allocations','0029_enterprise_os_work_packages','0030_enterprise_external_references','0031_enterprise_external_reference_review','0032_enterprise_cnae_activities','0033_cisne_dual_owner_declarations','0034_service_need_to_execution','0035_service_ops_enterprise_commercial_field','0036_cisne_individual_auth_and_evidence','0037_service_plan_revision_and_acceptance','0038_service_measurement_finance_bridge','0039_service_material_catalog_binding','0040_service_enterprise_execution_and_supply','0041_mrp_approval_revocation',
+      '0006_professionals','0007_assets','0008_inventory_ledger','0009_workflow_approvals','0010_resource_allocations','0011_inventory_consumption','0012_field_service_measurements','0013_workflow_business_commands','0014_manual_fiscal_documents','0015_fiscal_bigint_integrity','0016_field_service_measurement_lifecycle','0017_enterprise_tenancy_foundation','0018_accounting_invoice_links','0019_native_invoice_posting_rules','0020_receivable_cash_ledger','0021_chart_accounts_tenant_unique','0022_native_payable_accounting','0023_procurement_supplier_three_way_match','0024_enterprise_owner_query_indexes','0025_controlling_budgets','0025_finance_payment_runs','0026_bank_assisted_match_batches','0027_finance_collection_cases','0028_enterprise_project_cost_allocations','0029_enterprise_os_work_packages','0030_enterprise_external_references','0031_enterprise_external_reference_review','0032_enterprise_cnae_activities','0033_cisne_dual_owner_declarations','0034_service_need_to_execution','0035_service_ops_enterprise_commercial_field','0036_cisne_individual_auth_and_evidence','0037_service_plan_revision_and_acceptance','0038_service_measurement_finance_bridge','0039_service_material_catalog_binding','0040_service_enterprise_execution_and_supply','0041_mrp_approval_revocation','0042_cash_transfer_reversal_dates',
     ];
+    // Preserve the exact historical manifest prefix and allow ONLY appended,
+    // source-controlled migrations. Previously the frozen 0042 array rejected
+    // every legitimate new 0043+ migration as a false upgrade failure.
+    const manifest=(await readFile(realRunner,'utf8'));
+    const activeIds=[...manifest.matchAll(/\{\s*id:\s*'([^']+)',\s*file:\s*'[^']+'\s*\}/g)]
+      .map(match=>match[1]);
+    assert.deepEqual(activeIds.slice(0,canonical.length),canonical,
+      'Historical migration order changed, or an earlier migration was removed');
+    assert.equal(new Set(activeIds).size,activeIds.length,'Migration IDs must be unique');
+    const appended=activeIds.slice(canonical.length);
+    assert.ok(appended.every(id=>/^\d{4}_[a-z0-9_]+$/.test(id)&&Number(id.slice(0,4))>42),
+      'Only append-only 0043+ migration entries may extend the historical ledger');
+    canonical.push(...appended);
     await assertPreserved(scoped,canonical);
     await guardImmutableAudit(scoped);
     // Re-run exactly the same entrypoint. Must not overwrite or multiply records.

@@ -20,18 +20,35 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const input = parsed.data;
     const normalized = input.lines.map(line => ({ ...line, acceptedQuantity: qty(line.accepted), rejectedQuantity: qty(line.rejected) }));
     if (normalized.some(line => line.acceptedQuantity + line.rejectedQuantity <= 0)) throw new ApiError(400, 'VALIDATION_FAILED', 'Informe quantidade aceita ou rejeitada.');
+    if (new Set(normalized.map(line=>line.lineId)).size!==normalized.length)
+      throw new ApiError(400,'VALIDATION_FAILED','Um item do pedido só pode constar uma vez em cada recebimento.');
+    if (normalized.some(line=>line.acceptedQuantity>2147483647||line.rejectedQuantity>2147483647||
+      line.acceptedQuantity+line.rejectedQuantity>2147483647))
+      throw new ApiError(400,'VALIDATION_FAILED','Quantidade fora do limite de escrituração física.');
     const hash = await fingerprint({ actor: context.actorId, entity: id, scope: 'procurement.receipt', data: { ...input, lines: normalized } });
-    const db = database();
-    const prior = await db.prepare('SELECT actor_id AS "actorId",request_hash AS "requestHash",result FROM procurement_commands WHERE id=?').bind(input.key).first<{ actorId: string; requestHash: string; result: string }>();
-    if (prior) {
-      if (prior.actorId !== context.actorId || prior.requestHash !== hash) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Chave utilizada em outra operação de recebimento.');
-      return respond({ ...JSON.parse(prior.result), replayed: true }, context);
-    }
     const receiptId = input.key;
     const now = new Date().toISOString();
-    let status: 'approved' | 'received' = 'approved';
-    const result = { ok: true, resource: { type: 'procurementReceipt', id: receiptId, orderId: id }, get state() { return status; } };
-    await db.transaction(async query => {
+    // Reserve the idempotency key inside the very same PostgreSQL transaction
+    // as the PO lock, physical receipt, stock and audit. The unique key
+    // serializes concurrent identical requests even before either can commit.
+    const result=await database().transaction(async query => {
+      const reserved=await query(
+        "INSERT INTO procurement_commands(id,actor_id,entity_type,entity_id,command,request_hash,result,correlation_id,created_at) "+
+        "VALUES($1,$2,'supplierPurchaseOrder',$3,'receive',$4,'',$5,$6) "+
+        "ON CONFLICT(id) DO NOTHING RETURNING id",
+        [input.key,context!.actorId,id,hash,context!.correlationId,now],
+      );
+      if(!reserved.rowCount){
+        const receipt=await query(
+          'SELECT actor_id,entity_type,entity_id,command,request_hash,result FROM procurement_commands WHERE id=$1',
+          [input.key],
+        );
+        const prior=receipt.rows[0];
+        if(!prior||prior.actor_id!==context!.actorId||prior.entity_type!=='supplierPurchaseOrder'||
+          prior.entity_id!==id||prior.command!=='receive'||prior.request_hash!==hash||!prior.result)
+          throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Chave utilizada em outra operação de recebimento.');
+        return {...JSON.parse(String(prior.result)),replayed:true};
+      }
       const order = await query('SELECT status,row_version AS "rowVersion" FROM supplier_purchase_orders WHERE id=$1 AND owner_id=$2 FOR UPDATE', [id, context!.actorId]);
       if (!order.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Pedido indisponível.');
       const current = order.rows[0] as { status: string; rowVersion: number };
@@ -53,11 +70,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
       const complete = await query(`SELECT NOT EXISTS (SELECT 1 FROM supplier_purchase_order_lines l WHERE l.order_id=$1 AND l.owner_id=$2 AND
         COALESCE((SELECT SUM(accepted_quantity+rejected_quantity) FROM procurement_receipt_lines WHERE order_line_id=l.id),0) < l.quantity) AS complete`, [id, context!.actorId]);
-      status = (complete.rows[0] as { complete: boolean }).complete ? 'received' : 'approved';
+      const status:'approved'|'received'=(complete.rows[0] as { complete: boolean }).complete?'received':'approved';
       await query('UPDATE supplier_purchase_orders SET status=$1,row_version=row_version+1,received_at=CASE WHEN $1=\'received\' THEN $2 ELSE received_at END,updated_at=$2 WHERE id=$3 AND owner_id=$4', [status, now, id, context!.actorId]);
-      await query(`INSERT INTO procurement_commands(id,actor_id,entity_type,entity_id,command,request_hash,result,correlation_id,created_at)
-        VALUES($1,$2,'supplierPurchaseOrder',$3,'receive',$4,$5,$6,$7)`, [input.key, context!.actorId, id, hash, JSON.stringify({ ...result, status }), context!.correlationId, now]);
+      const persisted={ok:true,resource:{type:'procurementReceipt',id:receiptId,orderId:id},state:status,status};
+      await query('UPDATE procurement_commands SET result=$1 WHERE id=$2 AND actor_id=$3',
+        [JSON.stringify(persisted),input.key,context!.actorId]);
+      return persisted;
     });
-    return respond({ ...result, status }, context, 201);
+    return respond(result,context,'replayed' in result&&result.replayed?200:201);
   } catch (error) { return failure(error, context); }
 }

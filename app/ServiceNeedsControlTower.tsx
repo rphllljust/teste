@@ -1,11 +1,11 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {enterpriseCentsDifference,formatEnterpriseCents} from '../lib/domain/enterprise-money';
 type KPIs={total:number;open:number;intake:number;preparation:number;released:number;executing:number;awaiting_review:number;completed:number;rejected:number;overdue:number};
 type Finance={not_measured:number;measurements_draft:number;awaiting_invoice:number;billed:number;billed_cents:string;received_cents:string;open_receivables:number;overdue_receivables:number};
 type Exception={needId:string;clientName:string;status:string;priority:string;requestedDate:string;code:string;reason:string};
 type FinancialIntegrity={invoiceJournalGaps:number;receiptJournalGaps:number;bankUnmatchedReceipts:number;sampleLimited:boolean;sampleLimit:number;scope:string;note:string};
 type Board={kpis:KPIs;finance:Finance;financialIntegrity:FinancialIntegrity;pendingAdditionals:number;exceptions:Exception[];generatedAt:string;note:string};
-const format=(value:number|string)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value)/100);
 export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:{
  tenantId:string;onSelect:(needId:string)=>void;revision?:number;
 }){
@@ -18,7 +18,7 @@ export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:
    const d=await r.json() as Board&{error?:string};
    if(!r.ok)throw Error(d.error??'Indicadores indisponíveis.');
    if(!ac.signal.aborted){setBoard(d);setError('');}
-  }).catch(e=>{if(!ac.signal.aborted)setError(e instanceof Error?e.message:'Consulta indisponível.');});
+  }).catch(e=>{if(!ac.signal.aborted){setBoard(null);setError(e instanceof Error?e.message:'Consulta indisponível.');}});
   return()=>ac.abort();
  },[tenantId,reload,revision]);
  return <section className="enterprise-governance-panel" aria-label="Centro de controle operacional e financeiro">
@@ -28,6 +28,7 @@ export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:
   {error&&<p role="alert" className="form-error">{error}</p>}
   {!board&&!error&&<p>Consultando indicadores da empresa…</p>}
   {board&&<>
+   {board.kpis.total===0&&<p role="status"><strong>Nenhuma necessidade foi cadastrada nesta empresa.</strong> Os indicadores zerados são ausência de registros, não prova de execução ou integração ponta a ponta. Registre uma solicitação real para iniciar a homologação supervisionada.</p>}
    <div className="enterprise-governance-layout">
     {([
      ['Necessidades abertas',board.kpis.open],['OS em execução',board.kpis.executing],
@@ -42,10 +43,10 @@ export default function ServiceNeedsControlTower({tenantId,onSelect,revision=0}:
     </div>)}
    </div>
    <p>{board.financialIntegrity.note}
-    {board.financialIntegrity.sampleLimited&&<strong> Amostra limitada a {board.financialIntegrity.sampleLimit} necessidades; não certificar toda a empresa com estes números.</strong>}</p>
-   <p><strong>Faturas geradas:</strong> {board.finance.billed} · valor faturado: {format(board.finance.billed_cents)} · recebido: {format(board.finance.received_cents)} · saldo contábil não liquidado: {format(Math.max(0,Number(board.finance.billed_cents)-Number(board.finance.received_cents)))}.</p>
-   <details open><summary>Fila de exceções para atuação administrativa · {board.exceptions.length}</summary>
-    {!board.exceptions.length&&<p>Sem exceções ativas na amostra consultada.</p>}
+    {board.financialIntegrity.sampleLimited&&<strong> A lista visual é limitada às {board.financialIntegrity.sampleLimit} necessidades priorizadas; os três contadores financeiros abrangem toda a empresa.</strong>}</p>
+   <p><strong>Faturas geradas:</strong> {board.finance.billed} · valor faturado: {formatEnterpriseCents(board.finance.billed_cents)} · recebido: {formatEnterpriseCents(board.finance.received_cents)} · diferença nominal entre faturamento e recebimentos: {formatEnterpriseCents(enterpriseCentsDifference(board.finance.billed_cents,board.finance.received_cents))}. A diferença nominal não substitui o saldo do razão contábil conciliado.</p>
+   <details open><summary>Fila de exceções (até 50 cartões) · {board.exceptions.length}</summary>
+    {!board.exceptions.length&&<p>Sem exceções identificadas {board.financialIntegrity.sampleLimited?'nas 200 necessidades consultadas':'na consulta atual'}. A ausência de exceções não substitui as provas de execução.</p>}
     <div role="list" className="enterprise-governance-layout">
      {board.exceptions.map(item=><button type="button" role="listitem" className="secondary" key={item.needId}
       onClick={()=>onSelect(item.needId)}>

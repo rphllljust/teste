@@ -1,6 +1,8 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {moneyScaled,parseAmount} from '../lib/domain/orders';
+import {requireAccountingReceipt,validateJournalDraft,type AccountingReceipt} from '../lib/application/accounting-command';
+import CostCenterOperationsPanel from './components/enterprise/CostCenterOperationsPanel';
 import {EnterprisePageHeader,EnterpriseObjectSummary, EnterpriseObjectSectionNavigation} from './components/enterprise/EnterprisePrimitives';
 import { EnterpriseSmartGrid, type EnterpriseSmartColumn } from './components/enterprise/EnterpriseSmartGrid';
 type Account={id:string;code:string;name:string;type:string;active:number};
@@ -9,14 +11,14 @@ type PayablePolicyType='payable_accrual'|'payable_payment';
 type ReceiptReconciliation={summary:{eventCount:number;postedEvents:number;unpostedEvents:number;reversals:number;netSettlementAmountScaled:string;netLedgerAmountScaled:string}};
 type Reconciliation={accountingLinkage:{status:string;reason:string};summary:{invoiceCount:number;verifiedPostingCount:number;withoutVerifiedPostingCount:number;withoutVerifiedPostingAmountScaled:string;missingReceivableCount:number;standaloneJournalCount:number;automaticPostingCount:number;manualVerifiedCount:number};items:Array<{invoiceId:string;amountScaled:string;verifiedPosting:boolean;journalId:string|null}>};
 type Entry={id:string;effectiveDate:string;sourceReference:string;description:string;status:string;debitScaled:string;creditScaled:string;reversalOf?:string|null;reversalId?:string|null};
-type JournalLine={id:string;code:string;name:string;debitScaled:string;creditScaled:string};
-type Row={id:string;accountId:string;side:'debit'|'credit';amount:string};
+type JournalLine={id:string;code:string;name:string;debitScaled:string;creditScaled:string;costCenterCode?:string|null};
+type Row={id:string;accountId:string;side:'debit'|'credit';amount:string;costCenterId?:string};
 const date=(v:string)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'}).format(new Date(v+'T12:00:00Z'));
 async function readAccountingJson<T>(response:Response):Promise<T>{
  const body=await response.text();
  try{return JSON.parse(body) as T;}catch{throw new Error(response.status===404?'Contrato da API contábil indisponível no ambiente.':'Resposta inválida da API contábil.');}
 }
-export default function AccountingWorkspace(){
+export default function AccountingWorkspace({onOpenOrder}:{onOpenOrder?:(id:string)=>void}={}){
  const [postingRule,setPostingRule]=useState<PostingRule|null>(null),[ruleLoading,setRuleLoading]=useState(true),[ruleError,setRuleError]=useState('');
  const [cashRule,setCashRule]=useState<PostingRule|null>(null),[cashRuleLoading,setCashRuleLoading]=useState(true),[cashRuleError,setCashRuleError]=useState('');
  const [cashRecon,setCashRecon]=useState<ReceiptReconciliation|null>(null),[cashReconError,setCashReconError]=useState('');
@@ -24,9 +26,32 @@ export default function AccountingWorkspace(){
  const [payablePolicyLoading,setPayablePolicyLoading]=useState(true);
  const [payablePolicyErrors,setPayablePolicyErrors]=useState<Record<PayablePolicyType,string>>({payable_accrual:'',payable_payment:''});
  const [reconciliation,setReconciliation]=useState<Reconciliation|null>(null),[reconciliationError,setReconciliationError]=useState(''),[linking,setLinking]=useState<{key:string;id:string;journalId:string}|null>(null);
+ const [costCenters,setCostCenters]=useState<Array<{id:string;code:string;name:string;status:string}>>([]),[centersRevision,setCentersRevision]=useState(0);
+ const [costCenterPage,setCostCenterPage]=useState(1),[costCentersHasMore,setCostCentersHasMore]=useState(false),[costCentersLoading,setCostCentersLoading]=useState(false),[costCentersError,setCostCentersError]=useState(""),[costCenterSearch,setCostCenterSearch]=useState("");
+ const submitLock=useRef(false),listRequest=useRef<AbortController|null>(null);
  const [accounts,setAccounts]=useState<Account[]>([]),[entries,setEntries]=useState<Entry[]>([]),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[creatingAccount,setCreatingAccount]=useState(false),[creatingEntry,setCreatingEntry]=useState(false),[saving,setSaving]=useState(false),[accountKey,setAccountKey]=useState(''),[entryKey,setEntryKey]=useState(''),[lines,setLines]=useState<Row[]>([]),[detail,setDetail]=useState<{entry:Entry;lines:JournalLine[]}|null>(null),[reversing,setReversing]=useState<{key:string;originalId:string}|null>(null);
- const load=useCallback(async()=>{setLoading(true);setError('');try{const [ar,jr]=await Promise.all([fetch('/api/accounting/accounts'),fetch('/api/accounting/journals?page='+page)]);const a=await readAccountingJson<{items:Account[];error?:string}>(ar),j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);if(!ar.ok||!jr.ok)throw new Error(a.error??j.error);setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);}catch(e){setError(e instanceof Error?e.message:'Contabilidade indisponível.');}finally{setLoading(false);}},[page]);
- useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>clearTimeout(t);},[load]);
+ const load=useCallback(async()=>{
+  listRequest.current?.abort();const controller=new AbortController();listRequest.current=controller;
+  setLoading(true);setError('');setAccounts([]);setEntries([]);setHasMore(false);
+  try{
+   const [ar,jr]=await Promise.all([
+    fetch('/api/accounting/accounts',{signal:controller.signal,cache:'no-store'}),
+    fetch('/api/accounting/journals?page='+page,{signal:controller.signal,cache:'no-store'}),
+   ]);
+   const a=await readAccountingJson<{items:Account[];error?:string}>(ar);
+   const j=await readAccountingJson<{items:Entry[];pageInfo:{hasMore:boolean};error?:string}>(jr);
+   if(!ar.ok||!jr.ok)throw new Error(a.error??j.error??'Consulta contábil indisponível.');
+   if(!Array.isArray(a.items)||!Array.isArray(j.items)||typeof j.pageInfo?.hasMore!=='boolean')
+    throw Error('Carteira contábil incompleta ou divergente.');
+   if(controller.signal.aborted)return;
+   setAccounts(a.items);setEntries(j.items);setHasMore(j.pageInfo.hasMore);
+  }catch(e){if(!controller.signal.aborted){
+    setAccounts([]);setEntries([]);setHasMore(false);
+    setError(e instanceof Error?e.message:'Contabilidade indisponível.');
+   }}
+  finally{if(!controller.signal.aborted)setLoading(false);}
+ },[page]);
+ useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>{clearTimeout(t);listRequest.current?.abort();};},[load]);
  useEffect(()=>{
    const controller=new AbortController();
    fetch('/api/accounting/reconciliation',{signal:controller.signal}).then(async response=>{
@@ -169,12 +194,100 @@ export default function AccountingWorkspace(){
   finally{setSaving(false);}
  }
  async function open(id:string){try{const r=await fetch('/api/accounting/journals/'+encodeURIComponent(id));const d=await r.json() as {entry:Entry;lines:JournalLine[];error?:string};if(!r.ok)throw new Error(d.error);setDetail(d);}catch(e){setNotice(e instanceof Error?e.message:'Lançamento indisponível.');}}
- async function saveAccount(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const r=await fetch('/api/accounting/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:accountKey,code:f.get('code'),name:f.get('name'),type:f.get('type')})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setCreatingAccount(false);await load();setNotice('Conta registrada.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao registrar conta.');}finally{setSaving(false);}}
- async function saveEntry(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const parsedLines=lines.map(line=>{const scaled=parseAmount(line.amount);if(!line.accountId||scaled===null)throw new Error('Informe uma conta e um valor válido para cada partida.');return{id:line.id,accountId:line.accountId,debit:line.side==='debit'?String(scaled):'0',credit:line.side==='credit'?String(scaled):'0'};});const r=await fetch('/api/accounting/journals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:entryKey,effectiveDate:f.get('effectiveDate'),sourceReference:f.get('sourceReference'),description:f.get('description'),lines:parsedLines})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setCreatingEntry(false);await load();setNotice('Lançamento postado com partidas equilibradas.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao postar lançamento.');}finally{setSaving(false);}}
- async function reverseEntry(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(!reversing)return;setSaving(true);setNotice('');const f=new FormData(e.currentTarget);try{const r=await fetch('/api/accounting/journals/'+encodeURIComponent(reversing.originalId)+'/reverse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({commandKey:reversing.key,effectiveDate:f.get('effectiveDate'),sourceReference:f.get('sourceReference'),description:f.get('description')})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error);setReversing(null);setDetail(null);await load();try{const r=await fetch('/api/accounting/reconciliation');if(r.ok)setReconciliation(await r.json() as Reconciliation);}catch{/* journal reversal remains posted */}setNotice('Estorno postado como lançamento inverso.');}catch(e){setNotice(e instanceof Error?e.message:'Falha no estorno.');}finally{setSaving(false);}}
+ async function saveAccount(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(submitLock.current)return;
+  submitLock.current=true;setSaving(true);setNotice('');
+  const form=new FormData(e.currentTarget);
+  try{
+   const response=await fetch('/api/accounting/accounts',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:accountKey,code:form.get('code'),name:form.get('name'),type:form.get('type')})});
+   const receipt=await response.json().catch(()=>null) as AccountingReceipt|null;
+   if(!response.ok)throw new Error(receipt?.error??'Falha ao registrar conta (HTTP '+response.status+').');
+   requireAccountingReceipt(receipt,'accounting-account',accountKey);
+   setCreatingAccount(false);await load();setNotice('Conta registrada e confirmada no banco.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Falha ao registrar conta.');}
+  finally{submitLock.current=false;setSaving(false);}
+ }
+ async function saveEntry(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(submitLock.current)return;
+  const check=validateJournalDraft(lines);
+  if(!check.valid){setNotice(check.error);return;}
+  submitLock.current=true;setSaving(true);setNotice('');
+  const form=new FormData(e.currentTarget);
+  try{
+   const parsedLines=lines.map(line=>{
+    const amount=parseAmount(line.amount);
+    if(amount===null)throw new Error('Valor da partida inválido.');
+    return {id:line.id,accountId:line.accountId,
+     debit:line.side==='debit'?String(amount):'0',
+     credit:line.side==='credit'?String(amount):'0',costCenterId:line.costCenterId||null};
+   });
+   const response=await fetch('/api/accounting/journals',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:entryKey,effectiveDate:form.get('effectiveDate'),
+     sourceReference:form.get('sourceReference'),description:form.get('description'),lines:parsedLines})});
+   const receipt=await response.json().catch(()=>null) as AccountingReceipt|null;
+   if(!response.ok)throw new Error(receipt?.error??'Falha ao postar diário (HTTP '+response.status+').');
+   requireAccountingReceipt(receipt,'accounting-journal',entryKey);
+   setCreatingEntry(false);await load();
+   setNotice('Lançamento de partidas equilibradas confirmado no PostgreSQL.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Falha ao postar diário.');}
+  finally{submitLock.current=false;setSaving(false);}
+ }
+ async function reverseEntry(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(!reversing||submitLock.current)return;
+  const originalId=reversing.originalId;
+  submitLock.current=true;setSaving(true);setNotice('');
+  const form=new FormData(e.currentTarget);
+  try{
+   const response=await fetch('/api/accounting/journals/'+encodeURIComponent(originalId)+'/reverse',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({commandKey:reversing.key,effectiveDate:form.get('effectiveDate'),
+     sourceReference:form.get('sourceReference'),description:form.get('description')})});
+   const receipt=await response.json().catch(()=>null) as AccountingReceipt|null;
+   if(!response.ok)throw new Error(receipt?.error??'Falha ao estornar diário (HTTP '+response.status+').');
+   requireAccountingReceipt(receipt,'accounting-journal-reversal',undefined,originalId);
+   setReversing(null);setDetail(null);await load();
+   try{
+    const updated=await fetch('/api/accounting/reconciliation');
+    if(updated.ok)setReconciliation(await updated.json() as Reconciliation);
+   }catch{/* O estorno permanece registrado mesmo se a leitura posterior falhar. */}
+   setNotice('Estorno confirmado como lançamento inverso, com origem preservada.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Falha no estorno.');}
+  finally{submitLock.current=false;setSaving(false);}
+ }
+ useEffect(()=>{
+  if(!creatingEntry)return;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>{
+   setCostCentersLoading(true);setCostCentersError('');
+   const params=new URLSearchParams({page:String(costCenterPage),q:costCenterSearch.trim()});
+   fetch('/api/accounting/cost-centers?'+params,{signal:controller.signal,cache:'no-store'})
+    .then(async response=>{
+     const body=await response.json() as {
+      items?:Array<{id:string;code:string;name:string;status:string}>;
+      pageInfo?:{hasMore:boolean};error?:string;
+     };
+     if(!response.ok||!Array.isArray(body.items)||!body.pageInfo)
+      throw Error(body.error||'Não foi possível consultar centros de custo.');
+     if(controller.signal.aborted)return;
+     setCostCenters(previous=>costCenterPage===1?body.items!:
+      [...previous,...body.items!.filter(next=>!previous.some(p=>p.id===next.id))]);
+     setCostCentersHasMore(body.pageInfo.hasMore);
+    }).catch(e=>{if(!controller.signal.aborted)setCostCentersError(e instanceof Error?e.message:'Consulta de centros de custo indisponível.');})
+    .finally(()=>{if(!controller.signal.aborted)setCostCentersLoading(false);});
+  },250);
+  return()=>{clearTimeout(timer);controller.abort();};
+ },[creatingEntry,centersRevision,costCenterPage,costCenterSearch]);
  const updateLine=(id:string,key:keyof Row,value:string)=>setLines(prev=>prev.map(l=>l.id===id?{...l,[key]:value}:l));
- return <section className="worklist" aria-busy={loading}><EnterprisePageHeader eyebrow="FINANCEIRO / OPERAÇÕES" title="Workspace financeiro" description="Dados transacionais, indicadores e pendências com origem persistida."/><div className="list-title"><div><h2>Diário contábil</h2><p>Plano de contas e partidas dobradas com origem documentada e histórico imutável.</p></div><div className="worklist-tools"><button className="secondary" onClick={()=>{setAccountKey(crypto.randomUUID());setCreatingAccount(true);setNotice('');}}>Nova conta</button><button className="primary" disabled={accounts.filter(a=>a.active).length<2} onClick={()=>{setEntryKey(crypto.randomUUID());setLines([{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''},{id:crypto.randomUUID(),accountId:'',side:'credit',amount:''}]);setCreatingEntry(true);setNotice('');}}>Novo lançamento</button></div></div>
- <div className="linked-info">{accounts.length} contas registradas. Faturamento, recebimentos, reconhecimento de obrigações e pagamentos têm políticas independentes por empresa. Somente transações posteriores à ativação geram partidas; tributos exigem integração própria.</div>
+ const journalDraft=validateJournalDraft(lines);
+ const activeAccountCount=accounts.filter(a=>a.active===1).length;
+ const journalPostingBlocked=activeAccountCount<2;
+ return <div className="cisne-reference-modular-workspace"><EnterprisePageHeader eyebrow="FINANCEIRO / OPERAÇÕES" title="Contabilidade e diário" description="Lançamentos, plano de contas, centros de custo e reconciliações com origem persistida." actions={<div className="worklist-tools"><button className="secondary" onClick={()=>{setAccountKey(crypto.randomUUID());setCreatingAccount(true);setNotice('');}}>Nova conta</button><button className="primary" disabled={journalPostingBlocked} aria-describedby={journalPostingBlocked?'journal-posting-blocker':undefined} onClick={()=>{setEntryKey(crypto.randomUUID());setLines([{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''},{id:crypto.randomUUID(),accountId:'',side:'credit',amount:''}]);setCostCenterPage(1);setCostCenterSearch('');setCreatingEntry(true);setNotice('');}}>Novo lançamento</button></div>}/><section className="worklist cisne-ref-inner-worklist" aria-busy={loading}>
+ {journalPostingBlocked&&!loading&&!error&&<p id="journal-posting-blocker" role="status" className="linked-info">Lançamentos bloqueados: o plano de contas tem {activeAccountCount} conta(s) ativa(s). Cadastre e ative pelo menos duas contas antes de lançar partidas de débito e crédito.</p>}
+ <CostCenterOperationsPanel onOpenOrder={onOpenOrder} onChange={()=>setCentersRevision(v=>v+1)}/>
+  <div className="linked-info">{accounts.length} contas registradas. Faturamento, recebimentos, reconhecimento de obrigações e pagamentos têm políticas independentes por empresa. Somente transações posteriores à ativação geram partidas; tributos exigem integração própria.</div>
  <section className="linked-info" aria-label="Regra de contabilização automática de faturas">
   <strong>Reconhecimento automático de receita</strong>
   <p>Configuração explícita por proprietário. Ao faturar uma medição aprovada, o ERP registra débito em ativo a receber e crédito em receita na mesma transação da fatura. Nenhuma regra ou conta é presumida.</p>
@@ -278,10 +391,14 @@ export default function AccountingWorkspace(){
   ] satisfies EnterpriseSmartColumn<Entry>[]}/>:<div className="empty"><h3>Nenhum lançamento postado</h3><p>Cadastre pelo menos duas contas e informe uma origem para lançar partidas equilibradas.</p></div>}
  <footer className="table-footer"><span>Página {page}</span><div className="pagination"><button disabled={page===1} onClick={()=>setPage(v=>v-1)}>Anterior</button><button disabled={!hasMore} onClick={()=>setPage(v=>v+1)}>Próxima</button></div></footer>
  {notice&&!creatingAccount&&!creatingEntry&&<p role="status" className="linked-info">{notice}</p>}
- {detail&&<div className="overlay" onClick={()=>setDetail(null)}><aside className="drawer enterprise-object-detail" role="dialog" aria-modal="true" aria-label="Partidas do lançamento" onClick={e=>e.stopPropagation()}><header><span className="eyebrow">OBJECT PAGE · DIÁRIO POSTADO</span><button className="icon-button" onClick={()=>setDetail(null)} aria-label="Fechar lançamento">Fechar</button></header><EnterpriseObjectSectionNavigation label="Seções do lançamento" sections={[{id:"ledger-detail",label:"Identificação"},{id:"ledger-lines",label:"Partidas"}]}/><EnterpriseObjectSummary id="ledger-detail" type="LANÇAMENTO CONTÁBIL" reference={detail.entry.sourceReference} title={detail.entry.sourceReference} subtitle={detail.entry.description} status={detail.entry.reversalOf?"Estorno":detail.entry.reversalId?"Estornado":detail.entry.status==="posted"?"Publicado":detail.entry.status==="draft"?"Rascunho":detail.entry.status} facts={[{label:"Data efetiva",value:date(detail.entry.effectiveDate)},{label:"Partidas",value:detail.lines.length},{label:"Classificação",value:detail.entry.reversalOf?"Estorno":"Lançamento"}]}/><h3 id="ledger-lines">Partidas</h3>{detail.entry.reversalOf&&<p className="linked-info">Estorno de {detail.entry.reversalOf.slice(0,8).toUpperCase()}</p>}{detail.entry.reversalId&&<p className="linked-info">Estornado por {detail.entry.reversalId.slice(0,8).toUpperCase()}</p>}{detail.lines.map(l=><div className="event-row" key={l.id}><span>{l.code} · {l.name}</span><small>Débito {moneyScaled(l.debitScaled)} · Crédito {moneyScaled(l.creditScaled)}</small></div>)}{!detail.entry.reversalOf&&!detail.entry.reversalId&&<button className="secondary" onClick={()=>{setReversing({key:crypto.randomUUID(),originalId:detail.entry.id});setNotice('');}}>Estornar lançamento</button>}{!detail.entry.reversalOf&&!detail.entry.reversalId&&reconciliation?.items.some(x=>!x.verifiedPosting&&!x.journalId)&&<button className="secondary" onClick={()=>{setLinking({id:crypto.randomUUID(),key:crypto.randomUUID(),journalId:detail.entry.id});setNotice('');}}>Vincular origem da fatura</button>}</aside></div>}
+ {detail&&<div className="overlay" onClick={()=>setDetail(null)}><aside className="drawer enterprise-object-detail" role="dialog" aria-modal="true" aria-label="Partidas do lançamento" onClick={e=>e.stopPropagation()}><header><span className="eyebrow">OBJECT PAGE · DIÁRIO POSTADO</span><button className="icon-button" onClick={()=>setDetail(null)} aria-label="Fechar lançamento">Fechar</button></header><EnterpriseObjectSectionNavigation label="Seções do lançamento" sections={[{id:"ledger-detail",label:"Identificação"},{id:"ledger-lines",label:"Partidas"}]}/><EnterpriseObjectSummary id="ledger-detail" type="LANÇAMENTO CONTÁBIL" reference={detail.entry.sourceReference} title={detail.entry.sourceReference} subtitle={detail.entry.description} status={detail.entry.reversalOf?"Estorno":detail.entry.reversalId?"Estornado":detail.entry.status==="posted"?"Publicado":detail.entry.status==="draft"?"Rascunho":detail.entry.status} facts={[{label:"Data efetiva",value:date(detail.entry.effectiveDate)},{label:"Partidas",value:detail.lines.length},{label:"Classificação",value:detail.entry.reversalOf?"Estorno":"Lançamento"}]}/><h3 id="ledger-lines">Partidas</h3>{detail.entry.reversalOf&&<p className="linked-info">Estorno de {detail.entry.reversalOf.slice(0,8).toUpperCase()}</p>}{detail.entry.reversalId&&<p className="linked-info">Estornado por {detail.entry.reversalId.slice(0,8).toUpperCase()}</p>}{detail.lines.map(l=><div className="event-row" key={l.id}><span>{l.code} · {l.name}</span><small>Débito {moneyScaled(l.debitScaled)} · Crédito {moneyScaled(l.creditScaled)}{l.costCenterCode?' · centro '+l.costCenterCode:''}</small></div>)}{!detail.entry.reversalOf&&!detail.entry.reversalId&&<button className="secondary" onClick={()=>{setReversing({key:crypto.randomUUID(),originalId:detail.entry.id});setNotice('');}}>Estornar lançamento</button>}{!detail.entry.reversalOf&&!detail.entry.reversalId&&reconciliation?.items.some(x=>!x.verifiedPosting&&!x.journalId)&&<button className="secondary" onClick={()=>{setLinking({id:crypto.randomUUID(),key:crypto.randomUUID(),journalId:detail.entry.id});setNotice('');}}>Vincular origem da fatura</button>}</aside></div>}
 
  {linking&&<div className="overlay modal-overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Vincular lançamento a uma fatura"><header><h2>Vínculo contábil verificado</h2><button className="icon-button" onClick={()=>setLinking(null)} aria-label="Fechar vínculo">Fechar</button></header><form onSubmit={saveLink}><p className="muted">Associe um diário já publicado a uma fatura de mesmo valor. A API confere o proprietário, as partidas, o período e os estornos. Não gera novo lançamento.</p><label>Fatura sem vínculo verificado<select name="invoiceId" required defaultValue=""><option value="" disabled>Selecione uma fatura</option>{reconciliation?.items.filter(x=>!x.verifiedPosting&&!x.journalId).map(x=><option value={x.invoiceId} key={x.invoiceId}>{x.invoiceId.slice(0,8).toUpperCase()} · {moneyScaled(x.amountScaled)}</option>)}</select></label>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setLinking(null)}>Cancelar</button><button className="primary" disabled={saving||!reconciliation?.items.some(x=>!x.verifiedPosting&&!x.journalId)}>Validar vínculo</button></footer></form></section></div>}
  {reversing&&<div className="overlay modal-overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Estornar lançamento contábil"><header><h2>Estornar lançamento</h2><button className="icon-button" onClick={()=>setReversing(null)} aria-label="Fechar estorno">Fechar</button></header><p className="muted">O estorno cria partidas inversas e mantém o original no diário.</p><form onSubmit={reverseEntry}><label>Data do estorno<input type="date" name="effectiveDate" required/></label><label>Referência de origem<input name="sourceReference" minLength={3} maxLength={160} required/></label><label>Justificativa<textarea name="description" minLength={3} maxLength={500} required/></label>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setReversing(null)}>Cancelar</button><button className="primary" disabled={saving}>Postar estorno</button></footer></form></section></div>}
  {creatingAccount&&<div className="overlay modal-overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Cadastrar conta contábil"><header><h2>Nova conta contábil</h2><button className="icon-button" onClick={()=>setCreatingAccount(false)} aria-label="Fechar cadastro">Fechar</button></header><form onSubmit={saveAccount}><label>Código<input autoFocus name="code" minLength={2} maxLength={32} pattern="[A-Za-z0-9._-]+" required/></label><label>Nome<input name="name" minLength={3} maxLength={160} required/></label><label>Natureza<select name="type"><option value="asset">Ativo</option><option value="liability">Passivo</option><option value="equity">Patrimônio líquido</option><option value="revenue">Receita</option><option value="expense">Despesa</option></select></label>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setCreatingAccount(false)}>Cancelar</button><button className="primary" disabled={saving}>Registrar conta</button></footer></form></section></div>}
- {creatingEntry&&<div className="overlay modal-overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Postar lançamento"><header><h2>Novo lançamento</h2><button className="icon-button" onClick={()=>setCreatingEntry(false)} aria-label="Fechar lançamento">Fechar</button></header><p className="muted">O servidor e o banco conferem as partidas antes de postar. Registro postado não é editado.</p><form onSubmit={saveEntry}><label>Data do fato<input type="date" name="effectiveDate" required/></label><label>Referência de origem<input name="sourceReference" minLength={3} maxLength={160} required/></label><label>Descrição<textarea name="description" minLength={3} maxLength={500} required/></label><h3>Partidas</h3>{lines.map((l,index)=><div className="form-row" key={l.id}><label>Conta {index+1}<select required value={l.accountId} onChange={e=>updateLine(l.id,'accountId',e.target.value)}><option value="">Selecione</option>{accounts.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label><label>Natureza<select value={l.side} onChange={e=>updateLine(l.id,'side',e.target.value)}><option value="debit">Débito</option><option value="credit">Crédito</option></select></label><label>Valor (R$)<input required inputMode="decimal" pattern="[0-9]+(,[0-9]{1,4})?" value={l.amount} onChange={e=>updateLine(l.id,'amount',e.target.value)}/></label>{lines.length>2&&<button type="button" className="text-button" onClick={()=>setLines(prev=>prev.filter(x=>x.id!==l.id))}>Remover</button>}</div>)}<button type="button" className="secondary" disabled={lines.length>=100} onClick={()=>setLines(prev=>[...prev,{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''}])}>Adicionar partida</button>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setCreatingEntry(false)}>Cancelar</button><button className="primary" disabled={saving}>Postar lançamento</button></footer></form></section></div>}</section>;
+ {creatingEntry&&<div className="overlay modal-overlay"><section className="modal" role="dialog" aria-modal="true" aria-label="Postar lançamento"><header><h2>Novo lançamento</h2><button className="icon-button" onClick={()=>setCreatingEntry(false)} aria-label="Fechar lançamento">Fechar</button></header><p className="muted">O servidor e o banco conferem as partidas antes de postar. Registro postado não é editado.</p><form onSubmit={saveEntry}><label>Data do fato<input type="date" name="effectiveDate" required/></label><label>Referência de origem<input name="sourceReference" minLength={3} maxLength={160} required/></label><label>Descrição<textarea name="description" minLength={3} maxLength={500} required/></label><h3>Partidas</h3><label>Buscar centro de custo<input aria-label="Pesquisar centros de custo" value={costCenterSearch} onChange={e=>{setCostCenterSearch(e.target.value);setCostCenterPage(1);}} placeholder="Código ou nome"/></label>{costCentersLoading&&<p role="status">Consultando centros de custo…</p>}{costCentersError&&<p role="alert">{costCentersError}</p>}{costCentersHasMore&&<button type="button" className="secondary" disabled={costCentersLoading} onClick={()=>setCostCenterPage(p=>p+1)}>Carregar mais centros de custo</button>}{lines.map((l,index)=><div className="form-row" key={l.id}><label>Conta {index+1}<select required value={l.accountId} onChange={e=>updateLine(l.id,'accountId',e.target.value)}><option value="">Selecione</option>{accounts.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label><label>Centro de custo<select value={l.costCenterId??""} onChange={e=>updateLine(l.id,"costCenterId",e.target.value)}>
+<option value="">Sem centro de custo</option>{costCenters.filter(c=>c.status==="active").map(c=><option value={c.id} key={c.id}>{c.code} · {c.name}</option>)}
+</select></label><label>Natureza<select value={l.side} onChange={e=>updateLine(l.id,'side',e.target.value)}><option value="debit">Débito</option><option value="credit">Crédito</option></select></label><label>Valor (R$)<input required inputMode="decimal" pattern="[0-9]+(,[0-9]{1,4})?" value={l.amount} onChange={e=>updateLine(l.id,'amount',e.target.value)}/></label>{lines.length>2&&<button type="button" className="text-button" onClick={()=>setLines(prev=>prev.filter(x=>x.id!==l.id))}>Remover</button>}</div>)}<button type="button" className="secondary" disabled={lines.length>=100} onClick={()=>setLines(prev=>[...prev,{id:crypto.randomUUID(),accountId:'',side:'debit',amount:''}])}>Adicionar partida</button>
+<p role="status">Débitos: {moneyScaled(journalDraft.debit)} · Créditos: {moneyScaled(journalDraft.credit)}
+ {journalDraft.valid?' · Partidas equilibradas.':' · '+journalDraft.error}</p>{notice&&<p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={()=>setCreatingEntry(false)}>Cancelar</button><button className="primary" disabled={saving||!journalDraft.valid}>Postar lançamento</button></footer></form></section></div>}</section></div>;
 }

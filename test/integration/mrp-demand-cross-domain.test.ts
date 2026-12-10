@@ -12,6 +12,7 @@ import {POST as stock} from '../../app/api/inventory/route';
 import {POST as procure} from '../../app/api/procurement/route';
 import {POST as poCommand} from '../../app/api/procurement/[id]/commands/route';
 import {POST as receive} from '../../app/api/procurement/[id]/receipts/route';
+import {validateMrpSnapshot} from '../../app/MRPWorkspace';
 
 if(process.env.NODE_ENV!=='test'||!process.env.DATABASE_URL)
  throw Error('MRP business integration requires disposable PostgreSQL');
@@ -65,12 +66,16 @@ test('MRP consolidates OS demand, physical reservations, approved PO and receipt
   VALUES($1,$2,$3,1,'MRP synthetic material','un',$4,$5,10000,$5,$6,$7,$8)`,
   [binding,tenant,needId,itemId,actor,randomUUID(),'ci-hash',randomUUID()]);
  const initial=await payload(await mrpGet(r(actor,'/api/mrp')),200);
+ assert.equal(validateMrpSnapshot(initial),true,
+  'the UI must consume a real PostgreSQL source with complete numeric stock and OS demand projections');
  const first=initial.currentProjection.find((x:any)=>x.materialId===itemId);
  assert.equal(first.openOsDemandMilli,10000,'latest versioned OS demand is counted');
  assert.equal(first.physicalMilli,5000);
  assert.equal(first.netReplenishmentMilli,9000,'OS 10 plus safety 4 minus available 5');
- assert.deepEqual((await payload(await mrpGet(r(outsider,'/api/mrp')),200)).currentProjection,[],
-  'foreign owner cannot read business demand');
+ const foreignView=await payload(await mrpGet(r(outsider,'/api/mrp')),200);
+ assert.equal(validateMrpSnapshot(foreignView),true);
+ assert.deepEqual(foreignView.currentProjection,[],'foreign owner cannot read business demand');
+ assert.deepEqual(foreignView.recommendations,[],'foreign owner cannot inspect another actor MRP decision history');
  const planned=await payload(await mrpPost(r(actor,'/api/mrp',{horizonDays:30})),201);
  assert.equal(planned.shortages,1);
  const list=await payload(await mrpGet(r(actor,'/api/mrp')),200);
@@ -84,6 +89,7 @@ test('MRP consolidates OS demand, physical reservations, approved PO and receipt
   sourceDocumentId:orderId,quantity:'3',reference:'Approved OS reservation',
  })),201);
  const reserved=await payload(await mrpGet(r(actor,'/api/mrp')),200);
+ assert.equal(validateMrpSnapshot(reserved),true);
  const reservation=reserved.currentProjection.find((x:any)=>x.materialId===itemId);
  assert.equal(reservation.reservedMilli,3000);
  assert.equal(reservation.openOsDemandMilli,7000);
@@ -139,9 +145,14 @@ test('MRP consolidates OS demand, physical reservations, approved PO and receipt
   lines:[{lineId:poLineId,accepted:'4',rejected:'0'}],
  }),{params:Promise.resolve({id:poId})}),201);
  const after=await payload(await mrpGet(r(actor,'/api/mrp')),200);
+ assert.equal(validateMrpSnapshot(after),true,
+  'MRP recommendations must remain parseable after receiving real PO stock movements');
  const physical=after.currentProjection.find((x:any)=>x.materialId===itemId);
  assert.equal(physical.approvedPoForecastMilli,0,'delivered PO is no longer forecast');
  assert.equal(physical.physicalMilli,9000,'physical stock increases only on actual receipt');
+ const actualMovements=await pool.query('SELECT COALESCE(SUM(delta),0)::int AS amount FROM inventory_movements WHERE item_id=$1 AND owner_id=$2',[itemId,actor]);
+ assert.equal(physical.physicalMilli,actualMovements.rows[0].amount,
+  'frontend MRP physical inventory must reconcile exactly with persisted stock movements, not purchase forecast');
  assert.equal(physical.openOsDemandMilli,7000);
  assert.equal(physical.netReplenishmentMilli,5000);
  console.log('CISNE_MRP_OS_TO_PO_TO_STOCK_DISPOSABLE_PG_SUCCESS');

@@ -33,3 +33,10 @@ test('three business modules consume the same configurable list report grid',()=
  assert.match(style,/\.app \.enterprise-smart-toolbar/);
  assert.match(style,/\.app \.enterprise-smart-scroll/);
 });
+
+test('selection is scoped to the fetched page, never carried to a different page',()=>{
+ assert.match(source,/const pageSignature=JSON\.stringify/);
+ assert.match(source,/selection\.pageSignature===pageSignature/);
+ assert.match(source,/setSelection\(previous=>/);
+ assert.match(source,/A seleção é descartada quando a consulta muda/);
+});

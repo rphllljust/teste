@@ -114,7 +114,7 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor da baixa deve ser positivo.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data da baixa é inválida.');
   if (!input.commandKey || !input.requestHash) throw new ApiError(400, 'VALIDATION_FAILED', 'A operação precisa de idempotência.');
-  await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+  await lockFinancePeriodScope(query, context.actorId);
 
   const prior = await query('SELECT id, receivable_id, amount, effective_date, reference, request_hash, actor_id FROM receivable_settlements WHERE id=$1', [input.commandKey]);
   if (prior.rows.length) {
@@ -124,6 +124,9 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
     return { ok: true, replayed: true, resource: { type: 'receivableSettlement', id: row.id, receivableId: row.receivable_id, amount: String(row.amount), effectiveDate: row.effective_date, reference: row.reference, accounting } };
   }
 
+    // An identical committed command is an immutable receipt, not a new posting.
+    // Check after the actor-scoped advisory lock and before the closed-period gate.
+    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
   const receivable = await query(`SELECT r.id, r.amount,
     COALESCE((SELECT SUM(CASE WHEN s.kind='receipt' THEN s.amount ELSE -s.amount END)
       FROM receivable_settlements s WHERE s.receivable_id=r.id),0) AS settled
@@ -151,7 +154,7 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
 export async function reverseReceivableSettlement(context: RequestContext, input: { settlementId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
   return database().transaction(async query => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
-    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, receivable_id, amount, request_hash, actor_id FROM receivable_settlements WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
       const row = prior.rows[0];
@@ -159,7 +162,10 @@ export async function reverseReceivableSettlement(context: RequestContext, input
       const accounting=await savedReceiptPosting(query,input.commandKey,context.actorId);
       return { ok: true, replayed: true, resource: { type: 'receivableReversal', id: row.id, receivableId: row.receivable_id, amount: String(row.amount),accounting } };
     }
-    const original = await query(`SELECT s.id, s.receivable_id, s.amount, r.id AS title_id
+    // An identical committed command is an immutable receipt, not a new posting.
+    // Check after the actor-scoped advisory lock and before the closed-period gate.
+    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    const original = await query(`SELECT s.id, s.receivable_id, s.amount, s.effective_date, r.id AS title_id
       FROM receivable_settlements s
       JOIN receivables r ON r.id=s.receivable_id
       JOIN invoices i ON i.id=r.invoice_id
@@ -167,6 +173,13 @@ export async function reverseReceivableSettlement(context: RequestContext, input
       WHERE s.id=$1 AND s.kind='receipt' AND o.owner_id=$2 FOR UPDATE OF s, r`, [input.settlementId, context.actorId]);
     if (!original.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Baixa não encontrada.');
     const row = original.rows[0];
+    // A later-dated reversal cannot silently reopen the source period.
+    const closedOrigin = await query(
+      "SELECT 1 FROM finance_period_closes WHERE actor_id=$1 AND status='closed' AND period_start<=$2 AND period_end>=$2 LIMIT 1",
+      [context.actorId, String(row.effective_date)],
+    );
+    if (closedOrigin.rows.length) throw new ApiError(409, 'ACCOUNTING_CLOSED_ORIGIN',
+      'Não é possível estornar uma baixa originada em competência encerrada.');
     const alreadyReversed = await query("SELECT 1 FROM receivable_settlements WHERE reverses_id=$1", [input.settlementId]);
     if (alreadyReversed.rows.length) throw new ApiError(409, 'SETTLEMENT_ALREADY_REVERSED', 'Esta baixa já foi estornada.');
     await query(`INSERT INTO receivable_settlements
@@ -189,7 +202,7 @@ export async function registerPayablePayment(context: RequestContext, input: { p
 export async function registerPayablePaymentWithQuery(query: Query, context: RequestContext, input: { payableId: string; amount: number; effectiveDate: string; reference: string; commandKey: string; requestHash: string }) {
     if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor do pagamento deve ser positivo.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do pagamento é inválida.');
-    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, payable_id, amount, request_hash, actor_id FROM payable_payments WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
       const row = prior.rows[0];
@@ -197,6 +210,9 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
       const accounting=await savedPayablePaymentPosting(query,input.commandKey,context.actorId);
       return { ok: true, replayed: true, resource: { type: 'payablePayment', id: row.id, payableId: row.payable_id, amount: String(row.amount), accounting } };
     }
+    // An identical committed command is an immutable receipt, not a new posting.
+    // Check after the actor-scoped advisory lock and before the closed-period gate.
+    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
     const payable = await query(`SELECT p.id, p.amount,
       COALESCE((SELECT SUM(CASE WHEN x.kind='payment' THEN x.amount ELSE -x.amount END)
         FROM payable_payments x WHERE x.payable_id=p.id),0) AS settled
@@ -219,7 +235,7 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
 export async function reversePayablePayment(context: RequestContext, input: { paymentId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
   return database().transaction(async query => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
-    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, payable_id, amount, request_hash, actor_id FROM payable_payments WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
       const row = prior.rows[0];
@@ -227,6 +243,9 @@ export async function reversePayablePayment(context: RequestContext, input: { pa
       const accounting=await savedPayablePaymentPosting(query,input.commandKey,context.actorId);
       return { ok: true, replayed: true, resource: { type: 'payableReversal', id: row.id, payableId: row.payable_id, amount: String(row.amount),accounting } };
     }
+    // An identical committed command is an immutable receipt, not a new posting.
+    // Check after the actor-scoped advisory lock and before the closed-period gate.
+    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
     const original = await query("SELECT pp.id, pp.payable_id, pp.amount, pp.effective_date FROM payable_payments pp JOIN payables p ON p.id=pp.payable_id WHERE pp.id=$1 AND pp.kind='payment' AND p.actor_id=$2 FOR UPDATE OF pp, p", [input.paymentId, context.actorId]);
     if (!original.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Pagamento não encontrado.');
     const row = original.rows[0];
@@ -259,29 +278,38 @@ export async function registerCashTransfer(context: RequestContext, input: { id:
   return database().transaction(async query => {
     if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor da transferência deve ser positivo.');
     if (input.fromAccountReference === input.toAccountReference) throw new ApiError(400, 'VALIDATION_FAILED', 'As contas de origem e destino devem ser diferentes.');
-    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id,from_account_reference,to_account_reference,amount,request_hash,actor_id FROM cash_transfers WHERE id=$1', [input.id]);
     if (prior.rows.length) {
       const row = prior.rows[0];
       if (row.request_hash !== input.requestHash || row.actor_id && row.actor_id !== context.actorId) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Identificador de transferência já utilizado.');
       return { ok: true, replayed: true, resource: { type: 'cashTransfer', id: row.id, amount: String(row.amount) } };
     }
+    // An identical committed command is an immutable receipt, not a new posting.
+    // Check after the actor-scoped advisory lock and before the closed-period gate.
+    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
     await query(`INSERT INTO cash_transfers (id,from_account_reference,to_account_reference,amount,effective_date,reference,status,actor_id,request_hash,correlation_id,created_at) VALUES ($1,$2,$3,$4,$5,$6,'posted',$7,$8,$9,$10)`, [input.id, input.fromAccountReference, input.toAccountReference, input.amount, input.effectiveDate, input.reference, context.actorId, input.requestHash, context.correlationId, new Date().toISOString()]);
     await audit(query, context, 'cash_transfer', input.id, 'transfer_registered', input.requestHash, { from: input.fromAccountReference, to: input.toAccountReference, amount: input.amount, reference: input.reference });
     return { ok: true, replayed: false, resource: { type: 'cashTransfer', id: input.id, amount: String(input.amount), from: input.fromAccountReference, to: input.toAccountReference } };
   });
 }
 
-export async function reverseCashTransfer(context: RequestContext, input: { transferId: string; commandKey: string; requestHash: string; reference: string }) {
+export async function reverseCashTransfer(context: RequestContext, input: { transferId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
   return database().transaction(async query => {
-    const prior = await query('SELECT id,request_hash FROM finance_audit_events WHERE entity_type=$1 AND entity_id=$2 AND action=$3 AND request_hash=$4', ['cash_transfer_reversal', input.transferId, 'transfer_reversed', input.requestHash]);
-    if (prior.rows.length) return { ok: true, replayed: true, resource: { type: 'cashTransferReversal', id: input.commandKey, transferId: input.transferId } };
-    const transfer = await query("SELECT id,from_account_reference,to_account_reference,amount,status FROM cash_transfers WHERE id=$1 AND actor_id=$2 FOR UPDATE", [input.transferId, context.actorId]);
+    // Serialize with period closures even on a duplicate reversal replay.
+    await lockFinancePeriodScope(query, context.actorId);
+    const prior = await query('SELECT id,reversal_id FROM cash_transfers WHERE actor_id=$1 AND reversal_request_hash=$2', [context.actorId,input.requestHash]);
+    if (prior.rows.length) return { ok: true, replayed: true, resource: { type: 'cashTransferReversal', id: prior.rows[0].reversal_id, transferId: input.transferId } };
+    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    const transfer = await query("SELECT id,from_account_reference,to_account_reference,amount,status,effective_date,reversal_id,reversal_request_hash FROM cash_transfers WHERE id=$1 AND actor_id=$2 FOR UPDATE", [input.transferId, context.actorId]);
     if (!transfer.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Transferência não encontrada.');
     const row = transfer.rows[0];
+    if(row.reversal_request_hash===input.requestHash)return { ok:true,replayed:true,resource:{type:'cashTransferReversal',id:row.reversal_id,transferId:input.transferId} };
     if (row.status !== 'posted') throw new ApiError(409, 'TRANSFER_ALREADY_REVERSED', 'A transferência já foi estornada.');
-    await query("UPDATE cash_transfers SET status='reversed' WHERE id=$1 AND actor_id=$2 AND status='posted'", [input.transferId, context.actorId]);
-    await audit(query, context, 'cash_transfer_reversal', input.transferId, 'transfer_reversed', input.requestHash, { reversalId: input.commandKey, reference: input.reference, amount: row.amount });
+    const closedOrigin=await query("SELECT 1 FROM finance_period_closes WHERE actor_id=$1 AND status='closed' AND period_start<=$2 AND period_end>=$2 LIMIT 1",[context.actorId,String(row.effective_date)]);
+    if(closedOrigin.rows.length)throw new ApiError(409,'ACCOUNTING_CLOSED_ORIGIN','Não é possível estornar uma transferência originada em competência encerrada.');
+    await query("UPDATE cash_transfers SET status='reversed',reversal_id=$3,reversal_effective_date=$4,reversal_reference=$5,reversal_request_hash=$6 WHERE id=$1 AND actor_id=$2 AND status='posted'", [input.transferId, context.actorId, input.commandKey, input.effectiveDate, input.reference, input.requestHash]);
+    await audit(query, context, 'cash_transfer_reversal', input.transferId, 'transfer_reversed', input.requestHash, { reversalId: input.commandKey, effectiveDate: input.effectiveDate, reference: input.reference, amount: row.amount });
     return { ok: true, replayed: false, resource: { type: 'cashTransferReversal', id: input.commandKey, transferId: input.transferId, amount: String(row.amount) } };
   });
 }

@@ -109,3 +109,50 @@ test('0038 closes the audited service-to-cash loop without a billing authorizati
  for(const pattern of [/measurementPost/,/invoiceCommand/,/four eyes/i,/auto_posted/,/controlTowerGet/])
   assert.match(integration,pattern);
 });
+
+test('GO readiness rejects invalid or unlinked receivable posting rules',async()=>{
+ const [readiness,integration]=await Promise.all([
+  r('lib/application/service-go-readiness.ts'),
+  r('test/integration/service-need-to-execution.test.ts'),
+ ]);
+ assert.match(readiness,/billing\.source_type='invoice_billing'/);
+ assert.match(readiness,/ar\.active=1 AND ar\.type='asset'/);
+ assert.match(readiness,/revenue\.active=1 AND revenue\.type='revenue'/);
+ assert.match(readiness,/receipt\.source_type='receivable_receipt'/);
+ assert.match(readiness,/cash\.active=1 AND cash\.type='asset'/);
+ assert.match(readiness,/receivable\.active=1 AND receivable\.type='asset'/);
+ assert.match(readiness,/receipt\.debit_account_id<>receipt\.credit_account_id/);
+ assert.match(readiness,/billing\.debit_account_id=receipt\.credit_account_id/);
+ assert.match(integration,/invalid ledger rules must not be certified as READY/);
+ for(const invariant of [
+  /invoice debit must be asset\/receivables/,
+  /invoice credit must be revenue/,
+  /receipt debit must be cash\/bank asset/,
+  /receipt credit must match invoice receivables debit/,
+ ])assert.match(integration,invariant);
+});
+
+test('controller assignment monitor is tenant-scoped, paginated and cannot impersonate a worker',async()=>{
+ const [backend,route,workspace,entry]=await Promise.all([
+  r('lib/application/service-assignment-monitor.ts'),
+  r('app/api/enterprise/tenants/[id]/assignment-monitor/route.ts'),
+  r('app/ServiceNeedsWorkspace.tsx'),
+  r('app/page.tsx'),
+ ]);
+ assert.match(backend,/await memberRole\(q,c\.tenantId,c\.actorId,false\)/);
+ assert.match(backend,/\['owner','admin'\]\.includes\(role\)/);
+ assert.match(backend,/WHERE n\.tenant_id=\$1/);
+ assert.match(backend,/a\.tenant_id=n\.tenant_id/);
+ assert.match(backend,/e\.tenant_id=n\.tenant_id/);
+ assert.match(backend,/ORDER BY CASE WHEN a\.id IS NULL/);
+ assert.match(backend,/LIMIT \$2 OFFSET \$3/);
+ assert.doesNotMatch(backend,/commercial_terms|financials|estimated_cost_cents|margin_bps|password_hash/i);
+ assert.match(route,/SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
+ assert.match(route,/requestContext\(request\)/);
+ assert.match(route,/getServiceAssignmentMonitor/);
+ assert.match(workspace,/tenant\?\.role==='operator'\?api<\{items:InboxItem\[\]\}>/);
+ assert.match(workspace,/Acompanhamento de atribuições da empresa/);
+ assert.match(workspace,/mode==='inbox'/);
+ assert.match(entry,/onManageNeeds=\{\(\)=>navigate\("Necessidades de serviço"\)\}/);
+ assert.doesNotMatch(route,/export async function POST|issueStagingSession|setTestIdentity/);
+});

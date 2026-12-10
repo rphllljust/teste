@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {database} from '../../../../db/raw';
 import {payableBalance} from '../../../../lib/projections/payables';
 import {ApiError,failure,fingerprint,jsonBody,requestContext,respond,validDate,type RequestContext} from '../../../../lib/api/http';
-import {assertFinancePeriodOpen} from '../../../../lib/application/finance';
+import {assertFinancePeriodOpen,lockFinancePeriodScope} from '../../../../lib/application/finance';
 export const dynamic='force-dynamic';
 const input=z.object({
  id:z.string().uuid(),reference:z.string().trim().min(3).max(160),
@@ -50,13 +50,18 @@ export async function POST(request:Request){
   if(new Set(ids).size!==ids.length)throw new ApiError(400,'VALIDATION_FAILED','Título duplicado no mesmo lote.');
   const hash=await fingerprint({actor:context.actorId,payload:data});
   const result=await database().transaction(async query=>{
-   await assertFinancePeriodOpen(query,context!.actorId,data.effectiveDate);
+   // Serialize both new preparations and replays against the period-close gate.
+   // A previously committed identical document remains an immutable receipt
+   // even after the effective period is closed; it must never be re-created.
+   await lockFinancePeriodScope(query,context!.actorId);
    const existing=await query('SELECT actor_id,request_hash,status FROM finance_payment_runs WHERE id=$1 FOR UPDATE',[data.id]);
    if(existing.rowCount){
     if(existing.rows[0].actor_id!==context!.actorId||existing.rows[0].request_hash!==hash)
      throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Identificador de lote reutilizado.');
     return {id:data.id,status:existing.rows[0].status,replayed:true};
    }
+   // No newly committed payment batch may be prepared in a closed period.
+   await assertFinancePeriodOpen(query,context!.actorId,data.effectiveDate);
    const rows=await query('SELECT p.id,('+payableBalance+')::bigint AS outstanding '+
     'FROM payables p WHERE p.actor_id=$1 AND p.id=ANY($2::text[]) ORDER BY p.id FOR UPDATE OF p',
     [context!.actorId,ids]);

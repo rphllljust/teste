@@ -32,7 +32,8 @@ test('operational API denies unowned objects and uses a repeatable-read snapshot
 test('center of operations is a real List Report with filtered/total distinction',()=>{
  assert.match(workbench,/fetch\('\/api\/enterprise\/operations\?'\+params/);
  assert.match(workbench,/cache:'no-store',credentials:'same-origin'/);
- assert.match(workbench,/queue:'attention'|mode==='field'\?'executing':'attention'/);
+ assert.match(workbench,/useState<Queue>\(mode==='field'\?'executing':'all'\)/);
+ assert.match(workbench,/const \[inspectorVisible,setInspectorVisible\]=useState\(false\)/);
  assert.match(workbench,/<EnterpriseSmartGrid viewId=\{'operations-'\+mode\}/);
  assert.match(workbench,/data\.pageInfo\.total/);
  assert.match(workbench,/summary\?\.total/);
@@ -96,7 +97,8 @@ test('Tier 1 executive analytics are owner scoped and never invent financial val
  assert.match(financial,/BigInt\(scaled\)/);
  assert.match(menu,/currentPage=|currentPage:string/);
  assert.match(menu,/aria-current=/);
- assert.match(page,/EnterpriseGlobalDomainNav/);
+ assert.doesNotMatch(page,/EnterpriseGlobalDomainNav/);
+ assert.match(read("app/components/enterprise/EnterpriseSidebar.tsx"),/aria-label="Módulos empresariais"/);
  assert.match(workspace,/\.cisne-enterprise-global-domains/);
 });
 
@@ -141,10 +143,28 @@ test('close readiness runs only after an operator click, uses live accounting pr
  assert.doesNotMatch(close,/\/api\/finance\/periods\/close|method:\s*['"]POST['"]/);
 });
 test('Postgres-only workflow enforces the complete current migration ledger including 0024',()=>{
+ const migrator=read('scripts/migrate-postgres.mjs');
  const workflow=read('.github/workflows/postgres-only-integration.yml');
- assert.match(workflow,/0024_enterprise_owner_query_indexes/);
+ // The historical 0024 migration must remain in the canonical manifest. CI
+ // validates the entire manifest dynamically; it need not duplicate its IDs.
+ assert.match(migrator,/id: '0024_enterprise_owner_query_indexes'/);
+ assert.match(workflow,/readFileSync\('scripts\/migrate-postgres\.mjs'/);
+ assert.match(workflow,/source\.matchAll/);
+ assert.match(workflow,/new Set\(ids\)\.size!==ids\.length/);
+ assert.match(workflow,/existsSync\('drizzle-pg\/'/);
  assert.match(workflow,/r\.rows\.length !== expected\.length/);
  assert.match(workflow,/r\.rows\.some\(x => x\.n !== 1\)/);
+ assert.match(workflow,/NO_GO:ACTUAL_POSTGRES_MIGRATION_LEDGER_MISMATCH/);
+});
+test('D1 cutover parity admits only empty audited cost-center dimensions and retains drift blocking',()=>{
+ const sql=read('drizzle-pg/0051_accounting_cost_centers.sql');
+ const checker=read('scripts/verify-postgres-cutover.mjs');
+ assert.match(sql,/ALTER TABLE journal_lines ADD COLUMN cost_center_id text/);
+ assert.match(checker,/\['journal_lines', \['cost_center_id'\]\]/);
+ assert.match(checker,/baselineCols\.some\(c => !cols\.includes\(c\)\)/);
+ assert.match(checker,/actualExtra\.join\(','\) !== \[\.\.\.approvedExtra\]\.sort\(\)\.join\(','\)/);
+ assert.match(checker,/if \(populated\.rowCount\)/);
+ assert.match(checker,/if \(discrepancies\)/);
 });
 
 test('finance cards derive values from a single read-only repeatable-read PostgreSQL transaction',()=>{
@@ -155,4 +175,49 @@ test('finance cards derive values from a single read-only repeatable-read Postgr
  assert.match(finance,/WHERE o\.owner_id=\?/);
  assert.match(finance,/WHERE p\.actor_id=\?/);
  assert.doesNotMatch(finance,/Math\.random|faker|mockBalance/);
+});
+
+
+test('reference overview labels its counters accurately and verifies monetary evidence before display',()=>{
+ const ui=read('app/CisneReferenceHome.tsx');
+ const guard=read('lib/ui/overview-evidence.ts');
+ for(const token of ['Carteira de ordens de serviço','OS planejadas / autorizadas','Medições pendentes','Planejadas / autorizadas','Valor não disponível nesta consulta'])
+  assert.ok(ui.includes(token),token);
+ assert.doesNotMatch(ui,/<h2>Ordens em andamento/);
+ for(const token of ['isTrustedOperationsResponse(body)','isTrustedFinanceSnapshot(payload)','isCertifiedReceivableMetric(metric,id)',"setLoading(true);setError('');setData(null)"])
+  assert.ok(ui.includes(token),token);
+ assert.match(guard,/receivables\.persistedSettlementLedger\.v1/);
+ assert.match(guard,/postgres_owner_scoped_operations/);
+ assert.doesNotMatch(ui,/mockOrders|Math\.random|faker/);
+});
+
+test('CISNE cycle stage aggregates are backed by verified owner-scoped PostgreSQL evidence',()=>{
+ const api=read('app/api/finance/workspace/route.ts');
+ const ui=read('app/CisneReferenceHome.tsx');
+ const guard=read('lib/ui/overview-evidence.ts');
+ for(const [id,authority] of [
+  ['billing.invoiced','billing.persistedInvoiceLedger.v1'],
+  ['receivables.settled','receivables.persistedSettlementLedger.v1'],
+  ['accounting.invoices.posted','accounting.verifiedInvoiceJournal.v1'],
+  ['finance.period.closed','finance.persistedPeriodCloses.v1']]){
+  assert.ok(api.includes(id),'missing persisted stage '+id);
+  assert.ok(api.includes(authority),'no authoritative source '+authority);
+  assert.ok(guard.includes(id),'missing client guard '+id);
+ }
+ for(const token of ["FROM invoices i JOIN service_orders o ON o.id=i.order_id",
+   "WHERE o.owner_id=?", "s.actor_id=?", "undo.reverses_id=s.id",
+   "l.actor_id=o.owner_id AND l.amount=i.amount", "j.status='posted'",
+   "j.reversal_of IS NULL", "undo.reversal_of=j.id",
+   "SUM(jl.debit)", "SUM(jl.credit)", "FROM finance_period_closes p",
+   "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+   "FINANCE_DASHBOARD_PROJECTION_INVALID"])
+  assert.ok(api.includes(token),'missing finance invariant '+token);
+ for(const token of ['financialValue(invoiced)','financialValue(settled)',
+   'financialValue(posted)','isCertifiedClosedPeriodMetric(closeCandidate)',
+   'navigate(stageModule(stage.key))','Sem fechamento integral registrado'])
+  assert.ok(ui.includes(token),'missing dashboard integration '+token);
+ assert.ok(!ui.includes("{label:'Faturamento',key:null}"));
+ assert.ok(!ui.includes("{label:'Baixas',key:null}"));
+ assert.ok(!ui.includes("{label:'Contabilizado',key:null}"));
+ assert.doesNotMatch(api,/Math.random|faker|mockBalance/);
 });

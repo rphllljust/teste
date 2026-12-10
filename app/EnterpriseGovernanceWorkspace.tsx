@@ -3,6 +3,8 @@ import { LegalEntityCnaes } from './components/enterprise/LegalEntityCnaes';
 import EnterpriseCnaeCatalog from './components/enterprise/EnterpriseCnaeCatalog';
 import EnterpriseOwnerDeclarations from './components/enterprise/EnterpriseOwnerDeclarations';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readApiJson } from '../lib/api/client-response';
+import { createEnterpriseReadScope } from '../lib/api/enterprise-read-scope';
 
 type Tenant={id:string;slug:string;name:string;role:string;status:string};
 type Company={id:string;code:string;name:string;status:string;taxId?:string|null};
@@ -12,9 +14,7 @@ type PermissionCursor={cursorAt:string;cursorId:string};
 type AuditResponse={items:PermissionEvent[];pageInfo:{pageSize:number;hasMore:boolean;nextCursor:PermissionCursor|null}};
 
 async function read<T>(response:Response):Promise<T>{
- const result=await response.json() as T&{error?:string};
- if(!response.ok)throw new Error(result.error??'Operação empresarial indisponível.');
- return result;
+ return readApiJson<T>(response,'Operação empresarial indisponível.');
 }
 async function post<T>(url:string,payload:unknown){
  return read<T>(await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));
@@ -29,6 +29,7 @@ export default function EnterpriseGovernanceWorkspace(){
  const [members,setMembers]=useState<Member[]>([]);
  const [loading,setLoading]=useState(true);
  const [loadingDetail,setLoadingDetail]=useState(false);
+ const [detailError,setDetailError]=useState('');
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
@@ -41,6 +42,10 @@ export default function EnterpriseGovernanceWorkspace(){
  const [auditError,setAuditError]=useState('');
  const auditRequest=useRef(0);
  const detailRequest=useRef(0);
+ const tenantsRead=useRef(createEnterpriseReadScope());
+ const detailsRead=useRef(createEnterpriseReadScope());
+ const auditRead=useRef(createEnterpriseReadScope());
+ useEffect(()=>()=>{tenantsRead.current.cancel();detailsRead.current.cancel();auditRead.current.cancel();},[]);
  const current=tenants.find(t=>t.id===tenantId);
  const isOwner=current?.role==='owner';
  const canManage=isOwner||current?.role==='admin';
@@ -53,56 +58,77 @@ export default function EnterpriseGovernanceWorkspace(){
  const activeCompanies=companies.filter(company=>company.status==='active').length;
 
  const loadTenants=useCallback(async()=>{
+  const controller=tenantsRead.current.begin();
+  setLoading(true);
   try{
-   const result=await read<{items:Tenant[]}>(await fetch(tenantUrl,{cache:'no-store'}));
+   const result=await read<{items:Tenant[]}>(await fetch(tenantUrl,{cache:'no-store',signal:controller.signal,credentials:'same-origin'}));
+   if(!tenantsRead.current.isCurrent(controller))return;
+   if(!Array.isArray(result.items))throw Error('Consulta de organizações devolveu lista inválida.');
    setTenants(result.items);
    setTenantId(previous=>previous&&result.items.some(t=>t.id===previous)?previous:(result.items[0]?.id??''));
-  }catch(cause){setError(cause instanceof Error?cause.message:'Não foi possível consultar empresas.');}
-  finally{setLoading(false);}
+  }catch(cause){
+   if(tenantsRead.current.isCurrent(controller)){
+    setTenants([]);setTenantId('');
+    setError(cause instanceof Error?cause.message:'Não foi possível consultar empresas.');
+   }
+  }finally{if(tenantsRead.current.isCurrent(controller))setLoading(false);}
  },[]);
  useEffect(()=>{const timer=setTimeout(()=>void loadTenants(),0);return()=>clearTimeout(timer);},[loadTenants]);
  const loadDetail=useCallback(async(id:string,role:string)=>{
   const request=++detailRequest.current;
-  if(!id){setCompanies([]);setMembers([]);setLoadingDetail(false);return;}
+  const controller=detailsRead.current.begin();
+  setCompanies([]);setMembers([]);setDetailError('');
+  if(!id){setLoadingDetail(false);return;}
   setLoadingDetail(true);
   try{
    const root=tenantUrl+'/'+encodeURIComponent(id);
+   const options={cache:'no-store' as const,signal:controller.signal,credentials:'same-origin' as const};
    const [companiesResult,membersResult]=await Promise.all([
-    read<{items:Company[]}>(await fetch(root+'/legal-entities',{cache:'no-store'})),
+    read<{items:Company[]}>(await fetch(root+'/legal-entities',options)),
     ['owner','admin'].includes(role)
-     ?read<{items:Member[]}>(await fetch(root+'/members',{cache:'no-store'}))
+     ?read<{items:Member[]}>(await fetch(root+'/members',options))
      :Promise.resolve({items:[] as Member[]}),
    ]);
-   if(request!==detailRequest.current)return;
+   if(request!==detailRequest.current||!detailsRead.current.isCurrent(controller))return;
+   if(!Array.isArray(companiesResult.items)||!Array.isArray(membersResult.items))
+    throw Error('Consulta de contexto empresarial incompleta.');
    setCompanies(companiesResult.items);setMembers(membersResult.items);
   }catch(cause){
-   if(request===detailRequest.current)setError(cause instanceof Error?cause.message:'Não foi possível consultar as unidades e permissões.');
+   if(request===detailRequest.current&&detailsRead.current.isCurrent(controller)){
+    const reason=cause instanceof Error?cause.message:'Não foi possível consultar as unidades e permissões.';
+    setError(reason);setDetailError(reason);
+   }
   }finally{
-   if(request===detailRequest.current)setLoadingDetail(false);
+   if(request===detailRequest.current&&detailsRead.current.isCurrent(controller))setLoadingDetail(false);
   }
  },[]);
  useEffect(()=>{const timer=setTimeout(()=>void loadDetail(tenantId,current?.role??''),0);return()=>clearTimeout(timer);},[tenantId,current?.role,loadDetail]);
 
  async function loadAudit(id:string,cursor:PermissionCursor|null=null){
   const request=++auditRequest.current;
+  const controller=auditRead.current.begin();
   setAuditLoading(true);setAuditError('');
-  if(!cursor){setAuditEvents([]);setAuditCursor(null);}
+  if(!cursor){setAuditEvents([]);setAuditCursor(null);setAuditTenant(id);}
   try{
    const params=new URLSearchParams({pageSize:'25'});
    if(cursor){params.set('cursorAt',cursor.cursorAt);params.set('cursorId',cursor.cursorId);}
    const result=await read<AuditResponse>(await fetch(
-    tenantUrl+'/'+encodeURIComponent(id)+'/audit?'+params.toString(),{cache:'no-store',
-    credentials:'same-origin'},
+    tenantUrl+'/'+encodeURIComponent(id)+'/audit?'+params.toString(),{
+     cache:'no-store',credentials:'same-origin',signal:controller.signal,
+    },
    ));
-   if(request!==auditRequest.current)return;
+   if(request!==auditRequest.current||!auditRead.current.isCurrent(controller))return;
+   if(!Array.isArray(result.items)||!result.pageInfo||typeof result.pageInfo.hasMore!=='boolean')
+    throw Error('Página de auditoria inválida.');
    setAuditTenant(id);
-   setAuditEvents(previous=>cursor&&auditTenant===id?
+   setAuditEvents(previous=>cursor?
     [...previous,...result.items.filter(item=>!previous.some(old=>old.id===item.id))]:result.items);
    setAuditCursor(result.pageInfo.nextCursor);
   }catch(cause){
-   if(request===auditRequest.current)setAuditError(cause instanceof Error?cause.message:'Auditoria indisponível.');
+   if(request===auditRequest.current&&auditRead.current.isCurrent(controller))
+    setAuditError(cause instanceof Error?cause.message:'Auditoria indisponível.');
   }finally{
-   if(request===auditRequest.current)setAuditLoading(false);
+   if(request===auditRequest.current&&auditRead.current.isCurrent(controller))setAuditLoading(false);
   }
  }
  async function createTenant(event:React.FormEvent<HTMLFormElement>){
@@ -191,11 +217,13 @@ export default function EnterpriseGovernanceWorkspace(){
      </div>
     </div>
     {loading?<p role="status">Carregando organizações…</p>:<label className="enterprise-governance-select">Organização ativa
-     <select value={tenantId} onChange={e=>{
+     <select value={tenantId} disabled={saving} onChange={e=>{
       setError('');setNotice('');setMemberQuery('');setRoleFilter('all');
       // Invalidate in-flight responses before React commits the new organization.
       detailRequest.current += 1;
       auditRequest.current += 1;
+      detailsRead.current.cancel();auditRead.current.cancel();
+      setDetailError('');setAuditLoading(false);
       setAuditEvents([]);setAuditCursor(null);setAuditTenant('');setAuditError('');
       setCompanies([]);setMembers([]);setTenantId(e.target.value);
      }} aria-label="Selecionar organização">
@@ -231,7 +259,7 @@ export default function EnterpriseGovernanceWorkspace(){
      </div>
      <span className="enterprise-governance-count">{loadingDetail?'Atualizando…':companies.length+' registro(s)'}</span>
     </div>
-    {loadingDetail?<p role="status">Consultando estrutura…</p>:companies.length?
+    {detailError?<p role="alert" className="form-error">{detailError}</p>:loadingDetail?<p role="status">Consultando estrutura…</p>:companies.length?
      <div className="table-wrap enterprise-governance-table"><table>
       <caption className="sr-only">Empresas jurídicas da organização ativa</caption>
       <thead><tr><th scope="col">Código</th><th scope="col">Nome</th><th scope="col">CNPJ</th><th scope="col">Situação</th></tr></thead>
@@ -240,7 +268,7 @@ export default function EnterpriseGovernanceWorkspace(){
        <td><span className="enterprise-governance-state">{company.status}</span></td>
       </tr>)}</tbody>
      </table></div>:<p className="enterprise-governance-empty">Nenhuma empresa jurídica registrada nesta organização.</p>}
-    {companies.length>0&&<LegalEntityCnaes key={tenantId} tenantId={tenantId} companies={companies} canManage={canManage}/>}
+    {!detailError&&companies.length>0&&<LegalEntityCnaes key={tenantId} tenantId={tenantId} companies={companies} canManage={canManage}/>}
     {canManage&&<details className="enterprise-governance-disclosure">
      <summary>Registrar empresa jurídica</summary>
      <form onSubmit={createCompany}>
@@ -269,7 +297,7 @@ export default function EnterpriseGovernanceWorkspace(){
       {['owner','admin','operator','accountant','auditor'].map(role=><option key={role} value={role}>{role}</option>)}
      </select></label>
     </div>
-    {loadingDetail?<p role="status">Consultando vínculos…</p>:
+    {detailError?<p role="alert" className="form-error">{detailError}</p>:loadingDetail?<p role="status">Consultando vínculos…</p>:
      filteredMembers.length?<div className="table-wrap enterprise-governance-table"><table>
       <caption className="sr-only">Membros e permissões da organização ativa</caption>
       <thead><tr><th scope="col">Identidade autenticável</th><th scope="col">Papel</th><th scope="col">Situação</th><th scope="col">Ação permitida</th></tr></thead>

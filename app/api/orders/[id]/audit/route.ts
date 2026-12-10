@@ -30,16 +30,36 @@ export async function GET(request:Request,{params}:RouteContext){
   const client=await databasePool().connect();
   try{
    await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-   const owned=await client.query('SELECT id FROM service_orders WHERE id=$1 AND owner_id=$2 LIMIT 1',[id,context.actorId]);
+   const owned=await client.query(
+    `SELECT o.id FROM service_orders o WHERE o.id=$1 AND (
+      o.owner_id=$2 OR EXISTS (
+       SELECT 1 FROM svc_needs n
+       JOIN cisne_erp_owner_declarations d
+        ON d.identity_actor_id=$2 AND d.identity_state='verified'
+       JOIN enterprise_tenant_memberships m
+        ON m.tenant_id=n.tenant_id AND m.actor_id=$2
+        AND m.role='owner' AND m.status='active'
+       JOIN enterprise_tenants t ON t.id=n.tenant_id AND t.status='active'
+       WHERE n.order_id=o.id
+      )
+    ) LIMIT 1`,
+    [id,context.actorId],
+   );
    if(!owned.rows.length)throw new ApiError(404,'NOT_FOUND','Ordem não encontrada.');
+   // Historical order and field event timestamps are stored in TEXT columns.
+   // Lexical sorting places ISO "T" dates after SQL " " dates regardless of
+   // chronology. Convert to real timestamptz for sorting and cursor predicates;
+   // project a canonical UTC cursor string for deterministic pagination.
    const sql="WITH events AS ("+
-    "SELECT id,'order'::text AS source,command,version,created_at,actor_id,target_id,correlation_id "+
+    "SELECT id,'order'::text AS source,command,version,created_at::timestamptz AS occurred_at,actor_id,target_id,correlation_id "+
     "FROM order_events WHERE order_id=$1 UNION ALL "+
-    "SELECT id,'measurement'::text AS source,command,version,created_at,actor_id,"+
+    "SELECT id,'measurement'::text AS source,command,version,created_at::timestamptz AS occurred_at,actor_id,"+
     "measurement_id AS target_id,correlation_id FROM field_measurement_events WHERE order_id=$1) "+
-    "SELECT id,source,command,version,created_at,actor_id,target_id,correlation_id FROM events "+
-    (hasCursor?"WHERE (created_at,source,id)<($2::text,$3::text,$4::text) ":"")+
-    "ORDER BY created_at DESC,source DESC,id DESC LIMIT "+(hasCursor?"$5":"$2");
+    "SELECT id,source,command,version,"+
+    "to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created_at,"+
+    "actor_id,target_id,correlation_id FROM events "+
+    (hasCursor?"WHERE (occurred_at,source,id)<($2::timestamptz,$3::text,$4::text) ":"")+
+    "ORDER BY occurred_at DESC,source DESC,id DESC LIMIT "+(hasCursor?"$5":"$2");
    const values=hasCursor?[id,cursorAt,cursorSource,cursorId,pageSize+1]:[id,pageSize+1];
    const found=await client.query<EventRow>(sql,values);
    const items=found.rows.slice(0,pageSize).map(row=>({

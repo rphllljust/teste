@@ -57,7 +57,7 @@ export async function POST(request:Request) {
     let calculated:ReturnType<typeof proposalAmounts>;
     try{calculated=proposalAmounts(p.data);}
     catch(err){throw new ApiError(400,'VALIDATION_FAILED',err instanceof Error?err.message:'Itens comerciais inválidos.');}
-    if(!Number.isSafeInteger(calculated.total)||calculated.total<=0||calculated.total>2147483647)
+    if(!Number.isSafeInteger(calculated.total)||calculated.total<=0||calculated.total>Number.MAX_SAFE_INTEGER)
       throw new ApiError(400,'VALIDATION_FAILED','Total da proposta fora da faixa suportada.');
     const hash=await fingerprint({actor:context.actorId,action:'register_proposal',payload:p});
     const now=new Date().toISOString();

@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, 'feat/**', 'fix/**', 'test/**']
   pull_request:
-    branches: [main, 'feat/tier1-enterprise-document-linking-20261127', 'fix/cisne-hml-parallel-audit-20261127']
+    branches: [main, 'feat/cisne-superlote-operacional-0025', 'feat/tier1-enterprise-document-linking-20261127', 'fix/cisne-hml-parallel-audit-20261127']
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -19,8 +19,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc --noEmit
       - run: pnpm lint
-      - run: pnpm test:domain
-      - run: pnpm test:route-inventory
-      - run: pnpm test:enterprise-contracts
-      - run: pnpm test:enterprise-quality-contracts
+      # Run every checked-in non-DB regression family, not only a hand-picked
+      # subset: identity, domain, commercial/ops/finance, permissions,
+      # contract integrity, catalog, governance, state transitions and audit.
+      - run: pnpm test
       - run: pnpm build
