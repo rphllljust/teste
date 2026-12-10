@@ -14,11 +14,15 @@ export function isTrustedOperationsResponse(v:unknown):v is OperationsResponse{
  const fields=['total','draft','executing','overdue','unmeasured','authorized'];
  if(!count(summaryTotal)||!fields.every(k=>count(s[k]))||!count(p.page)||p.page<1||!count(p.pageSize)||p.pageSize<1||!count(p.total)||typeof p.hasMore!=='boolean')return false;
  if(p.total>summaryTotal||v.items.length>p.pageSize||v.items.length>p.total||p.hasMore!==(p.page*p.pageSize<p.total)||fields.slice(1).some(k=>(s[k] as number)>summaryTotal))return false;
- return v.items.every(o=>record(o)&&str(o.id)&&o.id.length>0&&str(o.title)&&str(o.client)&&str(o.category)&&str(o.status)&&
-  (o.dueDate===null||(str(o.dueDate)&&/^\d{4}-\d{2}-\d{2}$/.test(o.dueDate)))&&
-  typeof o.overdue==='boolean'&&typeof o.unmeasured==='boolean'&&
-  (!o.unmeasured||o.status==='completed')&&(!o.overdue||!['completed','cancelled'].includes(o.status))&&
-  record(o.evidence)&&['measurements','invoices','executions'].every(k=>count(o.evidence[k])));
+ return v.items.every(o=>{
+  if(!record(o))return false;
+  const evidence=o.evidence;
+  return str(o.id)&&o.id.length>0&&str(o.title)&&str(o.client)&&str(o.category)&&str(o.status)&&
+   (o.dueDate===null||(str(o.dueDate)&&/^\d{4}-\d{2}-\d{2}$/.test(o.dueDate)))&&
+   typeof o.overdue==='boolean'&&typeof o.unmeasured==='boolean'&&
+   (!o.unmeasured||o.status==='completed')&&(!o.overdue||!['completed','cancelled'].includes(o.status))&&
+   record(evidence)&&['measurements','invoices','executions'].every(k=>count(evidence[k]));
+ });
 }
 export function isTrustedFinanceSnapshot(v:unknown):v is FinanceSnapshot{
  return record(v)&&instant(v.generatedAt)&&Array.isArray(v.metrics)&&
