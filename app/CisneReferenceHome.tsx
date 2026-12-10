@@ -3,7 +3,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowRight,RefreshCw,Search,Plus,ShieldAlert,CheckCircle2,CalendarDays,ChevronDown} from 'lucide-react';
 import {moneyScaled} from '../lib/domain/orders';
-import {isTrustedOperationsResponse,isTrustedFinanceSnapshot,isCertifiedReceivableMetric,type OperationsResponse,type FinanceMetric,type FinanceSnapshot} from '../lib/ui/overview-evidence';
+import {isTrustedOperationsResponse,isTrustedFinanceSnapshot,isCertifiedReceivableMetric,isCertifiedCycleMetric,isCertifiedClosedPeriodMetric,type OperationsResponse,type FinanceMetric,type FinanceSnapshot} from '../lib/ui/overview-evidence';
 
 type Queue='all'|'overdue'|'unmeasured'|'authorized';
 type Finding={id:string;title:string;module:string;orderId:string|null;code:string;category:string;severity:'warning'|'critical'};
@@ -33,12 +33,15 @@ const due=(value:string|null)=>{
 const stages=[
  {label:'OS planejadas / autorizadas',key:'authorized'},
  {label:'Medições pendentes',key:'unmeasured'},
- {label:'Faturamento',key:null},
+ {label:'Faturamento',key:'billing'},
  {label:'Recebíveis',key:'receivables'},
- {label:'Baixas',key:null},
- {label:'Contabilizado',key:null},
+ {label:'Baixas',key:'settled'},
+ {label:'Contabilizado',key:'accounting'},
 
 ] as const;
+const stageModule=(key:(typeof stages)[number]['key']):string=>
+ key==='authorized'?'Ordens de serviço':key==='unmeasured'?'Medições':
+ key==='billing'?'Faturamento':key==='receivables'||key==='settled'?'Financeiro':'Razão contábil';
 const categories: {label:string;key:Queue;count:'total'|'overdue'|'unmeasured'|'authorized'}[]=[
  {label:'Todas',key:'all',count:'total'},
  {label:'Em atraso',key:'overdue',count:'overdue'},
@@ -65,7 +68,7 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
  useEffect(()=>{
   const controller=new AbortController();
   const timer=window.setTimeout(()=>{
-   setFinanceLoading(true);setFinanceError('');
+   setFinanceLoading(true);setFinanceError('');setFinance(null);
    void (async()=>{
     try{
      const response=await fetch('/api/finance/workspace',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
@@ -89,6 +92,15 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
  };
  const outstandingReceivables=verifiedFinance('receivables.outstanding');
  const overdueReceivables=verifiedFinance('receivables.overdue');
+ const cycleMetric=(id:string):FinanceMetric|null=>{
+  const metric=finance?.metrics.find(item=>item.metricId===id);
+  return isCertifiedCycleMetric(metric,id)?metric:null;
+ };
+ const invoiced=cycleMetric('billing.invoiced');
+ const settled=cycleMetric('receivables.settled');
+ const posted=cycleMetric('accounting.invoices.posted');
+ const closeCandidate=finance?.metrics.find(item=>item.metricId==='finance.period.closed');
+ const closePeriod=isCertifiedClosedPeriodMetric(closeCandidate)?closeCandidate:null;
  const financialValue=(metric:FinanceMetric|null)=>metric?moneyScaled(metric.value):'—';
  const currentPeriod=new Intl.DateTimeFormat('pt-BR',{month:'short',year:'numeric'}).format(new Date());
 
@@ -148,7 +160,9 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
   {label:'Carteira em execução',value:s?.executing===undefined?'—':counter(s.executing),detail:s?'Ordens em execução no contexto autenticado':'Aguardando consulta operacional',action:()=>navigate('Execução')},
   {label:'Aguardando medição',value:s?.unmeasured===undefined?'—':counter(s.unmeasured),detail:'Ordens concluídas com medição pendente',action:()=>{setQueue('unmeasured');setPage(1);}},
   {label:'Recebíveis vencidos',value:financialValue(overdueReceivables),detail:overdueReceivables?counter(overdueReceivables.count)+' títulos vencidos':financeLoading?'Consultando valores autorizados':financeError?'Posição financeira indisponível':'Sem saldo financeiro certificado',action:()=>navigate('Visão financeira')},
-  {label:'Fechamento de '+currentPeriod,value:'—',detail:'Estado de fechamento não consolidado nesta tela',action:()=>navigate('Fechamentos')},
+  {label:'Fechamento de '+currentPeriod,value:closePeriod?(closePeriod.value==='1'?'Fechado':'Em aberto'):'—',
+   detail:closePeriod?(closePeriod.value==='1'?'Competência integralmente encerrada e persistida':'Sem fechamento integral registrado'):'Estado de fechamento indisponível',
+   action:()=>navigate('Fechamentos')},
 
  ];
 
@@ -181,15 +195,26 @@ export default function CisneReferenceHome({navigate,onCreate,onOpenOrder,onShow
      <span>{data?.generatedAt&&!error?'Consulta operacional · '+new Date(data.generatedAt).toLocaleString('pt-BR'):'Consulta operacional pendente'}</span>
     </div>
     <div className="stages">
-     {stages.map(stage=><div className="st" key={stage.label}>
+     {stages.map(stage=><div className="st" key={stage.label}
+      role="link" tabIndex={0} title={'Abrir '+stageModule(stage.key)}
+      onClick={()=>navigate(stageModule(stage.key))}
+      onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){
+        event.preventDefault();navigate(stageModule(stage.key));
+      }}} style={{cursor:'pointer'}}>
       <small>{stage.label}</small>
       <strong>{stage.key==='authorized'?counter(s?.authorized):
        stage.key==='unmeasured'?counter(s?.unmeasured):
-       stage.key==='receivables'?financialValue(outstandingReceivables):'—'}</strong>
+       stage.key==='receivables'?financialValue(outstandingReceivables):
+       stage.key==='billing'?financialValue(invoiced):
+       stage.key==='settled'?financialValue(settled):
+       stage.key==='accounting'?financialValue(posted):'—'}</strong>
       <div className="bar" aria-hidden="true"><i style={{width:stage.key==='authorized'&&s&&s.total>0?Math.min(100,100*s.authorized/s.total)+'%':stage.key==='unmeasured'&&s&&s.total>0?Math.min(100,100*s.unmeasured/s.total)+'%':'0%'}}/></div>
       <em>{stage.key==='authorized'?(s?'Ordens planejadas ou autorizadas':'Aguardando consulta'):
        stage.key==='unmeasured'?(s?'Ordens com medição pendente':'Aguardando consulta'):
-       stage.key==='receivables'?(outstandingReceivables?counter(outstandingReceivables.count)+' recebíveis em aberto':financeLoading?'Consultando recebíveis…':'Sem agregado financeiro disponível'):
+       stage.key==='receivables'?(outstandingReceivables?counter(outstandingReceivables.count)+' recebíveis em aberto':financeLoading?'Consultando recebíveis…':'Sem saldo financeiro certificado'):
+       stage.key==='billing'?(invoiced?counter(invoiced.count)+' faturas emitidas':'Faturamento não certificado'):
+       stage.key==='settled'?(settled?counter(settled.count)+' recebimentos ativos, líquidos de estornos':'Baixas não certificadas'):
+       stage.key==='accounting'?(posted?counter(posted.count)+' faturas com lançamento validado':'Contabilização não certificada'):
        'Sem agregado financeiro disponível'}</em>
      </div>)}
     </div>
