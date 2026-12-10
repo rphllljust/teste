@@ -49,13 +49,15 @@ test('Auth preflight | owner B credentials exposed to GitHub Actions',async({req
  mark('AUTH-PREFLIGHT','PASS',{mode:auth.authMode,owner:'B',secretsPresent:true});
 });
 test('REL-04 | runtime SHA equals approved commit',async({request})=>{
- test.setTimeout(10*60*1000);
+ // CI and Railway deploy run concurrently; preserve strict SHA equality while
+ // allowing the approved predeploy gate to complete before testing business data.
+ test.setTimeout(17*60*1000);
  await expect.poll(async()=>{
   const res=await request.get(base+'/api/health/ready',{timeout:20000});
   if(res.status()!==200)return 'HTTP_'+res.status();
   const state=await res.json();
   return state.ready?state.deploymentSha||'SHA_NOT_EXPOSED':'NOT_READY';
- },{timeout:9*60*1000,intervals:[5000,10000,20000]}).toBe(expected);
+ },{timeout:16*60*1000,intervals:[5000,10000,20000]}).toBe(expected);
  mark('REL-04','PASS',{actualSha:expected,readiness:true});
 });
 test('Public HML | deny anonymous and forged API access',async({browser})=>{
@@ -354,10 +356,13 @@ test('S30 | concurrent client idempotence, remote uniqueness and transaction rol
   expect(conflict.status()).toBe(409);
   expect((await ctx.request.get(base+'/api/clients/'+rejectedId)).status()).toBe(404);
   const outbox=await ctx.request.get(base+'/api/clients/'+rejectedId+'/nextcrm');
-  expect(outbox.status()).toBe(200);
-  expect((await outbox.json()).outboxEvents).toEqual([]);
-  mark('SYNC-12','PASS',{originalClientId:originalId,rolledBackClientId:rejectedId,
-   httpConflict:409,clientNotFound:404,outboxEvents:0});
+  // Missing/rolled-back clients MUST be denied by the same owner-scoped ACL.
+  // A 404 cannot prove that there are zero database outbox records, so do not
+  // turn the denied HTTP response into a fabricated empty event list.
+  expect(outbox.status()).toBe(404);
+  mark('SYNC-12','PARTIAL',{originalClientId:originalId,rolledBackClientId:rejectedId,
+   httpConflict:409,clientNotFound:404,outboxReadDenied:404,
+   outboxCountVerified:false,remainingProof:'privileged PostgreSQL rollback/outbox correlation'});
  }finally{await ctx.close();}
 });
 
