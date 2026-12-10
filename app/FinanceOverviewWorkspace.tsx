@@ -155,6 +155,30 @@ export default function FinanceOverviewWorkspace({onDrilldown,onNavigate,onLedge
      </div>
     </details>
    </div>
+   {!loading&&payablesMetric?.status==='available'&&payablesMetric.count>0&&
+    <details className="finance-payables-audit">
+     <summary>Conferir contas a pagar · {payablesMetric.count} título(s) · {metricMoney(payablesMetric)}
+      <span className="finance-payables-audit-state" data-state={payablesAudit.status}>
+       {payablesAudit.status==='consistent'?'Soma conferida':
+        payablesAudit.status==='divergent'?'Revisar diferença':
+        payablesAudit.status==='partial'?'Lista parcial':'Consulta indisponível'}
+      </span>
+     </summary>
+     <p>{payablesAudit.reason} Consulta somente leitura, limitada à empresa autenticada.</p>
+     {payablesAudit.rows.length>0&&<div className="finance-payables-audit-table">
+      <table><thead><tr><th>Fornecedor</th><th>Origem</th><th>Vencimento</th><th>Saldo</th><th>Detalhe</th></tr></thead>
+       <tbody>{payablesAudit.rows.map(row=><tr key={row.id}>
+        <td>{row.supplier}</td><td title={row.description}>{row.sourceReference||'Sem referência informada'}</td>
+        <td>{row.dueDate.slice(8,10)+'/'+row.dueDate.slice(5,7)+'/'+row.dueDate.slice(0,4)}</td>
+        <td>{moneyScaled(row.outstandingScaled)}</td>
+        <td><button type="button" onClick={()=>onDrilldown({viewKey:'payables.worklist',filters:{q:row.id,state:'outstanding',sort:'dueDate.asc'}})}>
+         Examinar título <ArrowRight size={12}/></button></td>
+       </tr>)}</tbody>
+      </table>
+     </div>}
+     <button type="button" onClick={()=>onDrilldown({viewKey:'payables.worklist',filters:{state:'outstanding',sort:'dueDate.asc'}})}>
+      Abrir carteira completa <ArrowRight size={12}/></button>
+    </details>}
    <nav className="finance-decision-tabs" aria-label="Área de gestão financeira">
     <button type="button" aria-pressed={activeArea==='tasks'} className={activeArea==='tasks'?'is-selected':''}
      onClick={()=>setActiveArea('tasks')}>Pendências <span>{knownIssues===null?'Verificações incompletas':knownIssues+' de 3 verificações com ocorrência'}</span></button>
