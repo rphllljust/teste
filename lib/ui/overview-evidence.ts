@@ -10,9 +10,10 @@ const instant=(v:unknown):v is string=>str(v)&&v.length>0&&Number.isFinite(Date.
 export function isTrustedOperationsResponse(v:unknown):v is OperationsResponse{
  if(!record(v)||v.source!=='postgres_owner_scoped_operations'||!instant(v.generatedAt)||!record(v.summary)||!record(v.pageInfo)||!Array.isArray(v.items))return false;
  const s=v.summary,p=v.pageInfo;
+ const summaryTotal=s.total;
  const fields=['total','draft','executing','overdue','unmeasured','authorized'];
- if(!fields.every(k=>count(s[k]))||!count(p.page)||p.page<1||!count(p.pageSize)||p.pageSize<1||!count(p.total)||typeof p.hasMore!=='boolean')return false;
- if(p.total>s.total||v.items.length>p.pageSize||v.items.length>p.total||p.hasMore!==(p.page*p.pageSize<p.total)||fields.slice(1).some(k=>(s[k] as number)>s.total))return false;
+ if(!count(summaryTotal)||!fields.every(k=>count(s[k]))||!count(p.page)||p.page<1||!count(p.pageSize)||p.pageSize<1||!count(p.total)||typeof p.hasMore!=='boolean')return false;
+ if(p.total>summaryTotal||v.items.length>p.pageSize||v.items.length>p.total||p.hasMore!==(p.page*p.pageSize<p.total)||fields.slice(1).some(k=>(s[k] as number)>summaryTotal))return false;
  return v.items.every(o=>record(o)&&str(o.id)&&o.id.length>0&&str(o.title)&&str(o.client)&&str(o.category)&&str(o.status)&&
   (o.dueDate===null||(str(o.dueDate)&&/^\d{4}-\d{2}-\d{2}$/.test(o.dueDate)))&&
   typeof o.overdue==='boolean'&&typeof o.unmeasured==='boolean'&&
