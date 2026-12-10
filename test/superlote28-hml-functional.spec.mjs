@@ -290,7 +290,7 @@ test('S30 | authorized client form persists after browser reload',async({browser
 });
 
 test('S30 | concurrent client idempotence, remote uniqueness and transaction rollback',async({browser})=>{
- test.setTimeout(10*60*1000);
+ test.setTimeout(22*60*1000);
  const ctx=await browser.newContext();
  try{
   await login(ctx,'B');
@@ -306,8 +306,17 @@ test('S30 | concurrent client idempotence, remote uniqueness and transaction rol
     const response=await ctx.request.get(base+'/api/clients/'+id+'/nextcrm',{timeout:20000});
     expect(response.status()).toBe(200);
     proof=await response.json();
-    return proof.mapped===true&&proof.sync?.status==='completed'&&proof.accountCount===1;
-   },{timeout:8*60*1000,intervals:[5000,10000,15000]}).toBe(true);
+    // The initial client.changed binding schedules account.approved in a later
+    // cron wave (*/5). Neither a CRM mapping nor the first completed event
+    // proves that both durable outbox events have been processed.
+    const events=Array.isArray(proof?.outboxEvents)?proof.outboxEvents:[];
+    const changed=events.filter(e=>e.eventKind==='client.changed'&&e.sourceVersion===1);
+    const approved=events.filter(e=>e.eventKind==='account.approved'&&e.sourceVersion===1);
+    return proof.mapped===true&&proof.state==='synchronized'&&
+      proof.sync?.status==='completed'&&proof.accountCount===1&&
+      changed.length===1&&approved.length===1&&
+      changed[0].status==='completed'&&approved[0].status==='completed';
+   },{timeout:17*60*1000,intervals:[5000,10000,15000]}).toBe(true);
   }catch(cause){
    // Fail closed with only tenant-safe business state; no credentials, PII or CRM payloads.
    const safe={clientId:id,mapped:proof?.mapped===true,
@@ -316,12 +325,16 @@ test('S30 | concurrent client idempotence, remote uniqueness and transaction rol
     syncVersion:Number.isSafeInteger(proof?.sync?.sourceVersion)?proof.sync.sourceVersion:null,
     accountCount:Number.isSafeInteger(proof?.accountCount)?proof.accountCount:null,
     hasRemoteProfile:!!proof?.profile,
-    outboxEventCount:Array.isArray(proof?.outboxEvents)?proof.outboxEvents.length:null};
+    outboxEventCount:Array.isArray(proof?.outboxEvents)?proof.outboxEvents.length:null,
+    outboxStates:Array.isArray(proof?.outboxEvents)?proof.outboxEvents.map(e=>({
+     eventKind:e.eventKind,sourceVersion:e.sourceVersion,status:e.status,
+     attempts:e.attempts,lastErrorCode:e.lastErrorCode??null})):null};
    mark('SYNC-07','NOT_PROVEN',safe);
    throw new Error('HML_CONCURRENT_CRM_UNIQUENESS_NOT_PROVEN '+JSON.stringify(safe),{cause});
   }
   const events=proof.outboxEvents.filter(e=>e.eventKind==='client.changed');
   expect(events.filter(e=>e.sourceVersion===1)).toHaveLength(1);
+  expect(proof.outboxEvents.filter(e=>e.eventKind==='account.approved'&&e.sourceVersion===1)).toHaveLength(1);
   expect(proof.profile.name).toBe(name);
   expect(proof.mapping.accountId).toMatch(/^[a-f0-9-]{36}$/i);
   mark('SYNC-07','PASS',{clientId:id,requests:10,committedVersion1Events:1,
