@@ -78,7 +78,7 @@ export async function GET(request: Request) {
       const result=results[index+1]?.results[0] as AggregateRow|undefined;
       const safeCount=Number(result?.count);
       // Missing/corrupt projections must not be interpreted as real zero.
-      if(!result||typeof result.value!=='string'||!/^\\d+$/.test(result.value)||
+      if(!result||typeof result.value!=='string'||!/^\d+$/.test(result.value)||
          !Number.isSafeInteger(safeCount)||safeCount<0)
         throw new Error('FINANCE_DASHBOARD_PROJECTION_INVALID');
       return result;
