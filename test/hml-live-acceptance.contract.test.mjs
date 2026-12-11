@@ -16,8 +16,11 @@ test('HML browser is pinned to actual Railway Staging and never changes business
   assert.match(browser,/768, height:1024/);
   assert.match(browser,/390, height:844/);
   assert.match(browser,/page\.getByRole\('heading',\{name:'Dossiês empresariais'/);
-  assert.match(browser,/\.enterprise-dossier-auth input\[name="passphrase"\]\[type="password"\]/);
-  assert.match(browser,/name:'Entrar nos Dossiês',exact:true/);
+  assert.match(browser,/\.enterprise-dossier-auth\[role="status"\]/);
+  assert.match(browser,/name:'Acessar o CISNE ERP',exact:true/);
+  assert.match(browser,/#cisne-hml-password\[type="password"\]/);
+  assert.match(browser,/must not offer a second module-specific login/);
+  assert.doesNotMatch(browser,/Entrar nos Dossiês/);
   assert.doesNotMatch(browser,/\/api\/enterprise\/journeys.*method:\s*'POST'/);
   assert.doesNotMatch(browser,/console\.(?:log|error)\(secret\)/);
 });
