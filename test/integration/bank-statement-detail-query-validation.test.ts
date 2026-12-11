@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { GET, exactBankMatchAmount } from '../../app/api/bank/statements/[id]/route';
+import { GET } from '../../app/api/bank/statements/[id]/route';
+import {exactBankMatchAmount} from '../../lib/domain/bank-reconciliation-precision';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 
 if (process.env.NODE_ENV !== 'test') throw new Error('BANK_DETAIL_QUERY_TEST_REQUIRES_TEST_MODE');
