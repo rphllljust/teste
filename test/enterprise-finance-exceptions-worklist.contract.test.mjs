@@ -46,3 +46,13 @@ test('source lineage and canonical accounting policy are visible without authori
   assert.match(panel,/item\.requiredAction/);
   assert.match(panel,/sem lançamento automático/);
 });
+
+test('React effect never synchronously resets state; loading transitions start in interaction handlers',()=>{
+  const effect=panel.split('  useEffect(()=>{')[1]?.split('  },[filter,page,refresh]);')[0];
+  assert.ok(effect,'request synchronization effect is present');
+  assert.doesNotMatch(effect,/^\s*set(?:Loading|Error|Result)\(/m);
+  assert.match(panel,/function prepareRequest\(\)/);
+  assert.match(panel,/prepareRequest\(\);\s*setPage\(1\)/);
+  assert.match(panel,/prepareRequest\(\);\s*setRefresh\(/);
+  assert.match(panel,/prepareRequest\(\);\s*setPage\(value=>/);
+});
