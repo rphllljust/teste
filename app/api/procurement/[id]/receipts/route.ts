@@ -19,6 +19,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parsed = body.safeParse(await jsonBody(request));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Recebimento inválido.');
     const input = parsed.data;
+    if (new Set(input.lines.map(line => line.lineId)).size !== input.lines.length)
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Cada item do pedido deve aparecer uma única vez por recebimento.');
     const normalized = input.lines.map(line => ({ ...line, acceptedQuantity: qty(line.accepted), rejectedQuantity: qty(line.rejected) }));
     if (normalized.some(line =>
       !Number.isSafeInteger(line.acceptedQuantity) || !Number.isSafeInteger(line.rejectedQuantity) ||
