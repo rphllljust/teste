@@ -70,5 +70,24 @@ writeFileSync(output,JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
  sourceCandidateSites:report.sourceCandidateSites,operationCounts:report.operationCounts,guardPassed:report.guardPassed,
  requiredGuards:report.requiredGuards,digest:report.digest}));
+// Fail closed when an existing candidate HTTP/S3 callsite is modified or a new
+// callsite appears. This digest locks the audited source snapshot; it is NOT
+// evidence that every dependency/runtime socket is covered or safe. Updating
+// this baseline requires a reviewed source diff plus a fresh live HML capture.
+const reviewedCandidateSnapshot={
+ sourceFilesScanned:273,
+ sourceCandidateSites:168,
+ operationCounts:{fetch:23,send:5,urlConstruction:143,other:0},
+ digest:'1fc4888386b185c9da15894d6286fcf55ea2a51891f3ae459ff526866d076b24',
+};
+assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
+ 'DOC-01: source scope changed; review new or removed files before updating the baseline');
+assert.equal(report.sourceCandidateSites,reviewedCandidateSnapshot.sourceCandidateSites,
+ 'DOC-01: network callsite count changed; manual destination review required');
+assert.deepEqual(report.operationCounts,reviewedCandidateSnapshot.operationCounts,
+ 'DOC-01: network API candidates changed; review callsites');
+assert.equal(report.digest,reviewedCandidateSnapshot.digest,
+ 'DOC-01: network callsite lines changed; review diff and rerun live egress audit');
+
 const missing=assertions.filter(a=>!a.passed);
 assert.deepEqual(missing,[],'Missing HML egress guards: '+missing.map(a=>a.name).join(', '));
