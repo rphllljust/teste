@@ -368,5 +368,5 @@ export async function runHmlSignedReadOnly({env=process.env,fetcher=fetch,emit=c
 }
 if(import.meta.url===new URL('file://'+process.argv[1]).href){
  const {summary}=await runHmlSignedReadOnly();
- if(summary.result==='REPROVADO')process.exitCode=1;
+ if(summary.result!=='APROVADO')process.exitCode=1;
 }
