@@ -213,16 +213,16 @@ A nova execução [48168944130](https://github.com/rphllljust/teste/actions/runs
 
 | Critério | Evidência positiva observada | Limite de cobertura que impede aprovação automática |
 |---|---|---|
-| DOC-01 | Scanner 11/11, negativas 5/5, DNS/TCP HML | ICMP sem PID atribuído; controle de egresso global deny-by-default não demonstrado |
+| Revisão DOC-01 | Scanner 11/11, negativas 5/5, DNS/TCP HML | ICMP sem PID atribuído; controle de egresso global deny-by-default não demonstrado |
 | DOC-08 + REL-10 | 2 empresas ERP, 2 contas NextCRM, 2 documentos MinIO, negativas cruzadas PASS | Permissões de dois sujeitos NextCRM diretamente + inventário de superfícies ainda pendentes |
-| SYNC-08 | Negativas após revogação em HML e testes concorrentes CI | 100% dos endpoints/in-flight ainda não exercitados no mesmo ambiente |
-| SYNC-11 | Recuperação de worker/DB no CI | Falha e recuperação reais no HML não demonstradas |
-| UI-15 | Capturas visuais de 3 viewports e suite HML PASS | Baseline formal assinada e comparação completa das telas pendentes |
-| ASYNC-08 | Inngest real com estado terminal consultável | Fault injection e recuperação do run em HML não exercitados |
-| ASYNC-09 | Estado terminal e outbox CI idempotente | Deduplicação do mesmo evento na função Inngest real HML não demonstrada |
-| ASYNC-10 | Correlação de run e acesso por owner conferidos | Falha permanente + ausência de sucesso falso não demonstradas no HML atual |
-| REL-06 | 6 jobs de aceite HML verdes, fluxos principais testados | Cobertura de todas as jornadas de negócio críticas pendente |
-| REL-11 | Nenhuma falha nas campanhas aprovadas | Varredura integral de defeitos críticos abertos e processos faltante |
-| REL-12 | Evidências adicionais com links e SHA | Continua dependente dos 60 critérios completos e formalmente aprovados |
+| Revisão SYNC-08 | Negativas após revogação em HML e testes concorrentes CI | 100% dos endpoints/in-flight ainda não exercitados no mesmo ambiente |
+| Revisão SYNC-11 | Recuperação de worker/DB no CI | Falha e recuperação reais no HML não demonstradas |
+| Revisão UI-15 | Capturas visuais de 3 viewports e suite HML PASS | Baseline formal assinada e comparação completa das telas pendentes |
+| Revisão ASYNC-08 | Inngest real com estado terminal consultável | Fault injection e recuperação do run em HML não exercitados |
+| Revisão ASYNC-09 | Estado terminal e outbox CI idempotente | Deduplicação do mesmo evento na função Inngest real HML não demonstrada |
+| Revisão ASYNC-10 | Correlação de run e acesso por owner conferidos | Falha permanente + ausência de sucesso falso não demonstradas no HML atual |
+| Revisão REL-06 | 6 jobs de aceite HML verdes, fluxos principais testados | Cobertura de todas as jornadas de negócio críticas pendente |
+| Revisão REL-11 | Nenhuma falha nas campanhas aprovadas | Varredura integral de defeitos críticos abertos e processos faltante |
+| Revisão REL-12 | Evidências adicionais com links e SHA | Continua dependente dos 60 critérios completos e formalmente aprovados |
 
 **Matriz vinculante permanece 48/60 PASS (80%), 0 FAIL, 3 BLOCKED e 9 NOT TESTED.** Um workflow `success` prova somente o que executou. O HEAD do PR inclui commits documentais/testes posteriores ao SHA funcional HML `05bf0e711b7e79396ef5700c216ce7e1ced59062`; a comparação de árvore funcional foi aprovada na campanha. O PR #571 permanece draft, sem merge, sem produção. Fontes principais: [aceite HML 6/6 SUCCESS](https://github.com/rphllljust/teste/actions/runs/48681767865), [E2E 2 empresas ERP→NextCRM→MinIO, 1/1 PASS](https://github.com/rphllljust/teste/actions/runs/48681767846), [Artefato de isolamento 16473631377](https://github.com/rphllljust/teste/actions/runs/48681767846/artifacts/16473631377), [egresso 5/5 negativo + 11/11 estático](https://github.com/rphllljust/teste/actions/runs/48684634533), [auditoria de conexões](./cisne-s30-egress-live-audit-20261211.md).
