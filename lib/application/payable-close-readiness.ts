@@ -3,8 +3,8 @@
 // No retroactive GL amounts are fabricated; historical facts stay immutable.
 type Query=(sql:string,params?:unknown[])=>Promise<{rows:Array<Record<string,unknown>>;rowCount:number|null}>;
 
-export async function getPayableCloseReadiness(query:Query,actorId:string,start:string,end:string){
- const accrualValid=
+
+export const PAYABLE_ACCRUAL_VALID_SQL=
   'l.actor_id=p.actor_id AND l.amount=p.amount AND l.effective_date=LEFT(p.created_at,10) '+
   "AND j.actor_id=p.actor_id AND j.status='posted' AND j.reversal_of IS NULL "+
   'AND NOT EXISTS(SELECT 1 FROM journal_entries rev WHERE rev.reversal_of=j.id) '+
@@ -16,16 +16,8 @@ export async function getPayableCloseReadiness(query:Query,actorId:string,start:
   "WHERE jl.entry_id=j.id AND jl.credit=p.amount AND jl.debit=0 AND a.type='liability' AND a.actor_id=p.actor_id) "+
   'AND EXISTS(SELECT 1 FROM journal_lines jl JOIN chart_accounts a ON a.id=jl.account_id '+
   "WHERE jl.entry_id=j.id AND jl.debit=p.amount AND jl.credit=0 AND a.type IN ('expense','asset') AND a.actor_id=p.actor_id)";
- const accrual=await query(
-  'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedPayables", '+
-  'COALESCE(SUM(p.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedPayablesAmountScaled", '+
-  'COUNT(*) FILTER (WHERE l.id IS NOT NULL AND NOT COALESCE(('+accrualValid+'),FALSE))::int AS "invalidPayableLinks" '+
-  'FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id '+
-  'LEFT JOIN journal_entries j ON j.id=l.journal_id '+
-  'WHERE p.actor_id=$1 AND LEFT(p.created_at,10)>=$2 AND LEFT(p.created_at,10)<=$3',
-  [actorId,start,end],
- );
- const paymentValid=
+
+export const PAYABLE_PAYMENT_VALID_SQL=
   'l.actor_id=p.actor_id AND e.actor_id=p.actor_id AND l.kind=e.kind '+
   'AND l.amount=e.amount AND l.effective_date=e.effective_date '+
   "AND j.actor_id=p.actor_id AND j.status='posted' AND j.effective_date=e.effective_date "+
@@ -54,6 +46,19 @@ export async function getPayableCloseReadiness(query:Query,actorId:string,start:
   "(e.kind='reversal' AND COALESCE(j.reversal_of=(SELECT prior.journal_id "+
   'FROM accounting_payable_payment_links prior WHERE prior.payment_id=e.reverses_id '+
   'AND prior.actor_id=p.actor_id),FALSE)))';
+
+export async function getPayableCloseReadiness(query:Query,actorId:string,start:string,end:string){
+ const accrualValid=PAYABLE_ACCRUAL_VALID_SQL;
+ const accrual=await query(
+  'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedPayables", '+
+  'COALESCE(SUM(p.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedPayablesAmountScaled", '+
+  'COUNT(*) FILTER (WHERE l.id IS NOT NULL AND NOT COALESCE(('+accrualValid+'),FALSE))::int AS "invalidPayableLinks" '+
+  'FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id '+
+  'LEFT JOIN journal_entries j ON j.id=l.journal_id '+
+  'WHERE p.actor_id=$1 AND LEFT(p.created_at,10)>=$2 AND LEFT(p.created_at,10)<=$3',
+  [actorId,start,end],
+ );
+ const paymentValid=PAYABLE_PAYMENT_VALID_SQL;
  const payment=await query(
   'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedPayablePayments", '+
   'COALESCE(SUM(e.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedPayablePaymentsAmountScaled", '+
