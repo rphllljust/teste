@@ -145,3 +145,48 @@ test('payable payments and reversals are denied outside their owner', async () =
     await pool.query('DELETE FROM payables WHERE id=$1', [payableId]);
   }
 });
+
+
+// Preserves an exact remaining cent-scale unit across persisted BIGINT values
+// larger than Number.MAX_SAFE_INTEGER. Migration 0055 intentionally permits
+// historical amounts outside JavaScript Number's integral precision.
+test('legacy BIGINT receivable preserves exact remaining balance and rejects an extra cent', async () => {
+  const order = randomUUID(), measurement = randomUUID(), invoice = randomUUID();
+  const receivable = randomUUID(), historicalReceipt = randomUUID(), currentReceipt = randomUUID();
+  const total = '9007199254740993', alreadySettled = '9007199254740992';
+  const now = new Date().toISOString();
+  try {
+    await pool.query('INSERT INTO service_orders(id,owner_id,title,client,category,description,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [order, actor, 'Exact bigint receivable regression', 'Synthetic CI owner', 'Serviços', 'Exact integer regression', now]);
+    await pool.query('INSERT INTO measurements(id,order_id,description,amount,status,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+      [measurement,order,'Synthetic migration 0055 balance',total,'approved',now]);
+    await pool.query('INSERT INTO invoices(id,measurement_id,order_id,amount,due_date,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+      [invoice,measurement,order,total,'2026-12-18',now]);
+    await pool.query('INSERT INTO receivables(id,invoice_id,amount,due_date,created_at) VALUES($1,$2,$3,$4,$5)',
+      [receivable,invoice,total,'2026-12-18',now]);
+    // Directly seed synthetic historical data: the ordinary receipt API
+    // correctly limits NEW commands to int4 amounts.
+    await pool.query("INSERT INTO receivable_settlements(id,receivable_id,kind,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id) VALUES($1,$2,'receipt',$3,$4,$5,$6,$7,$8,$9)",
+      [historicalReceipt,receivable,alreadySettled,'2026-12-02','Synthetic legacy receipt',now,actor,'legacy-exact-bigint','ci-regression']);
+    const accepted=await settle(req('/api/finance/receivables/settlements','POST',{
+      receivableId:receivable,amount:'1',effectiveDate:'2026-12-03',
+      reference:'Exact last scaled unit',commandKey:currentReceipt,
+    }));
+    assert.equal(accepted.status,201,JSON.stringify(await json(accepted.clone())));
+    const remaining=await pool.query("SELECT (r.amount - COALESCE((SELECT SUM(CASE WHEN s.kind='receipt' THEN s.amount ELSE -s.amount END) FROM receivable_settlements s WHERE s.receivable_id=r.id),0))::text AS balance FROM receivables r WHERE r.id=$1",[receivable]);
+    assert.equal(remaining.rows[0].balance,'0');
+    const overpayment=await settle(req('/api/finance/receivables/settlements','POST',{
+      receivableId:receivable,amount:'1',effectiveDate:'2026-12-03',
+      reference:'Must reject oversettlement',commandKey:randomUUID(),
+    }));
+    assert.equal(overpayment.status,409);
+    assert.equal((await json(overpayment)).code,'SETTLEMENT_EXCEEDS_BALANCE');
+  } finally {
+    await pool.query('DELETE FROM finance_audit_events WHERE entity_id=$1',[receivable]);
+    await pool.query('DELETE FROM receivable_settlements WHERE receivable_id=$1',[receivable]);
+    await pool.query('DELETE FROM receivables WHERE id=$1',[receivable]);
+    await pool.query('DELETE FROM invoices WHERE id=$1',[invoice]);
+    await pool.query('DELETE FROM measurements WHERE id=$1',[measurement]);
+    await pool.query('DELETE FROM service_orders WHERE id=$1',[order]);
+  }
+});
