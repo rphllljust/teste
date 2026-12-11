@@ -9,22 +9,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const statementId = (await params).id;
     if (!z.string().uuid().safeParse(statementId).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Extrato inválido.');
     const url = new URL(request.url);
-    const params = url.searchParams;
+    const filters = url.searchParams;
     const allowed = new Set(['state', 'lineId', 'page', 'pageSize']);
-    if ([...params.keys()].some(key => !allowed.has(key)) ||
-        [...allowed].some(key => params.getAll(key).length > 1)) {
+    if ([...filters.keys()].some(key => !allowed.has(key)) ||
+        [...allowed].some(key => filters.getAll(key).length > 1)) {
       throw new ApiError(400, 'VALIDATION_FAILED', 'Filtros do extrato inválidos.');
     }
-    const state = params.get('state') ?? 'unmatched';
+    const state = filters.get('state') ?? 'unmatched';
     if (!['matched', 'unmatched', 'all'].includes(state)) {
       throw new ApiError(400, 'VALIDATION_FAILED', 'Estado das linhas inválido.');
     }
-    const lineId = params.get('lineId') ?? '';
+    const lineId = filters.get('lineId') ?? '';
     if (lineId && !z.string().uuid().safeParse(lineId).success) {
       throw new ApiError(400, 'VALIDATION_FAILED', 'Linha bancária inválida.');
     }
-    const rawPage = params.get('page') ?? '1';
-    const rawPageSize = params.get('pageSize') ?? '25';
+    const rawPage = filters.get('page') ?? '1';
+    const rawPageSize = filters.get('pageSize') ?? '25';
     const page = Number(rawPage), pageSize = Number(rawPageSize);
     if (!/^[1-9][0-9]{0,3}$/.test(rawPage) || page > 10000 ||
         !/^[1-9][0-9]{0,2}$/.test(rawPageSize) ||
