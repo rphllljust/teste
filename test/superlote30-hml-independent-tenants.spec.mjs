@@ -168,6 +168,36 @@ test('S30 DOC-08 REL-10 | two real HML tenant contexts remain isolated across ER
         {headers:{Origin:base},data:{phase:'issue'},timeout:30000});
       expect(ticket.status(),'Foreign signed MinIO ticket must be denied').toBe(404);
     }
+    // Prove a prohibited WRITE against an order/document scope which positively
+    // exists in the other tenant. Denial alone is insufficient: re-read the
+    // owner's persisted link collection to rule out hidden write side effects.
+    const deniedForeignUploads=[];
+    for(const [intruder,ownerDoc] of [[a,documents[1]],[b,documents[0]]]){
+      const path='/api/orders/'+ownerDoc.x.orderId+'/documents';
+      const before=await ownerDoc.ctx.request.get(base+path,{timeout:20000});
+      expect(before.status(),'Owner can read existing document links before foreign write').toBe(200);
+      const original=(await before.json()).items.map(item=>item.id).sort();
+      expect(original).toContain(ownerDoc.linkId);
+      const forbiddenDocumentId=randomUUID();
+      const bytes=Buffer.from('%PDF-1.4\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF\\n'.replaceAll('\\n','\n'));
+      const attempt=await intruder.request.post(base+path+'/upload',{
+        headers:{Origin:base,'Content-Type':'application/pdf',
+          'X-Cisne-Document-Id':forbiddenDocumentId,
+          'X-Cisne-Filename':'S30_unauthorized.pdf'},
+        data:bytes,timeout:30000,
+      });
+      expect(attempt.status(),'Foreign existing OS must refuse document upload').toBe(404);
+      const after=await ownerDoc.ctx.request.get(base+path,{timeout:20000});
+      expect(after.status()).toBe(200);
+      const unchanged=(await after.json()).items.map(item=>item.id).sort();
+      expect(unchanged,'Foreign upload must not create a persisted document link').toEqual(original);
+      expect(unchanged).not.toContain(forbiddenDocumentId);
+      deniedForeignUploads.push({httpStatus:attempt.status(),ownerLinksUnchanged:true});
+    }
+    evidence.push({id:'DOC-08-REL-10-REAL-FOREIGN-DOCUMENT-WRITES',result:'PASS',
+      applicationSha:expectedSha,environment:'homologation',
+      existingForeignOrders:2,foreignUploadDenials:deniedForeignUploads,
+      foreignPersistedLinksCreated:0});
     evidence.push({id:'S30-NEXTCRM-MINIO-CROSS-TENANT',status:'PASS',
       applicationSha:expectedSha,environment:'homologation',
       actualDocumentUploads:2,positiveDownloads:2,sha256Verified:2,
