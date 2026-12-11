@@ -78,9 +78,16 @@ export default function FinanceLegacyExceptionsPanel() {
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState('');
 
+  function prepareRequest() {
+    // User event handlers own the synchronous loading transition. The effect
+    // only synchronizes the fetch and updates state after asynchronous I/O.
+    setLoading(true);
+    setError('');
+    setResult(null);
+  }
+
   useEffect(()=>{
     const controller = new AbortController();
-    setLoading(true); setError(''); setResult(null);
     const params = new URLSearchParams({...filter,page:String(page)});
     void (async()=>{
       try {
@@ -109,6 +116,7 @@ export default function FinanceLegacyExceptionsPanel() {
       setError('Informe uma competência inicial menor ou igual à final.');
       return;
     }
+    prepareRequest();
     setPage(1);
     setFilter({periodStart:draftStart,periodEnd:draftEnd,sourceType:draftType});
     setRefresh(value=>value+1);
@@ -127,7 +135,7 @@ export default function FinanceLegacyExceptionsPanel() {
         <button className="secondary" type="submit" disabled={loading}>Consultar fatos</button>
       </div>
     </form>
-    {error && <div role="alert" className="empty">{error} <button type="button" className="secondary" onClick={()=>setRefresh(v=>v+1)}>Tentar novamente</button></div>}
+    {error && <div role="alert" className="empty">{error} <button type="button" className="secondary" onClick={()=>{prepareRequest();setRefresh(v=>v+1);}}>Tentar novamente</button></div>}
     {loading && <div className="empty" role="status" aria-live="polite">Conferindo fatos e bloqueios na mesma visão contábil…</div>}
     {!loading && result && <>
       <div className="linked-info" role="status">
@@ -169,8 +177,8 @@ export default function FinanceLegacyExceptionsPanel() {
       </table></div> : <div className="empty">Nenhum fato encontrado para este filtro.</div>}
       <div className="form-row" aria-label="Paginação das exceções">
         <span role="status">Página {result.pageInfo.page} — {result.pageInfo.total} fato(s) no filtro (25 por página)</span>
-        <button type="button" className="secondary" disabled={page===1||loading} onClick={()=>setPage(value=>Math.max(1,value-1))}>Anterior</button>
-        <button type="button" className="secondary" disabled={!result.pageInfo.hasMore||page>=9999||loading} onClick={()=>setPage(value=>value+1)}>Próxima</button>
+        <button type="button" className="secondary" disabled={page===1||loading} onClick={()=>{prepareRequest();setPage(value=>Math.max(1,value-1));}}>Anterior</button>
+        <button type="button" className="secondary" disabled={!result.pageInfo.hasMore||page>=9999||loading} onClick={()=>{prepareRequest();setPage(value=>value+1);}}>Próxima</button>
       </div>
     </>}
   </section>;
