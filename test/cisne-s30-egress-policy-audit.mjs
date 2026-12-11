@@ -92,15 +92,27 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // exact-PR-head run 48864817433, artifact 16564387117:
 // 274 files, 169 candidates, 11/11 pinned origin/redirect guards,
 // fetch=23, send=5, new URL=144, other=0.
+// 11 Dec 2026 read-only accounting inventory: reviewed exact source tree at
+// application SHA 824c8101c8f6eb0c21151990dff9faee33aef60f, failed
+// acceptance run 48886162013 / egress artifact 16574623484. Diff from the
+// preceding 274-file, 169-callsite snapshot adds exactly ONE source file:
+// app/api/finance/periods/exceptions/route.ts with a single
+// new URL(request.url) constructor on line 15. This reads the incoming HTTP
+// request path and query; it is NOT an egress connection or dynamic fetch.
+// Existing HTTP destinations, S3 ticket allowlist and redirect guards are
+// unchanged; all 11/11 origin/redirect assertions still PASS.
+// Reviewed evidence: 275 files, 170 candidate sites, fetch=23, send=5,
+// local URL constructors=145, other=0; exact report digest below.
+// DOC-01 still requires separate runtime destination and negative-path proof.
 // Any further source change must be independently audited again; do NOT
 // weaken or bypass these fail-closed assertions.
 // This is only a static source-candidate inventory; passing it NEVER
 // certifies DOC-01 runtime egress or external destination allowlisting.
 const reviewedCandidateSnapshot={
- sourceFilesScanned:274,
- sourceCandidateSites:169,
- operationCounts:{fetch:23,send:5,urlConstruction:144,other:0},
- digest:'4b140c7a82553e25ddf28f078499461340f2260f412a7a3fb0002181fcd32a52',
+ sourceFilesScanned:275,
+ sourceCandidateSites:170,
+ operationCounts:{fetch:23,send:5,urlConstruction:145,other:0},
+ digest:'44f0afe7773b35040720e2fc634e5d7db4e53106d8c97147e0864ce22613976a',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
