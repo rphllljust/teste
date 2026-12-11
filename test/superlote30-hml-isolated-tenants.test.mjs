@@ -152,3 +152,30 @@ test('S30 refuses partial SQL commit and rolls back when second tenant insert fa
  assert.equal(pool.state.committed,false);
  assert.equal(pool.state.rolledBack,true);
 });
+
+test('S30 signed-denial vs unsigned failure is diagnosed without accepting an invalid principal',async()=>{
+ setEnvironment();
+ const variants=[
+  {signed:true,status:404,code:/S30_TENANT_ATTESTATION_SIGNED_DENIAL_HTTP_404/},
+  {signed:true,status:503,code:/S30_TENANT_ATTESTATION_SIGNED_DENIAL_HTTP_503/},
+  {signed:false,status:404,code:/S30_TENANT_ATTESTATION_UNVERIFIED_HTTP_404/},
+  {signed:false,status:200,code:/S30_TENANT_ATTESTATION_UNVERIFIED_HTTP_200/},
+ ];
+ for(const variant of variants){
+  globalThis.fetch=async(_url,options)=>{
+   const proof={timestamp:options.headers['X-Cisne-Bridge-Timestamp'],
+    nonce:options.headers['X-Cisne-Bridge-Nonce']};
+   const body=JSON.stringify({authorized:false});
+   const signature=variant.signed
+    ? signBridgeResponseForPath(SECRET,body,variant.status,proof,NEXTCRM_HML_SERVICE_IDENTITY_PATH)
+    : 'v1='+('0'.repeat(64));
+   return new Response(body,{status:variant.status,
+    headers:{'x-cisne-bridge-response-signature':signature}});
+  };
+  const db=makePool();
+  await assert.rejects(()=>provisionS30HmlIsolatedTenants(db),variant.code);
+  assert.equal(db.state.committed,false);
+  assert.equal(db.state.inserts.length,0);
+  assert.equal(db.state.outbox.length,0);
+ }
+});
