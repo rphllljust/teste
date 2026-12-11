@@ -34,7 +34,7 @@
 | 17 | MinIO, anexos, revogação e auditoria | NOT TESTED | `integrations/nextcrm-bridge-overlay/`, cenários históricos | testar upload/download/revogar/403/404 no SHA HML atual |
 | 18 | Gateway, jobs, worker e outbox/inbox | PARTIAL | `integrations/nextcrm-bridge-overlay/`, CI bridge | execução/retry/quarentena reais em HML, sem efeitos duplicados |
 | 19 | E2E, regressão visual e segurança negativa | NOT TESTED | `test/integration/`, workflows GitHub | prova E2E autenticada ponta a ponta publicada na HML |
-| 20 | Integração, backup, CI/CD e Railway HML | BLOCKED | PR #591; issue #593; `scripts/staging-ci-release-gate.mjs` | backup recuperável, CI completo no SHA final, deploy, smoke/UAT |
+| 20 | Integração, CI/CD e Railway HML | BLOCKED | PRs #591/#599/#601; issues #593/#598; `scripts/staging-ci-release-gate.mjs` | sem backup por decisão do proprietário; preflight SQL real, CI completo no SHA final, deploy e UAT |
 
 **Observação:** PARTIAL não significa defeito comprovado. Significa que a capacidade **não pode ser classificada como PASS** sem toda a evidência requerida.
 
@@ -57,17 +57,26 @@
 |---|---|---|---|---|
 | Tesouraria: paginação inválida | #588 / #591 | `treasury-pagination.test.ts` | `caac4f24...` e sucessores | não publicada |
 | Contagem operacional com estornos | #589 / #591 | `operational-chain-active-execution.test.ts` | `caac4f24...` e sucessores | não publicada |
-| Extrato único por empresa | #590 / #591 | `bank-statement-multiowner-uniqueness.test.ts` | `caac4f24...` e sucessores | migration 0059 bloqueada sem backup |
-| Revisão comercial imutável e CRM | #592 | `proposal-revision-lineage.test.ts` | SHA da PR #592 | migration 0060 bloqueada sem backup |
+| Extrato único por empresa | #590 / #591 / #599 | `bank-statement-multiowner-uniqueness.test.ts`; `enterprise-index-migrations-preflight.test.ts` | SHA candidato de #591 após integrar #599 | índice 0059 ainda não aplicado; preflight SQL real pendente |
+| Revisão comercial imutável e CRM | #592 / #599 | `proposal-revision-lineage.test.ts`; `enterprise-index-migrations-preflight.test.ts` | SHA candidato final | migration 0060 ainda não aplicada; preflight SQL real pendente |
 | Paginação de extratos | #594 | `bank-statement-pagination.test.ts` | SHA da PR #594 | não publicada |
 
 ## Bloqueios de release fail-closed
 
-1. Railway Homologation `cisne-postgres-hml` sem backup/schedule disponível. Backup manual solicitado ao provedor foi negado: recurso exclusivo de workspace Pro; nenhuma alteração de banco foi efetuada. **Issue #593, status BLOCKED**.
+1. **Decisão expressa de 11/12/2026:** proprietário dispensou qualquer backup/snapshot/dump da Railway Homologation e assumiu risco de perda irrecuperável, conforme **issue #593**. Não executar backup. Essa dispensa NÃO substitui preflight SQL real de 0059/0060, locks/transação, auditoria do schema nem gates de release. A migração continua BLOCKED por **preflight e CI pendentes**, não por falta de consentimento para backup.
 2. Gates `NO_GO:S28_RELEASE_RUNTIME_TREE_CHANGED` e `NO_GO:S28_RELEASE_CI_NOT_APPROVED` existiram em tentativas anteriores e **não devem ser desativados**. Exigir full-stack, PostgreSQL-only, NextCRM custom bridge no exato SHA e branch HML.
 3. O browser externo de HML não fornece, por si, uma sessão autenticada. Sem sessão de UAT autorizada e sem release candidato publicado, nenhuma jornada nova pode ser chamada de homologada.
 4. Produção fora do mandato; não atualizar services/branches de Production.
 
 ## Política de atualização
 
-Após cada CI concluída, registrar resultado **no SHA**. Após cada HML deploy autorizado e com backup/restauração verificados, anexar deployment ID, dados sintéticos, SQL/evidência de leitura, logs e UAT; só então promover o estado da capacidade para PASS. Reabrir PARTIAL/FAIL se regressões reaparecerem. Não inventar porcentagem global.
+Após cada CI concluída, registrar resultado **no SHA**. Após cada HML deploy autorizado sem backup (risco formalizado na issue #593), com preflight SQL de leitura e integridade verificáveis, anexar deployment ID, dados sintéticos, SQL/evidência de leitura, logs e UAT; só então promover o estado da capacidade para PASS. Reabrir PARTIAL/FAIL se regressões reaparecerem. Não inventar porcentagem global.
+
+## Continuidade executiva — 11/12/2026, rodada adicional
+
+- **Issue #593:** dispensa de backup/snapshot/dump decidida pelo proprietário para HML exclusivamente; risco de perda irrecuperável assumido. O ambiente de produção não foi alterado.
+- **PR #599:** preflight SQL apenas leitura para migrações 0059 e 0060, antes de DDL, com erro NO_GO por duplicidade, referência de proprietário vazia, vínculo anterior ausente, cross-tenant ou autorreferência. Consulta de dados reais do HML **ainda não executada**; CI do SHA atual pendente.
+- **PR #600:** rota de detalhe dos extratos corrige `NaN`, paginação inválida, filtros duplicados/inesperados e `lineId` não UUID, mantendo UI. CI da correção ainda pendente.
+- **PR #601:** promoção para a branch Railway Homologation criada como DRAFT, sem merge e sem deploy.
+- **CI #591:** ao menos dois jobs externos falharam antes dos testes ao obter imagens no Docker Hub (HTTP 500/504 em autenticação). Não aprovar o candidato até passar os mesmos gates.
+- **Issue #598:** duas suites HML de dupla aprovação e MinIO falharam antes das operações-alvo, aguardando sincronização de cliente ERP→NextCRM. Reexecução das suites e causa raiz ainda pendentes.

@@ -45,3 +45,11 @@ digest: 7376483f826a7b6c2e40d269f5a11274db7ba39ccf358d070e68e235bf293fea
 - Resultados dos testes assinados HML de documentos e sync, hoje reprovados.
 
 Esta revisão mantém a lógica **fail-closed** e não altera NextCRM, configurações de rede, credenciais, backend transacional, interface ou produção.
+
+## Adendo — preflight SQL 0059/0060, PR #599
+
+- Escopo estático aumentou de 273 para **274 arquivos** exclusivamente pela inclusão de `scripts/enterprise-migration-preflight.mjs`, cuja implementação contém queries SQL `SELECT EXISTS` sobre as tabelas bancárias e propostas, sem operações HTTP, S3 ou WebSocket.
+- `scripts/migrate-postgres.mjs` recebeu importação e bloco de preflight antes de aplicar DDL; as três chamadas `new URL()` anteriores continuam construindo caminhos locais das migrações. Os offsets das linhas foram alterados, mas nenhuma nova operação de rede foi introduzida.
+- Evidência automática da nova árvore: run [48864817433](https://github.com/rphllljust/teste/actions/runs/48864817433), job 150265119125, artefato `16564387117`. Contagem observada: 274 arquivos, 169 callsites, 11/11 guardas, `fetch=23`, `send=5`, `urlConstruction=144`, `other=0`. Digest: `4b140c7a82553e25ddf28f078499461340f2260f412a7a3fb0002181fcd32a52`.
+- O job reprovou corretamente antes da revalidação do snapshot, pelo incremento de arquivos. A nova árvore do PR exige nova CI com digest fixado; **não se considera aprovado ainda**.
+- Continua pendente a auditoria *runtime* de egress DOC-01; não houve bypass do teste.
