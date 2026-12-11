@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
 import { registerPayablePayment } from '../../../../../lib/application/finance';
 
-const command = z.object({ payableId: z.string().uuid(), amount: z.string().trim().regex(/^\d{1,12}$/).transform(Number).refine(value => value > 0), effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reference: z.string().trim().min(1).max(160), commandKey: z.string().uuid() }).strict();
+const MAX_INT4 = 2147483647;
+const command = z.object({ payableId: z.string().uuid(), amount: z.string().trim().regex(/^\d{1,12}$/).transform(Number).refine(value => value > 0 && Number.isSafeInteger(value) && value <= MAX_INT4), effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reference: z.string().trim().min(1).max(160), commandKey: z.string().uuid() }).strict();
 
 export async function POST(request: Request) {
   let context: RequestContext | undefined;

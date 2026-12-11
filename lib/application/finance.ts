@@ -5,6 +5,7 @@ import { postPayablePaymentIfConfigured,reversePayablePaymentPostingIfAny,savedP
 import { getPayableCloseReadiness } from './payable-close-readiness';
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>>; rowCount: number | null }>;
+const MAX_INT4 = 2147483647;
 const audit = (query: Query, context: RequestContext, entityType: string, entityId: string, action: string, requestHash: string, metadata: Record<string, unknown>) => query(`INSERT INTO finance_audit_events (id,entity_type,entity_id,action,actor_id,request_hash,correlation_id,metadata,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [crypto.randomUUID(), entityType, entityId, action, context.actorId, requestHash, context.correlationId, JSON.stringify(metadata), new Date().toISOString()]);
 // All finance mutations and period closes share the same actor-scoped transaction lock.
 // This serializes the close with in-flight postings and prevents a stale open-period check.
@@ -104,7 +105,7 @@ export async function registerReceivableSettlement(context: RequestContext, inpu
 }
 
 export async function registerReceivableSettlementWithQuery(query: Query, context: RequestContext, input: SettlementInput) {
-  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor da baixa deve ser positivo.');
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > MAX_INT4) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor da baixa está fora do limite suportado.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data da baixa é inválida.');
   if (!input.commandKey || !input.requestHash) throw new ApiError(400, 'VALIDATION_FAILED', 'A operação precisa de idempotência.');
   await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
@@ -177,7 +178,7 @@ export async function reverseReceivableSettlement(context: RequestContext, input
 
 export async function registerPayablePayment(context: RequestContext, input: { payableId: string; amount: number; effectiveDate: string; reference: string; commandKey: string; requestHash: string }) {
   return database().transaction(async query => {
-    if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor do pagamento deve ser positivo.');
+    if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > MAX_INT4) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor do pagamento está fora do limite suportado.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do pagamento é inválida.');
     await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
     const prior = await query('SELECT id, payable_id, amount, request_hash, actor_id FROM payable_payments WHERE id=$1', [input.commandKey]);
