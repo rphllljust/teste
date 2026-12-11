@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { GET } from '../../app/api/bank/statements/[id]/route';
+import { GET, exactBankMatchAmount } from '../../app/api/bank/statements/[id]/route';
 import { setTestIdentity } from '../../lib/api/test-identity.mjs';
 
 if (process.env.NODE_ENV !== 'test') throw new Error('BANK_DETAIL_QUERY_TEST_REQUIRES_TEST_MODE');
@@ -29,4 +29,16 @@ test('bank statement detail validates the route identifier before querying Postg
   const request = setTestIdentity(new Request('http://localhost/api/bank/statements/invalid'),randomUUID());
   const response = await GET(request,{params:Promise.resolve({id:'invalid'})});
   assert.equal(response.status,400);
+});
+
+test('reconciliation candidate comparison retains signed BIGINT precision beyond MAX_SAFE_INTEGER',()=>{
+  assert.deepEqual(exactBankMatchAmount('9007199254740993'),
+    {positive:true,absolute:'9007199254740993'});
+  assert.deepEqual(exactBankMatchAmount('-9007199254740993'),
+    {positive:false,absolute:'9007199254740993'});
+  assert.deepEqual(exactBankMatchAmount('-9223372036854775808'),
+    {positive:false,absolute:'9223372036854775808'});
+  assert.deepEqual(exactBankMatchAmount('0'),{positive:true,absolute:'0'});
+  assert.throws(()=>exactBankMatchAmount('1.23'),/BANK_AMOUNT_NOT_INTEGER/);
+  assert.throws(()=>exactBankMatchAmount(''),/BANK_AMOUNT_NOT_INTEGER/);
 });
