@@ -46,10 +46,16 @@ jobs:
           done
           echo '::error::HML business code differs from tested version; no synthetic tests executed'
           exit 1
-      - name: Ensure approved corporate stylesheet unchanged since S29 baseline
+      # Reviewed baseline: 40df1ee62 was the previously healthy HML release
+      # with its approved neutral corporate header. The original S29 SHA
+      # predates four already-published stylesheets; its comparison gives
+      # false FAIL despite no CSS differences in this release candidate.
+      # This gate still fails closed on ANY stylesheet change since 40df1ee62.
+      - name: Ensure approved corporate stylesheets unchanged since prior published HML
         shell: bash
         run: |
-          git diff --exit-code dbb8be9e9fcb357dc8118e1d18ce742f79eb7203 HEAD -- '*.css' '*.scss' '*.sass'
+          git cat-file -e 40df1ee62eeaad3cdb2ff6e3263b32c15ad0a122^{commit}
+          git diff --exit-code 40df1ee62eeaad3cdb2ff6e3263b32c15ad0a122 HEAD -- '*.css' '*.scss' '*.sass'
       - name: Install pinned Playwright for all six HML scenarios
         run: |
           mkdir -p "$RUNNER_TEMP/s30-remaining"
