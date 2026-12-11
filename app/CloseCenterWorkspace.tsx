@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EnterprisePageHeader } from './components/enterprise/EnterprisePrimitives';
+import FinanceLegacyExceptionsPanel from './FinanceLegacyExceptionsPanel';
 import { moneyScaled } from '../lib/domain/orders';
 
 type Close = { id: string; periodStart: string; periodEnd: string; status: string; closedAt: string; reference: string };
@@ -97,5 +98,6 @@ export default function CloseCenterWorkspace({onNavigate}:{onNavigate:(module:st
    <button type="button" onClick={()=>{setRunning(false);onNavigate(item.module);}}>Regularizar no módulo</button></li>;
  })}</ul>}
  </section>}{notice && <p role="alert" className="form-error">{notice}</p>}<footer><button type="button" className="secondary" onClick={() => setRunning(false)}>Cancelar</button><button type="button" className="secondary" disabled={checking||saving} onClick={e=>void checkReadiness(e)}>{checking?"Verificando…":"Verificar conciliação"}</button><button className="primary" disabled={saving||checking||!preflight?.canClose||!preflight?.tier1Readiness?.ready}>Confirmar fechamento</button></footer></form></section></div>}
+    <FinanceLegacyExceptionsPanel />
   </section></div>;
 }
