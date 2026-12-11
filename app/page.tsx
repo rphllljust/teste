@@ -42,7 +42,7 @@ import FieldServiceCockpit from "./FieldServiceCockpit";
 
 import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader, EnterpriseErrorBoundary } from "./components/enterprise/EnterprisePrimitives";
 import type { LucideIcon } from "lucide-react";
-import { moduleGroups, moduleSearchAliases, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
+import { moduleGroups, moduleSearchAliases, type ModuleNavItem } from "../lib/navigation/catalog";
 import { objectHash, parseObjectHash } from "../lib/navigation/object-routes";
 
 import { statusNames, moneyScaled } from "../lib/domain/orders";
@@ -55,7 +55,6 @@ import {
   Truck,
   Wallet,
   Receipt,
-  Landmark,
   BookOpen,
   Package,
   Search,
