@@ -6,7 +6,7 @@
 
 - Repositório: `rphllljust/teste`.
 - PR-mãe: [#571](https://github.com/rphllljust/teste/pull/571), aberta/draft; branch `feat/cisne-superlote28-outbox-hml-20261206`, corte `f339bed9ff9b743f77696c860008c9f3f8d6f249`.
-- Runtime homologação identificado na Railway: ERP `514c47fe-6793-4187-b15e-f6c31ba485c7` e worker `427615ce-a074-4aa9-b545-5d318e416f27`, ambos `SUCCESS`, commit `824c8101c8f6eb0c21151990dff9faee33aef60f`. **A árvore candidata mais recente ainda não foi publicada.**
+- Runtime mais recente verificado na Railway: ERP deployment `08f2b4e6-3a3e-4ee5-95a0-dbc39c24324a`, `SUCCESS`, commit `f339bed9ff9b743f77696c860008c9f3f8d6f249`; worker `427615ce-a074-4aa9-b545-5d318e416f27`, `SUCCESS`, commit `824c8101c8f6eb0c21151990dff9faee33aef60f`. **O merge da correção fiscal `560d290af58235967722df87eca8198258a2bb1c` ainda NÃO foi comprovado como runtime ativo.**
 - Saúde na verificação do corte: nove serviços HML com runtime saudável/cron executado; ERP com três deployments históricos `FAILED` na janela de consulta. Nenhuma mudança realizada na Railway por esta campanha neste corte.
 - [Aceite HML 48886162013](https://github.com/rphllljust/teste/actions/runs/48886162013): cinco jobs `SUCCESS`, job `egress` `FAILURE` por divergência do inventário estático `275 !== 274`. [PR #621](https://github.com/rphllljust/teste/pull/621) foi integrada depois para corrigir a baseline por revisão de diff; não presumir resultado até reexecutar o aceite da árvore final.
 - Os três deploys recentes do ERP recusados na Railway tiveram gates explícitos: `NO_GO:S28_RELEASE_CI_NOT_APPROVED_NextCRM_custom_bridge_end_to_end_image_smoke__ephemeral_` (1186eaac), `NO_GO:S28_RELEASE_RUNTIME_TREE_CHANGED` (85fe12a4) e `NO_GO:RELEASE_GITHUB_UNAVAILABLE` (6eae0b15). O retry proposto na PR #625 trata somente a última classe transitória.
@@ -15,11 +15,11 @@
 
 | Frente | PR | Commit do código/teste | Prova pendente |
 |---|---|---|---|
-| Fiscal — integridade da cadeia cliente/contrato/fatura/recebível, sem emissão externa | [#622](https://github.com/rphllljust/teste/pull/622) | `24fae8f7afd6f1eeeaefce5cf17d1ca70dab0ac2` | CI exata, PostgreSQL real em CI, HML autenticada no SHA publicado |
+| Fiscal — integridade da cadeia cliente/contrato/fatura/recebível, sem emissão externa | [#622](https://github.com/rphllljust/teste/pull/622) | `24fae8f7afd6f1eeeaefce5cf17d1ca70dab0ac2` | **CI quality/full-stack/PG PASS; MERGED `560d290a`; falta deploy/aceite HML no SHA** |
 | Financeiro — limites de paginação e filtros indevidos do histórico de fechamentos | [#623](https://github.com/rphllljust/teste/pull/623) | `663d70365dfbb1bc0a7ab1263a9d8c1605de940e` | CI exata, PostgreSQL real em CI, regressão HML no SHA publicado |
 | Release / resiliência — retry limitado de GitHub 429/5xx sem relaxar SHA nem CI | [#625](https://github.com/rphllljust/teste/pull/625) | `dd840dc3347ea75bf5c219bcbe7973d53c5ef504` | quality, full-stack e teste do gate fail-closed |
 
-Essas PRs são **DRAFT**. Merges e deployments permanecem condicionados a revisão e gates. Os testes devem atestar comportamento real em PostgreSQL; contratos de código não substituem persistência e negativos entre empresas.
+**Atualização da campanha:** PR #622 **MERGED na branch HML** em `560d290af58235967722df87eca8198258a2bb1c` após quality, full-stack e PostgreSQL-only SUCCESS no HEAD exato. #623 e #625 seguem DRAFT; #624 é documentação em DRAFT. #623 obteve full-stack e PostgreSQL-only SUCCESS, mas quality ainda pendente na última consulta. O merge não comprova publicação em Railway ou aceite E2E. Merges e deployments adicionais permanecem condicionados a revisão e gates; contratos de código não substituem persistência e negativos entre empresas.
 
 ## Restrições e riscos pendentes
 
