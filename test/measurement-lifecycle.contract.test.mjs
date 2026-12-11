@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 test('measurement lifecycle declares only supported enterprise states', async () => {
   const [migration, route, schema] = await Promise.all([
-    readFile('drizzle-pg/0013_field_service_measurement_lifecycle.sql', 'utf8'),
+    readFile('drizzle-pg/0016_field_service_measurement_lifecycle.sql', 'utf8'),
     readFile('app/api/orders/[id]/measurements/[measurementId]/commands/route.ts', 'utf8'),
     readFile('db/schema.ts', 'utf8'),
   ]);
@@ -16,5 +16,5 @@ test('measurement lifecycle declares only supported enterprise states', async ()
   assert.match(route, /!\['draft','submitted'\]\.includes\(measurement\.status\)/);
   assert.match(route, /cancellation_reason/);
   assert.doesNotMatch(migration, /rejected/);
-  assert.doesNotMatch(schema, /rejected/);
+  assert.match(schema, /check\('measurement_status_valid',[^\n]*IN \('draft','submitted','approved','billed','cancelled'\)/);
 });
