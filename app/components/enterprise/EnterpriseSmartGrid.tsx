@@ -21,6 +21,7 @@ export type EnterpriseSmartGridProps<T> = {
  onOpen?:(row:T)=>void;
  openLabel?:(row:T)=>string;
  currentPageLabel?:string;
+ activeKey?:Key|null;
 };
 
 /** Table configuration persists only column IDs, never tenant records or credentials.
@@ -41,17 +42,41 @@ function savePageCsv(filename:string,headers:string[],rows:string[][]){
  }finally{URL.revokeObjectURL(url);}
 }
 
+/** Evaluate sort keys once per row, preserve stable ties and never mutate an authorized page. */
+export function sortEnterprisePage<T>(rows:readonly T[],column:EnterpriseSmartColumn<T>|undefined,direction:'asc'|'desc'='asc'):T[]{
+ if(!column?.sortValue)return [...rows];
+ const keyed=rows.map((row,index)=>({row,index,value:column.sortValue!(row)}));
+ const normalized=(v:string|number|null)=>typeof v==='number'&&!Number.isFinite(v)?null:v;
+ keyed.sort((a,b)=>{
+  const av=normalized(a.value),bv=normalized(b.value);
+  if(av==null&&bv==null)return a.index-b.index;
+  if(av==null)return 1;
+  if(bv==null)return -1;
+  const compared=typeof av==='number'&&typeof bv==='number'?av-bv:
+   String(av).localeCompare(String(bv),'pt-BR',{numeric:true,sensitivity:'base'});
+  return (compared===0?0:direction==='asc'?compared:-compared)||a.index-b.index;
+ });
+ return keyed.map(value=>value.row);
+}
 export function EnterpriseSmartGrid<T>({
- viewId,caption,rows,columns,getRowKey,onOpen,openLabel,currentPageLabel="Página atual",
+ viewId,caption,rows,columns,getRowKey,onOpen,openLabel,currentPageLabel="Página atual",activeKey,
 }:EnterpriseSmartGridProps<T>){
  const storageKey="cisne:table:columns:"+viewId;
  const [hidden,setHidden]=useState<string[]>([]);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [sort,setSort]=useState<{key:string;direction:"asc"|"desc"}|null>(null);
- const [selected,setSelected]=useState<Set<Key>>(()=>new Set());
+ const [selection,setSelection]=useState<{pageSignature:string;keys:Set<Key>}>(()=>({pageSignature:"",keys:new Set()}));
  const [exportNotice,setExportNotice]=useState("");
  const keys=columns.map(column=>column.key).join("|");
  const requiredKeys=columns.filter(column=>column.required).map(column=>column.key).join("|");
+ // Export and selection are scoped to the exact authorized page, never all tenant records.
+ const pageSignature=JSON.stringify([viewId,currentPageLabel,rows.map(row=>getRowKey(row))]);
+ const selected=selection.pageSignature===pageSignature?selection.keys:new Set<Key>();
+ useEffect(()=>{
+  const timer=window.setTimeout(()=>setSelection(previous=>
+   previous.pageSignature===pageSignature?previous:{pageSignature,keys:new Set<Key>()}),0);
+  return()=>window.clearTimeout(timer);
+ },[pageSignature]);
  useEffect(()=>{
   const timer=window.setTimeout(()=>{
    try{
@@ -67,19 +92,7 @@ export function EnterpriseSmartGrid<T>({
   return()=>window.clearTimeout(timer);
  },[storageKey,keys,requiredKeys]);
  const visible=columns.filter(column=>!hidden.includes(column.key));
- const ordered=useMemo(()=>{
-  const column=columns.find(value=>value.key===sort?.key);
-  if(!column?.sortValue||!sort)return [...rows];
-  return [...rows].sort((a,b)=>{
-   const av=column.sortValue?.(a),bv=column.sortValue?.(b);
-   if(av==null&&bv==null)return 0;
-   if(av==null)return 1;
-   if(bv==null)return -1;
-   const delta=typeof av==="number"&&typeof bv==="number"?av-bv:
-    String(av).localeCompare(String(bv),"pt-BR",{numeric:true,sensitivity:"base"});
-   return sort.direction==="asc"?delta:-delta;
-  });
- },[rows,columns,sort]);
+ const ordered=useMemo(()=>sortEnterprisePage(rows,columns.find(column=>column.key===sort?.key),sort?.direction),[rows,columns,sort]);
  const toggleColumn=(key:string)=>{
   if(columns.find(column=>column.key===key)?.required)return;
   const next=hidden.includes(key)?hidden.filter(value=>value!==key):[...hidden,key];
@@ -93,16 +106,16 @@ export function EnterpriseSmartGrid<T>({
   try{window.localStorage.removeItem(storageKey);}catch{ /* Optional preference. */ }
  };
  const allSelected=ordered.length>0&&ordered.every(row=>selected.has(getRowKey(row)));
- const toggleAll=()=>setSelected(previous=>{
-  const next=new Set(previous);
+ const toggleAll=()=>setSelection(previous=>{
+  const next=new Set<Key>(previous.pageSignature===pageSignature?previous.keys:[]);
   if(allSelected)ordered.forEach(row=>next.delete(getRowKey(row)));
   else ordered.forEach(row=>next.add(getRowKey(row)));
-  return next;
+  return {pageSignature,keys:next};
  });
- const toggleRow=(key:Key)=>setSelected(previous=>{
-  const next=new Set(previous);
+ const toggleRow=(key:Key)=>setSelection(previous=>{
+  const next=new Set<Key>(previous.pageSignature===pageSignature?previous.keys:[]);
   if(next.has(key))next.delete(key);else next.add(key);
-  return next;
+  return {pageSignature,keys:next};
  });
  const displayedSelected=ordered.filter(row=>selected.has(getRowKey(row)));
  const exportRows=displayedSelected.length?displayedSelected:ordered;
@@ -120,7 +133,7 @@ export function EnterpriseSmartGrid<T>({
     <strong>{caption}</strong><span>{currentPageLabel} · {rows.length} registro(s)</span>
    </div>
    <div className="enterprise-smart-controls">
-    <span className="enterprise-smart-selected" aria-live="polite">{displayedSelected.length?displayedSelected.length+" selecionados":"Sem seleção"}</span>
+    <span className="enterprise-smart-selected" aria-live="polite">{displayedSelected.length?displayedSelected.length+" marcados na página":activeKey!=null?"OS em inspeção · nenhuma marcada":"Nenhuma seleção em lote"}</span>
     <button type="button" className="secondary" disabled={!exportRows.length} onClick={exportPage}>
      <Download size={15} aria-hidden="true"/> Exportar página
     </button>
@@ -162,7 +175,9 @@ export function EnterpriseSmartGrid<T>({
      {onOpen&&<th scope="col">Documento</th>}
     </tr></thead>
     <tbody>
-     {ordered.length?ordered.map(row=><tr key={getRowKey(row)}>
+     {ordered.length?ordered.map(row=><tr key={getRowKey(row)}
+      aria-selected={activeKey!=null?getRowKey(row)===activeKey:undefined}
+      className={activeKey!=null&&getRowKey(row)===activeKey?'cisne-workstation-selected-row':undefined}>
       <td><input type="checkbox" checked={selected.has(getRowKey(row))}
        onChange={()=>toggleRow(getRowKey(row))}
        aria-label={"Selecionar registro "+String(getRowKey(row))}/></td>
@@ -178,6 +193,6 @@ export function EnterpriseSmartGrid<T>({
    </table>
   </div>
   {exportNotice&&<p className="enterprise-smart-export-notice" role="status">{exportNotice}</p>}
-  <p className="enterprise-smart-footnote">Ordenação, seleção e exportação são restritas aos registros desta página já retornados pela API autorizada. Não incluem outras páginas nem alteram permissões.</p>
+  <p className="enterprise-smart-footnote">Ordenação, seleção e exportação são restritas aos registros desta página já retornados pela API autorizada. Não incluem outras páginas nem alteram permissões. A seleção é descartada quando a consulta muda.</p>
  </section>;
 }

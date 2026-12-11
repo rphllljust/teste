@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const shell=read('app/page.tsx'),css=read('app/components/enterprise/enterprise-workbench.css');
+const shell=read('app/page.tsx'),sidebar=read('app/components/enterprise/EnterpriseSidebar.tsx'),css=read('app/components/enterprise/enterprise-workbench.css');
 const layout=read('app/layout.tsx');
 test('enterprise shell removes duplicate always-visible navigation with a real collapsible global module menu',()=>{
  assert.match(shell,/data-navigation=\{navigationCollapsed \? "collapsed" : "expanded"\}/);
@@ -12,7 +12,9 @@ test('enterprise shell removes duplicate always-visible navigation with a real c
  assert.match(shell,/aria-controls="cisne-workbench-shortcuts"/);
  assert.match(shell,/shortcutsOpen && <nav id="cisne-workbench-shortcuts"/);
  assert.match(shell,/setShortcutsOpen\(false\); navigate\(module\)/);
- assert.match(shell,/aria-current=\{page === name \? "page"/);
+ assert.match(shell,/<EnterpriseSidebar groups=\{modules\} page=\{page\}/);
+ assert.match(sidebar,/aria-current=\{page === name \? "page" : undefined\}/);
+ assert.match(sidebar,/onClick=\{\(\) => onNavigate\(name\)\}/);
  assert.ok(layout.includes('enterprise-workbench.css'));
 });
 test('navigation is accessible on desktop and remains mobile-first with document density',()=>{

@@ -1,0 +1,318 @@
+/*
+ * CISNE ERP | acabamento global do layout de referência enviado pelo usuário.
+ * Camada exclusivamente visual: os workspaces, as APIs autenticadas,
+ * os controles de permissão e os comandos reais não são substituídos.
+ *
+ * O HTML anexado é uma demonstração com dados estáticos. A navegação azul
+ * original continua sendo a única barra de domínios do aplicativo.
+ */
+.app[data-layout-system="tier1"] {
+  --cisne-upload-canvas: #f3f4f1;
+  --cisne-upload-surface: #fff;
+  --cisne-upload-surface-alt: #f8f9f6;
+  --cisne-upload-ink: #1a2a2c;
+  --cisne-upload-muted: #657579;
+  --cisne-upload-line: #e2e6e2;
+  --cisne-upload-accent: #0a7c80;
+  --cisne-upload-soft: #e4f1ef;
+  --cisne-upload-shadow: 0 1px 1px rgba(20,40,38,.04), 0 18px 36px -24px rgba(20,40,38,.30);
+  --cisne-tier1-header: 58px;
+  --cisne-tier1-navigation: 252px;
+  --cisne-tier1-content-max: 1680px;
+  font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+}
+.app[data-layout-system="tier1"] > .main {
+  min-width: 0;
+  background: radial-gradient(900px 300px at 85% -120px,rgba(10,124,128,.07),transparent 70%),var(--cisne-upload-canvas);
+}
+.app[data-layout-system="tier1"] > .main > .topbar {
+  background: rgba(255,255,255,.88);
+  border-bottom: 1px solid var(--cisne-upload-line);
+  backdrop-filter: saturate(1.4) blur(14px);
+}
+.app[data-layout-system="tier1"] > .sidebar {
+  background: linear-gradient(185deg,#12403d 0%,#0c2b2c 50%,#081c1d 100%);
+}
+/* Preservar a faixa azul única. Nunca acrescentar menu horizontal duplicado. */
+.app[data-layout-system="tier1"] > .main > .cisne-enterprise-global-domains {
+  background: linear-gradient(180deg,#183954 0%,#102a44 100%);
+  color: #e9f4fb;
+  border-top: 1px solid #365570;
+  border-bottom: 1px solid #0b2439;
+}
+.app[data-layout-system="tier1"] .cisne-enterprise-global-domains
+:is(button,summary,a):focus-visible {
+  outline: 2px solid #d3edf7;
+  outline-offset: -2px;
+}
+.app[data-layout-system="tier1"] .cisne-enterprise-domain-scroll
+:is(button,summary,a)[aria-current="page"] {
+  color: #fff;
+}
+/* O frame usa a mesma largura e densidade em todos os domínios. */
+#cisne-reference-domain,
+#cisne-reference-home > .page {
+  max-width: 1680px;
+  margin-inline: auto;
+  min-width: 0;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea {
+  min-width: 0;
+  align-items: stretch;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea > * {
+  min-width: 0;
+}
+#cisne-reference-domain :is(
+  .enterprise-page-header,.cisne-crm-heading,.module-header,.heading
+) {
+  border-bottom-color: var(--cisne-upload-line);
+}
+#cisne-reference-domain :is(
+  .enterprise-page-header,.cisne-crm-heading,.module-header,.heading
+) :is(h1,h2) {
+  color: var(--cisne-upload-ink);
+  letter-spacing: -.6px;
+}
+#cisne-reference-domain :is(
+  .worklist,.enterprise-worklist,.enterprise-panel,.enterprise-kpi-card,
+  .procurement-queue,.procurement-object,.inventory-queue,.inventory-object,
+  .finance-tier1-worklist,.finance-tier1-grid > section,.enterprise-dossier,
+  .module-workspace
+) {
+  border-color: var(--cisne-upload-line);
+  border-radius: 14px;
+  box-shadow: var(--cisne-upload-shadow);
+}
+#cisne-reference-domain :is(
+  .enterprise-smart-scroll,.table-wrap,.cisne-crm-table,.enterprise-data-grid
+) {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+/* Estados operacionais continuam sendo renderizados pelo React, nunca por CSS. */
+#cisne-reference-domain :is(
+  .enterprise-filter-bar,.cisne-crm-toolbar,.worklist-tools,.linked-filters
+) {
+  min-width: 0;
+}
+#cisne-reference-domain :is(
+  .enterprise-filter-bar,.cisne-crm-toolbar,.worklist-tools,.linked-filters
+) :is(input,select,button) {
+  max-width: 100%;
+}
+#cisne-reference-home .cisne-reference-grid {
+  grid-template-columns: minmax(0,1fr);
+  align-items: start;
+}
+#cisne-reference-home .cisne-reference-grid.is-governance-open {
+  grid-template-columns: minmax(0,1fr) 340px;
+}
+#cisne-reference-home .cisne-reference-grid > .card {
+  min-width: 0;
+}
+@media(max-width:1180px) {
+  #cisne-reference-home .cisne-reference-grid.is-governance-open {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+@media(max-width:820px) {
+  #cisne-reference-domain {padding:20px 14px 40px}
+  .app[data-layout-system="tier1"] > .main > .cisne-enterprise-global-domains {
+    max-width: 100%;
+    overflow: visible;
+  }
+}
+@media(max-width:480px) {
+  #cisne-reference-domain {padding:16px 12px 30px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .app[data-layout-system="tier1"] .cisne-reference-main * {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}
+@media(forced-colors:active) {
+  .app[data-layout-system="tier1"] > .main > .cisne-enterprise-global-domains,
+  #cisne-reference-home .cisne-reference-grid > .card {
+    border: 1px solid CanvasText;
+  }
+}
+
+/*
+ * CISNE ERP | fidelidade ao HTML de referência, em todas as áreas reais.
+ * Dimensões, tokens, sombras, controles, card, grade e alinhamentos do arquivo
+ * original. A única diferença intencional é a barra azul mantida pelo usuário.
+ */
+.app[data-layout-system="tier1"] {
+ --cisne-color-canvas:#f3f4f1;
+ --cisne-color-surface:#fff;
+ --cisne-color-text:#1a2a2c;
+ --cisne-color-text-secondary:#657579;
+ --cisne-color-border:#e2e6e2;
+ --cisne-color-primary:#0a7c80;
+ --cisne-color-selected:#e4f1ef;
+ --cisne-tier1-content-gutter:28px;
+ --cisne-tier1-content-top:26px;
+ --cisne-tier1-page-heading:32px;
+ --cisne-tier1-row:56px;
+ --cisne-tier1-card-padding:20px;
+ --cisne-tier1-card-radius:14px;
+ --cisne-tier1-gap:18px;
+ --cisne-reference-shadow:0 1px 1px rgba(20,40,38,.04),0 18px 36px -24px rgba(20,40,38,.30);
+ font-size:14px;
+}
+.app[data-layout-system="tier1"] > .main > .topbar {
+ min-height:58px!important;height:58px!important;max-height:58px;
+ padding-inline:28px!important;
+}
+.app[data-layout-system="tier1"] > .sidebar .brand {
+ min-height:70px;height:auto;padding:20px 20px 14px;
+}
+.app[data-layout-system="tier1"] > .sidebar .nav-group p {
+ font-size:12px;letter-spacing:0;font-weight:500;
+}
+.app[data-layout-system="tier1"] > .sidebar .nav-group button {
+ font-size:14px;min-height:36px;border-radius:7px;
+}
+.app[data-layout-system="tier1"] > .main > .cisne-enterprise-global-domains {
+ background:linear-gradient(180deg,#183954,#102a44);
+ min-height:43px;
+}
+#cisne-reference-domain {
+ padding:26px 28px 40px;max-width:1680px;color:#1a2a2c;
+ font:400 14px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea {
+ display:flex;flex-direction:column;align-items:stretch;gap:18px;width:100%;
+}
+#cisne-reference-domain .cisne-reference-domain-workarea > * {min-width:0;max-width:100%}
+#cisne-reference-domain :is(.enterprise-page-header,.cisne-crm-heading,.heading,.module-header) {
+ padding:0 0 20px;margin:0 0 22px;border-bottom:1px solid #e2e6e2;
+ background:transparent;box-shadow:none;
+}
+#cisne-reference-domain :is(.enterprise-page-header-copy,.cisne-crm-heading,.heading,.module-header) :is(h1,h2) {
+ font-size:32px!important;font-weight:500!important;line-height:1.15;letter-spacing:-1px;
+ color:#1a2a2c;margin:0 0 6px;
+}
+#cisne-reference-domain :is(.enterprise-page-header-copy,.cisne-crm-heading,.heading) p {
+ font-size:15px;color:#657579;max-width:62ch;line-height:1.5;
+}
+#cisne-reference-domain :is(
+ .worklist,.enterprise-worklist,.enterprise-work-queue,.enterprise-panel,.enterprise-smart-grid,
+ .cisne-crm-table,.finance-tier1-worklist,.procurement-queue,.procurement-object,
+ .inventory-queue,.inventory-object,.enterprise-operations-list,.enterprise-dossier,.module-workspace
+) {
+ min-width:0;border:1px solid #e2e6e2;border-radius:14px;background:#fff;
+ box-shadow:var(--cisne-reference-shadow);
+}
+#cisne-reference-domain :is(
+ .finance-tier1-metric-grid,.cisne-crm-metrics,.enterprise-operations-indicators,
+ .procurement-strip,.inventory-strip,.metrics
+) {
+ background:#fff;border:1px solid #e2e6e2;border-radius:14px;
+ box-shadow:var(--cisne-reference-shadow);gap:0;overflow:hidden;
+ margin-bottom:18px;min-width:0;
+}
+#cisne-reference-domain :is(
+ .finance-tier1-metric-grid,.cisne-crm-metrics,.enterprise-operations-indicators,
+ .procurement-strip,.inventory-strip,.metrics
+) > :is(button,div,section,article) {
+ background:#fff;border:0;border-radius:0;box-shadow:none;
+ padding:18px 20px;min-width:0;
+}
+#cisne-reference-domain :is(
+ .finance-tier1-metric-grid,.cisne-crm-metrics,.enterprise-operations-indicators,
+ .procurement-strip,.inventory-strip,.metrics
+) > :is(button,div,section,article):not(:first-child) {border-left:1px solid #e2e6e2}
+#cisne-reference-domain :is(
+ .finance-tier1-metric-grid,.cisne-crm-metrics,.enterprise-operations-indicators,
+ .procurement-strip,.inventory-strip,.metrics
+) > :is(button,div,section,article) > strong {
+ font-size:29px;font-weight:300;letter-spacing:-1px;line-height:1.2;color:#1a2a2c;
+}
+#cisne-reference-domain :is(.enterprise-smart-toolbar,.enterprise-operations-toolbar,
+ .cisne-crm-toolbar,.enterprise-filter-bar,.worklist-tools,.finance-compact-toolbar) {
+ background:#fff;border-color:#e2e6e2;color:#657579;gap:10px;
+}
+#cisne-reference-domain :is(.enterprise-smart-toolbar,.enterprise-operations-toolbar,
+ .cisne-crm-toolbar,.enterprise-filter-bar,.worklist-tools) :is(input,select) {
+ height:36px;min-height:36px;border:1px solid #e2e6e2;
+ border-radius:8px;background:#fff;
+}
+#cisne-reference-domain :is(.tabs,.cisne-crm-tabs,.finance-decision-tabs,
+ .object-tabs,.enterprise-object-tabs) {
+ border-bottom-color:#e2e6e2;font-size:13px;color:#657579;
+}
+#cisne-reference-domain :is(.tabs,.cisne-crm-tabs,.finance-decision-tabs,
+ .object-tabs,.enterprise-object-tabs) :is(button,[role="tab"])[aria-selected="true"] {
+ color:#1a2a2c;border-bottom-color:#0a7c80;
+}
+#cisne-reference-domain :is(.enterprise-smart-scroll,.enterprise-data-grid,.table-wrap) {
+ min-width:0;max-width:100%;overflow-x:auto;
+}
+#cisne-reference-domain :is(.enterprise-smart-scroll,.enterprise-data-grid,.table-wrap) table {
+ width:100%;border-collapse:collapse;white-space:nowrap;
+}
+#cisne-reference-domain :is(.enterprise-smart-scroll,.enterprise-data-grid,.table-wrap) th {
+ padding:11px 16px;background:#f8f9f6;border-color:#e2e6e2;
+ color:#657579;font-size:12px;font-weight:500;text-align:left;
+}
+#cisne-reference-domain :is(.enterprise-smart-scroll,.enterprise-data-grid,.table-wrap) td {
+ height:56px;padding:10px 16px;border-bottom:1px solid #e2e6e2;font-size:13px;
+}
+#cisne-reference-domain :is(.enterprise-smart-scroll,.enterprise-data-grid,.table-wrap) tbody tr:hover {
+ background:#f8f9f6;
+}
+#cisne-reference-domain :is(.primary,.secondary,.enterprise-button) {
+ min-height:38px;padding:0 15px;border-radius:9px;
+ font:500 13px/1.4 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+}
+#cisne-reference-domain .primary {
+ background:linear-gradient(180deg,#0e8d91,#0a7377);
+ border-color:#086266;color:#fff;
+}
+#cisne-reference-domain .secondary {
+ background:#fff;border-color:#e2e6e2;color:#1a2a2c;
+}
+#cisne-reference-domain .cisne-reference-context-actions {
+ display:flex;justify-content:flex-end;align-items:center;
+ gap:10px;margin:-5px 0 12px;
+}
+#cisne-reference-domain .cisne-reference-context-actions button {
+ min-height:34px;border:1px solid #e2e6e2;border-radius:8px;
+ background:#fff;color:#526175;padding:6px 12px;
+}
+#cisne-reference-domain :is(.procurement-layout,.inventory-layout)[data-context="closed"] {
+ grid-template-columns:minmax(245px,278px) minmax(0,1fr)!important;
+}
+#cisne-reference-domain :is(.procurement-layout,.inventory-layout)[data-context="open"] {
+ grid-template-columns:minmax(245px,278px) minmax(0,1fr) minmax(230px,260px)!important;
+}
+#cisne-reference-domain :is(.procurement-layout,.inventory-layout) {
+ gap:18px;align-items:start;
+}
+@media(max-width:1260px) {
+ #cisne-reference-domain :is(.procurement-layout,.inventory-layout)[data-context] {
+  grid-template-columns:minmax(0,1fr)!important;
+ }
+}
+@media(max-width:820px) {
+ .app[data-layout-system="tier1"] > .main > .topbar {padding-inline:14px!important}
+ #cisne-reference-domain {padding:20px 14px 40px}
+ #cisne-reference-domain :is(.finance-tier1-metric-grid,.cisne-crm-metrics,
+ .enterprise-operations-indicators,.procurement-strip,.inventory-strip,.metrics)
+ > :is(button,div,section,article) {padding:14px}
+}
+@media(max-width:480px) {
+ #cisne-reference-domain {padding:16px 12px 30px}
+ #cisne-reference-domain :is(.enterprise-page-header-copy,.cisne-crm-heading) :is(h1,h2) {
+ font-size:24px!important;
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ #cisne-reference-domain * {transition:none!important;animation:none!important}
+}

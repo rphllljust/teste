@@ -1,12 +1,12 @@
 :root {
-  --cisne-color-canvas: #f7f9fc;
+  --cisne-color-canvas: #f4f7fb;
   --cisne-color-surface: #ffffff;
   --cisne-color-text: #172334;
   --cisne-color-text-secondary: #526175;
-  --cisne-color-navigation: #14243a;
-  --cisne-color-primary: #2563eb;
+  --cisne-color-navigation: #0e1e34;
+  --cisne-color-primary: #1c4c80;
   --cisne-color-border: #dce3ec;
-  --cisne-color-selected: #eaf2ff;
+  --cisne-color-selected: #e7f0fa;
   --cisne-color-success: #167347;
   --cisne-color-warning: #a66305;
   --cisne-color-danger: #b42318;
@@ -20,7 +20,7 @@
   --cisne-space-12: 48px;
   --cisne-radius-sm: 4px;
   --cisne-radius-md: 6px;
-  --cisne-shadow-focus: 0 0 0 3px rgb(37 99 235 / 28%);
+  --cisne-shadow-focus: 0 0 0 3px rgb(28 76 128 / 26%);
   --cisne-font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --cisne-control-height: 40px;
   --cisne-table-row-height: 44px;

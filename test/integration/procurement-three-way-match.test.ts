@@ -6,7 +6,8 @@ import {closeDatabase} from '../../db/raw';
 import {setTestIdentity} from '../../lib/api/test-identity.mjs';
 import {POST as inventory} from '../../app/api/inventory/route';
 import {POST as procure} from '../../app/api/procurement/route';
-import {POST as approve} from '../../app/api/procurement/[id]/commands/route';
+import {GET as purchaseDetail} from '../../app/api/procurement/[id]/route';
+import {POST as approve,GET as preflightPurchase} from '../../app/api/procurement/[id]/commands/route';
 import {POST as receive} from '../../app/api/procurement/[id]/receipts/route';
 import {GET as supplierInvoiceDetails,POST as matchInvoice} from '../../app/api/procurement/[id]/supplier-invoice/route';
 import {POST as account} from '../../app/api/accounting/accounts/route';
@@ -58,6 +59,34 @@ const receiveOrder=async(id:string,version:number,lines:Array<{lineId:string;acc
 const supplierMatch=(who:string,id:string,input:ReturnType<typeof command>)=>
  matchInvoice(req(who,path(id),input),{params:Promise.resolve({id})});
 
+test('procurement rejects values beyond PostgreSQL int4 before creating orders or lines',async()=>{
+ const invalid:Array<{name:string;lines:Array<{id:string;itemId:string;quantity:string;unitPrice:string}>;freight?:string;additionalCosts?:string}>=[
+  {name:'scaled quantity',lines:[{id:randomUUID(),itemId:itemA,quantity:'2147484',unitPrice:'0.0001'}]},
+  {name:'scaled unit price',lines:[{id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'214748.3648'}]},
+  {name:'computed line subtotal',lines:[{id:randomUUID(),itemId:itemA,quantity:'3',unitPrice:'100000.0000'}]},
+  {name:'computed order total',lines:[
+   {id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'150000.0000'},
+   {id:randomUUID(),itemId:itemB,quantity:'1',unitPrice:'150000.0000'},
+  ]},
+  {name:'scaled freight',lines:[{id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'1.00'}],freight:'214748.3648'},
+  {name:'scaled additional costs',lines:[{id:randomUUID(),itemId:itemA,quantity:'1',unitPrice:'1.00'}],additionalCosts:'214748.3648'},
+ ];
+ for(const item of invalid){
+  const id=randomUUID();
+  const payload={
+   type:'order',id,supplierId,reference:'CI-INT4-'+id.slice(0,8),
+   expectedOn:'2027-06-30',freight:item.freight??'0',
+   additionalCosts:item.additionalCosts??'0',lines:item.lines,
+  };
+  await expect(await procure(req(actor,'/api/procurement',payload)),400,
+   'reject '+item.name+' beyond PostgreSQL int4');
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_orders WHERE id=$1',[id])).rows[0].n,0,
+   item.name+' rejection must not persist the purchase order');
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_order_lines WHERE order_id=$1',[id])).rows[0].n,0,
+   item.name+' rejection must not persist purchase order lines');
+ }
+});
+
 test('synthetic three-way: approved PO, two partial deliveries, exact invoice and native AP double-entry',async()=>{
  for(const [id,name] of [[itemA,'CI-MATERIAL-ALPHA'],[itemB,'CI-MATERIAL-BETA']]){
   await expect(await inventory(req(actor,'/api/inventory',{
@@ -90,9 +119,35 @@ test('synthetic three-way: approved PO, two partial deliveries, exact invoice an
  assert.equal(premature.status,409);
  assert.equal((await expect(premature,409,'before received')).code,'THREE_WAY_ORDER_NOT_READY');
  await receiveOrder(orderId,2,[{lineId:lineA,accepted:'1',rejected:'0'},{lineId:lineB,accepted:'1',rejected:'0'}]);
+ const beforeCancel=await preflightPurchase(req(actor,'/api/procurement/'+orderId+'/commands'),
+  {params:Promise.resolve({id:orderId})});
+ assert.equal(beforeCancel.status,200);
+ const cancelProof=await beforeCancel.json() as {canCancel:boolean;receiptEvents:number;blockers:string[]};
+ assert.equal(cancelProof.canCancel,false,'partial delivery already creates protected warehouse evidence');
+ assert.ok(cancelProof.blockers.includes('RECEIPT_ALREADY_RECORDED'));
+ const forbiddenCancel=await approve(req(actor,'/api/procurement/'+orderId+'/commands',{
+  key:randomUUID(),version:3,command:'cancel',
+ }),{params:Promise.resolve({id:orderId})});
+ assert.equal((await expect(forbiddenCancel,409,'cannot cancel a partially received approved PO')).code,
+  'CANCELLATION_BLOCKED_BY_RECEIPTS');
+ const stillApproved=await pool.query('SELECT status,row_version FROM supplier_purchase_orders WHERE id=$1',[orderId]);
+ assert.equal(stillApproved.rows[0].status,'approved');
+ assert.equal(Number(stillApproved.rows[0].row_version),3,'rejected cancellation must not advance PO state');
+
  const partial=await supplierMatch(actor,orderId,input);
  assert.equal((await expect(partial,409,'partial delivery')).code,'THREE_WAY_ORDER_NOT_READY');
  await receiveOrder(orderId,3,[{lineId:lineA,accepted:'2',rejected:'0'},{lineId:lineB,accepted:'1',rejected:'0'}]);
+ const realReceipt=await purchaseDetail(req(actor,'/api/procurement/'+orderId),
+  {params:Promise.resolve({id:orderId})});
+ assert.equal(realReceipt.status,200);
+ const receiptProof=await realReceipt.json() as {
+  reconciled:boolean;receiptEvidence:{reconciled:boolean;issues:unknown[];lineEvidence:Array<{stockQuantity:string;receivedQuantity:string}>};
+ };
+ assert.equal(receiptProof.reconciled,true,'stock must reconcile per PO line');
+ assert.deepEqual(receiptProof.receiptEvidence.issues,[]);
+ assert.equal(receiptProof.receiptEvidence.lineEvidence.length,2);
+ assert.ok(receiptProof.receiptEvidence.lineEvidence.every(
+  line=>line.stockQuantity===line.receivedQuantity));
 
  const badSupplier=await supplierMatch(actor,orderId,command(randomUUID(),'48.00','NF-CI-ERR',outsider));
  assert.equal((await expect(badSupplier,409,'supplier mismatch')).code,'SUPPLIER_MISMATCH');
@@ -152,12 +207,81 @@ test('synthetic three-way: approved PO, two partial deliveries, exact invoice an
   amountScaled:expectedAmount,realSuppliers:0,externalFiscalTransmission:0}));
 });
 
+test('missing supplier or stock SKU is a business conflict, never a 503, and leaves no partial PO',async()=>{
+ for(const invalid of [
+  {label:'supplier',supplierId:randomUUID(),itemId:itemA,code:'INVALID_SUPPLIER'},
+  {label:'item',supplierId,itemId:randomUUID(),code:'INVALID_ITEM'},
+ ]){
+  const id=randomUUID();
+  const response=await procure(req(actor,'/api/procurement',{
+   type:'order',id,supplierId:invalid.supplierId,reference:'HML-FK-'+id.slice(0,8),
+   expectedOn:'2027-06-30',freight:'0',additionalCosts:'0',
+   lines:[{id:randomUUID(),itemId:invalid.itemId,quantity:'1',unitPrice:'1.00'}],
+  }));
+  const result=await expect(response,409,'invalid '+invalid.label+' must be a domain conflict');
+  assert.equal(result.code,invalid.code);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_orders WHERE id=$1',[id])).rows[0].n,0);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_order_lines WHERE order_id=$1',[id])).rows[0].n,0);
+ }
+});
+
 test('a PO with rejected physical units cannot generate a payable even if status is received',async()=>{
  const rejectedOrderId=randomUUID(),lineId=randomUUID();
  await postOrder(rejectedOrderId,[{id:lineId,itemId:itemA,quantity:'2',unitPrice:'1.00'}]);
  await receiveOrder(rejectedOrderId,2,[{lineId,accepted:'1',rejected:'1'}]);
+ const rejectionProof=await purchaseDetail(req(actor,'/api/procurement/'+rejectedOrderId),
+  {params:Promise.resolve({id:rejectedOrderId})});
+ assert.equal(rejectionProof.status,200);
+ const rejectionDetail=await rejectionProof.json() as {reconciled:boolean;receiptEvidence:{issues:Array<{code:string}>}};
+ assert.equal(rejectionDetail.reconciled,false,'physical rejection must not count as successful stock reconciliation');
+ assert.ok(rejectionDetail.receiptEvidence.issues.some(x=>x.code==='REJECTED_QUANTITY'));
  const result=await supplierMatch(actor,rejectedOrderId,
   command(randomUUID(),'5.00','NF-CI-REJECTED'));
  assert.equal((await expect(result,409,'rejected quantity')).code,'THREE_WAY_RECEIPT_MISMATCH');
  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM procurement_supplier_invoices WHERE order_id=$1',[rejectedOrderId])).rows[0].n,0);
+});
+
+
+test('concurrent identical physical receipts replay one durable fact without duplicate inventory or PO version',async()=>{
+ const batchOrder=randomUUID(),batchLine=randomUUID(),key=randomUUID();
+ await postOrder(batchOrder,[{id:batchLine,itemId:itemA,quantity:'2',unitPrice:'3.00'}]);
+ const route={params:Promise.resolve({id:batchOrder})};
+ const payload={key,version:2,reference:'CI-CONCURRENT-RECEIPT',lines:[
+  {lineId:batchLine,accepted:'2',rejected:'0'},
+ ]};
+ const call=(who:string,input:object)=>receive(req(who,'/api/procurement/'+batchOrder+'/receipts',input),route);
+ const repeatedLine=await call(actor,{...payload,key:randomUUID(),lines:[...payload.lines,...payload.lines]});
+ assert.equal(repeatedLine.status,400,'duplicated physical line is not an independent receipt');
+ const overflow=await call(actor,{...payload,key:randomUUID(),lines:[
+  {lineId:batchLine,accepted:'999999999',rejected:'0'}]});
+ assert.equal(overflow.status,400,'out-of-range physical quantity rejected before SQL mutation');
+ const before=await pool.query('SELECT row_version,status FROM supplier_purchase_orders WHERE id=$1',[batchOrder]);
+ assert.deepEqual(before.rows[0],{row_version:2,status:'approved'});
+ const simultaneous=await Promise.all([call(actor,payload),call(actor,payload)]);
+ const codes=simultaneous.map(x=>x.status).sort((a,b)=>a-b);
+ assert.deepEqual(codes,[200,201],JSON.stringify(await Promise.all(simultaneous.map(x=>x.clone().json()))));
+ const again=await call(actor,payload);
+ assert.equal(again.status,200);
+ assert.equal((await again.json() as {replayed:boolean}).replayed,true);
+ const divergent=await call(actor,{...payload,reference:'DIVERGENT-KEY-REUSE'});
+ assert.equal(divergent.status,409);
+ const foreign=await call(outsider,payload);
+ assert.equal(foreign.status,409,'foreign actor cannot replay the owners receipt key');
+ const physical=await pool.query(
+  'SELECT COUNT(*)::int AS n,COALESCE(SUM(l.accepted_quantity),0)::bigint AS qty '+
+  'FROM procurement_receipt_lines l JOIN procurement_receipts r ON r.id=l.receipt_id WHERE r.order_id=$1',
+  [batchOrder]);
+ assert.equal(physical.rows[0].n,1);
+ assert.equal(String(physical.rows[0].qty),'2000');
+ const stock=await pool.query(
+  'SELECT COUNT(*)::int AS n,COALESCE(SUM(delta),0)::bigint AS qty FROM inventory_movements WHERE procurement_order_id=$1',
+  [batchOrder]);
+ assert.equal(stock.rows[0].n,1);
+ assert.equal(String(stock.rows[0].qty),'2000');
+ const receiptEvents=await pool.query(
+  "SELECT COUNT(*)::int AS n FROM procurement_commands WHERE entity_id=$1 AND command='receive'",
+  [batchOrder]);
+ assert.equal(receiptEvents.rows[0].n,1,'only one persisted receipt command');
+ const after=await pool.query('SELECT status,row_version FROM supplier_purchase_orders WHERE id=$1',[batchOrder]);
+ assert.deepEqual(after.rows[0],{status:'received',row_version:3});
 });

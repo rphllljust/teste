@@ -48,15 +48,28 @@ export type NextcrmAccountEvidence = {
   erpClientId: string;
   tenantKey: string;
   profile?: NextcrmAccountProfile | null;
+  accountCount?: number;
 };
 
 export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
   const url = new URL(config.baseUrl);
-  const internal = url.protocol === 'http:' &&
+  const internal = process.env.RAILWAY_ENVIRONMENT_NAME !== 'production' && url.protocol === 'http:' &&
     url.hostname === 'nextcrm-web.railway.internal' && url.port === '3000';
+  // Superlote 28's exact private HML gateway, never arbitrary DNS or request input.
+  const isolatedHml28 = process.env.RAILWAY_ENVIRONMENT_NAME === 'homologation' &&
+    process.env.CISNE_HML_RELEASE_CHANNEL === 'superlote28' &&
+    url.protocol === 'http:' &&
+    url.hostname === 'nextcrm-gateway-hml.railway.internal' &&
+    url.port === '8080';
+  // Public bridge is an exact HTTPS host dedicated to signed service-to-service requests.
+  // No arbitrary external destination is permitted (SSRF protection).
+  const crossProjectProduction = process.env.RAILWAY_ENVIRONMENT_NAME === 'production' &&
+    url.protocol === 'https:' &&
+    url.hostname === 'nextcrm-bridge-gateway-production.up.railway.app' &&
+    !url.port;
   const loopbackTest = process.env.NODE_ENV === 'test' &&
     url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number(url.port) > 0;
-  if ((!internal && !loopbackTest) || url.username || url.password ||
+  if ((!internal && !isolatedHml28 && !loopbackTest && !crossProjectProduction) || url.username || url.password ||
       (url.pathname && url.pathname !== '/') || url.search || url.hash ||
       !INSTANCE.test(config.instanceKey) ||
       !Number.isSafeInteger(config.timeoutMs ?? 3000) ||
@@ -102,7 +115,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
           throw new NextcrmAccountLookupUnavailable();
         }
         const raw = await response.text();
-        if (Buffer.byteLength(raw, 'utf8') > 2048 ||
+        if (Buffer.byteLength(raw, 'utf8') > 16 * 1024 ||
             !verifyBridgeResponseForPath(
               config.secret, raw, response.status, proof,
               response.headers.get('x-cisne-bridge-response-signature') ?? '',
@@ -116,6 +129,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
         if (x.authorized !== true || x.tenantKey !== tenantKey ||
             x.erpClientId !== erpClientId || typeof x.accountId !== 'string' ||
             !UUID.test(x.accountId)) throw new NextcrmAccountLookupUnavailable();
+        if (x.accountCount !== undefined && x.accountCount !== 1) throw new NextcrmAccountLookupUnavailable();
         const profileValue = x.profile;
         let profile: NextcrmAccountProfile | null = null;
         if (profileValue && typeof profileValue === 'object') {
@@ -148,7 +162,8 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
             type: text('type'),
           };
         }
-        return profile ? {accountId: x.accountId, erpClientId, tenantKey, profile} : {accountId: x.accountId, erpClientId, tenantKey};
+        const verifiedCount = typeof x.accountCount === 'number' ? x.accountCount : undefined;
+        return profile ? {accountId: x.accountId, erpClientId, tenantKey, profile, accountCount:verifiedCount} : {accountId: x.accountId, erpClientId, tenantKey, accountCount:verifiedCount};
       } catch (error) {
         if (error instanceof NextcrmAccountLookupUnavailable) throw error;
         throw new NextcrmAccountLookupUnavailable();
@@ -160,13 +175,15 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
       tenantKey: string,
       accountId: string,
       changes: Record<string, string | null>,
-    ): Promise<{ accountId: string }> {
+      sourceEventId?: string,
+    ): Promise<{ accountId: string; receiptEventId: string }> {
       if (![subjectId, erpClientId, accountId].every(x => UUID.test(x)) ||
           !INSTANCE.test(tenantKey) || tenantKey !== config.instanceKey) {
         throw new NextcrmAccountLookupUnavailable();
       }
+      if (sourceEventId !== undefined && !UUID.test(sourceEventId)) throw new NextcrmAccountLookupUnavailable();
       const allowed = new Set([
-        'officePhone', 'website', 'fax', 'email', 'billingStreet',
+        'name', 'officePhone', 'website', 'fax', 'email', 'billingStreet',
         'billingPostalCode', 'billingCity', 'billingState', 'billingCountry',
         'shippingStreet', 'shippingPostalCode', 'shippingCity',
         'shippingState', 'shippingCountry', 'description', 'annualRevenue',
@@ -184,7 +201,7 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
 
       const body = JSON.stringify({
         subjectId, erpClientId, tenantKey, accountId,
-        changes: safeChanges, requestId: randomUUID(),
+        changes: safeChanges, ...(sourceEventId ? {sourceEventId} : {}), requestId: randomUUID(),
       });
       let proof: ReturnType<typeof signBridgeRequestForPath>;
       try {
@@ -222,7 +239,13 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
             x.erpClientId !== erpClientId || x.accountId !== accountId) {
           throw new NextcrmAccountLookupUnavailable();
         }
-        return { accountId };
+        // The signed NextCRM receipt ID is a trace key, not a terminal
+        // Inngest run status. Reject missing/malformed acknowledgements;
+        // otherwise the ERP outbox could claim completion without ingress.
+        if(typeof x.receiptEventId!=='string' ||
+            !/^cisne-[a-f0-9]{64}$/.test(x.receiptEventId))
+          throw new NextcrmAccountLookupUnavailable();
+        return { accountId, receiptEventId:x.receiptEventId };
       } catch (error) {
         if (error instanceof NextcrmAccountLookupUnavailable) throw error;
         throw new NextcrmAccountLookupUnavailable();
@@ -234,12 +257,14 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
       tenantKey: string,
       name: string,
       changes: Record<string, string | null>,
+      sourceEventId?: string,
     ): Promise<{ accountId: string; created: boolean }> {
       if (![subjectId, erpClientId].every(x => UUID.test(x)) ||
           !INSTANCE.test(tenantKey) || tenantKey !== config.instanceKey ||
           typeof name !== 'string' || name.trim().length < 2 || name.length > 200) {
         throw new NextcrmAccountLookupUnavailable();
       }
+      if (sourceEventId !== undefined && !UUID.test(sourceEventId)) throw new NextcrmAccountLookupUnavailable();
       const allowed = new Set([
         'officePhone', 'website', 'fax', 'email', 'billingStreet',
         'billingPostalCode', 'billingCity', 'billingState', 'billingCountry',
@@ -256,7 +281,8 @@ export function createNextcrmHttpAccountVerifier(config: NextcrmBridgeConfig) {
         safeChanges[key] = value;
       }
       const body = JSON.stringify({
-        subjectId, erpClientId, tenantKey, name: name.trim(), changes: safeChanges, requestId: randomUUID(),
+        subjectId, erpClientId, tenantKey, name: name.trim(), changes: safeChanges,
+        ...(sourceEventId ? {sourceEventId} : {}), requestId: randomUUID(),
       });
       let proof: ReturnType<typeof signBridgeRequestForPath>;
       try { proof = signBridgeRequestForPath(config.secret, body, NEXTCRM_ACCOUNT_CREATE_PATH); }

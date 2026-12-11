@@ -1,13 +1,13 @@
 'use client';
-import {useEffect,useState} from 'react';
-import {FileCheck2,ChevronDown,RefreshCw,ShieldCheck,Download} from 'lucide-react';
+import {useEffect,useState,useRef} from 'react';
+import {FileCheck2,ChevronDown,RefreshCw,ShieldCheck,Download,Upload} from 'lucide-react';
 
 type AuthorizedDocument={
   id:string;kind:string;version:number;
   sha256:string|null;linkedAt:string;
 };
 type Result={
-  enabled?:boolean;items?:AuthorizedDocument[];reason?:string;
+  enabled?:boolean;uploadEnabled?:boolean;items?:AuthorizedDocument[];reason?:string;
   error?:string;code?:string;
 };
 const kindLabels:Record<string,string>={
@@ -22,6 +22,9 @@ export default function OrderNextcrmDocuments({orderId}:{orderId:string}){
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [downloading,setDownloading]=useState<string|null>(null);
   const [result,setResult]=useState<Result|null>(null);
+  const picker=useRef<HTMLInputElement|null>(null);
+  const uploadKey=useRef<{fingerprint:string;id:string}|null>(null);
+  const [uploading,setUploading]=useState(false);
   useEffect(()=>{
     if(!expanded)return;
     const controller=new AbortController();
@@ -40,6 +43,31 @@ export default function OrderNextcrmDocuments({orderId}:{orderId:string}){
     },0);
     return()=>{controller.abort();clearTimeout(t);};
   },[orderId,expanded,generation]);
+
+  async function uploadFile(file:File){
+    if(uploading||!result?.enabled||!result.uploadEnabled)return;
+    if(file.size>8*1024*1024||!file.name.toLowerCase().endsWith('.pdf')){
+      setError('Somente arquivos PDF de até 8 MiB.');return;
+    }
+    const fingerprint=file.name+':'+file.size+':'+file.lastModified;
+    if(uploadKey.current?.fingerprint!==fingerprint)
+      uploadKey.current={fingerprint,id:crypto.randomUUID()};
+    setError('');setUploading(true);
+    try{
+      const response=await fetch('/api/orders/'+encodeURIComponent(orderId)+'/documents/upload',{
+        method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/pdf',
+          'X-Cisne-Filename':encodeURIComponent(file.name),
+          'X-Cisne-Document-Id':uploadKey.current.id},
+        body:file,
+      });
+      const data=await response.json() as Result;
+      if(!response.ok)throw new Error(data.error||'Upload documental não concluído.');
+      uploadKey.current=null;
+      setGeneration(v=>v+1);
+    }catch(e){setError(e instanceof Error?e.message:'Upload indisponível.');}
+    finally{if(picker.current)picker.current.value='';setUploading(false);}
+  }
 
   async function downloadAttachment(doc:AuthorizedDocument){
     if(!result?.enabled||!result.items?.some(item=>item.id===doc.id))return;
@@ -61,7 +89,8 @@ export default function OrderNextcrmDocuments({orderId}:{orderId:string}){
       try{
         const anchor=document.createElement('a');
         anchor.href=url;
-        anchor.download='nextcrm-'+doc.id.slice(0,8)+'.bin';
+        const suffix=(file.type==='application/pdf'||response.headers.get('content-type')?.includes('application/pdf'))?'.pdf':'.bin';
+        anchor.download='nextcrm-'+doc.id.slice(0,8)+suffix;
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
@@ -80,7 +109,20 @@ export default function OrderNextcrmDocuments({orderId}:{orderId:string}){
     </button>
     {expanded&&<div className="order-relation-context">
       <header><strong>Documentos autorizados</strong>
-        <button type="button" className="text-button" disabled={busy}
+        {result?.enabled===true&&result.uploadEnabled&&<>
+          <input ref={picker} type="file" accept=".pdf,application/pdf" hidden
+            aria-label="Selecionar PDF para anexar à OS"
+            onChange={event=>{
+              const file=event.currentTarget.files?.[0];
+              if(file)void uploadFile(file);
+            }}/>
+          <button type="button" className="text-button" disabled={busy||uploading}
+            onClick={()=>picker.current?.click()}>
+            <Upload size={13} aria-hidden="true"/>
+            {uploading?'Enviando PDF…':'Anexar PDF'}
+          </button>
+        </>}
+        <button type="button" className="text-button" disabled={busy||uploading}
           onClick={()=>setGeneration(v=>v+1)}>
           <RefreshCw size={13} aria-hidden="true"/> Atualizar
         </button>

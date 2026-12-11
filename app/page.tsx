@@ -1,38 +1,48 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
-import Link from "next/link";
-import PayablesWorkspace from "./PayablesWorkspace";
-import ClientsWorkspace, { type Client } from "./ClientsWorkspace";
-import ProposalsWorkspace from "./ProposalsWorkspace";
-import ContractsWorkspace, { type Contract } from "./ContractsWorkspace";
-import ExecutionWorkspace from "./ExecutionWorkspace";
+import dynamic from "next/dynamic";
+import EnterpriseOrderContextRibbon from "./components/enterprise/EnterpriseOrderContextRibbon";
+
+
+
+import type { Client } from "./ClientsWorkspace";
+
+import type { Contract } from "./ContractsWorkspace";
+
+import EnterpriseServiceOrderControlPanel from "./EnterpriseServiceOrderControlPanel";
 import OrderNextcrmDocuments from "./OrderNextcrmDocuments";
 import OrderPreparation from "./OrderPreparation";
 import MeasurementPreparation from "./MeasurementPreparation";
 import BillingPreparation from "./BillingPreparation";
-import FinanceOverviewWorkspace from "./FinanceOverviewWorkspace";
-import CashFlowWorkspace from "./CashFlowWorkspace";
-import TreasuryWorkspace from "./TreasuryWorkspace";
-import LedgerWorkspace from "./LedgerWorkspace";
-import BankReconciliationWorkspace from "./BankReconciliationWorkspace";
-import AccountingWorkspace from "./AccountingWorkspace";
-import FiscalWorkspace from "./FiscalWorkspace";
-import CloseCenterWorkspace from "./CloseCenterWorkspace";
-import InventoryWorkspace from "./InventoryWorkspace";
-import ProcurementWorkspace from "./ProcurementWorkspace";
+
+
+
+
+
+
+
+
+
+
 import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
-import EnterpriseGlobalDomainNav from "./components/enterprise/EnterpriseGlobalDomainNav";
-import EnterpriseDossierWorkspace from "./EnterpriseDossierWorkspace";
-import CRMWorkspace from "./CRMWorkspace";
-import MRPWorkspace from "./MRPWorkspace";
-import ProfessionalsWorkspace from "./ProfessionalsWorkspace";
-import AssetsWorkspace from "./AssetsWorkspace";
+import CisneReferenceDomainFrame from "./CisneReferenceDomainFrame";
+import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
+import EnterpriseAccessNotice from "./components/enterprise/EnterpriseAccessNotice";
+import EnterpriseGlobalLogout from "./components/enterprise/EnterpriseGlobalLogout";
+
+
+
+
+
+
 import ServiceOperationsAgenda from "./ServiceOperationsAgenda";
+
+import EnterpriseServiceOrderExceptionQueue from "./EnterpriseServiceOrderExceptionQueue";
 import FieldServiceCockpit from "./FieldServiceCockpit";
-import ResourcePlanningBoard from "./ResourcePlanningBoard";
-import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader } from "./components/enterprise/EnterprisePrimitives";
+
+import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader, EnterpriseErrorBoundary } from "./components/enterprise/EnterprisePrimitives";
 import type { LucideIcon } from "lucide-react";
-import { moduleGroups, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
+import { moduleGroups, moduleSearchAliases, type ModuleNavItem } from "../lib/navigation/catalog";
 import { objectHash, parseObjectHash } from "../lib/navigation/object-routes";
 
 import { statusNames, moneyScaled } from "../lib/domain/orders";
@@ -45,7 +55,6 @@ import {
   Truck,
   Wallet,
   Receipt,
-  Landmark,
   BookOpen,
   Package,
   Search,
@@ -59,7 +68,6 @@ import {
   FileText,
   ArrowUpRight,
   PanelLeft,
-  Command,
   Layers,
   HardHat,
   CalendarDays,
@@ -74,6 +82,32 @@ import type {
   ViewDefinition,
 } from "../lib/contracts";
 import type { FinancialDefinition } from "../lib/api/view-definitions";
+const workspaceLoading = () => <div className="enterprise-loading-state" role="status" aria-live="polite" aria-busy="true">Carregando estação empresarial…</div>;
+const PayablesWorkspace = dynamic(() => import("./PayablesWorkspace"), {loading: workspaceLoading, ssr: false});
+const PaymentRunsWorkspace = dynamic(() => import("./PaymentRunsWorkspace"), {loading: workspaceLoading, ssr: false});
+const CollectionsWorkspace = dynamic(() => import("./CollectionsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ClientsWorkspace = dynamic(() => import("./ClientsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ProposalsWorkspace = dynamic(() => import("./ProposalsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ContractsWorkspace = dynamic(() => import("./ContractsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ExecutionWorkspace = dynamic(() => import("./ExecutionWorkspace"), {loading: workspaceLoading, ssr: false});
+const FinanceOverviewWorkspace = dynamic(() => import("./FinanceOverviewWorkspace"), {loading: workspaceLoading, ssr: false});
+const CashFlowWorkspace = dynamic(() => import("./CashFlowWorkspace"), {loading: workspaceLoading, ssr: false});
+const TreasuryWorkspace = dynamic(() => import("./TreasuryWorkspace"), {loading: workspaceLoading, ssr: false});
+const LedgerWorkspace = dynamic(() => import("./LedgerWorkspace"), {loading: workspaceLoading, ssr: false});
+const BankReconciliationWorkspace = dynamic(() => import("./BankReconciliationWorkspace"), {loading: workspaceLoading, ssr: false});
+const AccountingWorkspace = dynamic(() => import("./AccountingWorkspace"), {loading: workspaceLoading, ssr: false});
+const FiscalWorkspace = dynamic(() => import("./FiscalWorkspace"), {loading: workspaceLoading, ssr: false});
+const CloseCenterWorkspace = dynamic(() => import("./CloseCenterWorkspace"), {loading: workspaceLoading, ssr: false});
+const InventoryWorkspace = dynamic(() => import("./InventoryWorkspace"), {loading: workspaceLoading, ssr: false});
+const ProcurementWorkspace = dynamic(() => import("./ProcurementWorkspace"), {loading: workspaceLoading, ssr: false});
+const EnterpriseDossierWorkspace = dynamic(() => import("./EnterpriseDossierWorkspace"), {loading: workspaceLoading, ssr: false});
+const EnterpriseGovernanceWorkspace = dynamic(() => import("./EnterpriseGovernanceWorkspace"), {loading: workspaceLoading, ssr: false});
+const CRMWorkspace = dynamic(() => import("./CRMWorkspace"), {loading: workspaceLoading, ssr: false});
+const MRPWorkspace = dynamic(() => import("./MRPWorkspace"), {loading: workspaceLoading, ssr: false});
+const ProfessionalsWorkspace = dynamic(() => import("./ProfessionalsWorkspace"), {loading: workspaceLoading, ssr: false});
+const AssetsWorkspace = dynamic(() => import("./AssetsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ServiceNeedsWorkspace = dynamic(() => import("./ServiceNeedsWorkspace"), {loading: workspaceLoading, ssr: false});
+const ResourcePlanningBoard = dynamic(() => import("./ResourcePlanningBoard"), {loading: workspaceLoading, ssr: false});
 type Order = {
   availableCommands: AvailableCommand[];
   client_id?: string | null;
@@ -98,7 +132,7 @@ type Order = {
   due_date: string | null;
   created_at: string;
 };
-const iconByKey = { activity: Activity, dashboard: LayoutDashboard, orders: ClipboardList, people: Users, assets: Truck, finance: Wallet, billing: Receipt, accounting: BookOpen, inventory: Package, file: FileText, procurement: Package, field: HardHat, calendar: CalendarDays } as const;
+const iconByKey = { activity: Activity, building: Building2, dashboard: LayoutDashboard, orders: ClipboardList, people: Users, assets: Truck, finance: Wallet, billing: Receipt, accounting: BookOpen, inventory: Package, file: FileText, procurement: Package, field: HardHat, calendar: CalendarDays } as const;
 function normalizeEnterpriseSearch(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
 }
@@ -311,6 +345,7 @@ function HomeView() {
     key: string;
     reversesId?: string;
   } | null>(null);
+  const [osDetailExpanded,setOsDetailExpanded]=useState(true);
   const [docked, setDocked] = useState(false),
     [paletteResult, setPaletteResult] = useState<{
       items: Order[];
@@ -330,6 +365,7 @@ function HomeView() {
       }[]
     >([]),
     [savingViewFor, setSavingViewFor] = useState("serviceOrders.worklist");
+  const [linkedAuthRequired,setLinkedAuthRequired]=useState(false);
   const [linkedQuery, setLinkedQuery] = useState(""),
     [linkedSort, setLinkedSort] = useState("createdAt.desc"),
     [linkedSize, setLinkedSize] = useState(25),
@@ -341,13 +377,18 @@ function HomeView() {
     [linkedGeneratedAt, setLinkedGeneratedAt] = useState("");
   const [drillFilters, setDrillFilters] = useState<Record<string, string>>({}),
     [bankAccount, setBankAccount] = useState("");
+  const [payableDrilldown,setPayableDrilldown]=useState<string|null>(null);
+  const [clientDeepLink,setClientDeepLink]=useState("");
+  const [contractDeepLink,setContractDeepLink]=useState("");
+  const [procurementDrilldown,setProcurementDrilldown]=useState<string|null>(null);
+  const [ledgerDrilldown,setLedgerDrilldown]=useState<{id:string;from:string;to:string}|null>(null);
   const [orderClient, setOrderClient] = useState<Client | null>(null),
     [businessClient, setBusinessClient] = useState("");
   const [orderContract, setOrderContract] = useState<Contract | null>(null),
     [businessContract, setBusinessContract] = useState(""),
     [commercialOrigin, setCommercialOrigin] = useState(""),
     [executionOrder, setExecutionOrder] = useState("");
-  const [density, setDensity] = useState<"compact" | "comfortable">("compact");
+  const [density, setDensity] = useState<"compact" | "comfortable">("comfortable");
   const [navigationCollapsed, setNavigationCollapsed] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   useEffect(() => {
@@ -386,17 +427,10 @@ function HomeView() {
     modules.find((group) => group.items.some(([name]) => name === page))?.group ??
     "INÍCIO E OPERAÇÃO";
   const paletteModuleResults = modules.flatMap((group) => group.items)
-    .filter(([name]) => normalizeEnterpriseSearch(name).includes(normalizeEnterpriseSearch(paletteQuery)));
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1440px)");
-    const update = () => setDocked(media.matches);
-    const timer = setTimeout(update, 0);
-    media.addEventListener("change", update);
-    return () => {
-      clearTimeout(timer);
-      media.removeEventListener("change", update);
-    };
-  }, []);
+    .filter(([name]) => normalizeEnterpriseSearch(name).includes(normalizeEnterpriseSearch(paletteQuery)) ||
+       (moduleSearchAliases[name]??[]).some(alias=>normalizeEnterpriseSearch(alias).includes(normalizeEnterpriseSearch(paletteQuery))));
+  // O painel de OS não é mais automaticamente fixado pelo tamanho da tela.
+
   useEffect(() => {
     if (!palette) return;
     const controller = new AbortController();
@@ -621,6 +655,10 @@ function HomeView() {
     if (!["Medições", "Faturamento", "Financeiro"].includes(page)) return;
     setLinkedLoading(true);
     setOperationError("");
+    setLinkedAuthRequired(false);
+    setLinkedInfo(null);
+    setLinkedMetrics([]);
+    setLinkedGeneratedAt("");
     try {
       const kind =
         page === "Medições"
@@ -653,7 +691,10 @@ function HomeView() {
         aggregates: LinkedMetric[];
         generatedAt: string;
       };
-      if (!r.ok) throw new Error(d.error);
+      if (!r.ok) {
+        if(generation===operationGeneration.current&&(r.status===401||r.status===403))setLinkedAuthRequired(true);
+        throw new Error(d.error || "Consulta de documentos não autorizada.");
+      }
       if (generation !== operationGeneration.current) return;
       setOperation(d);
       setLinkedInfo(d.pageInfo);
@@ -792,7 +833,10 @@ function HomeView() {
     setBusinessContract("");
     setCommercialOrigin("");
     setDrillFilters({});
-    setBankAccount("");
+    setBankAccount(name === "Caixa e conciliação" ? orderId : "");
+    setPayableDrilldown(name === "Contas a pagar" && orderId ? orderId : null);
+    setProcurementDrilldown(name === "Compras" && orderId ? orderId : null);
+    setLedgerDrilldown(name === "Razão contábil" && orderId ? { id:orderId, from:"", to:"" } : null);
     operationGeneration.current++;
     setLinkedViews([]);
     setLinkedMetrics([]);
@@ -803,7 +847,11 @@ function HomeView() {
     setDueFrom("");
     setDueTo("");
     setLinkedLoading(["Medições", "Faturamento", "Financeiro"].includes(name));
-    setBusinessOrder(orderId);
+    setBusinessOrder(["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"].includes(name) ? orderId : "");
+  setCommercialOrigin(name === "Propostas e PO" ? orderId : "");
+  setClientDeepLink(name === "Clientes e propostas" ? orderId : "");
+  setContractDeepLink(name === "Contratos" ? orderId : "");
+    setExecutionOrder(name === "Execução" ? orderId : "");
     setLinkedNumber(1);
     setPage(name);
     window.history.pushState(null, "", objectHash(name, orderId || undefined));
@@ -827,9 +875,27 @@ function HomeView() {
       const name = parsed.module;
       if (modules.some((g) => g.items.some(([n]) => n === name))) {
         setPage(name);
+        // A deep link or browser Back/Forward must recover the same scoped
+        // transaction context. Modules without an OS filter do not inherit it.
+        if (["Dossiês empresariais", "Medições", "Faturamento", "Financeiro"].includes(name)) {
+          setBusinessOrder(parsed.objectId ?? "");
+          setLinkedNumber(1);
+        }
+        if (name === "Execução") setExecutionOrder(parsed.objectId ?? "");
+      setCommercialOrigin(name === "Propostas e PO" ? parsed.objectId ?? "" : "");
+      setClientDeepLink(name === "Clientes e propostas" ? parsed.objectId ?? "" : "");
+      setContractDeepLink(name === "Contratos" ? parsed.objectId ?? "" : "");
+      setProcurementDrilldown(name === "Compras" ? parsed.objectId : null);
+      setPayableDrilldown(name === "Contas a pagar" ? parsed.objectId : null);
+      setBankAccount(name === "Caixa e conciliação" ? parsed.objectId ?? "" : "");
+      setLedgerDrilldown(name === "Razão contábil" && parsed.objectId ? {id:parsed.objectId,from:"",to:""} : null);
         if (parsed.objectId && name === "Ordens de serviço") void openOrigin(parsed.objectId);
-      } else if (!window.location.hash) {
-        window.history.replaceState(null, "", objectHash(name));
+      } else {
+        // An invalid module link must not leave the user on stale business data.
+        window.history.replaceState(null, "", objectHash("Visão operacional"));
+        setPage("Visão operacional");
+        setBusinessOrder("");
+        setExecutionOrder("");
       }
     }
     const timer = setTimeout(route, 0);
@@ -1132,6 +1198,23 @@ function HomeView() {
       });
     }
   }
+  async function openAuthorizedContextCommand(id:string,commandId:string){
+    if(!['authorize','start','complete','cancel'].includes(commandId))return;
+    try{
+      const response=await fetch('/api/orders/'+encodeURIComponent(id),{cache:'no-store',credentials:'same-origin'});
+      const value=await response.json() as {order?:Order;error?:string};
+      if(!response.ok||!value.order||value.order.id!==id)
+        throw new Error(value.error??'Ordem não autorizada.');
+      const allowed=value.order.availableCommands?.find(item=>item.id===commandId);
+      if(!allowed||allowed.requiredInputs?.length)
+        throw new Error('Comando não liberado no estado atual. Atualize a OS.');
+      navigate('Ordens de serviço',id);
+      command(commandId,value.order);
+    }catch(error){
+      setNoticeTone('error');
+      setNotice(error instanceof Error?error.message:'Comando indisponível.');
+    }
+  }
   async function openOrigin(id: string) {
     try {
       const r = await fetch("/api/orders/" + encodeURIComponent(id));
@@ -1232,6 +1315,18 @@ function HomeView() {
       setDrillFilters(d.filters);
       return;
     }
+    if (d.viewKey === "operation.invoices") {
+      navigate("Faturamento");
+      return;
+    }
+    if (d.viewKey === "accounting.ledger") {
+      navigate("Razão contábil");
+      return;
+    }
+    if (d.viewKey === "finance.periods") {
+      navigate("Fechamentos");
+      return;
+    }
     navigate("Financeiro");
     setLinkedQuery(d.filters.q ?? "");
     setSettlementState(d.filters.settlementState ?? "");
@@ -1279,70 +1374,14 @@ function HomeView() {
       "Controle de materiais, saldo e retiradas vinculadas às ordens de serviço.",
   };
   return (
-    <div className="app" data-density={density} data-navigation={navigationCollapsed ? "collapsed" : "expanded"}>
-      {sidebar && (
-        <button
-          className="sidebar-scrim"
-          aria-label="Fechar navegação"
-          onClick={() => setSidebar(false)}
-        />
-      )}
-      <aside className={"sidebar " + (sidebar ? "mobile-open" : "")}>
-        <Link prefetch={false} className="brand" href="/" aria-label="Cisne início" title="CISNE Rondônia">
-          <span className="brand-mark">
-            <Layers size={24} />
-          </span>
-          <span>
-            CISNE<small>RONDÔNIA</small>
-          </span>
-        </Link>
-        <div className="company">
-          <Building2 size={18} />
-          <span>
-            Gestão empresarial<small>Dados sob controle de acesso</small>
-          </span>
-        </div>
-        <nav aria-label="Módulos empresariais">
-          {modules.map((g) => (
-            <div className="nav-group" key={g.group}>
-              <p>{g.group}</p>
-              {g.items.map(([name, Icon]) => (
-                <button
-                  key={name}
-                  onClick={() => navigate(name)}
-                  className={page === name ? "active" : ""}
-                  title={name}
-                  aria-label={name}
-                  aria-current={page === name ? "page" : undefined}
-                >
-                  <Icon size={18} />
-                  <span>{name}</span>
-                  {name === "Ordens de serviço" && (
-                    <span className="nav-count">
-                      {loading || error ? "—" : summary.total}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <Link prefetch={false} href="/enterprise" className="enterprise-structure-link" style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px"}}><Building2 size={17}/> Gestão de empresas</Link>
-          <span className="version">
-            <span />
-            Cisne · Plataforma empresarial
-          </span>
-          <button
-            onClick={() => {
-              setPaletteQuery("");
-              setPalette(true);
-            }}
-          >
-            <Command size={17} /> Navegação rápida <kbd>Ctrl K</kbd>
-          </button>
-        </div>
-      </aside>
+    <div className="app" data-layout-system="tier1" data-density={density} data-navigation={navigationCollapsed ? "collapsed" : "expanded"}
+      data-workspace={page === "Visão operacional" ? "operations" : page === "Field Service Cockpit" ? "field" :
+        ["Visão financeira","Faturamento","Financeiro","Fluxo de caixa","Tesouraria","Contas a pagar","Lotes de pagamentos","Cobrança e inadimplência",
+         "Caixa e conciliação","Razão contábil","Contabilidade","Fiscal e tributos","Fechamentos"].includes(page) ? "finance" : "standard"}>
+      <EnterpriseSidebar groups={modules} page={page} open={sidebar} ordersLoading={loading}
+        ordersError={Boolean(error)} orderTotal={summary.total} onNavigate={name=>navigate(name)}
+        onClose={()=>setSidebar(false)}
+        onOpenPalette={()=>{setPaletteQuery("");setPalette(true);}}/>
       <div className={"main " + (selected && docked ? "with-context" : "")}>
         <header className="topbar">
           <div className="crumb">
@@ -1362,9 +1401,7 @@ function HomeView() {
             >
               <PanelLeft size={20} />
             </button>
-            <span>CISNE</span>
-            <span className="crumb-divider">/</span>
-            <span>{currentGroup}</span>
+            <span>Cisne Rondônia</span>
             <ChevronRight size={14} />
             <strong>{page}</strong>
           </div>
@@ -1397,10 +1434,11 @@ function HomeView() {
               <SlidersHorizontal size={16} />
               <span>{density === "compact" ? "Compacta" : "Confortável"}</span>
             </button>
+            <EnterpriseGlobalLogout/>
           </div>
           {shortcutsOpen && <nav id="cisne-workbench-shortcuts" className="enterprise-quick-access" aria-label="Atalhos de trabalho">
             <span>Acesso rápido aos módulos</span>
-            {["Visão operacional", "Dossiês empresariais", "CRM e Vendas", "Contratos", "Compras", "Contas a pagar", "Contabilidade"].map((module) => (
+            {["Visão operacional", "Governança empresarial", "Dossiês empresariais", "CRM e Vendas", "Contratos", "Compras", "Contas a pagar", "Contabilidade"].map((module) => (
               <button
                 type="button"
                 key={module}
@@ -1412,10 +1450,23 @@ function HomeView() {
             ))}
           </nav>}
         </header>
-        <EnterpriseGlobalDomainNav currentPage={page} navigate={navigate}/>
         <main
-          className={isWork ? "operational-workspace" : "business-workspace"}
+          className={(isWork ? "operational-workspace" : "business-workspace") + " cisne-reference-main"}
+          data-os-mode={page === "Ordens de serviço" ? (creating ? "create" : "list") : undefined}
         >
+          <EnterpriseErrorBoundary key={page}>
+          <CisneReferenceDomainFrame page={page} description={moduleDescription[page]}
+            navigate={name=>navigate(name)}>
+          {["Dossiês empresariais","Execução","Medições","Faturamento","Financeiro"].includes(page)&&
+           (page==="Execução"?executionOrder:businessOrder)&&
+            <EnterpriseOrderContextRibbon
+              key={page+"-"+(page==="Execução"?executionOrder:businessOrder)}
+              orderId={page==="Execução"?executionOrder:businessOrder}
+              currentPage={page}
+              navigate={navigate}
+              openOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}
+              clear={()=>navigate(page)}
+            />}
           {!creating &&
             !["measure", "invoice"].includes(action?.command ?? "") &&
             ![
@@ -1432,6 +1483,8 @@ function HomeView() {
               "Fluxo de caixa",
               "Tesouraria",
               "Contas a pagar",
+              "Lotes de pagamentos",
+              "Cobrança e inadimplência",
               "Caixa e conciliação",
               "Razão contábil",
               "Contabilidade",
@@ -1442,6 +1495,9 @@ function HomeView() {
               "Field Service Cockpit",
               "Resource Planning Board",
               "Dossiês empresariais",
+              "Governança empresarial",
+              "Necessidades de serviço",
+              "Minha caixa de OS",
               "Visão operacional",
             ].includes(page) && (
               <>
@@ -1628,7 +1684,7 @@ function HomeView() {
           ) : page === "Profissionais" ? (
             <ProfessionalsWorkspace />
           ) : page === "Frota e ativos" ? (
-            <AssetsWorkspace />
+            <AssetsWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Field Service Cockpit" ? (
             <FieldServiceCockpit
               onNavigate={navigate}
@@ -1651,20 +1707,13 @@ function HomeView() {
               navigate={navigate}
               onCreate={newOrder}
               onOpenOrder={(id) => {
-                navigate("Ordens de serviço");
+                navigate("Ordens de serviço",id);
                 void openOrigin(id);
               }}
+              onCommandOrder={(id,commandId)=>{void openAuthorizedContextCommand(id,commandId);}}
             />
           ) : isWork ? (
             <>
-              <ServiceOperationsAgenda
-                orders={orders}
-                onSelect={(id) => {
-                  const order = orders.find((item) => item.id === id);
-                  if (order) setSelected(order);
-                }}
-                onShowScheduled={() => applyView("Com data prevista")}
-              />
               <section
                 className="metrics"
                 aria-label="Resumo das ordens; agregados de todas as ordens"
@@ -1744,6 +1793,20 @@ function HomeView() {
                   </small>
                 </button>
               </section>
+              <EnterpriseServiceOrderExceptionQueue
+                sourceVersion={generatedAt ?? ''}
+                onOpenOrder={id => {void openOrigin(id);}}
+                onOpenControlTower={() => navigate("Visão operacional")}
+              />
+              <details className="os-agenda-disclosure">
+                <summary>Agenda operacional <span>Próximos compromissos e datas previstas</span></summary>
+                <ServiceOperationsAgenda
+                  key={generatedAt ?? 'agenda'}
+                  orders={orders}
+                  onSelect={id => {void openOrigin(id);}}
+                  onShowScheduled={() => applyView("Com data prevista")}
+                />
+              </details>
               <div className="work-layout">
                 <section
                   className="worklist"
@@ -2111,13 +2174,15 @@ function HomeView() {
                             : "Registre uma ordem para definir o cliente, a atividade e o escopo da operação.")}
                       </p>
                       {error ? (
-                        <button
-                          className="secondary"
-                          onClick={() => void load()}
-                        >
-                          <RefreshCw size={15} />
-                          Tentar novamente
-                        </button>
+                        <>
+                          <button
+                            className="secondary"
+                            onClick={() => void load()}
+                          >
+                            <RefreshCw size={15} />
+                            Tentar novamente
+                          </button>
+                        </>
                       ) : summary.total ? (
                         <button
                           className="secondary"
@@ -2169,7 +2234,43 @@ function HomeView() {
               </div>
             </>
           ) : linkedPage ? (
-            <section className="worklist" aria-busy={linkedLoading}>
+            <>
+              <section
+                className="metrics linked-metrics"
+                aria-label="Totais dos registros filtrados"
+              >
+                {!linkedMetrics.length && (linkedLoading||!!operationError) && (page==='Faturamento'
+                  ? ['Cobranças registradas','Valor registrado','Pendentes de consulta','Documentos vinculados']
+                  : page==='Financeiro'
+                    ? ['Títulos autorizados','Saldo documental','Vencimentos','Recebimentos']
+                    : ['Medições registradas','Valor medido','Aprovações','Ordens vinculadas']
+                ).map(label=><div className="cisne-linked-unavailable-metric" key={label}>
+                  <span>{label}</span><strong>—</strong><small>Consulta autenticada necessária</small>
+                </div>)}
+                {linkedMetrics.map((metric) => (
+                  <button
+                    key={metric.metricId}
+                    disabled={
+                      linkedLoading ||
+                      !!operationError ||
+                      metric.status === "unknown"
+                    }
+                    onClick={() => drillLinked(metric)}
+                    title={"Origem: " + metric.authority}
+                  >
+                    <span>{metric.label}</span>
+                    <strong>
+                      {linkedLoading || operationError || metric.value == null
+                        ? "—"
+                        : metric.scale === 4
+                          ? moneyScaled(String(metric.value))
+                          : String(metric.value)}
+                    </strong>
+                    <small>Consultar registros deste total</small>
+                  </button>
+                ))}
+              </section>
+            <section className="worklist cisne-reference-linked-worklist" aria-busy={linkedLoading}>
               <div className="list-title">
                 <h2>
                   {page === "Medições"
@@ -2353,33 +2454,6 @@ function HomeView() {
                   </button>
                 )}
               </div>
-              <section
-                className="metrics linked-metrics"
-                aria-label="Totais dos registros filtrados"
-              >
-                {linkedMetrics.map((metric) => (
-                  <button
-                    key={metric.metricId}
-                    disabled={
-                      linkedLoading ||
-                      !!operationError ||
-                      metric.status === "unknown"
-                    }
-                    onClick={() => drillLinked(metric)}
-                    title={"Origem: " + metric.authority}
-                  >
-                    <span>{metric.label}</span>
-                    <strong>
-                      {linkedLoading || operationError || metric.value == null
-                        ? "—"
-                        : metric.scale === 4
-                          ? moneyScaled(String(metric.value))
-                          : String(metric.value)}
-                    </strong>
-                    <small>Consultar registros deste total</small>
-                  </button>
-                ))}
-              </section>
               <div className="linked-info">
                 {page === "Medições"
                   ? "A medição registra o valor informado da produção. Aprovação e cobrança preservam sua OS de origem."
@@ -2408,16 +2482,10 @@ function HomeView() {
                   Consultando registros…
                 </div>
               ) : operationError ? (
-                <div className="empty">
-                  <h3>Registros indisponíveis</h3>
-                  <p>{operationError}</p>
-                  <button
-                    className="secondary"
-                    onClick={() => void loadOperation()}
-                  >
-                    Tentar novamente
-                  </button>
-                </div>
+                <EnterpriseAccessNotice mode={linkedAuthRequired?'authentication':'failure'}
+                  title={linkedAuthRequired?'Consulta de documentos não autorizada':'Registros indisponíveis'}
+                  description={operationError}
+                  onRetry={()=>void loadOperation()}/>
               ) : linkedRows.length ? (
                 <div className="table-wrap" id="linked-results" tabIndex={-1}>
                   <table>
@@ -2580,18 +2648,23 @@ function HomeView() {
                 </span>
               </footer>
             </section>
+            </>
+          ) : page === "Necessidades de serviço" ? (
+            <ServiceNeedsWorkspace onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
+          ) : page === "Minha caixa de OS" ? (
+            <ServiceNeedsWorkspace mode="inbox" onManageNeeds={()=>navigate("Necessidades de serviço")} onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
+          ) : page === "Governança empresarial" ? (
+            <EnterpriseGovernanceWorkspace />
           ) : page === "Dossiês empresariais" ? (
-            <EnterpriseDossierWorkspace navigate={navigate} onOpenOrder={id=>{navigate("Ordens de serviço");void openOrigin(id);}} />
+            <EnterpriseDossierWorkspace key={businessOrder||'dossier-list'} navigate={navigate} initialOrderId={businessOrder||null}
+             onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}} />
           ) : page === "CRM e Vendas" ? (
             <CRMWorkspace
-              onClients={() => navigate("Clientes e propostas")}
-              onProposals={(id) => {
-                navigate("Propostas e PO");
-                if (id) setCommercialOrigin(id);
-              }}
+              onClients={(id) => navigate("Clientes e propostas", id ?? "")}
+              onProposals={(id) => navigate("Propostas e PO", id ?? "")}
             />
           ) : page === "Clientes e propostas" ? (
-            <ClientsWorkspace
+            <ClientsWorkspace initialClientId={clientDeepLink}
               onCreateOrder={(client) => {
                 navigate("Ordens de serviço");
                 setOrderContract(null);
@@ -2617,11 +2690,8 @@ function HomeView() {
               }}
             />
           ) : page === "Contratos" ? (
-            <ContractsWorkspace
-              onSource={(id) => {
-                navigate("Propostas e PO");
-                setCommercialOrigin(id);
-              }}
+            <ContractsWorkspace initialContractId={contractDeepLink}
+              onSource={(id) => navigate("Propostas e PO", id)}
               onOrders={(id) => {
                 defaultsApplied.current = true;
                 navigate("Ordens de serviço");
@@ -2642,32 +2712,42 @@ function HomeView() {
           ) : page === "Propostas e PO" ? (
             <ProposalsWorkspace initialId={commercialOrigin} />
           ) : page === "Visão financeira" ? (
-            <FinanceOverviewWorkspace onDrilldown={drillFinance} />
+            <FinanceOverviewWorkspace onDrilldown={drillFinance} onNavigate={name=>navigate(name)}
+              onLedgerAccount={(id,from,to)=>{navigate('Razão contábil',id);setLedgerDrilldown({id,from,to});}}
+              onProjectOrder={id=>navigate('Dossiês empresariais',id)}
+              onProcurementOrder={id=>navigate('Compras',id)}
+              onProcurementPayable={id=>navigate('Contas a pagar',id)} />
           ) : page === "Fluxo de caixa" ? (
-            <CashFlowWorkspace />
+            <CashFlowWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Tesouraria" ? (
             <TreasuryWorkspace
-              onAccount={(account) => {
-                navigate("Caixa e conciliação");
-                setBankAccount(account);
-              }}
+              onImport={()=>navigate('Caixa e conciliação')}
+              onAccount={(account) => navigate("Caixa e conciliação", account)}
             />
           ) : page === "Contas a pagar" ? (
-            <PayablesWorkspace initialFilters={drillFilters} />
+            <PayablesWorkspace initialFilters={drillFilters} initialPayableId={payableDrilldown}
+              onOpenProcurement={id=>navigate("Compras",id)} />
+          ) : page === "Lotes de pagamentos" ? (
+            <PaymentRunsWorkspace />
+          ) : page === "Cobrança e inadimplência" ? (
+            <CollectionsWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Caixa e conciliação" ? (
             <BankReconciliationWorkspace
               initialAccountReference={bankAccount}
             />
           ) : page === "Razão contábil" ? (
-            <LedgerWorkspace />
+            <LedgerWorkspace onNavigate={name=>navigate(name)}
+              initialAccountId={ledgerDrilldown?.id} initialFrom={ledgerDrilldown?.from} initialTo={ledgerDrilldown?.to} />
           ) : page === "Contabilidade" ? (
-            <AccountingWorkspace />
+            <AccountingWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Fiscal e tributos" ? (
             <FiscalWorkspace />
           ) : page === "Fechamentos" ? (
-            <CloseCenterWorkspace />
+            <CloseCenterWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Compras" ? (
-            <ProcurementWorkspace initialOrderId={mrpOrderId} />
+            <ProcurementWorkspace initialOrderId={procurementDrilldown||mrpOrderId}
+              onOpenPayable={id=>navigate("Contas a pagar",id)}
+              onNavigate={navigate} />
           ) : page === "Estoque e compras" ? (
             <section className="supply-workspace" aria-label="Suprimentos">
               <div
@@ -2704,7 +2784,9 @@ function HomeView() {
                 }
               >
                 {supplyView === "inventory" ? (
-                  <InventoryWorkspace initialMaterialId={mrpMaterialId} />
+                  <InventoryWorkspace initialMaterialId={mrpMaterialId}
+                    onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}}
+                    onOpenPurchaseOrder={id=>{navigate('Compras');setProcurementDrilldown(id);}} />
                 ) : (
                   <MRPWorkspace
                     onMaterial={(id) => {
@@ -2795,6 +2877,8 @@ function HomeView() {
             </span>
             <span>Operação com contexto e rastreabilidade</span>
           </footer>
+          </CisneReferenceDomainFrame>
+          </EnterpriseErrorBoundary>
         </main>
       </div>
       {receivableContext && (
@@ -3163,21 +3247,31 @@ function HomeView() {
       {selected && (
         <div
           className={
-            "overlay context-overlay " + (docked ? "context-docked" : "")
+            "overlay context-overlay " + (docked ? "context-docked " : "") + (osDetailExpanded ? "os-detail-expanded" : "")
           }
           onClick={() => {
             if (!docked) setSelected(null);
           }}
         >
           <aside
-            className="drawer"
+            className="drawer os-tier1-object-page"
             role="dialog"
-            aria-modal={!docked}
-            aria-label="Contexto da ordem"
+            aria-modal={!docked||osDetailExpanded}
+            aria-label="Página de detalhe da ordem de serviço"
             onClick={(e) => e.stopPropagation()}
           >
             <header>
-              <span className="eyebrow">CONTEXTO DA ORDEM</span>
+              <span className="eyebrow">ORDEM DE SERVIÇO · OBJECT PAGE</span>
+              <div className="os-tier1-object-header-actions">
+                <button type="button" className="secondary" aria-pressed={docked}
+                  onClick={()=>{setDocked(value=>!value);setOsDetailExpanded(false);}}>
+                  {docked?'Desafixar painel':'Fixar lateral'}
+                </button>
+                <button type="button" className="secondary" aria-pressed={osDetailExpanded}
+                  aria-label={osDetailExpanded?'Recolher página ao inspetor lateral':'Ampliar página da ordem de serviço'}
+                  onClick={()=>setOsDetailExpanded(v=>!v)}>
+                  {osDetailExpanded?'Recolher painel':'Expandir página'}
+                </button>
               <button
                 className="icon-button"
                 aria-label="Fechar contexto"
@@ -3186,6 +3280,7 @@ function HomeView() {
               >
                 <X size={21} />
               </button>
+              </div>
             </header>
             <EnterpriseObjectSummary
                type="Ordem de serviço" reference={selected.id.slice(0,8).toUpperCase()}
@@ -3203,6 +3298,7 @@ function HomeView() {
                  {id:"order-scope",label:"Escopo"},
                  {id:"order-next",label:"Comandos"},
                  {id:"order-commercial",label:"Origem comercial"},
+                 {id:"order-control",label:"Plano, execução e custos"},
                  {id:"order-related",label:"Registros relacionados"},
                  {id:"order-history",label:"Histórico"},
                ]}/>
@@ -3384,6 +3480,10 @@ function HomeView() {
             {(selected.client_id ?? selected.relations?.clientId) && (
               <OrderNextcrmDocuments key={selected.id} orderId={selected.id} />
             )}
+            <div id="order-control" className="order-control-native-object">
+              <EnterpriseServiceOrderControlPanel key={selected.id} orderId={selected.id}
+                onOpenOrder={id=>void openOrigin(id)} navigate={navigate}/>
+            </div>
             <h3 id="order-related" className="drawer-section-title">Registros relacionados</h3>
             <button
               className="related"

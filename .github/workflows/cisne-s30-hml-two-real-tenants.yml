@@ -1,0 +1,72 @@
+# S30 HML tenant isolation rerun against the current published application
+name: CISNE S30 HML two independent ERP company tenants
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-two-real-tenants.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-two-real-tenants.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cisne-s30-real-hml-tenants-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  two-real-tenants:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Compare HML business tree to deployed release before writing
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          approved="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          payload="$(curl --fail --silent --show-error --max-time 20 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready')"
+          actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty')"
+          [[ "$actual" =~ ^[a-f0-9]{40}$ ]]
+          git cat-file -e "$actual^{commit}"
+          git diff --exit-code "$approved" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+      - name: Install pinned browser
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-tenants"
+          npm install --prefix "$RUNNER_TEMP/s30-tenants" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-tenants/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-two-real-tenants.spec.mjs "$RUNNER_TEMP/s30-tenants/"
+      - name: Execute actual ERP two-company tenant isolation and audited writes
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-tenants/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-tenants/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-tenants/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-tenants/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s30-tenants"
+          ./node_modules/.bin/playwright test superlote30-hml-two-real-tenants.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Store sanitized evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-two-real-tenants-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-tenants/evidence/
+            ${{ runner.temp }}/s30-tenants/junit.xml
+            ${{ runner.temp }}/s30-tenants/results.json
+            ${{ runner.temp }}/s30-tenants/html/

@@ -47,6 +47,11 @@ after(async () => {
 });
 
 test('receivable settlement is idempotent, concurrent-safe by lock, and reversable', async () => {
+  const invalidDate = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '1000', effectiveDate: '2026-02-30', reference: 'CI invalid date', commandKey: randomUUID() }));
+  assert.equal(invalidDate.status, 400);
+  const overflow = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '2147483648', effectiveDate: '2026-11-16', reference: 'CI overflow', commandKey: randomUUID() }));
+  assert.equal(overflow.status, 400);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM receivable_settlements WHERE receivable_id=$1", [receivableId])).rows[0].n, 0);
   const commandKey = randomUUID();
   const first = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '4000', effectiveDate: '2026-11-16', reference: 'CI receipt', commandKey }));
   assert.equal(first.status, 201, JSON.stringify(await json(first.clone())));
@@ -64,12 +69,26 @@ test('receivable settlement is idempotent, concurrent-safe by lock, and reversab
   const audit = await pool.query("SELECT action,entity_type,entity_id,actor_id FROM finance_audit_events WHERE entity_id=$1 ORDER BY occurred_at, id", [receivableId]);
   assert.deepEqual(audit.rows, [{ action: 'receipt_registered', entity_type: 'receivable', entity_id: receivableId, actor_id: actor }, { action: 'receipt_reversed', entity_type: 'receivable', entity_id: receivableId, actor_id: actor }]);
   const periodId = randomUUID();
-  const closed = await closePeriod(req('/api/finance/periods/close', 'POST', { id: periodId, periodStart: '2026-11-01', periodEnd: '2026-11-30', reference: 'CI close' }));
-  assert.equal(closed.status, 201);
+  // New Tier 1 rule: historical receipts/reversals without GL cannot be
+  // certified just because the net cash balance returned to zero.
+  const denied = await closePeriod(req('/api/finance/periods/close', 'POST', {
+    id: randomUUID(), periodStart: '2026-11-01', periodEnd: '2026-11-30',
+    reference: 'CI unposted cash must block',
+  }));
+  assert.equal(denied.status, 409);
+  assert.equal((await json(denied)).code, 'FINANCE_UNPOSTED_SOURCE_BLOCKED');
+  // Close a clean month to preserve independent retroactive-posting coverage.
+  const closed = await closePeriod(req('/api/finance/periods/close', 'POST', {
+    id: periodId, periodStart: '2026-10-01', periodEnd: '2026-10-31', reference: 'CI clean close',
+  }));
+  assert.equal(closed.status, 201, JSON.stringify(await json(closed)));
   const listed = await listClosedPeriods(req('/api/finance/periods/close', 'GET', {}));
   assert.equal(listed.status, 200);
   assert.equal(((await json(listed)) as { items: Array<{ id: string }> }).items[0].id, periodId);
-  const blocked = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '1000', effectiveDate: '2026-11-20', reference: 'CI blocked', commandKey: randomUUID() }));
+  const blocked = await settle(req('/api/finance/receivables/settlements', 'POST', {
+    receivableId, amount: '1000', effectiveDate: '2026-10-20',
+    reference: 'CI blocked', commandKey: randomUUID(),
+  }));
   assert.equal(blocked.status, 409);
 });
 
@@ -109,6 +128,10 @@ test('payable payments and reversals are denied outside their owner', async () =
     [payableId, new Date().toISOString(), actor],
   );
   try {
+    const invalidDate = await command(actor, { key: randomUUID(), command: 'record_payment', amount: '5', effectiveDate: '2026-02-30', reference: 'CI payment invalid date' });
+    assert.equal(invalidDate.status, 400);
+    const overflow = await command(actor, { key: randomUUID(), command: 'record_payment', amount: '214748.3648', effectiveDate: '2026-12-01', reference: 'CI payment overflow' });
+    assert.equal(overflow.status, 400);
     const input = { key: paymentId, command: 'record_payment', amount: '5', effectiveDate: '2026-12-01', reference: 'CI payment' };
     assert.equal((await command(foreignActor, { ...input, key: randomUUID() })).status, 404);
     assert.equal((await command(actor, input)).status, 201);

@@ -27,6 +27,9 @@ const bodySchema = z.object({
   erpClientId: uuid,
   tenantKey: z.string().regex(/^[A-Za-z0-9_-]{3,128}$/),
   requestId: uuid,
+  purpose: z.literal("file").optional(),
+  expectedVersion: z.number().int().positive().optional(),
+  expectedSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict();
 
 async function smallBody(req: NextRequest): Promise<string | null> {
@@ -96,7 +99,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success || parsed.data.tenantKey !== instanceKey) {
     return reply(404, { authorized: false });
   }
-  const { subjectId, accountId, erpClientId, documentId } = parsed.data;
+  const { subjectId, accountId, erpClientId, documentId, purpose, expectedVersion, expectedSha256 } = parsed.data;
 
   try {
     const user = await prismadb.users.findUnique({
@@ -127,13 +130,45 @@ export async function POST(req: NextRequest) {
         accounts: { some: { account_id: accountId } },
         ...documentReadScopeWhere(actor),
       },
-      select: { id: true, version: true, content_hash: true },
+      select: { id: true, version: true, content_hash: true, key: true,
+        processing_status:true,document_file_url: true },
     });
-    if (!document || !Number.isInteger(document.version) || document.version < 1) {
+    if (!document || !Number.isInteger(document.version) || document.version < 1 ||
+        (process.env.RAILWAY_ENVIRONMENT_NAME === 'homologation' &&
+         document.key?.startsWith('documents/cisne-hml-') &&
+         document.processing_status !== 'READY')) {
       return reply(404, { authorized: false });
     }
     const hash = document.content_hash;
     const sha256 = typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash) ? hash : null;
+    if (purpose === "file") {
+      if (document.version !== expectedVersion || !sha256 ||
+          sha256 !== expectedSha256) return reply(404, { authorized: false });
+      // The original ACL and account mapping above authorize this exact file
+      // before its 60-second signature is created. Never sign external origins.
+      const [{ MINIO_BUCKET, MINIO_ENDPOINT, MINIO_PUBLIC_URL, presignGet },
+        { keyFromUrl, isDocumentKey }] = await Promise.all([
+          import("@/lib/minio"), import("@/lib/documents/file-key"),
+        ]);
+      if (!MINIO_BUCKET || !MINIO_ENDPOINT || !MINIO_PUBLIC_URL)
+        return reply(503, { error: "Unavailable" });
+      const objectKey = document.key ||
+        keyFromUrl(document.document_file_url,MINIO_BUCKET,[MINIO_ENDPOINT,MINIO_PUBLIC_URL]);
+      if (!objectKey || !objectKey.startsWith("documents/") ||
+          !isDocumentKey(objectKey)) return reply(404, { authorized: false });
+      const url = await presignGet(objectKey,60);
+      const signed = new URL(url), expected = new URL(MINIO_PUBLIC_URL);
+      if (expected.protocol !== "https:" || signed.origin !== expected.origin ||
+          !signed.pathname.startsWith("/"+MINIO_BUCKET+"/documents/") ||
+          signed.searchParams.get("X-Amz-Algorithm") !== "AWS4-HMAC-SHA256" ||
+          signed.searchParams.get("X-Amz-Expires") !== "60" ||
+          !/^[a-f0-9]{64}$/i.test(signed.searchParams.get("X-Amz-Signature") ?? ""))
+        return reply(503, { error: "Unavailable" });
+      return reply(200, { authorized: true, id: document.id, tenantKey: instanceKey,
+        accountId, version: document.version, sha256, expiresIn: 60,
+        // Only in private signed HMAC response; never returned to ERP browser.
+        objectKey, fileUrl: url });
+    }
     return reply(200, {
       authorized: true, id: document.id, tenantKey: instanceKey,
       accountId, version: document.version, sha256,

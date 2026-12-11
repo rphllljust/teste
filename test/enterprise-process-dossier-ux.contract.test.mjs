@@ -12,9 +12,10 @@ const layout=read('app/layout.tsx');
 
 test('the process dossier is a real globally navigable ERP workspace',()=>{
   assert.match(nav,/item\("enterprise-dossiers","Dossiês empresariais","file"\)/);
-  assert.match(shell,/import EnterpriseDossierWorkspace from "\.\/EnterpriseDossierWorkspace"/);
+  assert.match(shell,/const EnterpriseDossierWorkspace = dynamic\(\(\) => import\("\.\/EnterpriseDossierWorkspace"\)/);
   assert.match(shell,/page === "Dossiês empresariais"/);
-  assert.match(shell,/<EnterpriseDossierWorkspace navigate=\{navigate\}/);
+  assert.match(shell,/<EnterpriseDossierWorkspace key=\{businessOrder\|\|'dossier-list'\} navigate=\{navigate\}/);
+  assert.match(shell,/initialOrderId=\{businessOrder\|\|null\}/);
   assert.match(cockpit,/module:'Dossiês empresariais'/);
   assert.match(layout,/enterprise-dossier\.css/);
 });
@@ -51,19 +52,14 @@ test('scaled money uses BigInt to avoid rounding persisted financial facts',()=>
   assert.doesNotMatch(workspace,/Number\(raw\)\s*\/\s*10000/);
 });
 
-test('dossier provides secure signed-session HML login only when the API requires it',()=>{
+test('dossier keeps server authorization while leaving login exclusively in the ERP shell',()=>{
   assert.match(workspace,/response\.status === 403 && value\.code === 'STAGING_PRIVATE_ACCESS_REQUIRED'/);
   assert.match(workspace,/throw new HmlSessionRequired/);
   assert.match(workspace,/if\(cause instanceof HmlSessionRequired\)setNeedsAuth\(true\)/);
-  assert.match(workspace,/needsAuth&&<section className="enterprise-dossier-auth"/);
-  assert.match(workspace,/id="enterprise-dossier-auth-title"/);
-  assert.match(workspace,/name="passphrase" type="password" minLength=\{24\} maxLength=\{160\}/);
-  assert.match(workspace,/fetch\('\/api\/auth\/staging-login',\{/);
-  assert.match(workspace,/method:'POST',credentials:'same-origin'/);
-  assert.match(workspace,/result\.authenticated!==true/);
-  assert.match(workspace,/setRevision\(previous=>previous\+1\)/);
-  assert.match(workspace,/form\.reset\(\)/);
-  assert.doesNotMatch(workspace,/localStorage|sessionStorage|console\.log\(passphrase\)/);
+  assert.match(workspace,/needsAuth&&<div className="enterprise-dossier-auth" role="status"/);
+  assert.match(workspace,/dossiês permanecem protegidos até uma sessão válida/);
+  assert.match(workspace,/error&&!needsAuth &&/);
+  assert.doesNotMatch(workspace,/loginHml|loginBusy|hmlMode|name="passphrase"|method:'POST',credentials:'same-origin'/);
+  assert.match(shell,/<EnterpriseGlobalLogout\/>/);
   assert.match(css,/\.enterprise-dossier-auth/);
-  assert.match(css,/\.enterprise-dossier-auth input:focus-visible/);
 });

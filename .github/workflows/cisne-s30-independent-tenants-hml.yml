@@ -1,0 +1,80 @@
+name: CISNE S30 independent tenant HML proof
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-independent-tenants.spec.mjs'
+      - '.github/workflows/cisne-s30-independent-tenants-hml.yml'
+  workflow_dispatch:
+concurrency:
+  group: cisne-s30-independent-tenants-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  independent-tenants:
+    environment: homologation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Resolve deployed application SHA from live health endpoint
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not resolve latest functional SHA"; exit 1; }
+          base="https://cisne-erp-hml-homologation.up.railway.app"
+          body=""
+          for attempt in $(seq 1 12); do
+            body="$(curl --fail --silent --show-error --max-time 20 "$base/api/health/ready")" && break
+            body=""
+            sleep 5
+          done
+          [[ -n "$body" ]] || { echo "::error::HML health endpoint unavailable"; exit 1; }
+          ready="$(jq -r '.ready // false' <<<"$body")"
+          sha="$(jq -r '.deploymentSha // empty' <<<"$body")"
+          [[ "$ready" == "true" ]] || { echo "::error::HML health is not ready"; exit 1; }
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::HML returned invalid deployment SHA"; exit 1; }
+          if ! git cat-file -e "$sha^{commit}" 2>/dev/null ||
+             ! git diff --quiet "$expected" "$sha" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'; then
+            echo "::error::HML runtime does not match the latest functional branch source; synthetic writes NOT executed"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Verified live HML application SHA: $sha (functional source $expected)"
+      - name: Install Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-tenants/evidence" "$RUNNER_TEMP/s30-tenants/html"
+          npm install --prefix "$RUNNER_TEMP/s30-tenants" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-tenants/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-independent-tenants.spec.mjs "$RUNNER_TEMP/s30-tenants/"
+      - name: Execute real HML transaction proof
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS: ffd830fe-1019-419d-9293-a1987f3fa4dd,3745e920-672b-4a28-b0a2-a77bd0a682a2
+          CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM: HML_ONLY_S30_SYNTHETIC_SESSION_V1_20261209_7f4c9e2a6b8d
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-tenants/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-tenants/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-tenants/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-tenants/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s30-tenants"
+          ./node_modules/.bin/playwright test superlote30-hml-independent-tenants.spec.mjs --workers=1 --reporter=line,html,junit,json
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-independent-tenants-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-tenants/evidence/
+            ${{ runner.temp }}/s30-tenants/junit.xml
+            ${{ runner.temp }}/s30-tenants/results.json
+            ${{ runner.temp }}/s30-tenants/html/

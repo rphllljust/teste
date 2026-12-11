@@ -12,6 +12,7 @@ import { POST as contractAction } from '../../app/api/contracts/[id]/commands/ro
 import { POST as registerOrder } from '../../app/api/orders/route';
 import { POST as orderAction } from '../../app/api/commands/route';
 import { POST as registerExecution } from '../../app/api/orders/[id]/execution/route';
+import { GET as listExecution } from '../../app/api/orders/[id]/execution/route';
 import { POST as registerMeasurement } from '../../app/api/orders/[id]/measurements/route';
 import { POST as requestApproval } from '../../app/api/workflow/approvals/route';
 import { POST as decideApproval } from '../../app/api/workflow/approvals/[id]/commands/route';
@@ -24,6 +25,12 @@ import { POST as reconcileBank } from '../../app/api/bank/commands/route';
 import { GET as bankDetails } from '../../app/api/bank/statements/[id]/route';
 import { GET as ledger } from '../../app/api/accounting/ledger/route';
 import { GET as closePreflight } from '../../app/api/finance/periods/preflight/route';
+import {POST as inventoryCommand} from '../../app/api/inventory/route';
+import {POST as stockPreflight} from '../../app/api/inventory/commitment-preflight/route';
+import {POST as procurementCommand} from '../../app/api/procurement/route';
+import {POST as approvePurchase} from '../../app/api/procurement/[id]/commands/route';
+import {POST as receivePurchase} from '../../app/api/procurement/[id]/receipts/route';
+
 import { GET as listEnterpriseDossiers } from '../../app/api/enterprise/journeys/route';
 import { GET as readEnterpriseDossier } from '../../app/api/enterprise/journeys/[id]/route';
 import { GET as readOperationalCenter } from '../../app/api/enterprise/operations/route';
@@ -55,6 +62,8 @@ const clientId = randomUUID();
 const proposalId = randomUUID();
 const contractId = randomUUID();
 const orderId = randomUUID();
+const reuseOrderId = randomUUID();
+const reuseExecutionId = randomUUID();
 const debitAccountId = randomUUID();
 const revenueAccountId = randomUUID();
 const bankAccountId = randomUUID();
@@ -62,6 +71,8 @@ const statementId = randomUUID();
 const bankLineId = randomUUID();
 const settlementKey = randomUUID();
 const closeId = randomUUID();
+const supplierId=randomUUID(),materialId=randomUUID(),supplierPoId=randomUUID();
+const supplierLineId=randomUUID(),supplierReceiptId=randomUUID(),reserveMaterialId=randomUUID(),consumeMaterialId=randomUUID();
 const today = new Date().toISOString().slice(0, 10);
 const firstDay = today.slice(0, 8) + '01';
 const lastDay = new Date(Date.UTC(
@@ -140,6 +151,72 @@ async () => {
   await record(await orderAction(req(owner, '/api/commands', {
     id: orderId, version: 2, key: randomUUID(), command: 'start',
   })), '04b OS iniciada', 201);
+
+
+  // 04c–04j. REAL P2P -> physical stock -> service consumption on the SAME
+  // canonical customer OS. This closes a cross-module gap left by O2C-only
+  // tests. Every command invokes the actual API handler and disposable PG.
+  await record(await inventoryCommand(req(owner,'/api/inventory',{
+    type:'create',id:materialId,sku:'MAT-'+materialId.slice(0,8),
+    name:'Material fictício para a mesma OS',unit:'un',minimum:'0',
+  })), '04c SKU físico cadastrado',201);
+  await record(await procurementCommand(req(owner,'/api/procurement',{
+    type:'supplier',id:supplierId,legalName:'Fornecedor de ensaio CISNE',document:'CI-'+supplierId,email:'',
+  })), '04d Fornecedor vinculado ao titular',201);
+  await record(await procurementCommand(req(owner,'/api/procurement',{
+    type:'order',id:supplierPoId,supplierId,reference:'PO-CI-'+supplierPoId.slice(0,8),
+    expectedOn:'2099-12-31',freight:'0',additionalCosts:'0',
+    lines:[{id:supplierLineId,itemId:materialId,quantity:'2',unitPrice:'10.00',discount:'0',tax:'0'}],
+  })), '04e Pedido de compra transacional criado',201);
+  await record(await approvePurchase(req(owner,'/api/procurement/'+supplierPoId+'/commands',{
+    key:randomUUID(),version:1,command:'approve',
+  }),paths(supplierPoId)), '04f Pedido de fornecedor aprovado',200);
+  const receiptProof=await record(await receivePurchase(req(owner,'/api/procurement/'+supplierPoId+'/receipts',{
+    key:supplierReceiptId,version:2,reference:'RECEBIMENTO-CI-SEM-MERCADORIA',
+    lines:[{lineId:supplierLineId,accepted:'2',rejected:'0'}],
+  }),paths(supplierPoId)), '04g Recebimento aceita 2 unidades e contabiliza no estoque físico',201);
+  assert.ok(receiptProof);
+  const physical=await record<{availableMilli:string;physicalMilli:string}>(
+    await stockPreflight(req(owner,'/api/inventory/commitment-preflight',{
+      itemId:materialId,requested:'2',orderId,
+    })), '04h ATP físico antes da reserva da OS',200);
+  assert.equal(physical.physicalMilli,'2000','PO aprovada não é estoque; recebimento físico sim');
+  assert.equal(physical.availableMilli,'2000');
+  assert.equal((await stockPreflight(req(outsider,'/api/inventory/commitment-preflight',{
+    itemId:materialId,requested:'2',
+  }))).status,404,'outro titular não pode ver disponibilidade física');
+  await record(await inventoryCommand(req(owner,'/api/inventory',{
+    type:'reserve',id:reserveMaterialId,itemId:materialId,
+    sourceDocumentType:'service-order',sourceDocumentId:orderId,
+    quantity:'2',reference:'RESERVA-OS-CI',
+  })), '04i Reserva atômica das 2 unidades para OS',201);
+  const afterReservation=await record<{canReserve:boolean;committedMilli:string}>(
+    await stockPreflight(req(owner,'/api/inventory/commitment-preflight',{
+      itemId:materialId,requested:'1',
+    })), '04i.1 Estoque reservado não pode financiar outra OS',200);
+  assert.equal(afterReservation.canReserve,false);
+  assert.equal(afterReservation.committedMilli,'2000');
+  await record(await inventoryCommand(req(owner,'/api/inventory',{
+    type:'consume',id:consumeMaterialId,itemId:materialId,orderId,
+    reservationId:reserveMaterialId,quantity:'2',reference:'CONSUMO-CI-MESMA-OS',
+  })), '04j Consumo físico da OS com reserva de mesma origem',201);
+  const physicalFlow=await db.query(`
+    SELECT po.id AS purchase_id,rl.id AS receipt_line_id,r.id AS reservation_id,
+           c.id AS consumption_id,c.order_id,c.item_id,
+           (SELECT COALESCE(sum(m.delta),0) FROM inventory_movements m
+            WHERE m.owner_id=$1 AND m.item_id=$2) AS balance
+      FROM supplier_purchase_orders po
+      JOIN supplier_purchase_order_lines l ON l.order_id=po.id
+      JOIN procurement_receipt_lines rl ON rl.order_line_id=l.id
+      JOIN inventory_reservations r ON r.item_id=l.item_id
+      JOIN inventory_consumption_events c ON c.reservation_id=r.id
+      WHERE po.id=$3 AND po.owner_id=$1 AND c.order_id=$4 AND c.item_id=$2`,
+    [owner,materialId,supplierPoId,orderId]);
+  assert.equal(physicalFlow.rows.length,1,'PO→recebimento→estoque→reserva→consumo deve pertencer à mesma OS');
+  assert.equal(physicalFlow.rows[0].purchase_id,supplierPoId);
+  assert.equal(physicalFlow.rows[0].reservation_id,reserveMaterialId);
+  assert.equal(physicalFlow.rows[0].consumption_id,consumeMaterialId);
+  assert.equal(Number(physicalFlow.rows[0].balance),0);
 
   // 5. Real Field Service endpoint creates a persisted execution fact.
   const execution = await record<{ resource: { id: string } }>(
@@ -299,6 +376,7 @@ async () => {
   assert.ok(bankLedger.items.some(item => item.journalId === receipt.resource.accounting.journalId));
   assert.equal(bankLedger.totals.debitScaled, String(scaledAmount));
   assert.equal(bankLedger.totals.creditScaled, '0');
+
   const existingJournals = await db.query(
     'SELECT COUNT(*)::int AS count FROM journal_entries WHERE actor_id=$1', [owner]);
   assert.equal(existingJournals.rows[0].count, 2,
@@ -463,6 +541,47 @@ async () => {
     '/api/enterprise/operations?pageSize=999'))).status,400);
   assert.equal((await readOperationalCenter(req(owner,
     '/api/enterprise/operations?queue=invalid'))).status,400);
+
+  // Keep the independent source-reuse fixture after the original E2E
+  // assertions: its draft measurement must not influence the dashboard
+  // summary for the fully billed and settled primary service order.
+  // A used execution stays in immutable history, but must disappear from the
+  // measurement source picker. A second, free synthetic execution remains
+  // selectable and can create exactly one measurement through the real UI API.
+  await db.query(
+    "INSERT INTO service_orders(id,owner_id,title,client,category,description,status,version,created_at) "+
+    "VALUES($1,$2,'OS fictícia para reuso de origem','Cliente UAT','Serviços','Fixture de teste','completed',4,$3)",
+    [reuseOrderId,owner,new Date().toISOString()],
+  );
+  await db.query(
+    "INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id) "+
+    "VALUES($1,$2,'report',3,$3,$4,'synthetic-uatreuse',$1)",
+    [reuseExecutionId,reuseOrderId,new Date().toISOString(),owner],
+  );
+  await db.query(
+    "INSERT INTO execution_entries(id,order_id,kind,resource_kind,description,quantity,unit,effective_date,reference,actor_id,created_at) "+
+    "VALUES($1,$2,'report','labor','Origem livre fictícia',10000,'hora',$3,'EXECUCAO-LIVRE-UAT',$4,$5)",
+    [reuseExecutionId,reuseOrderId,today,owner,new Date().toISOString()],
+  );
+  const sourcePath='/api/orders/'+reuseOrderId+'/execution?state=active';
+  const sourceBefore=await record<{items:Array<{id:string}>}>(
+    await listExecution(req(owner,sourcePath),paths(reuseOrderId)),
+    '15 Origem fictícia livre listada para medição',200,
+  );
+  assert.deepEqual(sourceBefore.items.map(row=>row.id),[reuseExecutionId]);
+  const syntheticMeasurement=await record<{resource:{id:string}}>(
+    await orderAction(req(owner,'/api/commands',{
+      id:reuseOrderId,version:4,key:randomUUID(),command:'measure',
+      description:'Medição sintética UAT sem serviço real',amount:'1,00',evidenceIds:[reuseExecutionId],
+    })),
+    '15a Medição fictícia criada com origem disponível',201,
+  );
+  assert.ok(syntheticMeasurement.resource.id);
+  const sourceAfter=await record<{items:Array<{id:string}>}>(
+    await listExecution(req(owner,sourcePath),paths(reuseOrderId)),
+    '15b Origem consumida removida do seletor',200,
+  );
+  assert.deepEqual(sourceAfter.items,[]);
 
   console.log(JSON.stringify({
     event: 'CISNE_ORDER_TO_CASH_FICTITIOUS_CI',

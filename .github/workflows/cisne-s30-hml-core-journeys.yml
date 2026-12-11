@@ -1,0 +1,97 @@
+name: CISNE S30 HML consolidated enterprise transactions
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-s30-hml-core-journeys.yml'
+      - 'test/superlote30-hml-operation-to-cash.spec.mjs'
+      - 'test/superlote30-hml-procurement-supply.spec.mjs'
+      - 'test/superlote30-hml-assets-fiscal.spec.mjs'
+      - 'test/superlote30-hml-two-real-tenants.spec.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: s30-core-journies-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core-journeys:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Fail closed if GitHub source differs from deployed HML application
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          approved="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          payload="$(curl --fail --silent --show-error --retry 3 --max-time 20 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready')"
+          actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty')"
+          [[ "$approved" =~ ^[a-f0-9]{40}$ && "$actual" =~ ^[a-f0-9]{40}$ ]]
+          git cat-file -e "$actual^{commit}"
+          git diff --exit-code "$approved" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+      - name: Install pinned browser and isolated scripts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/s30-core"
+          npm install --prefix "$RUNNER_TEMP/s30-core" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-core/node_modules/.bin/playwright" install --with-deps chromium
+          for spec in test/superlote30-hml-{operation-to-cash,procurement-supply,assets-fiscal,two-real-tenants}.spec.mjs; do
+            cp "$spec" "$RUNNER_TEMP/s30-core/"
+          done
+      - name: Execute every HML business journey without skips or retry masking
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP/s30-core"
+          failed=0
+          for spec in \
+            superlote30-hml-procurement-supply.spec.mjs \
+            superlote30-hml-operation-to-cash.spec.mjs \
+            superlote30-hml-assets-fiscal.spec.mjs \
+            superlote30-hml-two-real-tenants.spec.mjs; do
+            title="$(basename "$spec" .spec.mjs)"
+            root="$RUNNER_TEMP/s30-core/results/$title"
+            mkdir -p "$root/evidence"
+            export CISNE_HML_EVIDENCE_DIR="$root/evidence"
+            export PLAYWRIGHT_JUNIT_OUTPUT_FILE="$root/junit.xml"
+            export PLAYWRIGHT_JSON_OUTPUT_FILE="$root/results.json"
+            export PLAYWRIGHT_HTML_OUTPUT_DIR="$root/html"
+            if ./node_modules/.bin/playwright test "$spec" --workers=1 --retries=0 --reporter=line,junit,json,html; then
+              echo "PASS $spec"
+            else
+              echo "::error::HML business journey failed $spec"
+              failed=1
+            fi
+            if [[ ! -s "$root/junit.xml" ]] || grep -Eq 'skipped="[1-9]|<skipped' "$root/junit.xml"; then
+              echo "::error::No zero-skip JUnit result for $spec"
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - name: Save each journey evidence including partial failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-consolidated-core-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-core/results/

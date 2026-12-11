@@ -4,7 +4,8 @@ import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, vali
 import { procurementReceipt, procurementReplay } from '../../../lib/api/procurement-commands';
 import { createPurchaseOrder } from '../../../lib/application/procurement';
 const id=z.string().uuid();
-const quantity=z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,3})?$/).transform(v=>{const[w,f='']=v.split(/[,.]/);return Number(w)*1000+Number(f.padEnd(3,'0'));}).refine(v=>v>0&&Number.isSafeInteger(v));
+const MAX_INT4=2147483647;
+const quantity=z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,3})?$/).transform(v=>{const[w,f='']=v.split(/[,.]/);return Number(w)*1000+Number(f.padEnd(3,'0'));}).refine(v=>v>0&&Number.isSafeInteger(v)&&v<=MAX_INT4,'Quantidade fora do limite suportado.');
 const money=z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,4})?$/).transform(v=>{const[w,f='']=v.split(/[,.]/);return Number(w)*10000+Number(f.padEnd(4,'0'));}).refine(v=>v>=0&&Number.isSafeInteger(v));
 const create=z.union([
  z.object({type:z.literal('supplier'),id,legalName:z.string().trim().min(2).max(160),document:z.string().trim().min(3).max(40),email:z.union([z.string().trim().email().max(160),z.literal('')]).transform(v=>v||null)}).strict(),
@@ -30,4 +31,13 @@ export async function POST(request:Request){let context:RequestContext|undefined
  else{const source=data.lines??[{id:data.id,itemId:data.itemId!,quantity:data.quantity!,unitPrice:data.unitPrice!,discount:0,tax:0}];
   await createPurchaseOrder(context,{id:data.id,supplierId:data.supplierId,reference:data.reference,expectedOn:data.expectedOn,freight:data.freight,additionalCosts:data.additionalCosts,lines:source},hash);
  }return respond(result,context,201);
-}catch(error){if(context&&retry&&!(error instanceof ApiError)){try{const prior=await procurementReplay(retry.key,retry.hash,context.actorId);if(prior)return respond(prior,context,201);}catch(replay){if(replay instanceof ApiError)return failure(replay,context);}const m=error instanceof Error?error.message:'';if(m.includes('suppliers.owner_id'))return failure(new ApiError(409,'DUPLICATE_SUPPLIER','Fornecedor já cadastrado com este documento.'),context);if(m.includes('supplier_purchase_orders.owner_id'))return failure(new ApiError(409,'DUPLICATE_REFERENCE','Referência de compra já utilizada.'),context);if(m.includes('CISNE_PROCUREMENT_SUPPLIER'))return failure(new ApiError(409,'INVALID_SUPPLIER','Fornecedor indisponível.'),context);if(m.includes('CISNE_PROCUREMENT_ITEM'))return failure(new ApiError(409,'INVALID_ITEM','Material indisponível.'),context);}return failure(error,context);}}
+}catch(error){if(context&&retry&&!(error instanceof ApiError)){try{const prior=await procurementReplay(retry.key,retry.hash,context.actorId);if(prior)return respond(prior,context,201);}catch(replay){if(replay instanceof ApiError)return failure(replay,context);}const pg=error&&typeof error==='object'?error as {code?:unknown;constraint?:unknown}:null;
+ if(pg?.code==='23503'){
+  const fk=String(pg.constraint??'');
+  if(fk==='supplier_purchase_orders_supplier_id_suppliers_id_fk')
+   return failure(new ApiError(409,'INVALID_SUPPLIER','Fornecedor indisponível.'),context);
+  if(fk==='supplier_purchase_orders_item_id_inventory_items_id_fk'||
+   fk==='supplier_purchase_order_lines_item_id_inventory_items_id_fk')
+   return failure(new ApiError(409,'INVALID_ITEM','Material indisponível.'),context);
+ }
+ const m=error instanceof Error?error.message:'';if(m.includes('suppliers.owner_id'))return failure(new ApiError(409,'DUPLICATE_SUPPLIER','Fornecedor já cadastrado com este documento.'),context);if(m.includes('supplier_purchase_orders.owner_id'))return failure(new ApiError(409,'DUPLICATE_REFERENCE','Referência de compra já utilizada.'),context);if(m.includes('CISNE_PROCUREMENT_SUPPLIER'))return failure(new ApiError(409,'INVALID_SUPPLIER','Fornecedor indisponível.'),context);if(m.includes('CISNE_PROCUREMENT_ITEM'))return failure(new ApiError(409,'INVALID_ITEM','Material indisponível.'),context);}return failure(error,context);}}

@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { database } from '../../../db/raw';
 import { ApiError, failure, jsonBody, requestContext, respond, type RequestContext } from '../../../lib/api/http';
 import { calculateMaterialRequirement } from '../../../lib/application/mrp';
+import {mrpDemandFactsSql,mrpInput,type MrpDemandRow} from '../../../lib/application/mrp-demand';
 
 const command = z.object({ horizonDays: z.number().int().min(1).max(365).default(30) }).strict();
-type StockRow = { id: string; unit: string; minimum: number; physicalOnHand: number };
+type StockRow = MrpDemandRow;
 type RecommendationRow = {
  recommendationId: string; runId: string; materialId: string;
  available: number; minimum: number; netRequirement: number; unit: string;
@@ -20,15 +21,12 @@ export async function POST(request: Request) {
   const parsed = command.safeParse(await jsonBody(request));
   if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Horizonte de planejamento inválido.');
   const db = database();
-  const rows = await db.prepare(`SELECT id,unit,minimum,
-   COALESCE((SELECT SUM(delta) FROM inventory_movements m
-     WHERE m.item_id=inventory_items.id AND m.owner_id=inventory_items.owner_id),0) AS "physicalOnHand"
-   FROM inventory_items WHERE owner_id=? ORDER BY sku`)
-   .bind(context.actorId).all<StockRow>();
+  const rows = await db.prepare(mrpDemandFactsSql)
+   .bind(parsed.data.horizonDays,context.actorId).all<StockRow>();
   const runId = crypto.randomUUID();
   const now = new Date().toISOString();
   const planned = rows.results.map(row => ({
-   row, calculation: calculateMaterialRequirement({ physicalOnHand: Number(row.physicalOnHand), safetyStock: Number(row.minimum) }),
+   row, calculation: calculateMaterialRequirement(mrpInput(row)),
   }));
   const shortages = planned.filter(item => item.calculation.netReplenishmentRequirement > 0);
   // D1 batch is transactional. The anti-duplicate condition executes inside
@@ -57,7 +55,7 @@ export async function POST(request: Request) {
   const count = await db.prepare('SELECT recommendations FROM mrp_runs WHERE id=? AND owner_id=?')
    .bind(runId,context.actorId).first<{recommendations:number}>();
   return respond({runId,evaluatedMaterials:planned.length,shortages:shortages.length,
-   recommendations:count?.recommendations??0,policy:'minimum-stock'},context,201);
+   recommendations:count?.recommendations??0,policy:'demand-aware-mrp-v1'},context,201);
  } catch (error) { return failure(error,context); }
 }
 
@@ -82,11 +80,20 @@ export async function GET(request: Request) {
      FROM mrp_runs WHERE owner_id=? ORDER BY started_at DESC,id DESC LIMIT 15`)
     .bind(context.actorId),
   ]);
+  const currentFacts=await db.prepare(mrpDemandFactsSql).bind(30,context.actorId).all<StockRow>();
+  const currentProjection=currentFacts.results.map(row=>{
+   const data=mrpInput(row),calc=calculateMaterialRequirement(data);
+   return {materialId:row.id,physicalMilli:data.physicalOnHand,reservedMilli:data.reserved,
+    openOsDemandMilli:data.openDemand,approvedPoForecastMilli:data.eligibleIncoming,
+    projectedAvailableMilli:calc.projectedBalanceBeforeReplenishment,
+    netReplenishmentMilli:calc.netReplenishmentRequirement,
+    safetyStockMilli:data.safetyStock,forecastDoesNotPermitReservation:true};
+  });
   const recommendations=(results[0].results as RecommendationRow[]).map(row=>({
    ...row,available:Number(row.available),minimum:Number(row.minimum),
    netRequirement:Number(row.netRequirement),rowVersion:Number(row.rowVersion),
    coverageStatus:Number(row.available)<Number(row.minimum)?'attention':'covered',
   }));
-  return respond({recommendations,runs:results[1].results},context);
+  return respond({recommendations,runs:results[1].results,currentProjection,policy:'demand-aware-mrp-v1',caution:'Forecast de compra não é saldo físico nem autorização de reserva.'},context);
  } catch(error){return failure(error,context);}
 }

@@ -1,0 +1,71 @@
+name: CISNE S30 HML procurement and inventory real acceptance
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-procurement-supply.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-procurement-supply.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cisne-s30-hml-procurement-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  procurement-real-hml:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Validate deployed HML business code SHA before synthetic writes
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          payload="$(curl --fail --silent --show-error --max-time 20 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready')"
+          actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty')"
+          [[ "$actual" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          git cat-file -e "$actual^{commit}"
+          git diff --exit-code "$expected" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+      - name: Install pinned browser
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-procurement"
+          npm install --prefix "$RUNNER_TEMP/s30-procurement" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-procurement/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-procurement-supply.spec.mjs "$RUNNER_TEMP/s30-procurement/"
+      - name: Run actual PostgreSQL business transactions in Railway HML
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-procurement/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-procurement/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-procurement/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-procurement/html
+          PLAYWRIGHT_HTML_OPEN: never
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/s30-procurement"
+          ./node_modules/.bin/playwright test superlote30-hml-procurement-supply.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Publish sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-procurement-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-procurement/evidence/
+            ${{ runner.temp }}/s30-procurement/junit.xml
+            ${{ runner.temp }}/s30-procurement/results.json
+            ${{ runner.temp }}/s30-procurement/html/

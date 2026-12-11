@@ -15,7 +15,7 @@ import {
 import {
   NextcrmBridgeUnavailable,
 } from '../../../../../lib/integrations/nextcrm/nextcrm-http-document-verifier';
-import type { NextcrmBridgeConfig } from '../../../../../lib/integrations/nextcrm/nextcrm-http-document-verifier';
+import { getNextcrmBridgeConfig } from '../../../../../lib/integrations/nextcrm/config';
 import { publicNextcrmLinkedDocument } from '../../../../../lib/integrations/nextcrm/public-document-projection';
 
 export const dynamic = 'force-dynamic';
@@ -29,16 +29,6 @@ const intent = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict();
 
-function bridgeConfig(): NextcrmBridgeConfig {
-  // Source URL cannot be supplied by the browser or Railway variables:
-  // the HMAC secret must NEVER reach the NextCRM public Caddy gateway.
-  return {
-    baseUrl: 'http://nextcrm-web.railway.internal:3000',
-    secret: process.env.CISNE_NEXTCRM_BRIDGE_SECRET ?? '',
-    instanceKey: process.env.CISNE_NEXTCRM_INSTANCE_KEY ?? '',
-    timeoutMs: 3000,
-  };
-}
 function safeFailure(error: unknown, context?: RequestContext): Response {
   if(error instanceof OrderDocumentLinkDenied)
     return failure(new ApiError(404,'NOT_FOUND','Vínculo documental não autorizado.'),context);
@@ -65,7 +55,7 @@ export async function POST(request: Request, {params}: RouteContext) {
     if(!parsed.success)
       throw new ApiError(400,'VALIDATION_FAILED','Dados documentais inválidos.');
     const {key,...document}=parsed.data;
-    const config=bridgeConfig();
+    const config=getNextcrmBridgeConfig();
     const dependencies=createPostgresNextcrmLinkDependencies(
       databasePool(),context.actorId,config);
     const linked=await authorizeAndPersistOrderDocumentLink({
@@ -96,7 +86,7 @@ export async function GET(request: Request, {params}: RouteContext) {
     const {id}=await params;
     if(!uuid.safeParse(id).success)
       throw new ApiError(400,'VALIDATION_FAILED','Identificador da OS inválido.');
-    const config=bridgeConfig();
+    const config=getNextcrmBridgeConfig();
     const dependencies=createPostgresNextcrmLinkDependencies(
       databasePool(),context.actorId,config);
     const owned=await dependencies.findOwnedOrder(id,context.actorId);
@@ -128,6 +118,8 @@ export async function GET(request: Request, {params}: RouteContext) {
         (link.sha256!==null&&approved.sha256!==link.sha256))continue;
       items.push(publicNextcrmLinkedDocument(link,approved.sha256));
     }
-    return respond({enabled:true,items,limit:50},context);
+    return respond({enabled:true,items,limit:50,
+      uploadEnabled:process.env.RAILWAY_ENVIRONMENT_NAME==='homologation' &&
+        process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28'},context);
   }catch(error){return safeFailure(error,context);}
 }

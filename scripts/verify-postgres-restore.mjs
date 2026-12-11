@@ -97,7 +97,7 @@ async function verify(){
   const result=await pool.query(
     `SELECT c.id AS client_id,l.id AS lead_id,o.id AS opportunity_id,
      p.id AS proposal_id,po.id AS po_id,ct.id AS contract_id,so.id AS order_id,
-     p.total AS total, ct.status AS contract_status,so.status AS order_status
+     p.total::text AS total, ct.status AS contract_status,so.status AS order_status
      FROM clients c
      JOIN crm_leads l ON l.owner_id=c.owner_id AND l.client_id=c.id
      JOIN crm_opportunities o ON o.owner_id=c.owner_id AND o.lead_id=l.id
@@ -112,7 +112,7 @@ async function verify(){
   assert.deepEqual(result.rows[0],{
     client_id:clientId,lead_id:leadId,opportunity_id:opportunityId,
     proposal_id:proposalId,po_id:poId,contract_id:contractId,order_id:orderId,
-    total:2505000,contract_status:'active',order_status:'draft',
+    total:'2505000',contract_status:'active',order_status:'draft',
   });
   const migrations=await pool.query(
     "SELECT id FROM _cisne_schema_migrations WHERE id IN ('0000_salty_lilith','0001_native_crm','0002_crm_proposal_origin','0003_nextcrm_document_bridge') ORDER BY id");

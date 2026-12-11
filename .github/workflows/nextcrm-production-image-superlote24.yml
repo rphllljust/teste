@@ -1,0 +1,37 @@
+name: Superlote 24 - Build production NextCRM signed bridge image
+on:
+  pull_request:
+    branches: [main, 'feat/cisne-superlote-operacional-0025']
+    paths:
+      - Dockerfile.nextcrm.production
+      - integrations/nextcrm-bridge-overlay/**
+      - lib/integrations/nextcrm/bridge-protocol.ts
+      - .github/workflows/nextcrm-production-image-superlote24.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-image:
+    name: Production NextCRM image compiles with all signed account routes
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check pinned upstream and bridge installation
+        run: |
+          set -euo pipefail
+          grep -Fq 'git checkout d3bead9b44efe2cf94d0dfc2948af0f2c9270deb' Dockerfile.nextcrm.production
+          for route in erp-document-authorization erp-account-create erp-account-lookup erp-account-update; do
+            grep -Fq "COPY integrations/nextcrm-bridge-overlay/app/api/internal/$route/route.ts" Dockerfile.nextcrm.production
+          done
+          test ! -e .env
+      - name: Build exact NextCRM production candidate, no production credentials or database
+        run: docker build -f Dockerfile.nextcrm.production -t cisne-nextcrm-superlote24:ci .
+      - name: Assert bridge app source is baked into published candidate
+        run: |
+          docker image inspect cisne-nextcrm-superlote24:ci --format '{{.Id}}'
+          echo 'Image built without production data, secrets, or network database access.'

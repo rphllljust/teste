@@ -17,7 +17,8 @@ async function authorize(query:Query,tenantId:string,actorId:string,write:boolea
   const rows=await query(
     "SELECT t.id,m.role FROM enterprise_tenants t "+
     "JOIN enterprise_tenant_memberships m ON m.tenant_id=t.id "+
-    "WHERE t.id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active' FOR SHARE OF t,m",
+    "WHERE t.id=$1 AND m.actor_id=$2 AND m.status='active' AND t.status='active' "+
+    (write?'FOR UPDATE OF t FOR SHARE OF m':'FOR SHARE OF t,m'),
     [tenantId,actorId],
   );
   if(!rows.rows.length)throw new ApiError(404,'NOT_FOUND','Empresa indisponível no contexto autorizado.');
@@ -32,14 +33,29 @@ export async function GET(request:Request,route:Route){
     ctx=requestContext(request);
     const tenantId=(await route.params).id;
     if(!z.string().uuid().safeParse(tenantId).success)throw new ApiError(400,'VALIDATION_FAILED','Empresa inválida.');
-    const rows=await database().transaction(async query=>{
+    const params=new URL(request.url).searchParams;
+    const pageToken=params.get('page')??'1';
+    if(params.getAll('page').length>1||!/^(?:[1-9][0-9]{0,3}|10000)$/.test(pageToken))
+      throw new ApiError(400,'VALIDATION_FAILED','Página de membros inválida.');
+    const page=Number(pageToken),pageSize=100;
+    // Previously the enterprise member register silently stopped at 100,
+    // leaving later members inaccessible to authorized governance and review.
+    // Keep authorization, total and ordered page in one consistent snapshot.
+    const result=await database().transaction(async query=>{
+      await query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
       await authorize(query,tenantId,ctx!.actorId,false);
-      return query(
+      const count=await query(
+        'SELECT COUNT(*)::int AS total FROM enterprise_tenant_memberships WHERE tenant_id=$1',[tenantId]);
+      const rows=await query(
         'SELECT actor_id AS "actorId",role,status,created_at AS "createdAt" '+
-        'FROM enterprise_tenant_memberships WHERE tenant_id=$1 ORDER BY created_at,actor_id LIMIT 100',[tenantId],
+        'FROM enterprise_tenant_memberships WHERE tenant_id=$1 '+
+        'ORDER BY created_at,actor_id LIMIT $2 OFFSET $3',
+        [tenantId,pageSize,(page-1)*pageSize],
       );
+      return {items:rows.rows,total:Number(count.rows[0].total)};
     });
-    return respond({items:rows.rows},ctx);
+    return respond({items:result.items,pageInfo:{page,pageSize,total:result.total,
+      hasMore:page*pageSize<result.total}},ctx);
   }catch(error){return failure(error,ctx);}
 }
 

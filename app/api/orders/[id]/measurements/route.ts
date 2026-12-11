@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { database, databasePool } from '../../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
 import { parseAmount } from '../../../../../lib/domain/orders';
+import { POSTGRES_INT4_MAX } from '../../../../../lib/domain/execution';
 
 const uuid = z.string().uuid();
 const input = z.object({ key: uuid, executionId: uuid, description: z.string().trim().min(3).max(1000), amount: z.string().trim().regex(/^\d{1,10}(?:,\d{1,4})?$/) }).strict();
@@ -27,7 +28,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parsed = input.safeParse(await jsonBody(request));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Dados da medição inválidos.');
     const p = parsed.data, amount = parseAmount(p.amount);
-    if (amount === null) throw new ApiError(400, 'VALIDATION_FAILED', 'Valor da medição inválido.');
+    if (amount === null || amount > POSTGRES_INT4_MAX)
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Valor da medição fora do limite suportado.');
     const hash = await fingerprint({ actor:context.actorId, orderId, payload:p });
     const result = await database().transaction(async query => {
       const prior = await query('SELECT request_hash,result FROM field_measurement_events WHERE id=$1', [p.key]);
@@ -35,7 +37,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const order = await query('SELECT id,status FROM service_orders WHERE id=$1 AND owner_id=$2 FOR UPDATE', [orderId, context!.actorId]);
       if (!order.rows.length) throw new ApiError(404,'NOT_FOUND','Ordem de serviço não encontrada.');
       if (order.rows[0].status !== 'completed') throw new ApiError(409,'INVALID_STATE','A medição exige uma OS concluída.');
-      const execution = await query(`SELECT e.id FROM execution_entries e WHERE e.id=$1 AND e.order_id=$2 AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM measurements m WHERE m.execution_entry_id=e.id) FOR UPDATE`, [p.executionId,orderId]);
+      const execution = await query(`SELECT e.id FROM execution_entries e WHERE e.id=$1 AND e.order_id=$2 AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM execution_entries reversal WHERE reversal.reverses_id=e.id) AND NOT EXISTS (SELECT 1 FROM measurements m WHERE m.execution_entry_id=e.id) FOR UPDATE`, [p.executionId,orderId]);
       if (!execution.rows.length) throw new ApiError(409,'EXECUTION_INVARIANT','A execução não existe, foi corrigida ou já possui medição.');
       const id=crypto.randomUUID(), now=new Date().toISOString(), receipt={ok:true,resource:{type:'measurement',id,orderId,executionId:p.executionId,rowVersion:1}};
       await query("INSERT INTO measurements(id,order_id,execution_entry_id,description,amount,status,version,created_at) VALUES($1,$2,$3,$4,$5,'draft',1,$6)",[id,orderId,p.executionId,p.description,amount,now]);

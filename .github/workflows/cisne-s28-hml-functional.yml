@@ -1,0 +1,105 @@
+name: CISNE S28 - Railway HML real functional Playwright
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-s28-hml-functional.yml'
+      - 'test/superlote28-hml-functional.spec.mjs'
+      - 'app/api/auth/staging-login/route.ts'
+      - 'app/api/clients/**'
+      - 'app/api/integrations/nextcrm/**'
+      - 'lib/integrations/nextcrm/**'
+      - 'scripts/nextcrm-automatic-sync.ts'
+      - 'lib/integrations/nextcrm/hml-service-identity-provision.ts'
+      - 'integrations/nextcrm-hml-bridge-gateway/**'
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/**'
+      - 'scripts/install-nextcrm-bridge-overlay.mjs'
+      - 'Dockerfile.nextcrm.production'
+      - 'test/s28-hml-service-identity-contract.test.mjs'
+      - 'test/staging-login-readiness-ui.contract.test.mjs'
+      - 'lib/api/staging-session.mjs'
+      - 'scripts/provision-s28-hml-rafael.mjs'
+      - 'scripts/provision-s28-hml-rafael.test.mjs'
+      - 'scripts/provision-s28-hml-abrahim.mjs'
+      - 'scripts/provision-s28-hml-abrahim.test.mjs'
+      - 'app/staging-login/page.tsx'
+      - 'scripts/migrate-postgres.mjs'
+  workflow_dispatch:
+concurrency:
+  group: cisne-s28-hml-functional-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  live-hml:
+    name: Published Railway HML + signed E2E (fail closed)
+    runs-on: ubuntu-latest
+    # Read HML-specific GitHub Environment secrets as well as repository secrets.
+    environment: homologation
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Resolve immutable reviewed GitHub SHA for HML release matching
+        id: release
+        shell: bash
+        run: |
+          release_sha="$(git rev-parse HEAD)"
+          if [[ "$release_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error title=HML release mismatch::Checkout SHA differs from reviewed workflow SHA"
+            exit 1
+          fi
+          if [[ ! "$release_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error title=Release SHA unavailable::Could not resolve an application-changing commit"
+            exit 1
+          fi
+          echo "sha=$release_sha" >> "$GITHUB_OUTPUT"
+          echo "Expected published HML application SHA: $release_sha"
+      - name: Verify authorized owner B HML secret before installing Playwright
+        shell: bash
+        env:
+          OWNER_B_SECRET: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+        run: |
+          if (( ${#OWNER_B_SECRET} < 24 )); then
+            echo "::error title=HML authentication secret missing::Set repository or homologation environment secret CISNE_HML_OWNER_B_PASSPHRASE (or CISNE_HML_LOGIN_PASSPHRASE). Never commit plaintext credentials."
+            exit 1
+          fi
+      - name: Install pinned Playwright Chromium on disposable CI
+        run: |
+          mkdir -p "$RUNNER_TEMP/s28-playwright"
+          npm install --prefix "$RUNNER_TEMP/s28-playwright" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s28-playwright/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote28-hml-functional.spec.mjs "$RUNNER_TEMP/s28-playwright/superlote28-hml-functional.spec.mjs"
+      - name: Real HML signed journeys with synthetic business data
+        env:
+          CISNE_S28_EXPECTED_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_S28_EVIDENCE_DIR: ${{ runner.temp }}/s28-playwright/evidence
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s28-playwright/playwright-report
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s28-playwright/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s28-playwright/results.json
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s28-playwright"
+          ./node_modules/.bin/playwright test superlote28-hml-functional.spec.mjs --workers=1 --reporter=line,html,junit,json
+      - name: Attach safe results; no cookies or authenticated traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s28-live-hml-playwright-evidence
+          path: |
+            ${{ runner.temp }}/s28-playwright/evidence/
+            ${{ runner.temp }}/s28-playwright/playwright-report/
+            ${{ runner.temp }}/s28-playwright/junit.xml
+            ${{ runner.temp }}/s28-playwright/results.json
+          retention-days: 7
+          if-no-files-found: warn

@@ -5,6 +5,9 @@ export const NEXTCRM_UPLOAD_PATH = '/api/internal/erp-document-upload';
 export const NEXTCRM_ACCOUNT_LOOKUP_PATH = '/api/internal/erp-account-lookup';
 export const NEXTCRM_ACCOUNT_UPDATE_PATH = '/api/internal/erp-account-update';
 export const NEXTCRM_ACCOUNT_CREATE_PATH = '/api/internal/erp-account-create';
+export const NEXTCRM_RUN_EVIDENCE_PATH = '/api/internal/erp-inngest-run-evidence';
+// Only the isolated Superlote 28 HML may attest a passwordless synthetic bridge principal.
+export const NEXTCRM_HML_SERVICE_IDENTITY_PATH = '/api/internal/erp-hml-service-identity';
 export const NEXTCRM_BRIDGE_MAX_SKEW_MS = 30_000;
 export const NEXTCRM_BRIDGE_MAX_BODY_BYTES = 2_048;
 

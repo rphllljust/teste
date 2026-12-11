@@ -1,0 +1,72 @@
+name: CISNE S30 pending-only HML tests
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-pending-hml.spec.mjs'
+      - '.github/workflows/cisne-s30-pending-hml.yml'
+  workflow_dispatch:
+concurrency:
+  group: cisne-s30-pending-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  pending-hml:
+    environment: homologation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Resolve deployed application SHA without test-only commit
+        id: release
+        shell: bash
+        run: |
+          sha="$(git log -1 --format=%H -- . ':(exclude)test/superlote30-pending-hml.spec.mjs' ':(exclude).github/workflows/cisne-s30-pending-hml.yml' ':(exclude)docs/homologation/**' ':(exclude).github/workflows/cisne-s28-hml-functional.yml')"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then exit 1; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Expected app release: $sha"
+      - name: Verify HML secret
+        shell: bash
+        env:
+          HML_PASS: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+        run: |
+          if (( ${#HML_PASS} < 24 )); then echo "::error::HML authorized login secret missing"; exit 1; fi
+      - name: Install standalone Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/pending"
+          npm install --prefix "$RUNNER_TEMP/pending" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/pending/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-pending-hml.spec.mjs "$RUNNER_TEMP/pending/"
+      - name: Test only pending criteria on published SHA
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/pending/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/pending/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/pending/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/pending/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/pending"
+          ./node_modules/.bin/playwright test superlote30-pending-hml.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Save sanitized targeted evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-pending-only-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/pending/evidence/
+            ${{ runner.temp }}/pending/junit.xml
+            ${{ runner.temp }}/pending/results.json
+            ${{ runner.temp }}/pending/html/

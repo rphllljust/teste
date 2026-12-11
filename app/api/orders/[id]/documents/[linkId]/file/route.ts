@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { getNextcrmBridgeConfig } from '../../../../../../../lib/integrations/nextcrm/config';
 import { z } from 'zod';
 import { database, databasePool } from '../../../../../../../db/raw';
 import {
@@ -29,7 +30,8 @@ type Link = {
 /**
  * Browser receives bytes only, never an S3 key, presigned URL or CRM cookie.
  * The private bridge checks current NextCRM ACL for EVERY download request.
- * Staging-only until OIDC/SSO and production MinIO allowlist are approved.
+ * Production requires an independently approved mapped identity, current NextCRM ACL,
+ * a host-allowlisted HMAC ticket, and digest validation before returning bytes.
  */
 export async function GET(request: Request, { params }: Params): Promise<Response> {
   let context: RequestContext | undefined;
@@ -38,16 +40,18 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
     const { id, linkId } = await params;
     if (!uuid.safeParse(id).success || !uuid.safeParse(linkId).success)
       throw new ApiError(400, 'VALIDATION_FAILED', 'Documento inválido.');
-    if (process.env.RAILWAY_ENVIRONMENT_NAME !== 'staging')
+    const environment = process.env.RAILWAY_ENVIRONMENT_NAME ?? '';
+    // S30 HML is an explicitly isolated release channel with a dedicated
+    // signed gateway. Never turn this into a catch-all nonproduction bypass.
+    const approvedHml = environment === 'homologation' &&
+      process.env.CISNE_HML_RELEASE_CHANNEL === 'superlote28';
+    if (!['staging','production'].includes(environment) && !approvedHml)
       throw new ApiError(503, 'DOWNLOAD_NOT_CONFIGURED', 'Download externo indisponível.');
 
     const config = {
-      baseUrl: 'http://nextcrm-web.railway.internal:3000',
-      secret: process.env.CISNE_NEXTCRM_BRIDGE_SECRET ?? '',
-      instanceKey: process.env.CISNE_NEXTCRM_INSTANCE_KEY ?? '',
+      ...getNextcrmBridgeConfig(),
       minioPublicOrigin: process.env.CISNE_NEXTCRM_MINIO_PUBLIC_ORIGIN ?? '',
       minioBucket: process.env.CISNE_NEXTCRM_MINIO_BUCKET ?? '',
-      timeoutMs: 3000,
     };
     const deps = createPostgresNextcrmLinkDependencies(databasePool(), context.actorId, config);
     const owned = await deps.findOwnedOrder(id, context.actorId);
@@ -80,14 +84,43 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         approved.version !== link.document_version || approved.sha256 !== link.sha256)
       throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
 
+    const authorizedClientId = owned.clientId;
+    const approvedSha256 = link.sha256;
+
+    // A successful preflight does not confer a timeless download right.
+    // Serialize the complete signed MinIO transfer with the second-owner
+    // approval/revocation transaction (which updates these exact rows).
+    // If revocation has already committed, the locked query yields no row;
+    // if this GET owns the shared lock first, revocation cannot commit until
+    // the authenticated bytes have been validated in memory.
+    return await database().transaction(async query => {
+      const locked = await query(`
+        SELECT m.nextcrm_account_id AS "accountId",
+          i.nextcrm_subject_id AS "subjectId"
+        FROM clients c
+        JOIN nextcrm_erp_client_account_mappings m
+          ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
+        JOIN nextcrm_erp_identity_mappings i
+          ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+        WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+          AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
+          AND i.active=true AND i.verified_at IS NOT NULL
+        FOR SHARE OF c,m,i
+      `, [owned.clientId, context!.actorId, config.instanceKey]);
+      const live = locked.rows[0] as {accountId: string;subjectId: string}|undefined;
+      if (!live || live.accountId !== account.accountId ||
+          live.subjectId !== identity.nextcrmSubjectId ||
+          live.accountId !== link.nextcrm_account_id)
+        throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
+
     const ticket = await requestNextcrmFileTicket(config, {
       documentId: link.nextcrm_document_id,
       subjectId: identity.nextcrmSubjectId,
       accountId: account.accountId,
-      erpClientId: owned.clientId,
+      erpClientId: authorizedClientId,
       tenantKey: identity.tenantKey,
       expectedVersion: link.document_version,
-      expectedSha256: link.sha256,
+      expectedSha256: approvedSha256,
     });
     if (!ticket)
       throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
@@ -105,7 +138,7 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
       throw new NextcrmBridgeUnavailable();
     const length = source.headers.get('content-length');
     if (length && (!/^\d+$/.test(length) || Number(length) > FILE_MAX_BYTES))
-      throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite de homologação.');
+      throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite permitido.');
     const reader = source.body.getReader();
     const chunks: Buffer[] = [];
     let total = 0;
@@ -115,7 +148,7 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         if (item.done) break;
         total += item.value.byteLength;
         if (total > FILE_MAX_BYTES)
-          throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite de homologação.');
+          throw new ApiError(413, 'FILE_TOO_LARGE', 'Arquivo excede o limite permitido.');
         chunks.push(Buffer.from(item.value));
       }
     } finally {
@@ -135,6 +168,7 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
       },
+    });
     });
   } catch (error) {
     const safe = error instanceof NextcrmBridgeUnavailable

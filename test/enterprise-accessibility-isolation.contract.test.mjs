@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 const files = Object.freeze({
   page: await readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+  sidebar: await readFile(new URL("../app/components/enterprise/EnterpriseSidebar.tsx", import.meta.url), "utf8"),
   primitives: await readFile(new URL("../app/components/enterprise/EnterprisePrimitives.tsx", import.meta.url), "utf8"),
   auth: await readFile(new URL("../lib/api/http-auth.test.mjs", import.meta.url), "utf8"),
   origin: await readFile(new URL("../lib/api/mutation-origin.test.mjs", import.meta.url), "utf8"),
@@ -23,10 +24,15 @@ test("enterprise primitives expose WCAG-relevant semantics", () => {
 });
 test("shell navigation exposes enterprise navigation semantics", () => {
   expectAll(files.page, [
-    ["navigation landmark", /<nav aria-label="Módulos empresariais">/],
-    ["active module", /aria-current=/],
-    ["keyboard-operable navigation", /onClick=\{\(\) => navigate\(name\)\}/],
+    ["sidebar is mounted with the current module", /<EnterpriseSidebar groups=\{modules\} page=\{page\}/],
+    ["sidebar navigation is passed to the real shell router", /onNavigate=\{name=>navigate\(name\)\}/],
   ], "enterprise shell");
+  expectAll(files.sidebar, [
+    ["navigation landmark", /<nav aria-label="Módulos empresariais">/],
+    ["active module", /aria-current=\{page === name \? "page" : undefined\}/],
+    ["keyboard-operable navigation", /<button[\s\S]*onClick=\{\(\) => onNavigate\(name\)\}/],
+    ["mobile drawer close", /aria-label="Fechar navegação"/],
+  ], "enterprise sidebar");
 });
 test("tenant and permission security contracts remain covered", () => {
   expectAll(files.auth, [["authentication boundary", /stagingBoundaryError|STAGING_PRIVATE_ACCESS_REQUIRED|oai-authenticated-user-id/], ["tenant boundary", /staging|private|forged|identity/i]], "HTTP auth");
@@ -77,4 +83,29 @@ test("commercial-to-accounting journey exposes CRM, real proposals, treasury, an
  assert.match(center,/onClick=\{\(\)=>navigate\(action\.module\)\}/);
  assert.match(center,/aria-label="Acessos complementares da jornada"/);
  assert.doesNotMatch(center,/navegação transacional/);
+});
+
+test("single ERP login with a global logout and no duplicate authentication CTAs",async()=>{
+  const logout=await readFile(new URL("../app/components/enterprise/EnterpriseGlobalLogout.tsx",import.meta.url),"utf8");
+  const session=await readFile(new URL("../lib/ui/erp-logout.ts",import.meta.url),"utf8");
+  const crm=await readFile(new URL("../app/CRMWorkspace.tsx",import.meta.url),"utf8");
+  const notice=await readFile(new URL("../app/components/enterprise/EnterpriseAccessNotice.tsx",import.meta.url),"utf8");
+  const dossier=await readFile(new URL("../app/EnterpriseDossierWorkspace.tsx",import.meta.url),"utf8");
+  const approvals=await readFile(new URL("../app/approvals/page.tsx",import.meta.url),"utf8");
+  const staging=await readFile(new URL("../app/api/auth/staging-login/route.ts",import.meta.url),"utf8");
+  const production=await readFile(new URL("../app/api/auth/production-login/route.ts",import.meta.url),"utf8");
+  assert.match(files.page,/<EnterpriseGlobalLogout\/>/);
+  assert.match(approvals,/<EnterpriseGlobalLogout\/>/);
+  assert.match(logout,/aria-label="Sair do CISNE ERP"/);
+  assert.match(logout,/window\.location\.replace\(loginPage\)/);
+  assert.match(session,/method: 'DELETE', credentials: 'same-origin'/);
+  assert.match(session,/body\.authenticated !== false/);
+  assert.match(staging,/export async function DELETE\(request:Request\)/);
+  assert.match(production,/export async function DELETE\(request:Request\)/);
+  for(const [name,source] of Object.entries({crm,notice,dossier,approvals,orders:files.page})){
+    assert.doesNotMatch(source,/Entrar pela tela existente do CISNE ERP|Entrar no CISNE HML|Entrar na homologação|href="\/staging-login"/,name);
+  }
+  assert.doesNotMatch(dossier,/name="passphrase"|loginHml|hmlMode/);
+  assert.match(crm,/Sua sessão do CISNE ERP não está autorizada ou expirou/);
+  assert.match(notice,/mode==='authentication'\?'AUTENTICAÇÃO NECESSÁRIA'/);
 });
