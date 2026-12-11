@@ -258,7 +258,8 @@ try {
       const modeResponse=await context.request.get(base.origin+'/api/auth/staging-login',time);
       assert.equal(modeResponse.status(),200,'Staging auth mode endpoint');
       const mode=(await modeResponse.json()).authMode;
-      assert.ok(mode==='shared'||mode==='individual');
+      assert.ok(['shared','individual','named_shared'].includes(mode),
+        'Staging must report a recognized authentication mode');
       if(requireAuth&&mode!=='individual')
         throw new Error('NO_GO: shared staging identity cannot certify distinct controller/employee UAT');
 
