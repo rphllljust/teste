@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
+import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, validDate, type RequestContext } from '../../../../../lib/api/http';
 import { registerReceivableSettlement } from '../../../../../lib/application/finance';
 
 const MAX_INT4 = 2147483647;
@@ -18,6 +18,7 @@ export async function POST(request: Request) {
     const parsed = command.safeParse(await jsonBody(request));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Verifique o título, valor, data e referência.');
     const input = parsed.data;
+    if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data da baixa é inválida.');
     const requestHash = await fingerprint({ actor: context.actorId, data: input });
     const result = await registerReceivableSettlement(context, { ...input, requestHash });
     return respond(result, context, result.replayed ? 200 : 201);
