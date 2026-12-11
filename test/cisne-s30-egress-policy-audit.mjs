@@ -84,13 +84,23 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // 0059/0060 migration manifest lines; the three new URL() calls in the
 // migrator still read local migration SQL files, shifted by two line numbers.
 // Manually reviewed source diff + artifact: no new remote fetch/send site.
+// 11 Dec 2026 HML migration preflight source review: new file
+// scripts/enterprise-migration-preflight.mjs contains only fixed SELECT EXISTS
+// SQL (no network calls). scripts/migrate-postgres.mjs gained an import plus
+// pre-DDL SQL guard/lock lines; its three existing new URL() expressions still
+// resolve local migration SQL files and shifted in line offsets. Evidence:
+// exact-PR-head run 48864817433, artifact 16564387117:
+// 274 files, 169 candidates, 11/11 pinned origin/redirect guards,
+// fetch=23, send=5, new URL=144, other=0.
+// Any further source change must be independently audited again; do NOT
+// weaken or bypass these fail-closed assertions.
 // This is only a static source-candidate inventory; passing it NEVER
 // certifies DOC-01 runtime egress or external destination allowlisting.
 const reviewedCandidateSnapshot={
- sourceFilesScanned:273,
+ sourceFilesScanned:274,
  sourceCandidateSites:169,
  operationCounts:{fetch:23,send:5,urlConstruction:144,other:0},
- digest:'7376483f826a7b6c2e40d269f5a11274db7ba39ccf358d070e68e235bf293fea',
+ digest:'4b140c7a82553e25ddf28f078499461340f2260f412a7a3fb0002181fcd32a52',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
