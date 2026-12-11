@@ -40,7 +40,7 @@ test('financial values keep exact scaled-integer string formatting; source ident
 
 test('source lineage and canonical accounting policy are visible without authorizing legacy adjustments',()=>{
   for(const field of ['orderId','contractId','measurementId','invoiceId','receivableId','payableId','paymentId']){
-    assert.match(panel,new RegExp('item\\\\.'+field));
+    assert.ok(panel.includes('item.'+field),field+' deve aparecer no detalhe da origem');
   }
   assert.match(panel,/item\.postingRule/);
   assert.match(panel,/item\.requiredAction/);
