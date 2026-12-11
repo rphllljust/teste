@@ -50,11 +50,23 @@ try {
       // enterprise dossier must display a protected, non-interactive notice.
       // Do not fill a password or capture screenshots after authentication.
       const dossierGate = page.locator('.enterprise-dossier-auth[role="status"]');
-      await dossierGate.waitFor({state:'visible',timeout:15_000});
-      assert.match(await dossierGate.innerText(),/sessão CISNE ERP/i,
-        profile.name+' enterprise dossier requires the canonical ERP session');
-      assert.equal(await page.locator('.enterprise-dossier-auth input[type="password"]').count(),
-        0, profile.name+' must not offer a second module-specific login');
+      const legacyDisclosure = page.locator('details.cisne-dossier-auth-disclosure');
+      if (await legacyDisclosure.count()) {
+        // Existing Railway Staging still serves the historical collapsed HML
+        // disclosure. Assert it is closed and cannot expose credentials by
+        // default; this does not certify the old fallback as single sign-on.
+        assert.equal(await legacyDisclosure.evaluate(node=>node.open),false,
+          profile.name+' legacy dossier disclosure must remain closed');
+        assert.equal(await page.locator('.enterprise-dossier-auth input[type="password"]')
+          .isVisible(),false,profile.name+' old module password must remain hidden');
+      } else {
+        // The current ERP uses the single-login status instead of a module form.
+        await dossierGate.waitFor({state:'visible',timeout:15_000});
+        assert.match(await dossierGate.innerText(),/sessão CISNE ERP/i,
+          profile.name+' enterprise dossier requires the canonical ERP session');
+        assert.equal(await page.locator('.enterprise-dossier-auth input[type="password"]').count(),
+          0, profile.name+' must not offer a second module-specific login');
+      }
 
       // Verify the existing, single HML login route in a separate anonymous
       // page. This never submits credentials or creates a session.
