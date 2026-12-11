@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {exactBankMatchAmount} from '../../../../../lib/domain/bank-reconciliation-precision';
 import { database } from '../../../../../db/raw';
 import { ApiError, failure, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
 
@@ -55,9 +56,3 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } catch (error) { return failure(error, context); }
 }
 
-/** Keep exact 1/10,000 BRL values even beyond IEEE-754's safe integer limit. */
-export function exactBankMatchAmount(raw: string): {positive: boolean; absolute: string} {
-  if (!/^-?\d+$/.test(raw)) throw new Error('BANK_AMOUNT_NOT_INTEGER');
-  const signed = BigInt(raw);
-  return {positive: signed >= 0n, absolute: (signed >= 0n ? signed : -signed).toString()};
-}
