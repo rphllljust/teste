@@ -42,13 +42,21 @@ test('S30 SYNC-08/09 | authentic two-owner revoke, deny, countersign, outbox and
   const created=await post(ownerB,'/api/clients',{id:clientId,data:{
    legalName:'CISNE S30 DUAL APPROVAL '+tag,tradeName:null,document:null,email:null,phone:null}});
   expect(created.status()).toBe(201);
-  let state=null;
+  let state=null,lastHttpStatus=0;
   await expect.poll(async()=>{
    const r=await ownerB.request.get(base+'/api/clients/'+clientId+'/nextcrm',{timeout:20000});
-   if(r.status()!==200)return false;
+   lastHttpStatus=r.status();
+   if(lastHttpStatus!==200)return false;
    state=await r.json();
    return state.mapped===true && state.sync?.status==='completed' && state.accountCount===1;
-  },{timeout:8*60*1000,intervals:[5000,11000,17000]}).toBe(true);
+  },{timeout:8*60*1000,intervals:[5000,11000,17000]}).toBe(true).catch(error=>{
+   // Log only state/progress codes, never ERP identities, customer names or tokens.
+   throw new Error('SYNC_HML_DUAL_OWNER_ACCOUNT_NOT_READY '+JSON.stringify({
+     http:lastHttpStatus,mapped:state?.mapped??null,state:state?.state??null,
+     status:state?.sync?.status??null,attempts:state?.sync?.attempts??null,
+     lastErrorCode:state?.sync?.lastErrorCode??null,accountCount:state?.accountCount??null,
+   }),{cause:error});
+  });
   const accountId=state.mapping.accountId;
   const verifiedAt=new Date(state.mapping.verifiedAt).toISOString();
   const endpoint='/api/clients/'+clientId+'/nextcrm/approvals';
