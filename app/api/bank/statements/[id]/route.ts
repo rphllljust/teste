@@ -44,9 +44,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       if (line) {
         // PostgreSQL BIGINT is monetary 1/10,000 precision. Never coerce
         // persisted values to IEEE-754 Number before equality matching.
-        const signedAmount = BigInt(line.amount);
-        const positive = signedAmount >= 0n;
-        const unsignedAmount = (positive ? signedAmount : -signedAmount).toString();
+        const { positive, absolute: unsignedAmount } = exactBankMatchAmount(line.amount);
         const table = positive ? 'receivable_settlements' : 'payable_payments';
         const kind = positive ? 'receipt' : 'payment';
         const parent = positive ? 'receipt_id' : 'payment_id';
@@ -55,4 +53,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
     return respond({ statement, items: lines.results.slice(0, pageSize), pageInfo: { total: Number(summary?.total ?? 0), hasMore: lines.results.length > pageSize }, summary: { total: Number(summary?.total ?? 0), matched: Number(summary?.matched ?? 0), unmatched: Number(summary?.unmatched ?? 0) }, candidates, warnings: ['Conciliação é manual e exige valor, sinal e proprietário compatíveis.'] }, context);
   } catch (error) { return failure(error, context); }
+}
+
+/** Keep exact 1/10,000 BRL values even beyond IEEE-754's safe integer limit. */
+export function exactBankMatchAmount(raw: string): {positive: boolean; absolute: string} {
+  if (!/^-?\d+$/.test(raw)) throw new Error('BANK_AMOUNT_NOT_INTEGER');
+  const signed = BigInt(raw);
+  return {positive: signed >= 0n, absolute: (signed >= 0n ? signed : -signed).toString()};
 }
