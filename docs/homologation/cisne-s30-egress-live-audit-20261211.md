@@ -63,3 +63,18 @@ No histórico, os flows TCP/443 de NextCRM Web e MinIO para IPs públicos são c
 4. Atualizar o status da matriz dos 60 somente depois de anexar os resultados e demonstrar a condição de **100% dos destinos na allowlist**. O acesso externo do usuário ao ERP já foi confirmado e **não é** um teste a repetir neste DOC-01.
 
 Esta documentação **não é um PASS fictício** nem autorização para produção.
+
+
+## 11/12/2026 — reforço automatizado executado
+
+**Commit testado:** [73976dbcd284](https://github.com/rphllljust/teste/commit/73976dbcd2843e005ec2b94d1078d8631fac109a). **CI de egresso:** [GitHub Actions 48684634533](https://github.com/rphllljust/teste/actions/runs/48684634533), `completed / success`. Passaram três etapas efetivas: (a) scanner estático de callsites e origens fixas, (b) testes de contrato que executam as bibliotecas de transporte ERP→NextCRM com URLs maliciosas, (c) upload do artefato de evidências. O novo teste `test/cisne-s30-egress-runtime-contract.test.mjs` cobre host substituído, userinfo, esquema HTTP/HTTPS incorreto, porta, caminho, query, fragmento, redirecionamentos e valida que `fetch` **não foi chamado antes da rejeição**. O cenário válido confere endpoint HMAC privado e `redirect:'error'`. Execução em `NODE_ENV=production` (com `RAILWAY_ENVIRONMENT_NAME=homologation`) evita a exceção de loopback disponível somente em testes.
+
+O scanner `test/cisne-s30-egress-policy-audit.mjs` também passou a **falhar fechado quando contagem, operações ou digest de linhas candidatas mudam**: qualquer novo ponto HTTP/S3 capturado exige nova revisão e uma captura HML. Este controle vigia **as regiões fonte cobertas pelo scanner**; não equivale a bloqueio de rede do runtime, não captura dependências binárias nem todas as rotas indiretas.
+
+### Limitação objetiva da plataforma e análise ICMP
+
+Uma resposta publicada na comunidade da própria Railway, [“Confirm platform-enforced outbound network restrictions”](https://station.railway.com/questions/confirm-platform-enforced-outbound-netwo-c465a53f), esclarece que **IP de saída estático, logs DNS/flows e regras de borda de entrada não constituem uma allowlist de egresso deny-by-default aplicada pela plataforma**. Portanto não se pode marcar DOC-01 como aderente a uma *firewall policy global Railway* que não foi configurada nem está disponível nesta arquitetura. Para uma garantia universal — processos filhos, DNS, IPv4, IPv6 e endpoints de metadados — é necessário mecanismo de rede externo com enforcement verificável (e desenho/teste específico), ou redefinir formalmente um requisito de aceitação restrito aos transportes da aplicação **sem fingir equivalência**.
+
+A comunidade Railway também identifica `66.33.22.11` como endereço usado em **diagnósticos de rede da Railway**, por exemplo [relato de rota no Railway Central Station](https://station.railway.com/questions/italy-traffic-consistently-routed-throug-0e5fdc39). Isso **torna plausível** que os ICMP periódicos registrados sejam sondas da plataforma, inclusive porque o mesmo trio de IPs aparece simultaneamente em um serviço Caddy e outro NextCRM, mas **não identifica o PID/processo emissor do tráfego nos deployments deste projeto**. Os três IPs continuam classificados como *pendentes de atribuição*, sem isenção automática.
+
+**Decisão mantida:** testes de transporte HML aprovados; DOC-01 **não aprovado** na definição de 100% de todos os destinos e processos. Não houve alteração de runtime, Railway ou produção nesta etapa.
