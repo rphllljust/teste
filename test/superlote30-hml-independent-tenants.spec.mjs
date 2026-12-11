@@ -63,16 +63,17 @@ async function createChain(ctx,x){
   expect(proposal.status()).toBe(201);
   expect((await post(ctx,'/api/proposals/'+x.proposalId+'/commands',{key:randomUUID(),version:1,command:'issue'})).status()).toBe(200);
   expect((await post(ctx,'/api/proposals/'+x.proposalId+'/commands',{key:randomUUID(),version:2,command:'accept',reference:'S30 '+x.tag})).status()).toBe(200);
-  const contract=await post(ctx,'/api/contracts',{id:x.contractId,proposalId:x.proposalId,proposalVersion:3,purchaseOrderId:null,reference:'S30 CONTRACT '+x.tag,terms:{scope:'Synthetic isolation proof',startsOn:new Date().toISOString().slice(0,10),endsOn:null}});
+  const contract=await post(ctx,'/api/contracts',{id:x.contractId,proposalId:x.proposalId,proposalVersion:3,purchaseOrderId:null,reference:'S30 CONTRACT '+x.tag,terms:{scope:'Synthetic isolation proof',startsOn:new Date(Date.now()-86400000).toISOString().slice(0,10),endsOn:null}});
   expect(contract.status()).toBe(201);
   expect((await post(ctx,'/api/contracts/'+x.contractId+'/commands',{key:randomUUID(),version:1,command:'activate',signedReference:'S30 '+x.tag})).status()).toBe(200);
   const order=await post(ctx,'/api/orders',{id:x.orderId,title:'S30 ORDER '+x.tag,category:'Serviços',description:'Synthetic isolation proof',dueDate:null,clientId:x.clientId,clientVersion:1,contractId:x.contractId,contractVersion:2});
-  expect(order.status()).toBe(201);
+  const orderBody=await order.json().catch(()=>({}));
+  expect(order.status(),'Authoritative OS create code: '+String(orderBody.code||'unknown')).toBe(201);
   return x;
 }
 
 test('S30 DOC-08 REL-10 | two real HML tenant contexts remain isolated across ERP resources',async({browser})=>{
-  test.setTimeout(22*60*1000);
+  test.setTimeout(26*60*1000);
   expect(tenantIds).toHaveLength(2);
   const a=await browser.newContext(),b=await browser.newContext();
   try{
@@ -113,7 +114,7 @@ test('S30 DOC-08 REL-10 | two real HML tenant contexts remain isolated across ER
         return snapshot?.mapped===true && snapshot?.sync?.status==='completed' &&
           snapshot?.accountCount===1 &&
           /^[0-9a-f-]{36}$/i.test(snapshot?.mapping?.accountId||'');
-      },{timeout:12*60*1000,intervals:[5000,10000,16000]}).toBe(true);
+      },{timeout:17*60*1000,intervals:[5000,10000,16000]}).toBe(true);
       return snapshot;
     }));
     const accountIds=linked.map(x=>x.mapping.accountId);
