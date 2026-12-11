@@ -178,6 +178,11 @@ it("S30 different CRM principals cannot shadow one ERP client even under concurr
   try{
     const first=await create(owners[0],erpClientId);
     expect(first.status).toBe(201);
+    const persisted=await prismaBase.crm_Accounts.findUnique({where:{id:String(first.body.accountId)}});
+    expect(persisted?.createdBy).toBe(owners[0]);
+    const replay=await create(owners[0],erpClientId);
+    expect(replay.status).toBe(200);
+    expect(replay.body.accountId).toBe(first.body.accountId);
     const foreign=await create(owners[1],erpClientId);
     expect(foreign.status).toBe(404);
     expect(foreign.body.authorized).toBe(false);
