@@ -146,13 +146,6 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
    return ()=>{window.clearTimeout(timer);controller.abort();};
   },[load]);
 
-  async function returnToErpLogin(){
-    // Reuse the ERP's existing login page; never collect passwords or OTP inside CRM.
-    const production=await fetch('/api/auth/production-login',{
-      cache:'no-store',credentials:'same-origin',
-    }).then(response=>response.ok).catch(()=>false);
-    window.location.assign(production?'/production-login':'/staging-login');
-  }
   const send=useCallback(async(payload:Record<string,unknown>)=>{
     if(busy.current)return false;
     busy.current=true;setSending(true);setNotice(null);
@@ -300,9 +293,6 @@ function CRMWorkspace({onClients,onProposals}:{onClients:(clientId?:string)=>voi
       {needsAuth&&<div className="cisne-crm-login" role="status">
         <p>Sua sessão do CISNE ERP não está autorizada ou expirou. O NextCRM utiliza
           exclusivamente o acesso autenticado ao ERP, sem outra senha ou OTP neste módulo.</p>
-        <button type="button" className="primary" onClick={()=>void returnToErpLogin()}>
-          Entrar pela tela existente do CISNE ERP
-        </button>
       </div>}</span>
     </div>}
     {notice&&<div className={'cisne-crm-notice '+(notice.error?'is-error':'is-success')} role={notice.error?'alert':'status'}>

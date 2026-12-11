@@ -81,7 +81,7 @@ class HmlSessionRequired extends Error {}
 async function json<T>(response:Response):Promise<T>{
   const value = await response.json() as T & ApiFailure;
   if (response.status === 403 && value.code === 'STAGING_PRIVATE_ACCESS_REQUIRED')
-    throw new HmlSessionRequired('Entre com a credencial de homologação para consultar os dossiês.');
+    throw new HmlSessionRequired('Sessão ERP não autorizada para consultar os dossiês.');
   if (!response.ok) throw new Error(value.error ?? 'Não foi possível consultar os registros empresariais.');
   return value;
 }
@@ -96,8 +96,6 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState('');
   const [needsAuth,setNeedsAuth] = useState(false);
-  const [loginBusy,setLoginBusy] = useState(false);
-  const [hmlMode,setHmlMode]=useState<'shared'|'individual'|null>(null);
   const [selectedId,setSelectedId] = useState<string|null>(initialOrderId);
   const [detail,setDetail] = useState<Dossier|null>(null);
   const [detailLoading,setDetailLoading] = useState(false);
@@ -173,46 +171,6 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
     document.addEventListener('keydown',listener);
     return ()=>{document.removeEventListener('keydown',listener);previous?.focus();};
   },[selectedId]);
-  useEffect(()=>{
-    if(!needsAuth)return;
-    const abort=new AbortController();
-    void fetch('/api/auth/staging-login',{cache:'no-store',credentials:'same-origin',signal:abort.signal})
-      .then(async r=>{if(!r.ok)throw Error('Não foi possível consultar a política de acesso HML.');
-       return r.json() as Promise<{authMode?:string}>;})
-      .then(data=>{if(!abort.signal.aborted)setHmlMode(data.authMode==='individual'?'individual':'shared');})
-      .catch(()=>{if(!abort.signal.aborted){setHmlMode(null);setError('Política de autenticação da homologação indisponível.');}});
-    return ()=>abort.abort();
-  },[needsAuth]);
-  async function loginHml(event:React.FormEvent<HTMLFormElement>){
-    event.preventDefault();
-    if(loginBusy)return;
-    const form=event.currentTarget;
-    const values=new FormData(form);
-    const passphrase=String(values.get('passphrase')??'');
-    const login=String(values.get('login')??'').trim();
-    if(hmlMode===null)return;
-    setLoginBusy(true);
-    try{
-      const response=await fetch('/api/auth/staging-login',{
-        method:'POST',credentials:'same-origin',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(hmlMode==='individual'?{login,passphrase}:{passphrase}),
-      });
-      const result=await response.json() as {authenticated?:boolean;error?:string};
-      if(!response.ok||result.authenticated!==true)
-        throw new Error(result.error??'Credencial de homologação não autorizada.');
-      form.reset();
-      setNeedsAuth(false);
-      setError('');
-      setDetailError('');
-      setRevision(previous=>previous+1);
-    }catch(cause){
-      form.reset();
-      setError(cause instanceof Error?cause.message:'Falha ao autenticar no ambiente de homologação.');
-    }finally{
-      setLoginBusy(false);
-    }
-  }
   const dossierColumns:EnterpriseSmartColumn<DossierListItem>[]=[
     {key:'document',title:'Documento e cliente',required:true,
       render:item=><span className="enterprise-smart-primary"><strong>{item.title}</strong><small>{item.client} · {item.id.slice(0,8).toUpperCase()}</small></span>,
@@ -288,26 +246,10 @@ export default function EnterpriseDossierWorkspace({navigate,onOpenOrder,initial
     {needsAuth&&<div className="enterprise-dossier-locked-head" aria-hidden="true">
       <span>Dossiê / Cliente</span><span>Etapa</span><span>Documentos</span><span>Faturado</span><span>Situação</span>
     </div>}
-    {needsAuth&&<details className="cisne-dossier-auth-disclosure"><summary>Entrar com credencial de homologação</summary><section className="enterprise-dossier-auth" aria-labelledby="enterprise-dossier-auth-title">
-      <div className="enterprise-dossier-auth-copy"><span className="eyebrow">ACESSO CONTROLADO · SOMENTE HOMOLOGAÇÃO</span>
-        <h2 id="enterprise-dossier-auth-title">Entrar no CISNE HML</h2>
-        <p>Os dossiês exigem sessão assinada. O modo individual diferencia controladores e empregados por permissões reais do servidor.</p>
-      </div>
-      <form onSubmit={event=>{void loginHml(event);}}>
-        {hmlMode==='individual'&&<label>Conta individual
-          <input name="login" type="text" minLength={3} maxLength={80}
-            autoComplete="username" placeholder="Identificador pessoal" required/>
-        </label>}
-        <label>Credencial de homologação
-          <input name="passphrase" type="password" minLength={hmlMode==='individual'?32:24} maxLength={160}
-            autoComplete="current-password" placeholder="Credencial de homologação" required/>
-        </label>
-        <button type="submit" className="primary" disabled={loginBusy||!hmlMode}>
-          {loginBusy?'Autenticando…':'Entrar nos Dossiês'}
-        </button>
-      </form>
-      {error&&<p className="enterprise-dossier-auth-feedback" role="alert">{error}</p>}
-    </section></details>}
+    {needsAuth&&<div className="enterprise-dossier-auth" role="status" aria-live="polite">
+      <span className="eyebrow">SESSÃO EMPRESARIAL NECESSÁRIA</span>
+      <p>Sua sessão CISNE ERP expirou ou não está autorizada. Os dossiês permanecem protegidos até uma sessão válida na tela de login principal.</p>
+    </div>}
     {loading&&!needsAuth ? <div className="enterprise-dossier-loading" role="status">Consultando cadeia empresarial…</div>
     : list ? <>
       <div className="enterprise-dossier-list-meta" aria-live="polite">
