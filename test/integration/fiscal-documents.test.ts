@@ -15,7 +15,7 @@ after(async () => { await closeDatabase(); await pool.end(); });
 
 test('fiscal registration resolves persisted UUIDs and enforces source ownership and type', async () => {
   const owner = randomUUID(), other = randomUUID();
-  const customerId = randomUUID(), orderId = randomUUID(), foreignOrderId = randomUUID();
+  const customerId = randomUUID(), otherCustomerId = randomUUID(), orderId = randomUUID(), foreignOrderId = randomUUID();
   const now = new Date().toISOString();
   const issuedOn = now.slice(0, 10);
   const documentIds: string[] = [];
@@ -37,8 +37,8 @@ test('fiscal registration resolves persisted UUIDs and enforces source ownership
 
   try {
     await pool.query(
-      'INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$4,$4)',
-      [customerId, owner, 'Cliente fiscal CI', now],
+      'INSERT INTO clients(id,owner_id,legal_name,created_at,updated_at) VALUES($1,$2,$3,$5,$5),($4,$2,\'Outro cliente fiscal CI\',$5,$5)',
+      [customerId, owner, 'Cliente fiscal CI', otherCustomerId, now],
     );
     await pool.query(
       `INSERT INTO service_orders(id,owner_id,client_id,title,client,category,description,created_at)
@@ -58,6 +58,14 @@ test('fiscal registration resolves persisted UUIDs and enforces source ownership
       assert.equal(rejected.body.code, 'FISCAL_ORIGIN_NOT_FOUND');
     }
 
+    // Both IDs are accessible to the same owner, but they are not one origin chain.
+    // A manual fiscal record must not combine the order of customer A with customer B.
+    const conflictingCustomer = await register({ orderId, customerId: otherCustomerId });
+    assert.equal(conflictingCustomer.status, 422);
+    assert.equal(conflictingCustomer.body.code, 'FISCAL_ORIGIN_NOT_FOUND');
+    const rejectedDocument = await pool.query('SELECT COUNT(*)::int AS n FROM fiscal_documents WHERE id=$1', [conflictingCustomer.id]);
+    assert.equal(rejectedDocument.rows[0].n, 0);
+
     const created = await register({ orderId: ` ${orderId.toUpperCase()} `, customerId });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const saved = await pool.query(
@@ -70,7 +78,7 @@ test('fiscal registration resolves persisted UUIDs and enforces source ownership
     await pool.query('DELETE FROM fiscal_documents WHERE id=ANY($1::text[])', [documentIds]);
     await pool.query('DELETE FROM business_commands WHERE id=ANY($1::text[])', [documentIds]);
     await pool.query('DELETE FROM service_orders WHERE id=ANY($1::text[])', [[orderId, foreignOrderId]]);
-    await pool.query('DELETE FROM clients WHERE id=$1', [customerId]);
+    await pool.query('DELETE FROM clients WHERE id=ANY($1::text[])', [[customerId, otherCustomerId]]);
   }
 });
 
