@@ -213,7 +213,7 @@ try {
         {label:'Visão financeira',heading:'Visão financeira'},
         {label:'Contas a pagar',heading:'Contas a pagar'},
         {label:'Caixa e conciliação',heading:'Caixa e conciliação'},
-        {label:'Fiscal e tributos',heading:'Fiscal manual'},
+        {label:'Fiscal e tributos',heading:'Fiscal e tributos'},
         {label:'Fechamentos',heading:'Fechamento financeiro'},
       ];
       for(const finance of financePages){
