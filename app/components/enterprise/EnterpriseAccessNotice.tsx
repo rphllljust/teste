@@ -14,10 +14,9 @@ export default function EnterpriseAccessNotice({mode,title,description,onRetry}:
    role={mode==='failure'?'alert':'status'} aria-label={title}>
    <span className="cisne-access-notice-icon"><Icon size={21} aria-hidden="true"/></span>
    <div className="cisne-access-notice-copy"><span className="eyebrow">{eyebrow}</span><h3>{title}</h3><p>{description}</p></div>
-   <div className="cisne-access-notice-actions">
-    {mode==='authentication'&&<Link href="/staging-login" className="cisne-access-primary">Entrar no CISNE HML</Link>}
+   {(mode==='membership'||onRetry)&&<div className="cisne-access-notice-actions">
     {mode==='membership'&&<Link href="/#Governan%C3%A7a%20empresarial" className="cisne-access-primary">Consultar empresas e permissões</Link>}
     {onRetry&&<button type="button" className="secondary" onClick={onRetry}><RefreshCw size={15} aria-hidden="true"/> Tentar novamente</button>}
-   </div>
+   </div>}
  </section>;
 }
