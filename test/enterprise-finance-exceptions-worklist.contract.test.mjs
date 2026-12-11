@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+
+const [workspace,panel] = await Promise.all([
+  readFile(new URL('../app/CloseCenterWorkspace.tsx',import.meta.url),'utf8'),
+  readFile(new URL('../app/FinanceLegacyExceptionsPanel.tsx',import.meta.url),'utf8'),
+]);
+
+test('financial source exception list is mounted inside existing close center without a second login',()=>{
+  assert.match(workspace,/import FinanceLegacyExceptionsPanel from '\.\/FinanceLegacyExceptionsPanel'/);
+  assert.match(workspace,/<FinanceLegacyExceptionsPanel\s*\/>/);
+  assert.doesNotMatch(panel,/staging-login|passphrase|password|localStorage/);
+});
+
+test('individual historical source list remains GET-only, tenant-authenticated server-side, and has no posting action',()=>{
+  assert.match(panel,/\/api\/finance\/periods\/exceptions\?/);
+  assert.match(panel,/method:'GET'/);
+  assert.match(panel,/cache:'no-store'/);
+  assert.match(panel,/new AbortController\(\)/);
+  assert.match(panel,/controller\.abort\(\)/);
+  assert.match(panel,/page:String\(page\)/);
+  assert.match(panel,/advisoryOnly!==true/);
+  assert.match(panel,/sourceType:draftType/);
+  assert.doesNotMatch(panel,/method:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/);
+  assert.doesNotMatch(panel,/fetch\([^\n]*\/api\/accounting\/journals/);
+});
+
+test('financial values keep exact scaled-integer string formatting; source identifiers and classification remain visible',()=>{
+  assert.match(panel,/moneyScaled\(item\.amountScaled\)/);
+  assert.match(panel,/moneyScaled\(group\.amountScaled\)/);
+  assert.match(panel,/item\.sourceType\+':'\+item\.sourceId/);
+  assert.match(panel,/missing_source_journal/);
+  assert.match(panel,/invalid_source_journal/);
+  assert.match(panel,/linked_but_requires_validation/);
+  assert.match(panel,/Comprovação documental pendente/);
+  assert.match(panel,/a prontidão global ainda exige o pré-fechamento transacional/);
+  assert.doesNotMatch(panel,/Number\(item\.amountScaled\)|parseFloat\(item\.amountScaled\)/);
+});
