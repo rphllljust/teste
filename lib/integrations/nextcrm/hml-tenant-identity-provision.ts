@@ -170,6 +170,24 @@ export async function provisionS30HmlIsolatedTenants(db:Pool):Promise<S30TenantP
  try{
   await conn.query('BEGIN');
   await conn.query('SELECT pg_advisory_xact_lock($1)',[510230331]);
+  // Frappe-style company isolation: a NextCRM subject must never be
+  // silently reused by a different ERP owner, including a revoked link.
+  // The two freshly attested subjects may be distinct from one another but
+  // still collide with a historical owner outside this enrollment set.
+  const intendedOwnerBySubject=new Map(owners.map(owner=>[
+   subjectByTenant.get(owner.tenant_id),owner.actor_id,
+  ]));
+  const claims=await conn.query<{
+   erp_actor_id:string;nextcrm_subject_id:string;instance_key:string;active:boolean;
+  }>(`
+   SELECT erp_actor_id,nextcrm_subject_id,instance_key,active
+   FROM nextcrm_erp_identity_mappings
+   WHERE nextcrm_subject_id=ANY($1::text[])
+   FOR SHARE`,[[...subjectByTenant.values()]]);
+  if(claims.rows.some(claim=>
+    claim.erp_actor_id!==intendedOwnerBySubject.get(claim.nextcrm_subject_id)||
+    claim.instance_key!==config.instanceKey||!claim.active))
+   throw Error('S30_TENANT_PRINCIPAL_ALREADY_BOUND');
   let created=0,requeued=0,alreadyVerified=0;
   for(const owner of owners){
    const inScope=await conn.query(
