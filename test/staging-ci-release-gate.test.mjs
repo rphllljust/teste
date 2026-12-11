@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
  assertApprovedStagingRelease,assertApprovedS28StagingRelease,gateStagingPredeploy,CISNE_GITHUB_API,CISNE_STAGING_BRANCH,CISNE_S28_HML_BRANCH,
 } from '../scripts/staging-ci-release-gate.mjs';
@@ -142,4 +143,16 @@ test('S28 immutable gate rejects branch movement during attestation and failed o
    name,path,head_sha:HML_SHA,head_branch:CISNE_S28_HML_BRANCH,
    event:'pull_request',status:'completed',conclusion:'success',id:100+i,
   }))})}),/CI_MISSING/);
+});
+
+test('S28 required release workflows execute on a real HML runtime push',()=>{
+ const hml = 'feat/cisne-superlote28-outbox-hml-20261206';
+ const postgres=readFileSync(new URL('../.github/workflows/postgres-only-integration.yml',import.meta.url),'utf8');
+ const bridge=readFileSync(new URL('../.github/workflows/nextcrm-bridge-image-build.yml',import.meta.url),'utf8');
+ assert.match(postgres,/push:\s*\n\s*branches:\s*\[main, 'feat\/cisne-superlote28-outbox-hml-20261206'\]/);
+ assert.match(bridge,/push:\s*\n\s*branches:\s*\['feat\/cisne-superlote28-outbox-hml-20261206'\]/);
+ assert.match(bridge,/\s+- 'app\/\*\*'/);
+ assert.match(bridge,/\s+- 'lib\/\*\*'/);
+ assert.match(bridge,/\s+- '\.github\/workflows\/nextcrm-bridge-image-build\.yml'/);
+ assert.ok(postgres.includes(hml) && bridge.includes(hml));
 });
