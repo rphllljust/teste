@@ -89,11 +89,16 @@ async function attestTenant(tenantId:string):Promise<string>{
     'X-Cisne-Bridge-Signature':proof.signature},body});
  }catch{throw Error('S30_TENANT_ATTESTATION_UNAVAILABLE');}
  const raw=await response.text();
- if(response.status!==200||Buffer.byteLength(raw,'utf8')>2048||
-    !verifyBridgeResponseForPath(config.secret,raw,response.status,proof,
-      response.headers.get('x-cisne-bridge-response-signature')||'',
-      NEXTCRM_HML_SERVICE_IDENTITY_PATH))
-  throw Error('S30_TENANT_ATTESTATION_SIGNATURE_INVALID');
+ // Distinguish an authenticated NextCRM denial (mis-scoped tenant/configuration)
+ // from an unsigned proxy/transport error, without exposing response data or keys.
+ // All non-200, oversized or unsigned responses are still rejected before any ERP write.
+ if(Buffer.byteLength(raw,'utf8')>2048)
+  throw Error('S30_TENANT_ATTESTATION_RESPONSE_OVERSIZE');
+ const signed=verifyBridgeResponseForPath(config.secret,raw,response.status,proof,
+   response.headers.get('x-cisne-bridge-response-signature')||'',
+   NEXTCRM_HML_SERVICE_IDENTITY_PATH);
+ if(!signed)throw Error('S30_TENANT_ATTESTATION_UNVERIFIED_HTTP_'+response.status);
+ if(response.status!==200)throw Error('S30_TENANT_ATTESTATION_SIGNED_DENIAL_HTTP_'+response.status);
  let v:Record<string,unknown>;
  try{v=JSON.parse(raw);}catch{throw Error('S30_TENANT_ATTESTATION_MALFORMED');}
  if(v.authorized!==true||v.purpose!==PURPOSE||v.tenantKey!==config.instanceKey||
