@@ -92,6 +92,22 @@ test('FIN-AR-HML | two owners full OS-to-invoice with native double-entry cash, 
   const matched=await ctx.request.get(base+'/api/bank/statements/'+statementId+'?state=all');
   expect(matched.status()).toBe(200);
   expect((await matched.json()).summary).toMatchObject({total:1,matched:1,unmatched:0});
+  // Real HML negative: never reverse an AR receipt while its bank match is active.
+  // Use a fresh key: this rejected command must leave no financial side effect.
+  const prematureReverse=await ctx.request.post(
+   base+'/api/finance/receivables/settlements/'+settlementKey+'/reverse',{
+    headers:{Origin:base},data:{commandKey:randomUUID(),effectiveDate:date(0),
+     reference:'BLOCKED WHILE RECONCILED '+tag}
+   });
+  expect(prematureReverse.status()).toBe(409);
+  expect((await prematureReverse.json()).code).toBe('BANK_RECONCILIATION_ACTIVE');
+  const stillMatched=await ctx.request.get(base+'/api/bank/statements/'+statementId+'?state=all');
+  expect(stillMatched.status()).toBe(200);
+  expect((await stillMatched.json()).summary).toMatchObject({total:1,matched:1,unmatched:0});
+  mark('FIN-AR-HML-RECONCILED-REVERSAL-DENIED-'+owner,'PASS',{
+    activeBankMatch:true,reverseDenied:409,code:'BANK_RECONCILIATION_ACTIVE',
+    unchangedBankMatch:true
+  });
   await post(ctx,'/api/bank/commands',{key:randomUUID(),statementId,lineId,command:'unmatch',
    version:1,matchId:matchKey},'AR-BANK-UNMATCH');
   const unpaid=await ctx.request.get(base+'/api/bank/statements/'+statementId+'?state=all');
