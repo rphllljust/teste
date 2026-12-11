@@ -46,12 +46,50 @@ try {
       assert.equal(landing?.status(),200,profile.name+' shell HTTP');
       await page.getByRole('heading',{name:'Dossiês empresariais',exact:true})
         .waitFor({state:'visible',...time});
-      // The HML operator must be able to log in directly from this module.
-      // Do not fill, screenshot after authentication or log the passphrase.
-      await page.locator('.enterprise-dossier-auth input[name="passphrase"][type="password"]')
-        .waitFor({state:'visible',timeout:15_000});
-      assert.equal(await page.getByRole('button',{name:'Entrar nos Dossiês',exact:true}).isVisible(),
-        true, profile.name+' direct signed-session form');
+      // Only the canonical ERP login page may collect credentials. The
+      // enterprise dossier must display a protected, non-interactive notice.
+      // Do not fill a password or capture screenshots after authentication.
+      const dossierGate = page.locator('.enterprise-dossier-auth[role="status"]');
+      const legacyDisclosure = page.locator('details.cisne-dossier-auth-disclosure');
+      // The dossier fetch is asynchronous. Never infer the live UI version
+      // from an immediate count(): both variants are initially absent.
+      // Wait for either protected state, then require its exact ACL contract.
+      await page.locator(
+        'details.cisne-dossier-auth-disclosure, .enterprise-dossier-auth[role="status"]'
+      ).first().waitFor({state:'visible',timeout:30_000});
+      if (await legacyDisclosure.count()) {
+        // Existing Railway Staging still serves the historical collapsed HML
+        // disclosure. Assert it is closed and cannot expose credentials by
+        // default; this does not certify the old fallback as single sign-on.
+        assert.equal(await legacyDisclosure.evaluate(node=>node.open),false,
+          profile.name+' legacy dossier disclosure must remain closed');
+        assert.equal(await page.locator('.enterprise-dossier-auth input[type="password"]')
+          .isVisible(),false,profile.name+' old module password must remain hidden');
+      } else {
+        // The current ERP uses the single-login status instead of a module form.
+        await dossierGate.waitFor({state:'visible',timeout:15_000});
+        assert.match(await dossierGate.innerText(),/sessão CISNE ERP/i,
+          profile.name+' enterprise dossier requires the canonical ERP session');
+        assert.equal(await page.locator('.enterprise-dossier-auth input[type="password"]').count(),
+          0, profile.name+' must not offer a second module-specific login');
+      }
+
+      // Verify the existing, single HML login route in a separate anonymous
+      // page. This never submits credentials or creates a session.
+      const loginPage = await context.newPage();
+      try {
+        const loginResponse = await loginPage.goto(base.origin+'/staging-login',
+          {waitUntil:'domcontentloaded',...time});
+        assert.equal(loginResponse?.status(),200,profile.name+' canonical HML login HTTP');
+        await loginPage.getByRole('heading',{name:'Acessar o CISNE ERP',exact:true})
+          .waitFor({state:'visible',...time});
+        await loginPage.locator('#cisne-hml-password[type="password"]')
+          .waitFor({state:'visible',timeout:15_000});
+        await loginPage.getByRole('button',{name:'Entrar',exact:true})
+          .waitFor({state:'visible',...time});
+      } finally {
+        await loginPage.close();
+      }
       const region = page.getByRole('region',{name:'Tabela de processos empresariais'});
       // Unauthenticated shell may display the API access-denied state instead of a table.
       assert.ok((await page.locator('body').innerText()).includes('Dossiês empresariais'),
@@ -105,6 +143,14 @@ try {
         const target = base.origin + '/#' + encodeURIComponent(command.label);
         const live = await page.goto(target,{waitUntil:'domcontentloaded',...time});
         if(live)assert.equal(live.status(),200,profile.name+' '+command.key+' shell response');
+        if(command.key==='operations'){
+          // The current corporate landing page keeps advanced work surfaces
+          // collapsed behind "Mais ações". Open them as a real operator would;
+          // never bypass the visibility or ACL assertions on those surfaces.
+          const actions = page.locator('details.cisne-overview-more');
+          await actions.locator('summary').click();
+          await actions.getByRole('button',{name:'Painéis empresariais',exact:true}).click();
+        }
         await page.getByRole('heading',{name:command.heading,exact:true})
           .waitFor({state:'visible',...time});
         await page.getByRole('region',{name:'Centro transacional de operações'})
@@ -118,7 +164,9 @@ try {
           const work=page.getByRole('tab',{name:'Trabalho',exact:true});
           const analysis=page.getByRole('tab',{name:'Análise operacional',exact:true});
           const finance=page.getByRole('tab',{name:'Controladoria',exact:true});
-          assert.equal(await analysis.getAttribute('aria-selected'),'true');
+          // The worklist is the actual default; prove the initial tab,
+          // then verify that analytics, finance and work can all be selected.
+          assert.equal(await work.getAttribute('aria-selected'),'true');
           await analysis.click();
           await page.getByRole('heading',{name:'OS por situação',exact:true}).waitFor({state:'visible',...time});
           assert.equal(await analysis.getAttribute('aria-selected'),'true');
@@ -171,7 +219,7 @@ try {
         {label:'Visão financeira',heading:'Visão financeira'},
         {label:'Contas a pagar',heading:'Contas a pagar'},
         {label:'Caixa e conciliação',heading:'Caixa e conciliação'},
-        {label:'Fiscal e tributos',heading:'Fiscal manual'},
+        {label:'Fiscal e tributos',heading:'Fiscal e tributos'},
         {label:'Fechamentos',heading:'Fechamento financeiro'},
       ];
       for(const finance of financePages){
@@ -216,7 +264,8 @@ try {
       const modeResponse=await context.request.get(base.origin+'/api/auth/staging-login',time);
       assert.equal(modeResponse.status(),200,'Staging auth mode endpoint');
       const mode=(await modeResponse.json()).authMode;
-      assert.ok(mode==='shared'||mode==='individual');
+      assert.ok(['shared','individual','named_shared'].includes(mode),
+        'Staging must report a recognized authentication mode');
       if(requireAuth&&mode!=='individual')
         throw new Error('NO_GO: shared staging identity cannot certify distinct controller/employee UAT');
 
