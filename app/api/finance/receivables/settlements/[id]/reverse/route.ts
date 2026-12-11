@@ -15,7 +15,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const id = (await params).id;
     if (!z.string().uuid().safeParse(id).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Baixa inválida.');
     const parsed = command.safeParse(await jsonBody(request));
-    if (!parsed.success || !validDate(parsed.success ? parsed.data.effectiveDate : '')) throw new ApiError(400, 'VALIDATION_FAILED', 'Verifique a chave, data e referência do estorno.');
+    if (!parsed.success || !validDate(parsed.data.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'Verifique a chave, data e referência do estorno.');
     const requestHash = await fingerprint({ actor: context.actorId, data: { id, ...parsed.data } });
     const result = await reverseReceivableSettlement(context, { settlementId: id, ...parsed.data, requestHash });
     return respond(result, context, result.replayed ? 200 : 201);

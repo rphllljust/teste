@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { database, databasePool } from '../../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
 import { parseAmount } from '../../../../../lib/domain/orders';
+import { POSTGRES_INT4_MAX } from '../../../../../lib/domain/execution';
 
 const uuid = z.string().uuid();
 const input = z.object({ key: uuid, executionId: uuid, description: z.string().trim().min(3).max(1000), amount: z.string().trim().regex(/^\d{1,10}(?:,\d{1,4})?$/) }).strict();
@@ -27,7 +28,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parsed = input.safeParse(await jsonBody(request));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Dados da medição inválidos.');
     const p = parsed.data, amount = parseAmount(p.amount);
-    if (amount === null) throw new ApiError(400, 'VALIDATION_FAILED', 'Valor da medição inválido.');
+    if (amount === null || amount > POSTGRES_INT4_MAX)
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Valor da medição fora do limite suportado.');
     const hash = await fingerprint({ actor:context.actorId, orderId, payload:p });
     const result = await database().transaction(async query => {
       const prior = await query('SELECT request_hash,result FROM field_measurement_events WHERE id=$1', [p.key]);

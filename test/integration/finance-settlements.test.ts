@@ -47,6 +47,11 @@ after(async () => {
 });
 
 test('receivable settlement is idempotent, concurrent-safe by lock, and reversable', async () => {
+  const invalidDate = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '1000', effectiveDate: '2026-02-30', reference: 'CI invalid date', commandKey: randomUUID() }));
+  assert.equal(invalidDate.status, 400);
+  const overflow = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '2147483648', effectiveDate: '2026-11-16', reference: 'CI overflow', commandKey: randomUUID() }));
+  assert.equal(overflow.status, 400);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM receivable_settlements WHERE receivable_id=$1", [receivableId])).rows[0].n, 0);
   const commandKey = randomUUID();
   const first = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '4000', effectiveDate: '2026-11-16', reference: 'CI receipt', commandKey }));
   assert.equal(first.status, 201, JSON.stringify(await json(first.clone())));
@@ -123,6 +128,10 @@ test('payable payments and reversals are denied outside their owner', async () =
     [payableId, new Date().toISOString(), actor],
   );
   try {
+    const invalidDate = await command(actor, { key: randomUUID(), command: 'record_payment', amount: '5', effectiveDate: '2026-02-30', reference: 'CI payment invalid date' });
+    assert.equal(invalidDate.status, 400);
+    const overflow = await command(actor, { key: randomUUID(), command: 'record_payment', amount: '214748.3648', effectiveDate: '2026-12-01', reference: 'CI payment overflow' });
+    assert.equal(overflow.status, 400);
     const input = { key: paymentId, command: 'record_payment', amount: '5', effectiveDate: '2026-12-01', reference: 'CI payment' };
     assert.equal((await command(foreignActor, { ...input, key: randomUUID() })).status, 404);
     assert.equal((await command(actor, input)).status, 201);
