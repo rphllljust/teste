@@ -1,5 +1,5 @@
 import { database } from '../../../db/raw';
-import { failure, requestContext, respond, type RequestContext } from '../../../lib/api/http';
+import { ApiError, failure, requestContext, respond, type RequestContext } from '../../../lib/api/http';
 
 export async function GET(request: Request) {
   let context: RequestContext | undefined;
@@ -8,7 +8,13 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const q = (url.searchParams.get('q') ?? '').trim().slice(0, 160);
     const pendingOnly = url.searchParams.get('pendingOnly') === '1';
-    const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
+    const rawPage = url.searchParams.get('page') ?? '1';
+    const page = Number(rawPage);
+    if (url.searchParams.getAll('page').length > 1 ||
+        !/^[1-9]\d*$/.test(rawPage) ||
+        !Number.isSafeInteger(page) || page > 10000) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Página de tesouraria inválida.');
+    }
     const db = database();
     const where = `WHERE s.actor_id=? AND (?='' OR s.account_reference ILIKE '%'||?||'%')`;
     const pending = `(SELECT COUNT(*)::int FROM bank_statement_lines l JOIN bank_statements linked ON linked.id=l.statement_id WHERE linked.actor_id=s.actor_id AND linked.account_reference=s.account_reference AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events m WHERE m.line_id=l.id AND m.kind='match' AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=m.id)))`;
