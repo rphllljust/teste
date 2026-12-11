@@ -94,18 +94,18 @@ test("single ERP login with a global logout and no duplicate authentication CTAs
   const approvals=await readFile(new URL("../app/approvals/page.tsx",import.meta.url),"utf8");
   const staging=await readFile(new URL("../app/api/auth/staging-login/route.ts",import.meta.url),"utf8");
   const production=await readFile(new URL("../app/api/auth/production-login/route.ts",import.meta.url),"utf8");
-  assert.match(files.page,/<EnterpriseGlobalLogout\\/>/);
-  assert.match(approvals,/<EnterpriseGlobalLogout\\/>/);
+  assert.match(files.page,/<EnterpriseGlobalLogout\/>/);
+  assert.match(approvals,/<EnterpriseGlobalLogout\/>/);
   assert.match(logout,/aria-label="Sair do CISNE ERP"/);
-  assert.match(logout,/window\\.location\\.replace\\(loginPage\\)/);
+  assert.match(logout,/window\.location\.replace\(loginPage\)/);
   assert.match(session,/method: 'DELETE', credentials: 'same-origin'/);
-  assert.match(session,/body\\.authenticated !== false/);
-  assert.match(staging,/export async function DELETE\\(request:Request\\)/);
-  assert.match(production,/export async function DELETE\\(request:Request\\)/);
+  assert.match(session,/body\.authenticated !== false/);
+  assert.match(staging,/export async function DELETE\(request:Request\)/);
+  assert.match(production,/export async function DELETE\(request:Request\)/);
   for(const [name,source] of Object.entries({crm,notice,dossier,approvals,orders:files.page})){
-    assert.doesNotMatch(source,/Entrar pela tela existente do CISNE ERP|Entrar no CISNE HML|Entrar na homologação|href="\\/staging-login"/,name);
+    assert.doesNotMatch(source,/Entrar pela tela existente do CISNE ERP|Entrar no CISNE HML|Entrar na homologação|href="\/staging-login"/,name);
   }
   assert.doesNotMatch(dossier,/name="passphrase"|loginHml|hmlMode/);
   assert.match(crm,/Sua sessão do CISNE ERP não está autorizada ou expirou/);
-  assert.match(notice,/mode==='authentication'\\?'AUTENTICAÇÃO NECESSÁRIA'/);
+  assert.match(notice,/mode==='authentication'\?'AUTENTICAÇÃO NECESSÁRIA'/);
 });
