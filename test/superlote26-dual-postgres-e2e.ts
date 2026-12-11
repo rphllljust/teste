@@ -503,6 +503,106 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal(cmd(`SELECT count(*) FROM "crm_Accounts"
       WHERE id='${expectedAccountId}' AND external_ref='${automatedId}' AND "deletedAt" IS NULL`),'1',
       'the exact terminally verified account must remain durable in actual NextCRM PostgreSQL');
+    // S31 resilience: stop the real disposable bridge, then NextCRM itself.
+    // No Railway resource, developer database, credentials or mocks are used.
+    // The signed outbox must remain pending/retryable and reassert exactly
+    // one remote account after a healthy dependency returns.
+    for(const [component,container] of [
+      ['private_bridge_gateway','nextcrm-runtime-private-bridge'],
+      ['nextcrm_application','nextcrm-runtime-app'],
+    ] as const){
+      const newName='S31 recovered after '+component;
+      const modified=await db.query(
+        'UPDATE clients SET legal_name=$1,row_version=row_version+1,updated_at=now()::text '+
+        'WHERE id=$2 AND owner_id=$3 RETURNING row_version',
+        [newName,automatedId,actor]);
+      const version=Number(modified.rows[0].row_version);
+      const candidate=await db.query(
+        'SELECT id,status,attempts FROM nextcrm_erp_sync_outbox '+
+        'WHERE erp_client_id=$1 AND event_kind=$2 AND source_version=$3',
+        [automatedId,'client.changed',version]);
+      assert.equal(candidate.rows.length,1,
+        'committed ERP source change must create its own durable outbox event');
+      assert.equal(candidate.rows[0].status,'pending');
+      execFileSync('docker',['pause',container],{timeout:10000});
+      try{
+        const unavailable=await processOutbox(db);
+        assert.ok(unavailable.retried>=1,
+          component+': a failed signed delivery must remain retryable');
+      }finally{
+        execFileSync('docker',['unpause',container],{timeout:10000});
+      }
+      const interrupted=await db.query(
+        'SELECT status,attempts,last_error_code FROM nextcrm_erp_sync_outbox WHERE id=$1',
+        [candidate.rows[0].id]);
+      assert.equal(interrupted.rows[0].status,'pending',component);
+      assert.equal(Number(interrupted.rows[0].attempts),1);
+      assert.equal(interrupted.rows[0].last_error_code,'NEXTCRM_UNAVAILABLE',
+        'external transport failure must remain a classified transient error');
+      // Only a disposable CI DB may shorten the real scheduler's backoff.
+      await db.query("UPDATE nextcrm_erp_sync_outbox SET available_at=now() "+
+        "WHERE id=$1 AND status='pending'",[candidate.rows[0].id]);
+      const resumed=await processOutbox(db);
+      assert.ok(resumed.completed>=1,component+': real transport resumed');
+      const committed=await db.query(
+        'SELECT status,attempts,last_error_code FROM nextcrm_erp_sync_outbox WHERE id=$1',
+        [candidate.rows[0].id]);
+      assert.equal(committed.rows[0].status,'completed');
+      assert.equal(Number(committed.rows[0].attempts),2);
+      assert.equal(committed.rows[0].last_error_code,null);
+      assert.equal(cmd("SELECT name FROM \"crm_Accounts\" WHERE external_ref='"+automatedId+"'"),newName);
+      assert.equal(cmd("SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+automatedId+"'"),'1');
+      console.log('PASS S31 isolated '+component+' outage -> durable retry -> one CRM account.');
+    }
+
+    // Simulate worker crash AFTER claim but before external delivery.
+    // Expired lease is reclaimed with a fresh attempt; no duplicate event,
+    // account, source version, or financial mutation may be introduced.
+    const workerChange=await db.query(
+      'UPDATE clients SET legal_name=$1,row_version=row_version+1,updated_at=now()::text '+
+      'WHERE id=$2 AND owner_id=$3 RETURNING row_version',
+      ['S31 recovered worker lease',automatedId,actor]);
+    const workerVersion=Number(workerChange.rows[0].row_version);
+    const workerEvent=await db.query(
+      'SELECT id FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1 '+
+      "AND event_kind='client.changed' AND source_version=$2",
+      [automatedId,workerVersion]);
+    assert.equal(workerEvent.rows.length,1);
+    await db.query(
+      "UPDATE nextcrm_erp_sync_outbox SET status='processing',attempts=1, "+
+      "lease_until=now()-interval '10 seconds' WHERE id=$1",
+      [workerEvent.rows[0].id]);
+    const reclaimed=await processOutbox(db);
+    assert.ok(reclaimed.completed>=1,'an expired worker lease must be recovered');
+    const lease=await db.query('SELECT status,attempts,lease_until FROM nextcrm_erp_sync_outbox WHERE id=$1',
+      [workerEvent.rows[0].id]);
+    assert.equal(lease.rows[0].status,'completed');
+    assert.equal(Number(lease.rows[0].attempts),2);
+    assert.equal(lease.rows[0].lease_until,null);
+    assert.equal(cmd("SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+automatedId+"'"),'1');
+
+    // Two independent worker claims racing for a fresh committed version
+    // must use SKIP LOCKED; the idempotent event is completed only once.
+    const concurrent=await db.query(
+      'UPDATE clients SET legal_name=$1,row_version=row_version+1,updated_at=now()::text '+
+      'WHERE id=$2 AND owner_id=$3 RETURNING row_version',
+      ['S31 concurrent claim one delivery',automatedId,actor]);
+    const concurrentVersion=Number(concurrent.rows[0].row_version);
+    const once=await db.query(
+      "SELECT id FROM nextcrm_erp_sync_outbox WHERE erp_client_id=$1 "+
+      "AND event_kind='client.changed' AND source_version=$2",
+      [automatedId,concurrentVersion]);
+    assert.equal(once.rows.length,1);
+    await Promise.all([processOutbox(db),processOutbox(db)]);
+    const single=await db.query(
+      'SELECT status,attempts FROM nextcrm_erp_sync_outbox WHERE id=$1',
+      [once.rows[0].id]);
+    assert.equal(single.rows[0].status,'completed');
+    assert.equal(Number(single.rows[0].attempts),1,
+      'concurrent workers must not claim a single event twice');
+    assert.equal(cmd("SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+automatedId+"'"),'1');
+    console.log('PASS S31 expired worker lease and concurrent claims preserve real ERP/NextCRM data.');
+
     console.log('PASS S30 actual Inngest terminal runId and original ERP outbox receipt verified in disposable CI.');
     console.log('PASS S27 real Inngest transport outage -> retry with bounded backoff -> resumed signed CRM update without duplicate accounts.');
     console.log('PASS S27 transactional ERP outbox -> private HMAC CRM create/update -> mirrored inbound CRM edit; no duplicates, identity denial, ERP authority preserved.');
