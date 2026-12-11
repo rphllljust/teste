@@ -9,10 +9,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const statementId = (await params).id;
     if (!z.string().uuid().safeParse(statementId).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Extrato inválido.');
     const url = new URL(request.url);
-    const state = url.searchParams.get('state') ?? 'unmatched';
-    const lineId = url.searchParams.get('lineId') ?? '';
-    const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
-    const pageSize = Math.min(100, Math.max(10, Number(url.searchParams.get('pageSize') ?? '25')));
+    const params = url.searchParams;
+    const allowed = new Set(['state', 'lineId', 'page', 'pageSize']);
+    if ([...params.keys()].some(key => !allowed.has(key)) ||
+        [...allowed].some(key => params.getAll(key).length > 1)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Filtros do extrato inválidos.');
+    }
+    const state = params.get('state') ?? 'unmatched';
+    if (!['matched', 'unmatched', 'all'].includes(state)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Estado das linhas inválido.');
+    }
+    const lineId = params.get('lineId') ?? '';
+    if (lineId && !z.string().uuid().safeParse(lineId).success) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Linha bancária inválida.');
+    }
+    const rawPage = params.get('page') ?? '1';
+    const rawPageSize = params.get('pageSize') ?? '25';
+    const page = Number(rawPage), pageSize = Number(rawPageSize);
+    if (!/^[1-9][0-9]{0,3}$/.test(rawPage) || page > 10000 ||
+        !/^[1-9][0-9]{0,2}$/.test(rawPageSize) ||
+        pageSize < 10 || pageSize > 100) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Paginação do extrato inválida.');
+    }
     const db = database();
     const statement = await db.prepare('SELECT id,account_reference AS "accountReference",source_reference AS "sourceReference",period_start AS "periodStart",period_end AS "periodEnd",CAST(opening_balance AS TEXT) AS "openingBalanceScaled",CAST(closing_balance AS TEXT) AS "closingBalanceScaled",expected_count AS "lineCount" FROM bank_statements WHERE id=? AND actor_id=?').bind(statementId, context.actorId).first();
     if (!statement) throw new ApiError(404, 'NOT_FOUND', 'Extrato indisponível.');
