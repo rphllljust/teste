@@ -37,12 +37,14 @@ test('concurrent closing of overlapping financial periods permits only one commi
   assert.equal((await get(undefined)).status,401);
   const listed=await get(actor,'?page=1');
   assert.equal(listed.status,200);
-  const listedBody=await listed.json() as {items:Array<{id:string}>;pageInfo:{hasMore:boolean}};
+  const listedBody=await listed.json() as {items:Array<{id:string}>;pageInfo:{page:number;pageSize:number;hasMore:boolean}};
+  assert.equal(listedBody.pageInfo.page,1);
+  assert.equal(listedBody.pageInfo.pageSize,25);
   assert.equal(listedBody.items.length,1);
   assert.equal(listedBody.items[0].id,persisted.rows[0].id);
   assert.equal((await (await get(randomUUID(),'?page=1')).json() as {items:unknown[]}).items.length,0);
   const auditBefore=Number((await pool.query("SELECT COUNT(*)::int AS n FROM finance_audit_events WHERE actor_id=$1 AND action='period_closed'",[actor])).rows[0].n);
-  for(const invalidPage of ['?page=foo','?page=NaN','?page=1.5','?page=0','?page=-2','?page=1000000','?page=2e2','?page=1&page=2']){
+  for(const invalidPage of ['?page=foo','?page=NaN','?page=1.5','?page=0','?page=-2','?page=1000000','?page=10001','?page=999999','?page=2e2','?page=1&page=2','?ownerId='+randomUUID(),'?page=1&sort=desc']){
     const response=await get(actor,invalidPage);
     assert.equal(response.status,400,'bad paging '+invalidPage+' must not reach SQL');
     assert.equal((await response.json() as {code:string}).code,'VALIDATION_FAILED');
