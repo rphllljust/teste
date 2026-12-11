@@ -97,11 +97,18 @@ export async function authorizeAndPersistOrderDocumentLink(
     `, [actor, idempotencyKey]);
     if (replay.rowCount) {
       const row = replay.rows[0];
-      if (replay.rowCount !== 1 || !matchesIdempotentInput(row, input)) {
+      if (replay.rowCount !== 1) {
         throw new OrderDocumentLinkConflict();
       }
       await replayClient.query('COMMIT');
-      return { id: row.id, created: false };
+      // A persisted fact may be replayed offline only when the mapped identity
+      // is unavailable. If an identity is present, continue through the full
+      // private authorization and mapping revalidation path so revocation
+      // between signed response and persistence cannot be bypassed.
+      if (matchesIdempotentInput(row, input) &&
+          !(await request.dependencies.resolveMappedIdentity(actor))) {
+        return { id: row.id, created: false };
+      }
     }
     await replayClient.query('COMMIT');
   } catch (error) {

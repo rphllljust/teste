@@ -24,7 +24,8 @@ before(async () => {
           ($4,$2,'Integer measurement CI','CI client','Serviços','Overflow boundary','completed',1,$3)`,
     [executionOrder, actor, now, measurementOrder]);
   await pool.query(`INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,result,correlation_id)
-    VALUES($1,$2,'report',1,$3,$4,'fixture',$1,NULL,'fixture')`, [executionEvent, measurementOrder, now, actor]);
+    VALUES($1,$2,'report',1,$3,$4,'fixture',$1,NULL,'fixture'),
+          ($5,$2,'report',1,$3,$4,'fixture',$5,NULL,'fixture')`, [executionEvent, measurementOrder, now, actor, executionEntry]);
   await pool.query(`INSERT INTO execution_entries(id,order_id,kind,resource_kind,description,quantity,unit,effective_date,reference,actor_id,created_at)
     VALUES($1,$2,'report','labor','Existing execution',1000000,'hora','2026-12-01','FIXTURE',$3,$4)`,
     [executionEntry, measurementOrder, actor, now]);
