@@ -37,3 +37,12 @@ test('financial values keep exact scaled-integer string formatting; source ident
   assert.match(panel,/a prontidão global ainda exige o pré-fechamento transacional/);
   assert.doesNotMatch(panel,/Number\(item\.amountScaled\)|parseFloat\(item\.amountScaled\)/);
 });
+
+test('source lineage and canonical accounting policy are visible without authorizing legacy adjustments',()=>{
+  for(const field of ['orderId','contractId','measurementId','invoiceId','receivableId','payableId','paymentId']){
+    assert.match(panel,new RegExp('item\\\\.'+field));
+  }
+  assert.match(panel,/item\.postingRule/);
+  assert.match(panel,/item\.requiredAction/);
+  assert.match(panel,/sem lançamento automático/);
+});
