@@ -20,7 +20,7 @@ Object.assign(process.env,{
  RAILWAY_ENVIRONMENT_NAME:'homologation',CISNE_HML_RELEASE_CHANNEL:'superlote28',
  CISNE_NEXTCRM_BASE_URL:'http://nextcrm-gateway-hml.railway.internal:8080',
  CISNE_NEXTCRM_BRIDGE_SECRET:'a'.repeat(64),CISNE_NEXTCRM_INSTANCE_KEY:'tenant-hml',
- NODE_ENV:'test',
+ NODE_ENV:'production',
 });
 after(()=>{for(const [key,value] of previous){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
 
