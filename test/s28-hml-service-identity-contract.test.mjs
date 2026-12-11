@@ -43,3 +43,20 @@ test('HML identity attestation never overwrites existing CRM identity, revocatio
  const worker=read('scripts/nextcrm-automatic-sync.ts');
  assert.ok(worker.indexOf('provisionS28HmlServiceIdentity(db)')<worker.indexOf('processOutbox(db)'));
 });
+
+test('S30 HML denial logging remains HMAC-scoped, explicit and secret-free',()=>{
+ const route=read('integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/route.ts');
+ const verified=route.indexOf('if(!verifyBridgeRequestForPath(secret,raw,proof,NEXTCRM_HML_SERVICE_IDENTITY_PATH))');
+ for(const code of [
+  'CISNE_HML_SERVICE_IDENTITY_DENIED_INVALID_SCOPE',
+  'CISNE_HML_SERVICE_IDENTITY_DENIED_ISOLATED_OPT_IN',
+  'CISNE_HML_SERVICE_IDENTITY_DENIED_ISOLATED_ALLOWLIST'
+ ]){
+  const at=route.indexOf(code);
+  assert.ok(at>verified,'denial '+code+' must be reachable only after HMAC verification');
+  assert.equal((route.match(new RegExp(code,'g'))||[]).length,1);
+ }
+ assert.doesNotMatch(route,/console\.(?:log|warn|error)\([^\n]*(?:secret|tenantId|erpTenantId|requestId|headers|raw)/i);
+ assert.match(route,/!allowed\.includes\(parsed\.data\.erpTenantId\?\?""\)/);
+ assert.match(route,/return reply\(404,\{authorized:false\}\)/);
+});
