@@ -214,8 +214,10 @@ test('UI-15 | unchanged approved corporate header computed across three viewport
    const corporate=await page.locator('.topbar, .app-topbar, .enterprise-topbar').first().evaluate(node=>{
     const css=getComputedStyle(node);return {background:css.backgroundImage,color:css.color,height:node.getBoundingClientRect().height};
    });
-   expect(corporate.background).toContain('linear-gradient');
-   expect(corporate.color).toBe('rgb(239, 246, 255)');
+   // Same approved neutral white header measured by real Railway HML
+   // Playwright run 48849412718; do not restore the deprecated gradient.
+   expect(corporate.background).toBe('none');
+   expect(corporate.color).toBe('rgb(32, 55, 64)');
    expect(corporate.height).toBeGreaterThan(40);
    await page.screenshot({path:join(dir,'s30-pending-'+view.name+'.png'),
      mask:[page.locator('main'),page.locator('table'),page.locator('input')],animations:'disabled'});
