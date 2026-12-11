@@ -9,6 +9,7 @@
 - Runtime homologação identificado na Railway: ERP `514c47fe-6793-4187-b15e-f6c31ba485c7` e worker `427615ce-a074-4aa9-b545-5d318e416f27`, ambos `SUCCESS`, commit `824c8101c8f6eb0c21151990dff9faee33aef60f`. **A árvore candidata mais recente ainda não foi publicada.**
 - Saúde na verificação do corte: nove serviços HML com runtime saudável/cron executado; ERP com três deployments históricos `FAILED` na janela de consulta. Nenhuma mudança realizada na Railway por esta campanha neste corte.
 - [Aceite HML 48886162013](https://github.com/rphllljust/teste/actions/runs/48886162013): cinco jobs `SUCCESS`, job `egress` `FAILURE` por divergência do inventário estático `275 !== 274`. [PR #621](https://github.com/rphllljust/teste/pull/621) foi integrada depois para corrigir a baseline por revisão de diff; não presumir resultado até reexecutar o aceite da árvore final.
+- Os três deploys recentes do ERP recusados na Railway tiveram gates explícitos: `NO_GO:S28_RELEASE_CI_NOT_APPROVED_NextCRM_custom_bridge_end_to_end_image_smoke__ephemeral_` (1186eaac), `NO_GO:S28_RELEASE_RUNTIME_TREE_CHANGED` (85fe12a4) e `NO_GO:RELEASE_GITHUB_UNAVAILABLE` (6eae0b15). O retry proposto na PR #625 trata somente a última classe transitória.
 
 ## Frentes de código abertas pela campanha
 
@@ -16,6 +17,7 @@
 |---|---|---|---|
 | Fiscal — integridade da cadeia cliente/contrato/fatura/recebível, sem emissão externa | [#622](https://github.com/rphllljust/teste/pull/622) | `24fae8f7afd6f1eeeaefce5cf17d1ca70dab0ac2` | CI exata, PostgreSQL real em CI, HML autenticada no SHA publicado |
 | Financeiro — limites de paginação e filtros indevidos do histórico de fechamentos | [#623](https://github.com/rphllljust/teste/pull/623) | `663d70365dfbb1bc0a7ab1263a9d8c1605de940e` | CI exata, PostgreSQL real em CI, regressão HML no SHA publicado |
+| Release / resiliência — retry limitado de GitHub 429/5xx sem relaxar SHA nem CI | [#625](https://github.com/rphllljust/teste/pull/625) | `dd840dc3347ea75bf5c219bcbe7973d53c5ef504` | quality, full-stack e teste do gate fail-closed |
 
 Essas PRs são **DRAFT**. Merges e deployments permanecem condicionados a revisão e gates. Os testes devem atestar comportamento real em PostgreSQL; contratos de código não substituem persistência e negativos entre empresas.
 
