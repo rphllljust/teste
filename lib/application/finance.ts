@@ -184,6 +184,16 @@ export async function reverseReceivableSettlement(context: RequestContext, input
     );
     if (closedOrigin.rows.length) throw new ApiError(409, 'ACCOUNTING_CLOSED_ORIGIN',
       'Não é possível estornar uma baixa originada em competência encerrada.');
+    // An active bank reconciliation must be explicitly undone before its
+    // immutable receipt source can be reversed. Symmetric with AP payments.
+    // This runs while holding the source row lock, serializing with bank match.
+    const activeBankMatch=await query(
+      "SELECT 1 FROM bank_reconciliation_events e WHERE e.receipt_id=$1 AND e.actor_id=$2 AND e.kind='match' "+
+      "AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=e.id) LIMIT 1",
+      [input.settlementId,context.actorId],
+    );
+    if(activeBankMatch.rows.length)throw new ApiError(409,'BANK_RECONCILIATION_ACTIVE',
+      'Desfaça a conciliação bancária antes de estornar o recebimento.');
     const alreadyReversed = await query("SELECT 1 FROM receivable_settlements WHERE reverses_id=$1", [input.settlementId]);
     if (alreadyReversed.rows.length) throw new ApiError(409, 'SETTLEMENT_ALREADY_REVERSED', 'Esta baixa já foi estornada.');
     await query(`INSERT INTO receivable_settlements
