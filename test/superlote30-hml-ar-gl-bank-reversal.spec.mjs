@@ -121,6 +121,18 @@ test('FIN-AR-HML | two owners full OS-to-invoice with native double-entry cash, 
    limitations:'Period close not executed; fiscal issuance and external bank transmission not asserted'
   });
 
+  const foreign=await browser.newContext();
+  try{
+   await login(foreign,owner==='A'?'B':'A');
+   const inaccessibleOrder=await foreign.request.get(base+'/api/orders/'+orderId);
+   expect(inaccessibleOrder.status()).toBe(404);
+   const inaccessibleStatement=await foreign.request.get(base+'/api/bank/statements/'+statementId+'?state=all');
+   expect(inaccessibleStatement.status()).toBe(404);
+   const inaccessibleLedger=await foreign.request.get(base+'/api/accounting/ledger?accountId='+gl.cashId);
+   expect(inaccessibleLedger.status()).toBe(200);
+   expect((await inaccessibleLedger.json()).items).toHaveLength(0);
+   mark('FIN-AR-FOREIGN-OWNER-'+owner,'PASS',{orderDenied:404,bankDenied:404,foreignLedgerRows:0});
+  }finally{await foreign.close();}
   const order=await ctx.request.get(base+'/api/orders/'+orderId);expect(order.status()).toBe(200);
   const dto=(await order.json()).order;
   expect(dto.relations.clientId).toBe(clientId);expect(dto.relations.contractId).toBe(contractId);
