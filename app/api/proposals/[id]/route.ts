@@ -36,22 +36,28 @@ export async function GET(request:Request,{params}:RouteContext) {
         WHERE resource_id=? AND actor_id=? AND action='createDraftProposal'
         ORDER BY "createdAt" DESC LIMIT 20`)
         .bind(id,context.actorId,id,context.actorId).all<{command:string;createdAt:string}>(),
-      db.prepare(`SELECT opportunity_id AS "opportunityId"
-        FROM crm_opportunity_proposals WHERE proposal_id=? AND owner_id=?`)
-        .bind(id,context.actorId).first<{opportunityId:string}>(),
+      db.prepare(`WITH RECURSIVE lineage AS (
+          SELECT id,0 AS depth FROM proposals WHERE id=? AND owner_id=?
+          UNION ALL SELECT descendant.id,lineage.depth+1
+          FROM proposals descendant JOIN lineage ON descendant.predecessor_id=lineage.id
+          WHERE descendant.owner_id=? AND lineage.depth<100
+        )
+        SELECT origin.opportunity_id AS "opportunityId"
+        FROM crm_opportunity_proposals origin
+        JOIN lineage ON lineage.id=origin.proposal_id
+        WHERE origin.owner_id=? ORDER BY lineage.depth DESC LIMIT 1`)
+        .bind(id,context.actorId,context.actorId,context.actorId).first<{opportunityId:string}>(),
     ]);
     if(!proposal)throw new ApiError(404,'NOT_FOUND','Proposta não encontrada.');
-    const result=projectProposal(proposal);
+    const result=projectProposal({...proposal,has_successor:Boolean(revision)});
     return respond({projection:{
       ...result,
-      // The revision-cloning workflow remains unavailable until its
-      // own unique-origin and lineage invariants have been implemented.
-      availableCommands:result.availableCommands.filter(c=>c.id!=='revision'),
+      availableCommands:result.availableCommands,
       lines:lines.results,
       related:{purchaseOrders:{total:related?.total??0},revisionId:revision?.id??null},
       history:history.results,
       origin:origin?{kind:'crmOpportunity',opportunityId:origin.opportunityId}:null,
-      warnings:['Criação de revisão e registro de PO permanecem indisponíveis até implementação e homologação específicas.'],
+      warnings:[],
     }},context);
   }catch(err){return failure(err,context);}
 }

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import {gateStagingPredeploy} from './staging-ci-release-gate.mjs';
+import {assertEnterpriseIndexPreflight} from './enterprise-migration-preflight.mjs';
 import {provisionS28HmlRafael} from './provision-s28-hml-rafael.mjs';
 import {provisionS28HmlAbrahim} from './provision-s28-hml-abrahim.mjs';
 import { Pool } from 'pg';
@@ -75,6 +76,8 @@ const migrations = [
   { id: '0056_nextcrm_profile_reconciliation', file: '../drizzle-pg/0056_nextcrm_profile_reconciliation.sql' },
   { id: '0057_nextcrm_automatic_sync', file: '../drizzle-pg/0057_nextcrm_automatic_sync.sql' },
   { id: '0058_nextcrm_approval_event_reliability', file: '../drizzle-pg/0058_nextcrm_approval_event_reliability.sql' },
+  { id: '0059_bank_statement_owner_source_unique', file: '../drizzle-pg/0059_bank_statement_owner_source_unique.sql' },
+  { id: '0060_proposal_revision_lineage', file: '../drizzle-pg/0060_proposal_revision_lineage.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
@@ -131,6 +134,18 @@ try {
   for (const migration of migrations) {
     const result = await client.query('SELECT id FROM _cisne_schema_migrations WHERE id=$1', [migration.id]);
     if (result.rows.length) continue;
+    // Read-only HML/data preflight immediately BEFORE each uniqueness DDL.
+    // This runs inside the existing single-client advisory-locked transaction;
+    // a violation rolls the migration attempt back with no legacy data edits.
+    if (migration.id === '0059_bank_statement_owner_source_unique' ||
+        migration.id === '0060_proposal_revision_lineage') {
+      await client.query("SET LOCAL lock_timeout = '15s'");
+      const proof = await assertEnterpriseIndexPreflight(
+        sql => client.query(sql), migration.id,
+      );
+      console.info('CISNE_ENTERPRISE_INDEX_PREFLIGHT_PASS',
+        JSON.stringify({ migration: migration.id, checks: proof.checks }));
+    }
     const sql = await readFile(new URL(migration.file, import.meta.url), 'utf8');
     const statements = sql.split('--> statement-breakpoint').map(part => part.trim()).filter(Boolean);
     for (const statement of statements) await client.query(statement);
