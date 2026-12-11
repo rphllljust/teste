@@ -133,10 +133,18 @@ export function EnterpriseObjectSummary({
 
 export type EnterpriseObjectPageProps = HTMLAttributes<HTMLElement> & { title:string; header:ReactNode; sections?:Array<{id:string;label:string}>; children:ReactNode };
 export function EnterpriseObjectPage({ title, header, sections=[], children, className, ...props }: EnterpriseObjectPageProps) {
+  const pageRef = useRef<HTMLElement>(null);
   const [activeSection, setActiveSection] = useState(sections[0]?.id ?? '');
   useEffect(() => {
     if (!sections.length) return;
-    const targets = sections.map(section => document.getElementById(section.id)).filter(Boolean) as HTMLElement[];
+    const root = pageRef.current;
+    if (!root) return;
+    // Object pages can be mounted together in drawers. Never resolve a section
+    // through document.getElementById: duplicate business-section ids must stay
+    // isolated to their own workspace.
+    const available = Array.from(root.querySelectorAll<HTMLElement>('[id]'));
+    const targets = sections.map(section => available.find(element => element.id === section.id))
+      .filter((target): target is HTMLElement => Boolean(target));
     if (!targets.length) return;
     const observer = new IntersectionObserver(entries => {
       const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
@@ -145,7 +153,18 @@ export function EnterpriseObjectPage({ title, header, sections=[], children, cla
     targets.forEach(target => observer.observe(target));
     return () => observer.disconnect();
   }, [sections]);
-  return <main className={`enterprise-object-page${className ? ` ${className}` : ''}`} aria-label={title} {...props}>{header}{sections.length > 0 && <nav className="enterprise-object-tabs" aria-label="Seções do objeto">{sections.map(section => <a href={`#${section.id}`} key={section.id} aria-current={activeSection === section.id ? 'true' : undefined}>{section.label}</a>)}</nav>}<div className="enterprise-object-page-content">{children}</div></main>;
+  const navigateToSection = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    const root = pageRef.current;
+    const target = Array.from(root?.querySelectorAll<HTMLElement>('[id]') ?? [])
+      .find(element => element.id === id);
+    if (!target) return;
+    event.preventDefault();
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.scrollIntoView({ block: 'start', behavior: 'auto' });
+    target.focus({ preventScroll: true });
+    setActiveSection(id);
+  };
+  return <main ref={pageRef} className={`enterprise-object-page${className ? ` ${className}` : ''}`} aria-label={title} {...props}>{header}{sections.length > 0 && <nav className="enterprise-object-tabs" aria-label="Seções do objeto">{sections.map(section => <a href={`#${section.id}`} key={section.id} aria-current={activeSection === section.id ? 'true' : undefined} onClick={event => navigateToSection(event, section.id)}>{section.label}</a>)}</nav>}<div className="enterprise-object-page-content">{children}</div></main>;
 }
 
 export function EnterpriseFilterBar({ children, onReset, label='Filtros', resultCount }: { children:ReactNode; onReset?:()=>void; label?:string; resultCount?:number }) { const reset = (event:FormEvent<HTMLFormElement>) => { event.preventDefault(); onReset?.(); }; return <form className="enterprise-filter-bar" aria-label={label} onSubmit={reset}><div className="enterprise-filter-fields">{children}</div>{typeof resultCount === 'number' && <span className="enterprise-filter-count" aria-live="polite">{resultCount} resultado{resultCount === 1 ? '' : 's'}</span>}{onReset && <button type="submit" className="text-button">Limpar filtros</button>}</form>; }
