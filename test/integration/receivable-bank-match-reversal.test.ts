@@ -49,8 +49,8 @@ test('a reconciled AR receipt refuses source reversal; unmatch allows exactly on
   }));
   assert.equal(settlement.status,201,JSON.stringify(await body(settlement)));
 
-  const statement = await statementRoute();
-  assert.equal(statement.status,201,JSON.stringify(await body(statement)));
+  const statementResponse = await statementRoute();
+  assert.equal(statementResponse.status,201,JSON.stringify(await body(statementResponse)));
   async function statementRoute() {
     return statement(req(owner,'/api/bank/statements',{
       id:bank,accountReference:'HML-CI-AR-'+bank,sourceReference:'HML-CI-RECEIPT-'+bank,
