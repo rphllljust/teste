@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           docker build --progress=plain \
-            -f Dockerfile.nextcrm \
+            -f Dockerfile.nextcrm.production \
             -t nextcrm-bridge-ci:verify \
             .
       - name: Verify private bridge exists in compiled standalone application
@@ -59,7 +59,10 @@ jobs:
             test -f /app/server.js
             test -d /app/.next/server/app/api/internal/erp-document-authorization
             find /app/.next/server/app/api/internal/erp-document-authorization -type f -name "*.js" | grep -q .
-            echo "Custom NextCRM bridge route compiled in standalone runner image."
+            for route in erp-account-create erp-account-lookup erp-account-update; do
+              test -d "/app/.next/server/app/api/internal/$route"
+            done
+            echo "Custom NextCRM document + account routes compiled in standalone runner image."
           '
       - name: Generate masked, CI-only credentials for disposable integration network
         shell: bash
@@ -200,6 +203,64 @@ jobs:
           assert.equal(await health.text(), 'ready');
           console.log('PASS: custom NextCRM runtime + PostgreSQL + MinIO + gateway: internal signed deny, forged deny, public bridge blocked.');
           JS
+      - name: Real signed create-lookup-update-account E2E with ephemeral NextCRM PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          CI_SUBJECT_ID="$(docker exec -e PGPASSWORD="$CI_DB_PASSWORD" nextcrm-runtime-db psql -At -U nextcrm -d nextcrm -c 'SELECT id FROM "Users" WHERE email='"'"'ci-admin@example.invalid'"'"' LIMIT 1')"
+          test -n "$CI_SUBJECT_ID"
+          export CI_SUBJECT_ID
+          node --experimental-strip-types --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {randomUUID} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          import {
+            signBridgeRequestForPath,verifyBridgeResponseForPath,
+            NEXTCRM_ACCOUNT_CREATE_PATH,NEXTCRM_ACCOUNT_LOOKUP_PATH,NEXTCRM_ACCOUNT_UPDATE_PATH,
+          } from './lib/integrations/nextcrm/bridge-protocol.ts';
+          const secret=process.env.CI_BRIDGE_SECRET;
+          const id=process.env.CI_SUBJECT_ID;
+          const erpClientId=randomUUID();
+          const tenantKey='ci-runtime-2026';
+          async function signed(path,payload,forged=false){
+            const body=JSON.stringify(payload);
+            const proof=signBridgeRequestForPath(secret,body,path);
+            const headers={'content-type':'application/json',
+              'x-cisne-bridge-timestamp':proof.timestamp,
+              'x-cisne-bridge-nonce':proof.nonce,
+              'x-cisne-bridge-signature':forged?'v1='+'0'.repeat(64):proof.signature};
+            const res=await fetch('http://127.0.0.1:13100'+path,{method:'POST',headers,body});
+            const raw=await res.text();
+            if(!forged)assert.ok(verifyBridgeResponseForPath(secret,raw,res.status,proof,
+              res.headers.get('x-cisne-bridge-response-signature')??'',path));
+            return {status:res.status,body:JSON.parse(raw)};
+          }
+          const input={subjectId:id,erpClientId,tenantKey,requestId:randomUUID()};
+          const created=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
+          assert.equal(created.status,201);
+          assert.equal(created.body.created,true);
+          const accountId=created.body.accountId;
+          const again=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
+          assert.equal(again.status,200);
+          assert.equal(again.body.accountId,accountId);
+          const lookup=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
+          assert.equal(lookup.status,200);
+          assert.equal(lookup.body.profile.email,'ci@fixture.invalid');
+          const updated=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,
+            changes:{email:'updated@fixture.invalid'}});
+          assert.equal(updated.status,200);
+          const fresh=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
+          assert.equal(fresh.body.profile.email,'updated@fixture.invalid');
+          assert.equal((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...input,subjectId:randomUUID()})).status,404);
+          assert.equal((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,changes:{status:'inactive'}})).status,404);
+          assert.equal((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input,true)).status,401);
+          const count=execFileSync('docker',['exec','-e','PGPASSWORD='+process.env.CI_DB_PASSWORD,
+            'nextcrm-runtime-db','psql','-At','-U','nextcrm','-d','nextcrm','-c',
+            "SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+erpClientId+"'"],{encoding:'utf8'}).trim();
+          assert.equal(count,'1','real database must contain exactly one account after retry');
+          console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, duplicate retry, tenant/authorization denies.');
+          JS
+
       - name: Assert NextCRM auth and Inngest imports do not require an AI key
         shell: bash
         run: |

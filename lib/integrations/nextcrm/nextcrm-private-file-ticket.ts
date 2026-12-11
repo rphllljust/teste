@@ -36,9 +36,14 @@ export async function requestNextcrmFileTicket(
     const privateUrl = new URL(config.baseUrl);
     const loopback = process.env.NODE_ENV === 'test' &&
       privateUrl.hostname === '127.0.0.1' && !!privateUrl.port;
-    if (privateUrl.protocol !== 'http:' ||
-        (!loopback && (privateUrl.hostname !== 'nextcrm-web.railway.internal' ||
-                        privateUrl.port !== '3000')) ||
+    const crossProjectProduction = process.env.RAILWAY_ENVIRONMENT_NAME === 'production' &&
+      privateUrl.protocol === 'https:' &&
+      privateUrl.hostname === 'nextcrm-bridge-gateway-production.up.railway.app' &&
+      !privateUrl.port;
+    const sameProjectStaging = process.env.RAILWAY_ENVIRONMENT_NAME !== 'production' &&
+      privateUrl.protocol === 'http:' &&
+      privateUrl.hostname === 'nextcrm-web.railway.internal' && privateUrl.port === '3000';
+    if ((!loopback && !crossProjectProduction && !sameProjectStaging) ||
         privateUrl.username || privateUrl.password ||
         (privateUrl.pathname !== '/' && privateUrl.pathname !== '') ||
         privateUrl.search || privateUrl.hash ||
@@ -57,9 +62,13 @@ export async function requestNextcrmFileTicket(
     const allowed = new URL(config.minioPublicOrigin);
     if (allowed.protocol !== 'https:' || allowed.username || allowed.password ||
         allowed.pathname !== '/' || allowed.search || allowed.hash ||
-        // Staging-only rollout: a production allowlist needs a separate review.
-        allowed.hostname !== 'nextcrm-minio-staging.up.railway.app' ||
-        allowed.port) throw new NextcrmBridgeUnavailable();
+        allowed.hostname !== (
+          process.env.RAILWAY_ENVIRONMENT_NAME === 'production'
+            ? 'nextcrm-minio-production.up.railway.app'
+            : process.env.RAILWAY_ENVIRONMENT_NAME === 'staging' ||
+              process.env.NODE_ENV === 'test'
+                ? 'nextcrm-minio-staging.up.railway.app' : ''
+        ) || allowed.port) throw new NextcrmBridgeUnavailable();
 
     const body = JSON.stringify({
       documentId: input.documentId,
@@ -69,6 +78,8 @@ export async function requestNextcrmFileTicket(
       tenantKey: input.tenantKey,
       requestId: randomUUID(),
       purpose: 'file',
+      expectedVersion: input.expectedVersion,
+      expectedSha256: input.expectedSha256,
     });
     const proof = signBridgeRequest(config.secret, body);
     const response = await (config.fetchImpl ?? fetch)(
