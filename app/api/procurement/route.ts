@@ -4,7 +4,8 @@ import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, vali
 import { procurementReceipt, procurementReplay } from '../../../lib/api/procurement-commands';
 import { createPurchaseOrder } from '../../../lib/application/procurement';
 const id=z.string().uuid();
-const quantity=z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,3})?$/).transform(v=>{const[w,f='']=v.split(/[,.]/);return Number(w)*1000+Number(f.padEnd(3,'0'));}).refine(v=>v>0&&Number.isSafeInteger(v));
+const MAX_INT4=2147483647;
+const quantity=z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,3})?$/).transform(v=>{const[w,f='']=v.split(/[,.]/);return Number(w)*1000+Number(f.padEnd(3,'0'));}).refine(v=>v>0&&Number.isSafeInteger(v)&&v<=MAX_INT4,'Quantidade fora do limite suportado.');
 const money=z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,4})?$/).transform(v=>{const[w,f='']=v.split(/[,.]/);return Number(w)*10000+Number(f.padEnd(4,'0'));}).refine(v=>v>=0&&Number.isSafeInteger(v));
 const create=z.union([
  z.object({type:z.literal('supplier'),id,legalName:z.string().trim().min(2).max(160),document:z.string().trim().min(3).max(40),email:z.union([z.string().trim().email().max(160),z.literal('')]).transform(v=>v||null)}).strict(),
