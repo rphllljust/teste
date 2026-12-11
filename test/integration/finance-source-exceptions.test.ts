@@ -16,7 +16,7 @@ const ids={a1:randomUUID(),a2:randomUUID(),b1:randomUUID(),receipt:randomUUID(),
 const day=new Date().toISOString().slice(0,10),now=new Date().toISOString();
 const link=(owner:string,path:string)=>setTestIdentity(new Request('http://localhost'+path),owner);
 const url=(start:string,end:string,extra='')=>'/api/finance/periods/exceptions?periodStart='+start+'&periodEnd='+end+extra;
-const respond=async(r:Response)=>r.json() as Promise<Record<string,unknown>>;
+const respond=async(r:Response)=>r.clone().json() as Promise<Record<string,unknown>>;
 type AuditItem={
  sourceId:string;exception:string;journalId:string|null;orderId:string|null;
  measurementId:string|null;canAutoRegularize:boolean;amountScaled:string;
