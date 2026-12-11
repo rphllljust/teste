@@ -43,11 +43,11 @@ export async function getPeriodCloseReadiness(query: Query, actorId: string, per
     'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id '+
     'LEFT JOIN journal_entries rev ON rev.reversal_of=j.id '+
     'WHERE o.owner_id=$1 AND LEFT(i.created_at,10)>=$2 AND LEFT(i.created_at,10)<=$3 '+
-    'AND NOT (l.id IS NOT NULL AND l.amount=i.amount '+
+    'AND NOT COALESCE((l.id IS NOT NULL AND l.amount=i.amount '+
     "AND j.status='posted' AND j.reversal_of IS NULL AND rev.id IS NULL "+
     'AND j.effective_date>=$2 AND j.effective_date<=$3 '+
     'AND (SELECT COALESCE(SUM(jl.debit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount '+
-    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount)',
+    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount),FALSE)',
     [actorId,periodStart,periodEnd],
   );
   // Legacy cash events without a source journal are evidence gaps. They are
