@@ -51,6 +51,12 @@ try {
       // Do not fill a password or capture screenshots after authentication.
       const dossierGate = page.locator('.enterprise-dossier-auth[role="status"]');
       const legacyDisclosure = page.locator('details.cisne-dossier-auth-disclosure');
+      // The dossier fetch is asynchronous. Never infer the live UI version
+      // from an immediate count(): both variants are initially absent.
+      // Wait for either protected state, then require its exact ACL contract.
+      await page.locator(
+        'details.cisne-dossier-auth-disclosure, .enterprise-dossier-auth[role="status"]'
+      ).first().waitFor({state:'visible',timeout:30_000});
       if (await legacyDisclosure.count()) {
         // Existing Railway Staging still serves the historical collapsed HML
         // disclosure. Assert it is closed and cannot expose credentials by
