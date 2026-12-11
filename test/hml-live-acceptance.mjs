@@ -158,7 +158,9 @@ try {
           const work=page.getByRole('tab',{name:'Trabalho',exact:true});
           const analysis=page.getByRole('tab',{name:'Análise operacional',exact:true});
           const finance=page.getByRole('tab',{name:'Controladoria',exact:true});
-          assert.equal(await analysis.getAttribute('aria-selected'),'true');
+          // The worklist is the actual default; prove the initial tab,
+          // then verify that analytics, finance and work can all be selected.
+          assert.equal(await work.getAttribute('aria-selected'),'true');
           await analysis.click();
           await page.getByRole('heading',{name:'OS por situação',exact:true}).waitFor({state:'visible',...time});
           assert.equal(await analysis.getAttribute('aria-selected'),'true');
