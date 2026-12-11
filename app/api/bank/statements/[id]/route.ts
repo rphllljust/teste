@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {exactBankMatchAmount} from '../../../../../lib/domain/bank-reconciliation-precision';
 import { database } from '../../../../../db/raw';
 import { ApiError, failure, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
-
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let context: RequestContext | undefined;
   try {
