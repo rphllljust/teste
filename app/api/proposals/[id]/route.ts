@@ -49,11 +49,9 @@ export async function GET(request:Request,{params}:RouteContext) {
         .bind(id,context.actorId,context.actorId,context.actorId).first<{opportunityId:string}>(),
     ]);
     if(!proposal)throw new ApiError(404,'NOT_FOUND','Proposta não encontrada.');
-    const result=projectProposal(proposal);
+    const result=projectProposal({...proposal,has_successor:Boolean(revision)});
     return respond({projection:{
       ...result,
-      // The revision-cloning workflow remains unavailable until its
-      // own unique-origin and lineage invariants have been implemented.
       availableCommands:result.availableCommands,
       lines:lines.results,
       related:{purchaseOrders:{total:related?.total??0},revisionId:revision?.id??null},

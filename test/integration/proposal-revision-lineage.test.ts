@@ -117,12 +117,13 @@ test('rejected proposal revision creates one immutable successor, preserves CRM 
   assert.equal(oldLine.rows[0].amount,1000000);
 
   const oldDetail=await status(await detail(sourceId,owner),200) as {
-    projection:{origin:{opportunityId:string}|null;related:{revisionId:string|null}};
+    projection:{origin:{opportunityId:string}|null;related:{revisionId:string|null};availableCommands:Array<{id:string}>};
   };
   const childDetail=await status(await detail(revisionKey,owner),200) as {
     projection:{predecessorId:string|null;origin:{opportunityId:string}|null};
   };
   assert.equal(oldDetail.projection.related.revisionId,revisionKey);
+  assert.equal(oldDetail.projection.availableCommands.some(x=>x.id==='revision'),false);
   assert.equal(oldDetail.projection.origin?.opportunityId,opportunityId);
   assert.equal(childDetail.projection.predecessorId,sourceId);
   assert.equal(childDetail.projection.origin?.opportunityId,opportunityId);
