@@ -40,12 +40,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const summary = await db.prepare(`SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE ${matchExists})::int AS matched,COUNT(*) FILTER (WHERE NOT ${matchExists})::int AS unmatched FROM bank_statement_lines l WHERE l.statement_id=?`).bind(statementId).first<{ total: number; matched: number; unmatched: number }>();
     let candidates: Array<Record<string, unknown>> = [];
     if (lineId) {
-      const line = await db.prepare('SELECT amount FROM bank_statement_lines WHERE id=? AND statement_id=?').bind(lineId, statementId).first<{ amount: number }>();
+      const line = await db.prepare('SELECT CAST(amount AS TEXT) AS amount FROM bank_statement_lines WHERE id=? AND statement_id=?').bind(lineId, statementId).first<{ amount: string }>();
       if (line) {
-        const table = Number(line.amount) >= 0 ? 'receivable_settlements' : 'payable_payments';
-        const kind = Number(line.amount) >= 0 ? 'receipt' : 'payment';
-        const parent = Number(line.amount) >= 0 ? 'receipt_id' : 'payment_id';
-        candidates = (await db.prepare(`SELECT s.id,s.kind,CAST(s.amount AS TEXT) AS "amountScaled",${table === 'receivable_settlements' ? "'Recebível'" : "'Fornecedor'"} AS counterpart,s.reference FROM ${table} s WHERE s.actor_id=? AND s.kind=? AND s.amount=? AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events e WHERE e.${parent}=s.id AND e.kind='match' AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=e.id)) ORDER BY s.created_at DESC LIMIT 50`).bind(context.actorId, kind, Math.abs(Number(line.amount))).all()).results as Array<Record<string, unknown>>;
+        // PostgreSQL BIGINT is monetary 1/10,000 precision. Never coerce
+        // persisted values to IEEE-754 Number before equality matching.
+        const signedAmount = BigInt(line.amount);
+        const positive = signedAmount >= 0n;
+        const unsignedAmount = (positive ? signedAmount : -signedAmount).toString();
+        const table = positive ? 'receivable_settlements' : 'payable_payments';
+        const kind = positive ? 'receipt' : 'payment';
+        const parent = positive ? 'receipt_id' : 'payment_id';
+        candidates = (await db.prepare(`SELECT s.id,s.kind,CAST(s.amount AS TEXT) AS "amountScaled",${table === 'receivable_settlements' ? "'Recebível'" : "'Fornecedor'"} AS counterpart,s.reference FROM ${table} s WHERE s.actor_id=? AND s.kind=? AND s.amount=? AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events e WHERE e.${parent}=s.id AND e.kind='match' AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=e.id)) ORDER BY s.created_at DESC LIMIT 50`).bind(context.actorId, kind, unsignedAmount).all()).results as Array<Record<string, unknown>>;
       }
     }
     return respond({ statement, items: lines.results.slice(0, pageSize), pageInfo: { total: Number(summary?.total ?? 0), hasMore: lines.results.length > pageSize }, summary: { total: Number(summary?.total ?? 0), matched: Number(summary?.matched ?? 0), unmatched: Number(summary?.unmatched ?? 0) }, candidates, warnings: ['Conciliação é manual e exige valor, sinal e proprietário compatíveis.'] }, context);
