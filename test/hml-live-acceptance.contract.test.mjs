@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const browser=read('test/hml-live-acceptance.mjs');
@@ -107,4 +109,17 @@ test('Tier1 HML UAT never accepts one shared actor as three business identities'
  const ui=read('app/EnterpriseDossierWorkspace.tsx');
  assert.match(ui,/hmlMode==='individual'/);
  assert.match(ui,/name="login"/);
+});
+
+test('HML signed read-only CLI fails closed on BLOCKED verdict without network requests',()=>{
+ const src=read('scripts/hml-real-signed-acceptance.mjs');
+ assert.match(src,/if\(summary\.result!=='APROVADO'\)process\.exitCode=1/);
+ const scriptPath=new URL('../scripts/hml-real-signed-acceptance.mjs',import.meta.url);
+ const result=spawnSync(process.execPath,[fileURLToPath(scriptPath)],{
+  encoding:'utf8',timeout:10000,
+  env:{NODE_ENV:'test',PATH:process.env.PATH||''}
+ });
+ assert.equal(result.error,undefined);
+ assert.equal(result.status,1,'a blocked HML acceptance must never be a successful CI step');
+ assert.match(result.stdout,/CISNE_HML_REAL_VERDICT \{[^\n]*"result":"BLOQUEADO"/);
 });
