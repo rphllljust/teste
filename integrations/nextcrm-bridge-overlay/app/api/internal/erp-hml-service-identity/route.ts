@@ -1,5 +1,4 @@
 import {NextRequest} from "next/server";
-import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {prismadb} from "@/lib/prisma";
 import {NEXTCRM_HML_SERVICE_IDENTITY_PATH, NEXTCRM_BRIDGE_MAX_BODY_BYTES,
