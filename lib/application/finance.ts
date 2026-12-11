@@ -155,7 +155,7 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
 export async function reverseReceivableSettlement(context: RequestContext, input: { settlementId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
   return database().transaction(async query => {
     if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
-    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, receivable_id, amount, request_hash, actor_id FROM receivable_settlements WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
       const row = prior.rows[0];
@@ -203,7 +203,7 @@ export async function registerPayablePayment(context: RequestContext, input: { p
 export async function registerPayablePaymentWithQuery(query: Query, context: RequestContext, input: { payableId: string; amount: number; effectiveDate: string; reference: string; commandKey: string; requestHash: string }) {
     if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > MAX_INT4) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor do pagamento está fora do limite suportado.');
     if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do pagamento é inválida.');
-    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, payable_id, amount, request_hash, actor_id FROM payable_payments WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
       const row = prior.rows[0];
@@ -236,7 +236,7 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
 export async function reversePayablePayment(context: RequestContext, input: { paymentId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
   return database().transaction(async query => {
     if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
-    await assertFinancePeriodOpen(query, context.actorId, input.effectiveDate);
+    await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, payable_id, amount, request_hash, actor_id FROM payable_payments WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
       const row = prior.rows[0];
