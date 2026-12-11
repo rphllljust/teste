@@ -61,9 +61,17 @@ export async function POST(request:Request){let context:RequestContext|undefined
   if (orderId && customerId) {
     await assertRelation('SELECT id FROM service_orders WHERE id=$1 AND client_id=$2', [orderId, customerId], 'A OS informada não pertence ao cliente informado.');
   }
+  // Independent foreign keys are not enough: every supplied origin must describe
+  // the same business chain, even when no service order is supplied explicitly.
+  if (contractId && customerId) {
+    await assertRelation('SELECT id FROM contracts WHERE id=$1 AND client_id=$2', [contractId, customerId], 'O contrato informado não pertence ao cliente informado.');
+  }
   const billingId = await resolveOrigin(d.billingId, 'invoices source JOIN service_orders o ON o.id=source.order_id', 'o.owner_id=$2', originLabels.billingId);
   if (billingId && orderId) {
     await assertRelation('SELECT id FROM invoices WHERE id=$1 AND order_id=$2', [billingId, orderId], 'O faturamento informado não pertence à OS informada.');
+  }
+  if (billingId && customerId) {
+    await assertRelation('SELECT i.id FROM invoices i JOIN service_orders o ON o.id=i.order_id WHERE i.id=$1 AND o.client_id=$2', [billingId, customerId], 'O faturamento informado não pertence ao cliente informado.');
   }
   const receivableId = await resolveOrigin(d.receivableId, 'receivables source JOIN invoices i ON i.id=source.invoice_id JOIN service_orders o ON o.id=i.order_id', 'o.owner_id=$2', originLabels.receivableId);
   if (receivableId && billingId) {
@@ -71,6 +79,12 @@ export async function POST(request:Request){let context:RequestContext|undefined
   }
   if (receivableId && orderId) {
     await assertRelation('SELECT r.id FROM receivables r JOIN invoices i ON i.id=r.invoice_id WHERE r.id=$1 AND i.order_id=$2', [receivableId, orderId], 'O recebível informado não pertence à OS selecionada.');
+  }
+  if (receivableId && contractId) {
+    await assertRelation('SELECT r.id FROM receivables r JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id WHERE r.id=$1 AND o.contract_id=$2', [receivableId, contractId], 'O recebível informado não pertence ao contrato selecionado.');
+  }
+  if (receivableId && customerId) {
+    await assertRelation('SELECT r.id FROM receivables r JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id WHERE r.id=$1 AND o.client_id=$2', [receivableId, customerId], 'O recebível informado não pertence ao cliente informado.');
   }
   if (billingId && contractId) {
     await assertRelation('SELECT i.id FROM invoices i JOIN service_orders o ON o.id=i.order_id WHERE i.id=$1 AND o.contract_id=$2', [billingId, contractId], 'O faturamento informado não pertence ao contrato selecionado.');
