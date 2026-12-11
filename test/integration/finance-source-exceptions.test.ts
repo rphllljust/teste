@@ -43,6 +43,7 @@ async function invoice(id:string,owner:string,amount:string){
 }
 
 test('read-only legacy exceptions preserve exact source/document/amount and close-gate integrity across two owners',async()=>{
+ const baseline=Number((await db.query('SELECT COUNT(*)::int AS total FROM journal_entries')).rows[0].total);
  const first=await invoice(ids.a1,ownerA,'10000');
  await invoice(ids.a2,ownerA,'9007199254740993');
  await invoice(ids.b1,ownerB,'7000');
@@ -104,7 +105,7 @@ test('read-only legacy exceptions preserve exact source/document/amount and clos
  assert.equal(pb.items[0].sourceId,ids.b1);
  assert.equal(pb.items.some((x:AuditItem)=>x.sourceId===ids.a1||x.sourceId===ids.payable),false);
  const priorCount=await db.query('SELECT COUNT(*)::int AS total FROM journal_entries');
- assert.equal(priorCount.rows[0].total,1);
+ assert.equal(priorCount.rows[0].total,baseline+1);
  assert.equal((await exceptions(link(ownerA,url(day,day,'&page=2')))).status,200);
  const empty=await respond(await exceptions(link(ownerA,url(day,day,'&page=2')))) as unknown as AuditPayload;
  assert.equal(empty.items.length,0);
