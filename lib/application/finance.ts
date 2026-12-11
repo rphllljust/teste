@@ -137,8 +137,11 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
     WHERE r.id=$1 AND o.owner_id=$2 FOR UPDATE OF r`, [input.receivableId, context.actorId]);
   if (!receivable.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Título financeiro não encontrado.');
   const row = receivable.rows[0];
-  const balance = Number(row.amount) - Number(row.settled);
-  if (input.amount > balance) throw new ApiError(409, 'SETTLEMENT_EXCEEDS_BALANCE', 'A baixa excede o saldo do título.');
+  // Ledger BIGINT can exceed IEEE-754 safe integer range (legacy/migrated facts).
+  // A validated command amount is safe, but conversion of the persisted total
+  // or accumulated settlements to Number silently rounds the remaining balance.
+  const balance = BigInt(String(row.amount)) - BigInt(String(row.settled));
+  if (BigInt(input.amount) > balance) throw new ApiError(409, 'SETTLEMENT_EXCEEDS_BALANCE', 'A baixa excede o saldo do título.');
 
   await query(`INSERT INTO receivable_settlements
     (id, receivable_id, kind, amount, effective_date, reference, created_at, actor_id, request_hash, correlation_id)
@@ -149,7 +152,7 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
     receivableId:input.receivableId,amount:input.amount,effectiveDate:input.effectiveDate,requestHash:input.requestHash});
   await audit(query, context, 'receivable', input.receivableId, 'receipt_registered', input.requestHash, { settlementId: input.commandKey, amount: input.amount, reference: input.reference });
 
-  return { ok: true, replayed: false, resource: { type: 'receivableSettlement', id: input.commandKey, receivableId: input.receivableId, amount: String(input.amount), balance: String(balance - input.amount), accounting } };
+  return { ok: true, replayed: false, resource: { type: 'receivableSettlement', id: input.commandKey, receivableId: input.receivableId, amount: String(input.amount), balance: String(balance - BigInt(input.amount)), accounting } };
 }
 
 export async function reverseReceivableSettlement(context: RequestContext, input: { settlementId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
