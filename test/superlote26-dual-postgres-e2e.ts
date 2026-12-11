@@ -603,6 +603,61 @@ test('ERP handlers -> signed NextCRM API -> two distinct real PostgreSQL stores 
     assert.equal(cmd("SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+automatedId+"'"),'1');
     console.log('PASS S31 expired worker lease and concurrent claims preserve real ERP/NextCRM data.');
 
+    // S31 MinIO network fault: the actual NextCRM container probes its real
+    // private MinIO endpoint, not a mocked response or a Railway service.
+    const minioProbe=[
+      'const url=process.env.MINIO_ENDPOINT;',
+      'if(url!=="http://minio:9000")process.exit(2);',
+      'fetch(url+"/minio/health/live",{signal:AbortSignal.timeout(1200)})',
+      '.then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1));',
+    ].join('');
+    const minioHealth=()=>execFileSync('docker',
+      ['exec','nextcrm-runtime-app','node','-e',minioProbe],{timeout:7000});
+    minioHealth();
+    execFileSync('docker',['pause','nextcrm-runtime-minio'],{timeout:10000});
+    try{
+      assert.throws(minioHealth,'disposable MinIO outage must break actual NextCRM-to-S3 health');
+    }finally{
+      execFileSync('docker',['unpause','nextcrm-runtime-minio'],{timeout:10000});
+    }
+    minioHealth();
+    assert.equal(cmd("SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+automatedId+"'"),'1',
+      'MinIO restart cannot change CRM account state');
+    console.log('PASS S31 disposable MinIO failure and recovery, remote CRM identity unchanged.');
+
+    // S31 PostgreSQL failure mid-transaction: forcibly terminate an actual
+    // disposable ERP SQL backend while a synthetic probe write is UNCOMMITTED.
+    // The DB must roll it back and still accept one idempotent reattempt.
+    await db.query('CREATE TABLE IF NOT EXISTS s31_ci_rollback_probe(id text PRIMARY KEY, evidence text NOT NULL)');
+    const probeId=randomUUID(),probeConn=await db.connect();
+    probeConn.on('error',()=>{/* expected backend termination in isolated CI */});
+    try{
+      await probeConn.query('BEGIN');
+      await probeConn.query('INSERT INTO s31_ci_rollback_probe(id,evidence) VALUES($1,$2)',
+        [probeId,'uncommitted-must-never-survive']);
+      const backend=await probeConn.query('SELECT pg_backend_pid() AS pid');
+      const killed=await db.query('SELECT pg_terminate_backend($1::int) AS terminated',
+        [backend.rows[0].pid]);
+      assert.equal(killed.rows[0].terminated,true);
+      await assert.rejects(probeConn.query('COMMIT'),
+        'a killed PostgreSQL backend cannot commit its in-flight transaction');
+    }finally{
+      probeConn.release(true);
+    }
+    const rolledBack=await db.query('SELECT count(*)::int AS n FROM s31_ci_rollback_probe WHERE id=$1',[probeId]);
+    assert.equal(rolledBack.rows[0].n,0,'PostgreSQL must atomically roll back the interrupted transaction');
+    for(let retry=0;retry<2;retry++){
+      await db.query('INSERT INTO s31_ci_rollback_probe(id,evidence) VALUES($1,$2) ON CONFLICT(id) DO NOTHING',
+        [probeId,'committed-after-backend-restart']);
+    }
+    const durable=await db.query('SELECT count(*)::int AS n,min(evidence) AS evidence FROM s31_ci_rollback_probe WHERE id=$1',
+      [probeId]);
+    assert.equal(durable.rows[0].n,1,'idempotent reattempt cannot create duplicate records');
+    assert.equal(durable.rows[0].evidence,'committed-after-backend-restart');
+    assert.equal(cmd("SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+automatedId+"'"),'1',
+      'ERP PostgreSQL connection loss must not alter real NextCRM database identity');
+    console.log('PASS S31 real disposable PostgreSQL backend termination -> rollback -> idempotent retry.');
+
     console.log('PASS S30 actual Inngest terminal runId and original ERP outbox receipt verified in disposable CI.');
     console.log('PASS S27 real Inngest transport outage -> retry with bounded backoff -> resumed signed CRM update without duplicate accounts.');
     console.log('PASS S27 transactional ERP outbox -> private HMAC CRM create/update -> mirrored inbound CRM edit; no duplicates, identity denial, ERP authority preserved.');
