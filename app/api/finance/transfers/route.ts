@@ -12,6 +12,7 @@ export async function POST(request: Request) {
     const parsed = command.safeParse(await jsonBody(request));
     if (!parsed.success || !validDate(parsed.success ? parsed.data.effectiveDate : '')) throw new ApiError(400, 'VALIDATION_FAILED', 'Transferência de caixa inválida.');
     const data = parsed.data;
+    if (!validDate(data.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data da transferência é inválida.');
     const result = await registerCashTransfer(context, { ...data, requestHash: await fingerprint({ actor: context.actorId, data }) });
     return respond(result, context, result.replayed ? 200 : 201);
   } catch (error) { return failure(error, context); }

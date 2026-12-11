@@ -19,4 +19,6 @@ test('measurement lifecycle declares only supported enterprise states', async ()
   const measurementDefinition = schema.match(/export const measurements=.*?\n/);
   assert.ok(measurementDefinition, 'measurement schema definition exists');
   assert.doesNotMatch(measurementDefinition[0], /rejected/);
+  assert.doesNotMatch(migration, /rejected/);
+  assert.match(schema, /check\('measurement_status_valid',[^\n]*IN \('draft','submitted','approved','billed','cancelled'\)/);
 });
