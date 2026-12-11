@@ -107,8 +107,13 @@ test('Tier1 HML UAT never accepts one shared actor as three business identities'
  assert.match(browser,/CISNE_HML_LOGIN_NAME/);
  assert.match(browser,/mode==='individual'\?\{login:loginName,passphrase:secret\}:\{passphrase:secret\}/);
  const ui=read('app/EnterpriseDossierWorkspace.tsx');
- assert.match(ui,/hmlMode==='individual'/);
- assert.match(ui,/name="login"/);
+ const loginPage=read('app/staging-login/page.tsx');
+ const loginRoute=read('app/api/auth/staging-login/route.ts');
+ assert.match(loginPage,/mode==='individual'\|\|mode==='named_shared'/);
+ assert.match(loginPage,/autoComplete="username"/);
+ assert.match(loginRoute,/issuePersonalStagingSession/);
+ assert.match(ui,/needsAuth&&<div className="enterprise-dossier-auth" role="status"/);
+ assert.doesNotMatch(ui,/loginHml|hmlMode|name="passphrase"/);
 });
 
 test('HML signed read-only CLI fails closed on BLOCKED verdict without network requests',()=>{
