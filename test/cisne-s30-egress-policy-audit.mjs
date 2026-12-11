@@ -74,17 +74,23 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // callsite appears. This digest locks the audited source snapshot; it is NOT
 // evidence that every dependency/runtime socket is covered or safe. Updating
 // this baseline requires a reviewed source diff plus a fresh live HML capture.
-// 11 Dec 2026 HML reattestation: 273 files, 168 candidate callsites, 11/11
-// origin/redirect guards unchanged. The PR 579 HML integration changed
-// handler line offsets, so the inventory was compared against the pre-merge
-// HML tree c9791d7: no new, removed, or modified candidate operation lines.
-// This digest pins the integrated audited lines; it is not global network
-// enforcement and does not certify DOC-01.
+// 11 Dec 2026 reviewed HML callsite change, sourced from failed run
+// 48849412756 / immutable artifact 16556988177 (evidence.json).
+// Comparison of c9791d7...40df1ee6 added exactly one candidate operation:
+// lib/integrations/nextcrm/native-crm-ui.test.mjs reads app/globals.css via
+// new URL('../../../app/globals.css', import.meta.url). This is a local-file
+// URL constructor, NOT an outbound network connection. All 11 HML
+// origin/redirect guards passed unchanged. The integrated ERP release adds
+// 0059/0060 migration manifest lines; the three new URL() calls in the
+// migrator still read local migration SQL files, shifted by two line numbers.
+// Manually reviewed source diff + artifact: no new remote fetch/send site.
+// This is only a static source-candidate inventory; passing it NEVER
+// certifies DOC-01 runtime egress or external destination allowlisting.
 const reviewedCandidateSnapshot={
  sourceFilesScanned:273,
- sourceCandidateSites:168,
- operationCounts:{fetch:23,send:5,urlConstruction:143,other:0},
- digest:'49756d191a766deb9ae5ded255a42b2df8fced3d963fe566e2562b9596fabbee',
+ sourceCandidateSites:169,
+ operationCounts:{fetch:23,send:5,urlConstruction:144,other:0},
+ digest:'7376483f826a7b6c2e40d269f5a11274db7ba39ccf358d070e68e235bf293fea',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
