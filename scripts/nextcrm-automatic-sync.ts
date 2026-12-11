@@ -13,6 +13,24 @@ try{
  if(isolated.state==='verified')console.info('CISNE_S30_HML_ISOLATED_TENANT_PRINCIPALS',isolated);
  const outgoing=await processOutbox(db);
  const incoming=await pollRemoteProfiles(db,12);
+ // Aggregate-only queue telemetry. The five-minute HML schedule and bounded
+ // claim size can delay newly created clients behind a pending backlog.
+ // Log no client IDs, names, account data, session material or credentials.
+ const backlog=await db.query<{
+   pending:string;processing:string;blocked:string;dead:string;oldestPendingSeconds:string;
+ }>(`SELECT count(*) FILTER (WHERE status='pending')::text AS pending,
+    count(*) FILTER (WHERE status='processing')::text AS processing,
+    count(*) FILTER (WHERE status='blocked')::text AS blocked,
+    count(*) FILTER (WHERE status='dead')::text AS dead,
+    COALESCE(floor(extract(epoch from
+      now() - (min(occurred_at) FILTER (WHERE status='pending')))),0)::text AS "oldestPendingSeconds"
+   FROM nextcrm_erp_sync_outbox`);
+ const counts=backlog.rows[0];
+ console.info('CISNE_SYNC_OUTBOX_QUEUE_HEALTH',JSON.stringify({
+   pending:Number(counts.pending),processing:Number(counts.processing),
+   blocked:Number(counts.blocked),dead:Number(counts.dead),
+   oldestPendingSeconds:Number(counts.oldestPendingSeconds),
+ }));
  console.log(JSON.stringify({event:'cisne.nextcrm.sync.cycle',outbox:outgoing,
   poll:incoming,at:new Date().toISOString()}));
  // A durable pending retry is not a crashed cron. Terminal failures retain nonzero exit status.

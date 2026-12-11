@@ -40,13 +40,21 @@ test('DOC-01..DOC-08 REL-08 | real HML OS PDF upload, NextCRM PostgreSQL, MinIO,
    data:{id:orderId,title:'OS S30 MINIO '+tag,category:'Serviços',
     description:'Documento de teste sintético HML',dueDate:null,clientId,clientVersion:1}});
   expect(order.status()).toBe(201);
-  let linked=null;
+  let linked=null,lastHttpStatus=0;
   await expect.poll(async()=>{
    const s=await c.request.get(base+'/api/clients/'+clientId+'/nextcrm',{timeout:22000});
-   if(s.status()!==200)return false;
+   lastHttpStatus=s.status();
+   if(lastHttpStatus!==200)return false;
    linked=await s.json();
    return linked.mapped===true&&linked.sync?.status==='completed'&&linked.accountCount===1;
-  },{timeout:8*60*1000,intervals:[5000,12000,18000]}).toBe(true);
+  },{timeout:8*60*1000,intervals:[5000,12000,18000]}).toBe(true).catch(error=>{
+   // Fail closed with actionable HML sync status, without personal/secret data.
+   throw new Error('SYNC_HML_DOCUMENT_ACCOUNT_NOT_READY '+JSON.stringify({
+     http:lastHttpStatus,mapped:linked?.mapped??null,state:linked?.state??null,
+     status:linked?.sync?.status??null,attempts:linked?.sync?.attempts??null,
+     lastErrorCode:linked?.sync?.lastErrorCode??null,accountCount:linked?.accountCount??null,
+   }),{cause:error});
+  });
   const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
   const hash=createHash('sha256').update(pdf).digest('hex');
   const endpoint=base+'/api/orders/'+orderId+'/documents/upload';
