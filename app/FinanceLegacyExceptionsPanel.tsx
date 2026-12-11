@@ -145,9 +145,24 @@ export default function FinanceLegacyExceptionsPanel() {
         <tbody>{result.items.map(item=><tr key={item.sourceType+':'+item.sourceId}>
           <td>{datePt(item.competenceDate)}</td>
           <td>{sourceLabels[item.sourceType]}</td>
-          <td><code>{item.sourceId}</code>{item.sourceReference && <p className="muted">{item.sourceReference}</p>}</td>
+          <td><code>{item.sourceId}</code>{item.sourceReference && <p className="muted">{item.sourceReference}</p>}
+            <details><summary>Vínculos da origem</summary>
+              {([
+                ['OS',item.orderId],['Contrato',item.contractId],
+                ['Medição',item.measurementId],['Fatura',item.invoiceId],
+                ['Recebível',item.receivableId],['Obrigação',item.payableId],
+                ['Pagamento',item.paymentId],
+              ] as Array<[string,string|null]>).filter(([,id])=>id).map(([label,id])=>
+                <p key={label} className="muted">{label}: <code>{id}</code></p>)}
+            </details>
+          </td>
           <td>{moneyScaled(item.amountScaled)}</td>
-          <td><strong>{exceptionLabels[item.exception]}</strong><p className="muted">Revisão documental e contábil obrigatória</p></td>
+          <td><strong>{exceptionLabels[item.exception]}</strong>
+            <p className="muted">Regra exigida: <code>{item.postingRule}</code></p>
+            <p className="muted">{item.requiredAction==='verify_legal_source_before_any_adjustment'
+              ? 'Conferir origem e documentos antes de qualquer regularização.'
+              : 'Investigar e corrigir o vínculo canônico inconsistente; sem lançamento automático.'}</p>
+          </td>
           <td>{reference(item)}<p className="muted">{item.documentaryEvidenceStatus==='linked_but_requires_validation'?'Vínculo localizado; autenticidade a conferir.':'Comprovação documental pendente.'}</p></td>
           <td>{item.journalId ? <code>{item.journalId}</code> : 'Não localizado'}</td>
         </tr>)}</tbody>
