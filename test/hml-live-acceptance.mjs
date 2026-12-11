@@ -137,6 +137,14 @@ try {
         const target = base.origin + '/#' + encodeURIComponent(command.label);
         const live = await page.goto(target,{waitUntil:'domcontentloaded',...time});
         if(live)assert.equal(live.status(),200,profile.name+' '+command.key+' shell response');
+        if(command.key==='operations'){
+          // The current corporate landing page keeps advanced work surfaces
+          // collapsed behind "Mais ações". Open them as a real operator would;
+          // never bypass the visibility or ACL assertions on those surfaces.
+          const actions = page.locator('details.cisne-overview-more');
+          await actions.locator('summary').click();
+          await actions.getByRole('button',{name:'Painéis empresariais',exact:true}).click();
+        }
         await page.getByRole('heading',{name:command.heading,exact:true})
           .waitFor({state:'visible',...time});
         await page.getByRole('region',{name:'Centro transacional de operações'})
