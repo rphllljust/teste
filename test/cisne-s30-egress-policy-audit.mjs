@@ -74,11 +74,18 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // callsite appears. This digest locks the audited source snapshot; it is NOT
 // evidence that every dependency/runtime socket is covered or safe. Updating
 // this baseline requires a reviewed source diff plus a fresh live HML capture.
+// 11 Dec 2026 HML reattestation: 273 files, 168 candidate callsites, 11/11
+// origin/redirect guards unchanged. Compared candidate network expressions
+// against deployed 381cfccb: no new/modified call expressions; the read-only
+// HML acceptance script lost one non-network line and shifted two new URL()
+// line numbers (177->176, 370->369). Fresh Railway DNS/ICMP/TCP snapshot
+// collected for 02:40-03:04 UTC. This digest pins the NEW audited lines;
+// it is not global network enforcement and does not certify DOC-01.
 const reviewedCandidateSnapshot={
  sourceFilesScanned:273,
  sourceCandidateSites:168,
  operationCounts:{fetch:23,send:5,urlConstruction:143,other:0},
- digest:'1fc4888386b185c9da15894d6286fcf55ea2a51891f3ae459ff526866d076b24',
+ digest:'abd81b22ab3939180debacc97f0858c9a19b42fee519a15a63ecec2e17402818',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
