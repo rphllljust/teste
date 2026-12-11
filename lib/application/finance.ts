@@ -24,6 +24,16 @@ export async function assertFinancePeriodOpen(query: Query, actorId: string, eff
  * owner's invoices and does not interpret free-text source references as keys.
  * In a close transaction, the caller MUST hold lockFinancePeriodScope first.
  */
+export const RECEIVABLE_SETTLEMENT_VALID_SQL =
+    "l.actor_id=o.owner_id AND s.actor_id=o.owner_id AND l.kind=s.kind AND l.amount=s.amount AND l.effective_date=s.effective_date "+
+    "AND j.status='posted' AND j.effective_date=s.effective_date "+
+    'AND (SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
+    'AND (SELECT COALESCE(SUM(credit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
+    "AND ((s.kind='receipt' AND j.reversal_of IS NULL) OR "+
+    "(s.kind='reversal' AND COALESCE(j.reversal_of=(SELECT orig.journal_id "+
+    "FROM accounting_settlement_links orig WHERE orig.settlement_id=s.reverses_id "+
+    "AND orig.actor_id=o.owner_id),FALSE)))";
+
 export async function getPeriodCloseReadiness(query: Query, actorId: string, periodStart: string, periodEnd: string) {
   const result = await query(
     'SELECT COUNT(*)::int AS "blockingInvoices", '+
@@ -43,15 +53,7 @@ export async function getPeriodCloseReadiness(query: Query, actorId: string, per
   // Legacy cash events without a source journal are evidence gaps. They are
   // never backfilled automatically, and block a new certified close. Any
   // persisted accounting link must also reconcile exactly.
-  const cashValid =
-    "l.actor_id=o.owner_id AND s.actor_id=o.owner_id AND l.kind=s.kind AND l.amount=s.amount AND l.effective_date=s.effective_date "+
-    "AND j.status='posted' AND j.effective_date=s.effective_date "+
-    'AND (SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
-    'AND (SELECT COALESCE(SUM(credit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
-    "AND ((s.kind='receipt' AND j.reversal_of IS NULL) OR "+
-    "(s.kind='reversal' AND COALESCE(j.reversal_of=(SELECT orig.journal_id "+
-    "FROM accounting_settlement_links orig WHERE orig.settlement_id=s.reverses_id "+
-    "AND orig.actor_id=o.owner_id),FALSE)))";
+  const cashValid = RECEIVABLE_SETTLEMENT_VALID_SQL;
   const invalidLink='l.id IS NOT NULL AND NOT COALESCE(('+cashValid+'),FALSE)';
   const cash=await query(
     'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedCashEvents", '+
