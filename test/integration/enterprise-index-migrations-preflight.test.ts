@@ -7,7 +7,7 @@ const bank = '0059_bank_statement_owner_source_unique';
 const proposals = '0060_proposal_revision_lineage';
 
 test('preflight checks all bank and proposal invariants with SELECT-only SQL', async () => {
-  for (const migrationId of [bank, proposals]) {
+  for (const migrationId of [bank, proposals] as const) {
     const seen: string[] = [];
     const result = await assertEnterpriseIndexPreflight(async (sql: string) => {
       seen.push(sql);
@@ -21,7 +21,7 @@ test('preflight checks all bank and proposal invariants with SELECT-only SQL', a
 });
 
 test('any duplicate, null owner, cross-owner lineage or self-cycle fails closed', async () => {
-  for (const migrationId of [bank, proposals]) {
+  for (const migrationId of [bank, proposals] as const) {
     const checks = enterpriseIndexPreflights[migrationId];
     for (let violated = 0; violated < checks.length; violated++) {
       let called = 0;
