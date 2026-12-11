@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/cisne-s30-remaining-hml.yml'
       - 'test/superlote30-remaining-hml.spec.mjs'
+      - 'scripts/nextcrm-automatic-sync.ts'
   workflow_dispatch:
 concurrency:
   group: cisne-s30-remaining-${{ github.ref }}
