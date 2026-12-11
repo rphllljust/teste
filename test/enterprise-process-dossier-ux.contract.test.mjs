@@ -53,13 +53,13 @@ test('scaled money uses BigInt to avoid rounding persisted financial facts',()=>
 });
 
 test('dossier keeps server authorization while leaving login exclusively in the ERP shell',()=>{
-  assert.match(workspace,/response\\.status === 403 && value\\.code === 'STAGING_PRIVATE_ACCESS_REQUIRED'/);
+  assert.match(workspace,/response\.status === 403 && value\.code === 'STAGING_PRIVATE_ACCESS_REQUIRED'/);
   assert.match(workspace,/throw new HmlSessionRequired/);
-  assert.match(workspace,/if\\(cause instanceof HmlSessionRequired\\)setNeedsAuth\\(true\\)/);
+  assert.match(workspace,/if\(cause instanceof HmlSessionRequired\)setNeedsAuth\(true\)/);
   assert.match(workspace,/needsAuth&&<div className="enterprise-dossier-auth" role="status"/);
   assert.match(workspace,/dossiês permanecem protegidos até uma sessão válida/);
   assert.match(workspace,/error&&!needsAuth &&/);
   assert.doesNotMatch(workspace,/loginHml|loginBusy|hmlMode|name="passphrase"|method:'POST',credentials:'same-origin'/);
-  assert.match(shell,/<EnterpriseGlobalLogout\\/>/);
-  assert.match(css,/\\.enterprise-dossier-auth/);
+  assert.match(shell,/<EnterpriseGlobalLogout\/>/);
+  assert.match(css,/\.enterprise-dossier-auth/);
 });
