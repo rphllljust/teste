@@ -75,17 +75,16 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // evidence that every dependency/runtime socket is covered or safe. Updating
 // this baseline requires a reviewed source diff plus a fresh live HML capture.
 // 11 Dec 2026 HML reattestation: 273 files, 168 candidate callsites, 11/11
-// origin/redirect guards unchanged. Compared candidate network expressions
-// against deployed 381cfccb: no new/modified call expressions; the read-only
-// HML acceptance script lost one non-network line and shifted two new URL()
-// line numbers (177->176, 370->369). Fresh Railway DNS/ICMP/TCP snapshot
-// collected for 02:40-03:04 UTC. This digest pins the NEW audited lines;
-// it is not global network enforcement and does not certify DOC-01.
+// origin/redirect guards unchanged. The PR 579 HML integration changed
+// handler line offsets, so the inventory was compared against the pre-merge
+// HML tree c9791d7: no new, removed, or modified candidate operation lines.
+// This digest pins the integrated audited lines; it is not global network
+// enforcement and does not certify DOC-01.
 const reviewedCandidateSnapshot={
  sourceFilesScanned:273,
  sourceCandidateSites:168,
  operationCounts:{fetch:23,send:5,urlConstruction:143,other:0},
- digest:'abd81b22ab3939180debacc97f0858c9a19b42fee519a15a63ecec2e17402818',
+ digest:'49756d191a766deb9ae5ded255a42b2df8fced3d963fe566e2562b9596fabbee',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
