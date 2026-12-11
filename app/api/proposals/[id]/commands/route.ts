@@ -11,6 +11,7 @@ const uuid=z.string().uuid();
 const base={key:uuid,version:z.number().int().positive()};
 const proposalCommand=z.discriminatedUnion('command',[
   z.object({...base,command:z.literal('revise'),data:proposalData}).strict(),
+  z.object({...base,command:z.literal('revision'),data:proposalData}).strict(),
   z.object({...base,command:z.literal('issue')}).strict(),
   z.object({...base,command:z.literal('accept'),reference:z.string().trim().min(3).max(160)}).strict(),
   z.object({...base,command:z.literal('reject')}).strict(),
@@ -33,7 +34,7 @@ export async function POST(request:Request,{params}:RouteContext){
     const command=parsed.data;
     const today=commercialToday();
     let amounts:ReturnType<typeof proposalAmounts>|null=null;
-    if(command.command==='revise'){
+    if(command.command==='revise'||command.command==='revision'){
       if(command.data.validUntil<today)
         throw new ApiError(400,'VALIDATION_FAILED','A validade da proposta não pode estar no passado.');
       try{amounts=proposalAmounts(command.data);}
@@ -77,7 +78,71 @@ export async function POST(request:Request,{params}:RouteContext){
         throw new ApiError(409,'VERSION_CONFLICT','A proposta foi alterada. Recarregue os dados.');
       const expired=p.valid_until<today;
       let status=p.status,reference:string|null=null;
+      let resultId=id,resultVersion=p.row_version+1;
       switch(command.command){
+        case 'revision': {
+          if(!['rejected','expired','cancelled'].includes(p.status))
+            invalid('A revisão formal exige proposta rejeitada, expirada ou cancelada.');
+          // The parent row is locked for the entire transaction.
+          const client=await query(
+            "SELECT id FROM clients WHERE id=$1 AND owner_id=$2 AND status='active' FOR SHARE",
+            [p.client_id,context!.actorId],
+          );
+          if(!client.rowCount)invalid('O cliente não está ativo.');
+          const successor=await query(
+            'SELECT id FROM proposals WHERE owner_id=$1 AND predecessor_id=$2 LIMIT 1',
+            [context!.actorId,id],
+          );
+          if(successor.rowCount)
+            throw new ApiError(409,'ALREADY_REVISED','Esta proposta já possui revisão. Abra o documento vinculado.');
+          const linked=await query(
+            'SELECT 1 FROM purchase_orders WHERE proposal_id=$1 AND owner_id=$2 UNION ALL '+
+            'SELECT 1 FROM contracts WHERE proposal_id=$1 AND owner_id=$2 LIMIT 1',
+            [id,context!.actorId],
+          );
+          if(linked.rowCount)
+            throw new ApiError(409,'COMMERCIAL_ORIGIN_CONFLICT',
+              'Documento com pedidos ou contratos não pode gerar revisão sem regularização.');
+          await query(
+            "INSERT INTO proposals (id,owner_id,client_id,predecessor_id,title,scope,valid_until,total,status,created_at,updated_at) "+
+            "VALUES($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9,$9)",
+            [command.key,context!.actorId,p.client_id,id,command.data.title,
+              command.data.scope,command.data.validUntil,amounts!.total,now],
+          );
+          for(const line of amounts!.lines){
+            await query(
+              'INSERT INTO proposal_lines (id,proposal_id,position,description,unit,quantity,unit_price,amount) '+
+              'VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+              [crypto.randomUUID(),command.key,line.position,line.description,line.unit,
+                line.quantity,line.unitPrice,line.amount],
+            );
+          }
+          // Keep the single CRM opportunity pointer on the active proposal,
+          // preserving both immutable proposal versions and an audit event.
+          const crm=await query(
+            'UPDATE crm_opportunity_proposals SET proposal_id=$1 '+
+            'WHERE proposal_id=$2 AND owner_id=$3 RETURNING opportunity_id',
+            [command.key,id,context!.actorId],
+          );
+          if(crm.rows.length){
+            const opportunityId=String(crm.rows[0].opportunity_id);
+            await query(
+              "INSERT INTO crm_commands (id,actor_id,request_hash,action,resource_id,result,correlation_id,created_at) "+
+              "VALUES($1,$2,$3,'proposalRevised',$4,$5,$6,$7)",
+              [crypto.randomUUID(),context!.actorId,hash,opportunityId,
+                JSON.stringify({opportunityId,fromProposalId:id,toProposalId:command.key}),
+                context!.correlationId,now],
+            );
+          }
+          await query(
+            "INSERT INTO business_commands (id,actor_id,entity_type,entity_id,command,request_hash,result,correlation_id,created_at) "+
+            "VALUES($1,$2,'proposal',$3,'revision_created',$4,$5,$6,$7)",
+            [crypto.randomUUID(),context!.actorId,command.key,hash,
+              JSON.stringify({predecessorId:id}),context!.correlationId,now],
+          );
+          resultId=command.key;resultVersion=1;status='draft';
+          break;
+        }
         case 'revise':
           if(p.status!=='draft')invalid('Somente rascunhos podem ter itens revisados.');
           // Lock the current ERP client as well, so a draft cannot be
@@ -199,7 +264,7 @@ export async function POST(request:Request,{params}:RouteContext){
           );
           break;
       }
-      const receipt={ok:true,resource:{type:'proposal',id,rowVersion:p.row_version+1},
+      const receipt={ok:true,resource:{type:'proposal',id:resultId,rowVersion:resultVersion},
         state:status,refreshPolicy:['proposals.list','proposals.detail']};
       await query(
         'UPDATE business_commands SET result=$1 WHERE id=$2 AND actor_id=$3',

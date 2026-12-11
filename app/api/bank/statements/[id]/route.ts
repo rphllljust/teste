@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import {exactBankMatchAmount} from '../../../../../lib/domain/bank-reconciliation-precision';
 import { database } from '../../../../../db/raw';
 import { ApiError, failure, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
-
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let context: RequestContext | undefined;
   try {
@@ -9,10 +9,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const statementId = (await params).id;
     if (!z.string().uuid().safeParse(statementId).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Extrato inválido.');
     const url = new URL(request.url);
-    const state = url.searchParams.get('state') ?? 'unmatched';
-    const lineId = url.searchParams.get('lineId') ?? '';
-    const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
-    const pageSize = Math.min(100, Math.max(10, Number(url.searchParams.get('pageSize') ?? '25')));
+    const filters = url.searchParams;
+    const allowed = new Set(['state', 'lineId', 'page', 'pageSize']);
+    if ([...filters.keys()].some(key => !allowed.has(key)) ||
+        [...allowed].some(key => filters.getAll(key).length > 1)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Filtros do extrato inválidos.');
+    }
+    const state = filters.get('state') ?? 'unmatched';
+    if (!['matched', 'unmatched', 'all'].includes(state)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Estado das linhas inválido.');
+    }
+    const lineId = filters.get('lineId') ?? '';
+    if (lineId && !z.string().uuid().safeParse(lineId).success) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Linha bancária inválida.');
+    }
+    const rawPage = filters.get('page') ?? '1';
+    const rawPageSize = filters.get('pageSize') ?? '25';
+    const page = Number(rawPage), pageSize = Number(rawPageSize);
+    if (!/^[1-9][0-9]{0,3}$/.test(rawPage) || page > 10000 ||
+        !/^[1-9][0-9]{0,2}$/.test(rawPageSize) ||
+        pageSize < 10 || pageSize > 100) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Paginação do extrato inválida.');
+    }
     const db = database();
     const statement = await db.prepare('SELECT id,account_reference AS "accountReference",source_reference AS "sourceReference",period_start AS "periodStart",period_end AS "periodEnd",CAST(opening_balance AS TEXT) AS "openingBalanceScaled",CAST(closing_balance AS TEXT) AS "closingBalanceScaled",expected_count AS "lineCount" FROM bank_statements WHERE id=? AND actor_id=?').bind(statementId, context.actorId).first();
     if (!statement) throw new ApiError(404, 'NOT_FOUND', 'Extrato indisponível.');
@@ -22,14 +40,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const summary = await db.prepare(`SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE ${matchExists})::int AS matched,COUNT(*) FILTER (WHERE NOT ${matchExists})::int AS unmatched FROM bank_statement_lines l WHERE l.statement_id=?`).bind(statementId).first<{ total: number; matched: number; unmatched: number }>();
     let candidates: Array<Record<string, unknown>> = [];
     if (lineId) {
-      const line = await db.prepare('SELECT amount FROM bank_statement_lines WHERE id=? AND statement_id=?').bind(lineId, statementId).first<{ amount: number }>();
+      const line = await db.prepare('SELECT CAST(amount AS TEXT) AS amount FROM bank_statement_lines WHERE id=? AND statement_id=?').bind(lineId, statementId).first<{ amount: string }>();
       if (line) {
-        const table = Number(line.amount) >= 0 ? 'receivable_settlements' : 'payable_payments';
-        const kind = Number(line.amount) >= 0 ? 'receipt' : 'payment';
-        const parent = Number(line.amount) >= 0 ? 'receipt_id' : 'payment_id';
-        candidates = (await db.prepare(`SELECT s.id,s.kind,CAST(s.amount AS TEXT) AS "amountScaled",${table === 'receivable_settlements' ? "'Recebível'" : "'Fornecedor'"} AS counterpart,s.reference FROM ${table} s WHERE s.actor_id=? AND s.kind=? AND s.amount=? AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events e WHERE e.${parent}=s.id AND e.kind='match' AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=e.id)) ORDER BY s.created_at DESC LIMIT 50`).bind(context.actorId, kind, Math.abs(Number(line.amount))).all()).results as Array<Record<string, unknown>>;
+        // PostgreSQL BIGINT is monetary 1/10,000 precision. Never coerce
+        // persisted values to IEEE-754 Number before equality matching.
+        const { positive, absolute: unsignedAmount } = exactBankMatchAmount(line.amount);
+        const table = positive ? 'receivable_settlements' : 'payable_payments';
+        const kind = positive ? 'receipt' : 'payment';
+        const parent = positive ? 'receipt_id' : 'payment_id';
+        candidates = (await db.prepare(`SELECT s.id,s.kind,CAST(s.amount AS TEXT) AS "amountScaled",${table === 'receivable_settlements' ? "'Recebível'" : "'Fornecedor'"} AS counterpart,s.reference FROM ${table} s WHERE s.actor_id=? AND s.kind=? AND s.amount=? AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events e WHERE e.${parent}=s.id AND e.kind='match' AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=e.id)) ORDER BY s.created_at DESC LIMIT 50`).bind(context.actorId, kind, unsignedAmount).all()).results as Array<Record<string, unknown>>;
       }
     }
     return respond({ statement, items: lines.results.slice(0, pageSize), pageInfo: { total: Number(summary?.total ?? 0), hasMore: lines.results.length > pageSize }, summary: { total: Number(summary?.total ?? 0), matched: Number(summary?.matched ?? 0), unmatched: Number(summary?.unmatched ?? 0) }, candidates, warnings: ['Conciliação é manual e exige valor, sinal e proprietário compatíveis.'] }, context);
   } catch (error) { return failure(error, context); }
 }
+

@@ -13,8 +13,18 @@ export async function GET(request: Request) {
   try {
     context = requestContext(request);
     const url = new URL(request.url);
-    const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
-    const account = (url.searchParams.get('accountReference') ?? '').trim();
+    const params = url.searchParams;
+    const rawPage = params.get('page') ?? '1';
+    if (params.getAll('page').length > 1 ||
+        params.getAll('accountReference').length > 1 ||
+        [...params.keys()].some(key => !['page', 'accountReference'].includes(key)) ||
+        !/^[1-9][0-9]{0,3}$/.test(rawPage)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Filtros de extratos inválidos.');
+    }
+    const page = Number(rawPage);
+    const account = (params.get('accountReference') ?? '').trim();
+    if (account.length > 160)
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Referência da conta bancária inválida.');
     const db = database();
     const result = await db.prepare('SELECT id,account_reference AS "accountReference",source_reference AS "sourceReference",period_start AS "periodStart",period_end AS "periodEnd",CAST(opening_balance AS TEXT) AS "openingBalanceScaled",CAST(closing_balance AS TEXT) AS "closingBalanceScaled",expected_count AS "lineCount",(SELECT COUNT(*)::int FROM bank_statement_lines l WHERE l.statement_id=bank_statements.id AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events m WHERE m.line_id=l.id AND m.kind=\'match\' AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=m.id))) AS "unmatchedCount" FROM bank_statements WHERE actor_id=? AND (?=\'\' OR account_reference=?) ORDER BY period_end DESC,id DESC LIMIT 26 OFFSET ?').bind(context.actorId, account, account, (page - 1) * 25).all();
     return respond({ items: result.results.slice(0, 25), pageInfo: { hasMore: result.results.length > 25 } }, context);
@@ -32,11 +42,20 @@ export async function saveBankStatement(context: RequestContext, body: unknown) 
     const db = database();
     const existing = await db.prepare('SELECT actor_id,request_hash FROM bank_statements WHERE id=?').bind(data.id).first<{ actor_id: string; request_hash: string }>();
     if (existing) { if (existing.actor_id !== context.actorId || existing.request_hash !== hash) throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Identificador de extrato já utilizado.'); return respond({ id: data.id, replayed: true }, context); }
-    await db.transaction(async query => {
-      for (const line of data.lines) await assertFinancePeriodOpen(query, context.actorId, line.bookedDate);
-      await query('INSERT INTO bank_statements(id,account_reference,source_reference,period_start,period_end,opening_balance,closing_balance,expected_count,status,created_at,actor_id,request_hash,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)', [data.id, data.accountReference, data.sourceReference, data.periodStart, data.periodEnd, data.openingBalance, data.closingBalance, data.lines.length, 'imported', new Date().toISOString(), context.actorId, hash, context.correlationId]);
-      for (const line of data.lines) await query('INSERT INTO bank_statement_lines(id,statement_id,external_key,booked_date,description,amount) VALUES($1,$2,$3,$4,$5,$6)', [line.id, data.id, line.externalKey, line.bookedDate, line.description, line.amount]);
-    });
+    try {
+      await db.transaction(async query => {
+        for (const line of data.lines) await assertFinancePeriodOpen(query, context.actorId, line.bookedDate);
+        await query('INSERT INTO bank_statements(id,account_reference,source_reference,period_start,period_end,opening_balance,closing_balance,expected_count,status,created_at,actor_id,request_hash,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)', [data.id, data.accountReference, data.sourceReference, data.periodStart, data.periodEnd, data.openingBalance, data.closingBalance, data.lines.length, 'imported', new Date().toISOString(), context.actorId, hash, context.correlationId]);
+        for (const line of data.lines) await query('INSERT INTO bank_statement_lines(id,statement_id,external_key,booked_date,description,amount) VALUES($1,$2,$3,$4,$5,$6)', [line.id, data.id, line.externalKey, line.bookedDate, line.description, line.amount]);
+      });
+    } catch (error) {
+      const pgError = error as { code?: string; constraint?: string } | null;
+      if (pgError?.code === '23505' && pgError.constraint === 'bank_statement_owner_account_source') {
+        throw new ApiError(409, 'DUPLICATE_STATEMENT',
+          'Já existe extrato com esta referência para a conta da empresa.');
+      }
+      throw error;
+    }
     return respond({ id: data.id }, context, 201);
 }
 
