@@ -76,6 +76,7 @@ const migrations = [
   { id: '0057_nextcrm_automatic_sync', file: '../drizzle-pg/0057_nextcrm_automatic_sync.sql' },
   { id: '0058_nextcrm_approval_event_reliability', file: '../drizzle-pg/0058_nextcrm_approval_event_reliability.sql' },
   { id: '0059_bank_statement_owner_source_unique', file: '../drizzle-pg/0059_bank_statement_owner_source_unique.sql' },
+  { id: '0060_proposal_revision_lineage', file: '../drizzle-pg/0060_proposal_revision_lineage.sql' },
 ];
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
