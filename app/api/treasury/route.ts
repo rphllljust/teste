@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const rawPage = url.searchParams.get('page') ?? '1';
     const page = Number(rawPage);
     if (url.searchParams.getAll('page').length > 1 ||
-        !/^[1-9]\\d*$/.test(rawPage) ||
+        !/^[1-9]\d*$/.test(rawPage) ||
         !Number.isSafeInteger(page) || page > 10000) {
       throw new ApiError(400, 'VALIDATION_FAILED', 'Página de tesouraria inválida.');
     }
