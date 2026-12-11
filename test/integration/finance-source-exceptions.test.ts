@@ -17,6 +17,18 @@ const day=new Date().toISOString().slice(0,10),now=new Date().toISOString();
 const link=(owner:string,path:string)=>setTestIdentity(new Request('http://localhost'+path),owner);
 const url=(start:string,end:string,extra='')=>'/api/finance/periods/exceptions?periodStart='+start+'&periodEnd='+end+extra;
 const respond=async(r:Response)=>r.json() as Promise<Record<string,unknown>>;
+type AuditItem={
+ sourceId:string;exception:string;journalId:string|null;orderId:string|null;
+ measurementId:string|null;canAutoRegularize:boolean;amountScaled:string;
+ eventKind:string|null;receivableId:string|null;
+};
+type AuditPayload={
+ items:AuditItem[];summary:{totalExceptions:number;ready:boolean};pageInfo:{total:number};
+};
+type PreflightPayload={
+ blockingInvoices:number;unpostedCashEvents:number;unpostedPayables:number;
+ unpostedPayablePayments:number;canClose:boolean;
+};
 after(async()=>{await closeDatabase();await db.end();});
 
 async function invoice(id:string,owner:string,amount:string){
@@ -52,43 +64,43 @@ test('read-only legacy exceptions preserve exact source/document/amount and clos
 
  const a=await exceptions(link(ownerA,url(day,day)));
  assert.equal(a.status,200,JSON.stringify(await respond(a)));
- const pa=await respond(a) as any;
+ const pa=await respond(a) as unknown as AuditPayload;
  assert.equal(pa.summary.totalExceptions,5);
  assert.equal(pa.summary.ready,false);
  assert.equal(pa.items.length,5);
- const invoiceMismatch=pa.items.find((x:any)=>x.sourceId===ids.a1);
+ const invoiceMismatch=pa.items.find((x:AuditItem)=>x.sourceId===ids.a1);
  assert.equal(invoiceMismatch.exception,'invalid_source_journal');
  assert.equal(invoiceMismatch.journalId,otherJournal);
  assert.equal(invoiceMismatch.orderId,first.order);
  assert.equal(invoiceMismatch.measurementId,first.measurement);
  assert.equal(invoiceMismatch.canAutoRegularize,false);
- const large=pa.items.find((x:any)=>x.sourceId===ids.a2);
+ const large=pa.items.find((x:AuditItem)=>x.sourceId===ids.a2);
  assert.equal(large.amountScaled,'9007199254740993');
  assert.equal(large.exception,'missing_source_journal');
- assert.equal(pa.items.find((x:any)=>x.sourceId===ids.payment).eventKind,'payment');
- assert.equal(pa.items.find((x:any)=>x.sourceId===ids.receipt).receivableId,receivable);
+ assert.equal(pa.items.find((x:AuditItem)=>x.sourceId===ids.payment).eventKind,'payment');
+ assert.equal(pa.items.find((x:AuditItem)=>x.sourceId===ids.receipt).receivableId,receivable);
  const pf=await preflight(link(ownerA,'/api/finance/periods/preflight?periodStart='+day+'&periodEnd='+day));
  assert.equal(pf.status,200);
- const pre=await respond(pf) as any;
+ const pre=await respond(pf) as unknown as PreflightPayload;
  assert.equal(pre.blockingInvoices,2);
  assert.equal(pre.unpostedCashEvents,1);
  assert.equal(pre.unpostedPayables,1);
  assert.equal(pre.unpostedPayablePayments,1);
  assert.equal(pre.canClose,false);
  const filtered=await exceptions(link(ownerA,url(day,day,'&sourceType=invoice')));
- const fi=await respond(filtered) as any;
+ const fi=await respond(filtered) as unknown as AuditPayload;
  assert.equal(fi.pageInfo.total,2);
  assert.equal(fi.items.length,2);
  const b=await exceptions(link(ownerB,url(day,day)));
  assert.equal(b.status,200);
- const pb=await respond(b) as any;
+ const pb=await respond(b) as unknown as AuditPayload;
  assert.equal(pb.summary.totalExceptions,1);
  assert.equal(pb.items[0].sourceId,ids.b1);
- assert.equal(pb.items.some((x:any)=>x.sourceId===ids.a1||x.sourceId===ids.payable),false);
+ assert.equal(pb.items.some((x:AuditItem)=>x.sourceId===ids.a1||x.sourceId===ids.payable),false);
  const priorCount=await db.query('SELECT COUNT(*)::int AS total FROM journal_entries');
  assert.equal(priorCount.rows[0].total,1);
  assert.equal((await exceptions(link(ownerA,url(day,day,'&page=2')))).status,200);
- const empty=await respond(await exceptions(link(ownerA,url(day,day,'&page=2')))) as any;
+ const empty=await respond(await exceptions(link(ownerA,url(day,day,'&page=2')))) as unknown as AuditPayload;
  assert.equal(empty.items.length,0);
  for(const extra of ['&unknown=yes','&page=0','&sourceType=unapproved','&page=1&page=2']){
   const denied=await exceptions(link(ownerA,url(day,day,extra)));
