@@ -1,5 +1,29 @@
 # CISNE ERP — Matriz viva integral de capacidades, evidências e release
 
+## Corte auditável do release publicado — 11/12/2026, 21:29 UTC
+
+**SHA empresarial publicado e atestado:** `1b05e36f124d4c1958f4e20a8f85dcb0ebafd0ad`; Railway ERP deployment `8b54ff0a-933f-4559-bb31-c06339003f8c` SUCCESS, worker `58bfb02e-b41e-458a-a1b4-d7d53ecafc45` SUCCESS. Ambiente exclusivo `homologation`, projeto `cisne-superlote28-hml`. Predeploy ERP `CISNE_STAGING_RELEASE_GATE_APPROVED` no SHA exato, incluindo full-stack, PostgreSQL-only, bridge NextCRM; 9 serviços healthy, sem alteração na Production e sem backups.
+
+| Capacidade | Aceite observado | Evidência imutável e restrição |
+|---|---|---|
+| AP / pagamentos em lote, replays e ACL A/B | **PASS — HML** | [Run 48873738236](https://github.com/rphllljust/teste/actions/runs/48873738236), artefato `16568526781`, 1/1 PASS. Lançamentos anteriores sem regra eram somente baixa operacional, NÃO GL. |
+| AP / GL nativo e conciliação / estorno A/B | **PASS — HML dirigido** | [Run 48875034507](https://github.com/rphllljust/teste/actions/runs/48875034507), artefato `16569122568`, 1/1 PASS; regras internas ativadas só quando ausentes; obrigação, pagamento e reversão com diários equilibrados, conciliação, idempotência e isolamento. |
+| AR comercial/contrato/OS/medição → fatura e recebimento → GL → banco/estorno A/B | **PASS — HML dirigido** | [Run 48879155473](https://github.com/rphllljust/teste/actions/runs/48879155473), artefato `16570916907`, 1/1 PASS no SHA `1b05e36f`; três diários por owner, origem contábil e reversão, replay e negativas 404. |
+| Fechamento de competência isolada futura A/B | **PASS — HML somente da competência sintética** | [Run 48879164497](https://github.com/rphllljust/teste/actions/runs/48879164497), artefato `16571056930`, 1/1 PASS no SHA `1b05e36f`: preflight, fechamento 201, replay 200, sobreposição 409, operações/estornos após fechar 409, cross-owner 404. |
+| Fechamento das competências correntes / históricas | **NO-GO — FATOS LEGADOS** | Preflight real encontrou `invoicesWithoutVerifiedPosting`, `unpostedCashEvents`, `unpostedPayables`, `unpostedPayablePayments` em ambos proprietários. Não inventar, migrar automaticamente ou omitir diários de origem. |
+| Locação e transporte, ativos, profissionais, reservas e medições | **PASS — HML dirigido** | [Run 48879175423](https://github.com/rphllljust/teste/actions/runs/48879175423), artefato `16570614396`, dois testes PASS no SHA `1b05e36f`, replay, reserva concorrente 409, foreign owner 404, apontamento e medição persistidos. Não implica fatura/GL de locação e transporte nem fiscalização externa. |
+| Estorno de AR ainda conciliado | **PASS CI, publicado; E2E negativo HML específico pendente** | PR #610 merged `80a5c6f7`, publicado no código empresarial `1b05e36f`: mantém 409 `BANK_RECONCILIATION_ACTIVE` até desfazer conciliação; regressão PostgreSQL incluída. O cenário AR HML já testou unmatch seguido de estorno, mas não a tentativa de estorno com match ainda ativo. |
+| NextCRM/MinIO/S30 dual-owner | **PASS anterior; revalidação do SHA atual em execução** | Artefatos anteriores `16566994990`, `16567227997` (SHA `a90551bb`). Matriz HML [run 48879175087](https://github.com/rphllljust/teste/actions/runs/48879175087) executa egress/core/visual/documentary/dual-owner no SHA `1b05e36f`. Não antever resultados pendentes. |
+| NextCRM ASYNC-09 | **FAIL anterior, revalidação do novo worker pendente** | [Run 48875585624](https://github.com/rphllljust/teste/actions/runs/48875585624) reprova 5/6 com `mapped=true,state=synchronized,accountCount=1,syncStatus=pending,attempts=0` após 300000ms. PR #611 drenagem limitada implantada no worker SHA `1b05e36f`; PR #615 corrige acionamento do mesmo teste real S30 no novo SHA. Issue #598 fica aberta até 6/6 PASS. |
+| Testes isolados PG, integridade multiempresa e bridge | **PASS para CI exata, não homologação global** | Full-stack, PostgreSQL-only, identity e NextCRM bridge do SHA `1b05e36f` concluídos SUCCESS. Testes funcionais A/B HML acima são comprovações independentes. |
+| Fiscal externo, emissão oficial, conciliação bancária externa e Tier 1 integral | **NOT ATTESTED / NO-GO** | Registros fiscais manuais são auditáveis, mas não demonstram emissão fiscal eletrônica legal. Operações bancárias executadas foram internas e sintéticas; não houve remessa externa. Homologação integral permanece bloqueada por fatos históricos e pela regressão NextCRM ainda aberta. |
+
+**Critério de atualização:** um resultado `PASS` vale somente para o cenário, proprietários, SHA e artefato citados; novos merges exclusivamente de teste/documentação não alteram o SHA empresarial publicado. Preservar trilha de preflight, reexecuções obrigatórias e evidência de HML por release. Nenhum controle foi relaxado.
+
+---
+
+
+
 ## Atualização transacional financeira — 11/12/2026 (prevalece sobre os estados históricos abaixo)
 
 **Release de aplicação realmente publicado em Railway HML:** `a90551bb89f6126e248276c93bb06d1901d47174`, deployments ERP `fb1ae937-8bd1-438e-a076-bb0150ef61f7` e worker `3f328fc6-f2a8-4731-b2d5-74c430435534`. A branch de HML já integrou PR #605 (merge `a5cc143e`), PR #606 (merge `1c061d37`) e PR #607 (merge `087c1155`), mas estes commits só alteraram **teste/workflow/documentação**; não constituem novo SHA de aplicação implantado. Production não foi alterada.
