@@ -42,6 +42,30 @@ test('rejects malformed sha, missing workflow, and any pending or failed latest 
  const failed={...approved('CISNE full-stack checks',13),conclusion:'failure'};
  await assert.rejects(()=>assertApprovedStagingRelease(SHA,{fetcher:fixture({runs:[approved('quality',10),failed]})}),/CI_NOT_APPROVED/);
 });
+test('transient GitHub 503 is retried with exact-branch verification; persistent failures stay NO_GO',async()=>{
+ const stable=fixture(),calls=[];
+ const recover=async(url,options)=>{
+  calls.push({url,redirect:options.redirect});
+  if(calls.length<=2)return {ok:false,status:503};
+  return stable(url,options);
+ };
+ const ok=await assertApprovedStagingRelease(SHA,{fetcher:recover});
+ assert.equal(ok.sha,SHA);
+ assert.equal(ok.checks.length,2);
+ assert.equal(calls.length,5); // Two retry attempts, then ref/list/ref checks.
+ assert.ok(calls.every(call=>call.redirect==='error'&&call.url.startsWith(CISNE_GITHUB_API)));
+ let exhausted=0;
+ await assert.rejects(()=>assertApprovedStagingRelease(SHA,{
+  fetcher:async()=>{exhausted++;return {ok:false,status:503};},
+ }),/NO_GO:RELEASE_GITHUB_UNAVAILABLE/);
+ assert.equal(exhausted,3);
+ let unauthorized=0;
+ await assert.rejects(()=>assertApprovedStagingRelease(SHA,{
+  fetcher:async()=>{unauthorized++;return {ok:false,status:403};},
+ }),/NO_GO:RELEASE_GITHUB_UNAVAILABLE/);
+ assert.equal(unauthorized,1);
+});
+
 test('fails closed for other branches, wrong SHA, spoofed checks, CI network and branch races',async()=>{
  await assert.rejects(()=>assertApprovedStagingRelease(SHA,{fetcher:fixture({ref:NEXT})}),/BRANCH_MOVED/);
  await assert.rejects(()=>assertApprovedStagingRelease(SHA,{fetcher:fixture({afterRef:NEXT})}),/BRANCH_MOVED/);
