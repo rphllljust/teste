@@ -46,12 +46,32 @@ try {
       assert.equal(landing?.status(),200,profile.name+' shell HTTP');
       await page.getByRole('heading',{name:'Dossiês empresariais',exact:true})
         .waitFor({state:'visible',...time});
-      // The HML operator must be able to log in directly from this module.
-      // Do not fill, screenshot after authentication or log the passphrase.
-      await page.locator('.enterprise-dossier-auth input[name="passphrase"][type="password"]')
-        .waitFor({state:'visible',timeout:15_000});
-      assert.equal(await page.getByRole('button',{name:'Entrar nos Dossiês',exact:true}).isVisible(),
-        true, profile.name+' direct signed-session form');
+      // Only the canonical ERP login page may collect credentials. The
+      // enterprise dossier must display a protected, non-interactive notice.
+      // Do not fill a password or capture screenshots after authentication.
+      const dossierGate = page.locator('.enterprise-dossier-auth[role="status"]');
+      await dossierGate.waitFor({state:'visible',timeout:15_000});
+      assert.match(await dossierGate.innerText(),/sessão CISNE ERP/i,
+        profile.name+' enterprise dossier requires the canonical ERP session');
+      assert.equal(await page.locator('.enterprise-dossier-auth input[type="password"]').count(),
+        0, profile.name+' must not offer a second module-specific login');
+
+      // Verify the existing, single HML login route in a separate anonymous
+      // page. This never submits credentials or creates a session.
+      const loginPage = await context.newPage();
+      try {
+        const loginResponse = await loginPage.goto(base.origin+'/staging-login',
+          {waitUntil:'domcontentloaded',...time});
+        assert.equal(loginResponse?.status(),200,profile.name+' canonical HML login HTTP');
+        await loginPage.getByRole('heading',{name:'Acessar o CISNE ERP',exact:true})
+          .waitFor({state:'visible',...time});
+        await loginPage.locator('#cisne-hml-password[type="password"]')
+          .waitFor({state:'visible',timeout:15_000});
+        await loginPage.getByRole('button',{name:'Entrar',exact:true})
+          .waitFor({state:'visible',...time});
+      } finally {
+        await loginPage.close();
+      }
       const region = page.getByRole('region',{name:'Tabela de processos empresariais'});
       // Unauthenticated shell may display the API access-denied state instead of a table.
       assert.ok((await page.locator('body').innerText()).includes('Dossiês empresariais'),
