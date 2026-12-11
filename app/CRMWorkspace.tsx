@@ -36,6 +36,7 @@ const sourceLabel:Record<string,string>={manual:'Manual',referral:'Indicação',
 const nextStage:Record<Opportunity['stage'],Opportunity['stage']|null>={
   discovery:'proposal',proposal:'negotiation',negotiation:'won',won:null,lost:null,
 };
+function normalizeLeadValue(value:string){return value.trim().toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');}
 function money(cents:string){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(cents)/100);}
 function moneyScaled4(value:string){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value)/10000);}
 function parseMoney(input:string):number{
@@ -56,6 +57,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const [opportunityStage,setOpportunityStage]=useState<'all'|Opportunity['stage']>('all');
   const [sortMode,setSortMode]=useState<'recent'|'value'>('recent');
   const [newLeadOpen,setNewLeadOpen]=useState(false);
+  const [leadDraft,setLeadDraft]=useState({contactName:'',companyName:'',contactEmail:''});
   const [qualifyLead,setQualifyLead]=useState<Lead|null>(null);
   const [opportunityLead,setOpportunityLead]=useState<Lead|null>(null);
   const [proposalOpportunity,setProposalOpportunity]=useState<Opportunity|null>(null);
@@ -64,6 +66,16 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   const [qualifyClient,setQualifyClient]=useState('');
   const [attempt,setAttempt]=useState<{key:string;encoded:string}|null>(null);
   const busy=useRef(false);
+  // This is an early warning using the currently loaded, owner-scoped results;
+  // server-side, full-history deduplication is a separate domain requirement.
+  const duplicateLead=snapshot?.leads.find(l=>
+    leadDraft.contactName.trim().length>=2&&leadDraft.companyName.trim().length>=2&&
+    normalizeLeadValue(l.contactName)===normalizeLeadValue(leadDraft.contactName)&&
+    normalizeLeadValue(l.companyName)===normalizeLeadValue(leadDraft.companyName)
+  );
+  const matchingEmailLead=!duplicateLead&&leadDraft.contactEmail.trim()?snapshot?.leads.find(l=>
+    Boolean(l.contactEmail&&normalizeLeadValue(l.contactEmail)===normalizeLeadValue(leadDraft.contactEmail))
+  ):undefined;
   async function openOpportunity(id:string){
     setOpportunityLoading(true);setNotice(null);
     try{
@@ -133,11 +145,15 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
   function resetForms(){
     if(sending)return;
     setNewLeadOpen(false);setQualifyLead(null);setOpportunityLead(null);setProposalOpportunity(null);setQualifyClient('');
-    setAttempt(null);
+    setAttempt(null);setLeadDraft({contactName:'',companyName:'',contactEmail:''});
   }
 
   async function submitLead(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();
+    if(duplicateLead){
+      setNotice({message:'Este contato e empresa já constam na lista de leads. Revise o cadastro existente.',error:true});
+      return;
+    }
     const f=new FormData(e.currentTarget);
     const email=String(f.get('contactEmail')||'').trim();
     const command={
@@ -216,7 +232,7 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
       </div>
       <div className="cisne-crm-actions">
         <button className="secondary" onClick={()=>void load()} disabled={loading||sending}><RefreshCw size={16}/> Atualizar</button>
-        <button className="primary" onClick={()=>{resetForms();setNewLeadOpen(true);}} disabled={sending}><Plus size={17}/> Novo lead</button>
+        <button className="primary" onClick={()=>{resetForms();setNewLeadOpen(true);}} disabled={sending||loading||Boolean(error)||!snapshot}><Plus size={17}/> Novo lead</button>
       </div>
     </header>
 
@@ -340,21 +356,49 @@ function CRMWorkspace({onClients,onProposals}:{onClients:()=>void;onProposals:(p
     </div>}
 
     {(newLeadOpen||qualifyLead||opportunityLead||proposalOpportunity)&&<div className="overlay modal-overlay" onClick={resetForms}>
-      <section className="modal cisne-crm-modal" role="dialog" aria-modal="true" aria-label="Ação comercial"
+      <section className="modal cisne-crm-modal" role="dialog" aria-modal="true" aria-labelledby="cisne-crm-action-title"
+        onKeyDown={e=>{if(e.key==='Escape'&&!sending){e.stopPropagation();resetForms();}}}
         onClick={e=>e.stopPropagation()}>
-        <header><h2>{newLeadOpen?'Novo lead':qualifyLead?'Classificar lead':opportunityLead?'Nova oportunidade':'Rascunho de proposta'}</h2>
+        <header><h2 id="cisne-crm-action-title">{newLeadOpen?'Novo lead':qualifyLead?'Classificar lead':opportunityLead?'Nova oportunidade':'Rascunho de proposta'}</h2>
           <button className="icon-button" aria-label="Fechar" disabled={sending} onClick={resetForms}><X size={19}/></button>
         </header>
-        {newLeadOpen&&<form onSubmit={e=>void submitLead(e)}>
-          <label>Nome do contato<input name="contactName" required minLength={2} maxLength={120}/></label>
-          <label>Empresa<input name="companyName" required minLength={2} maxLength={160}/></label>
-          <label>E-mail<input name="contactEmail" type="email" maxLength={254}/></label>
-          <label>Origem<select name="source" defaultValue="manual">
+        {newLeadOpen&&<form onSubmit={e=>void submitLead(e)} aria-label="Cadastro de lead">
+          <p className="cisne-crm-form-hint">Campos marcados com <strong aria-hidden="true">*</strong> são obrigatórios.</p>
+          <label><span>Nome do contato <strong className="cisne-crm-required" aria-hidden="true">*</strong></span>
+            <input name="contactName" autoFocus autoComplete="name" required minLength={2} maxLength={120}
+              value={leadDraft.contactName} aria-invalid={Boolean(duplicateLead)}
+              aria-describedby={duplicateLead?'cisne-crm-duplicate-warning':undefined}
+              onChange={e=>setLeadDraft(prev=>({...prev,contactName:e.target.value}))}/>
+          </label>
+          <label><span>Empresa <strong className="cisne-crm-required" aria-hidden="true">*</strong></span>
+            <input name="companyName" autoComplete="organization" required minLength={2} maxLength={160}
+              value={leadDraft.companyName} aria-invalid={Boolean(duplicateLead)}
+              aria-describedby={duplicateLead?'cisne-crm-duplicate-warning':undefined}
+              onChange={e=>setLeadDraft(prev=>({...prev,companyName:e.target.value}))}/>
+          </label>
+          <label><span>E-mail <small className="cisne-crm-optional">(opcional)</small></span>
+            <input name="contactEmail" type="email" autoComplete="email" maxLength={254}
+              value={leadDraft.contactEmail}
+              aria-describedby={matchingEmailLead?'cisne-crm-email-warning':undefined}
+              onChange={e=>setLeadDraft(prev=>({...prev,contactEmail:e.target.value}))}/>
+          </label>
+          {duplicateLead&&<p id="cisne-crm-duplicate-warning" className="cisne-crm-duplicate" role="alert">
+            Este contato já está cadastrado para <strong>{duplicateLead.companyName}</strong>.
+            Consulte o registro existente antes de criar outro lead.
+          </p>}
+          {matchingEmailLead&&<p id="cisne-crm-email-warning" className="cisne-crm-duplicate" role="status">
+            O e-mail já aparece no lead de <strong>{matchingEmailLead.companyName}</strong>.
+            Confirme se é um contato diferente.
+          </p>}
+          <label>Origem<select name="source" defaultValue="manual" required>
             <option value="manual">Cadastro manual</option><option value="referral">Indicação</option>
             <option value="web">Site</option><option value="event">Evento</option>
           </select></label>
-          <footer><button type="button" className="secondary" onClick={resetForms}>Cancelar</button>
-            <button className="primary" disabled={sending}>{sending?'Salvando…':'Registrar lead'}</button></footer>
+          <p className="cisne-crm-form-hint">A verificação de duplicidade considera os leads carregados nesta tela.</p>
+          <footer><button type="button" className="secondary" disabled={sending} onClick={resetForms}>Cancelar</button>
+            <button className="primary" disabled={sending||Boolean(duplicateLead)||Boolean(error)||!snapshot}>
+              {sending?'Salvando…':'Registrar lead'}
+            </button></footer>
         </form>}
         {qualifyLead&&<form onSubmit={e=>void submitQualification(e)}>
           <p>{qualifyLead.contactName} · {qualifyLead.companyName}</p>
