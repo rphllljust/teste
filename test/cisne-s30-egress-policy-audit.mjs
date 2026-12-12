@@ -119,11 +119,23 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // private-origin/redirect guards passed. This is STATIC scope only;
 // DOC-01 runtime outbound allowlist remains unapproved without live proof.
 // Keep all count/guard assertions and fail-closed digest intact.
+// 12 Dec 2026, inspected exact HML deployed source 4c131970397ea5779981537c83db9280540494c7
+// against previous frozen candidate snapshot. Finance PR #648 adds only
+// app/api/finance/periods/integrity/route.ts (one new URL(request.url) for
+// parsing caller's incoming query, not network egress), modifies the preflight
+// to use READ ONLY REPEATABLE READ, and adds SQL read-only inventory in lib/.
+// PR #650 modifies db/raw.ts transaction scheduling, with no network calls.
+// The actual HML run 48987678978 / egress artifact 16623105354 measured:
+// 276 files, 171 callsites, fetch=23, send=5, URL constructors=146,
+// other=0, 11/11 strict host/redirect guards PASS. Digest below is the
+// actual frozen source-lines SHA256 from that HML run, independently compared
+// with the two merged PR file diffs. Does not prove any universal outbound
+// firewall: DOC-01 remains NOT TESTED pending full runtime allowlist proof.
 const reviewedCandidateSnapshot={
- sourceFilesScanned:275,
- sourceCandidateSites:170,
- operationCounts:{fetch:23,send:5,urlConstruction:145,other:0},
- digest:'b1cae67be8bba84e5c95fbe80db473612c0061e80732f18e112cb06e8fcdf9a0',
+ sourceFilesScanned:276,
+ sourceCandidateSites:171,
+ operationCounts:{fetch:23,send:5,urlConstruction:146,other:0},
+ digest:'00d8538471d5eb783ca9c0d9eb6381dee15cbd156cba4a3937abd259cabf2fb9',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
