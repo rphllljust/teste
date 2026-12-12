@@ -25,6 +25,30 @@ async function login(ctx,owner){
  expect(response.status()).toBe(200);
  expect((await response.json()).authenticated).toBe(true);
 }
+
+async function readHml(ctx,path,status=200){
+ const r=await ctx.request.get(base+path,{timeout:35000});
+ expect(r.status(),path).toBe(status);
+ return status===200?r.json():null;
+}
+async function postedJournals(ctx,refs){
+ const found=new Map();
+ for(let page=1;page<=120&&found.size<refs.length;page++){
+  const result=await readHml(ctx,'/api/accounting/journals?page='+page);
+  for(const entry of result.items)
+   if(refs.includes(entry.sourceReference))found.set(entry.sourceReference,entry);
+  if(!result.pageInfo.hasMore)break;
+ }
+ for(const ref of refs){
+  expect(found.has(ref),'Expected origin-linked journal '+ref).toBe(true);
+  const j=found.get(ref);
+  expect(j.status).toBe('posted');
+  expect(BigInt(j.debitScaled)).toBeGreaterThan(0n);
+  expect(j.debitScaled).toBe(j.creditScaled);
+ }
+ return found;
+}
+
 test('REL-06 directed: HML requisition approval conversion PO receipt stock, idempotency and denied foreign owner',async({browser})=>{
  test.setTimeout(8*60*1000);
  const b=await browser.newContext(),a=await browser.newContext();
@@ -84,6 +108,84 @@ test('REL-06 directed: HML requisition approval conversion PO receipt stock, ide
   const stock=await inventory.json();
   expect(Number(stock.item.balance)).toBe(3000);
   expect(Number(stock.pageInfo.movementsTotal)).toBe(1);
+  // Same immutable PO/receipt -> supplier invoice -> actual payable -> payment ->
+  // balanced accrual/payment GL -> manual bank reconciliation.
+  const invoiceKey=uid(),paymentRunId=uid(),executionKey=uid(),bankId=uid(),lineId=uid(),bankMatchId=uid();
+  const day=new Date().toISOString().slice(0,10);
+  const due=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+  const supplierInvoice={key:invoiceKey,supplierId:ids.supplier,documentNumber:'HMLREL06NF'+tag,
+   issueDate:day,dueDate:due,amount:'37.50'};
+  const invoiceResponse=await post(b,'/api/procurement/'+ids.po+'/supplier-invoice',supplierInvoice);
+  expect(invoiceResponse.status(),'Real three-way matched invoice').toBe(201);
+  const matchedInvoice=await invoiceResponse.json();
+  expect(matchedInvoice.resource.payableId).toBe(invoiceKey);
+  expect(matchedInvoice.resource.amountScaled).toBe('375000');
+  expect(matchedInvoice.resource.accounting?.status,'PO invoice must create accrual GL').toBe('auto_posted');
+  const invoiceJournalId=matchedInvoice.resource.accounting.journalId;
+  expect(invoiceJournalId).toMatch(/^[0-9a-f-]{36}$/i);
+  const supplierReplay=await post(b,'/api/procurement/'+ids.po+'/supplier-invoice',supplierInvoice);
+  expect(supplierReplay.status()).toBe(200);
+  expect((await supplierReplay.json()).resource.payableId).toBe(invoiceKey);
+  const supplierInvoiceDetail=await readHml(b,'/api/procurement/'+ids.po+'/supplier-invoice');
+  expect(supplierInvoiceDetail.invoice.payableId).toBe(invoiceKey);
+  await readHml(a,'/api/procurement/'+ids.po+'/supplier-invoice',404);
+  const batch={id:paymentRunId,reference:'HML-REL06-P2P-'+tag,
+   effectiveDate:day,items:[{payableId:invoiceKey,amount:'37.50'}]};
+  const run=await post(b,'/api/finance/payment-runs',batch);
+  expect(run.status()).toBe(201);
+  const execute={key:executionKey,action:'execute',expectedVersion:1};
+  const executed=await post(b,'/api/finance/payment-runs/'+paymentRunId+'/commands',execute);
+  expect(executed.status()).toBe(201);
+  const executedBody=await executed.json();
+  expect(executedBody.payments).toHaveLength(1);
+  const payment=executedBody.payments[0];
+  expect(payment.accounting?.status,'Payable payment must create cash GL').toBe('auto_posted');
+  expect(payment.accounting.journalId).toMatch(/^[0-9a-f-]{36}$/i);
+  const replayBatch=await post(b,'/api/finance/payment-runs/'+paymentRunId+'/commands',execute);
+  expect(replayBatch.status()).toBe(200);
+  expect((await replayBatch.json()).paymentIds).toEqual([payment.id]);
+  const payable=await readHml(b,'/api/payables/'+invoiceKey);
+  expect(payable.projection.facts.outstandingScaled).toBe('0');
+  const refs=['payable:'+invoiceKey,'payable-payment:'+payment.id];
+  const journals=await postedJournals(b,refs);
+  expect(journals.get(refs[0]).id).toBe(invoiceJournalId);
+  expect(journals.get(refs[1]).id).toBe(payment.accounting.journalId);
+  for(const ref of refs){
+   expect(journals.get(ref).debitScaled).toBe('375000');
+   expect(journals.get(ref).creditScaled).toBe('375000');
+  }
+  await post(b,'/api/bank/statements',{
+   id:bankId,accountReference:'HML-REL06-P2P-'+tag,
+   sourceReference:'HML-REL06-P2P-STMT-'+tag,
+   periodStart:day,periodEnd:day,openingBalance:'0',closingBalance:'-37.50',
+   lines:[{id:lineId,externalKey:'HML-REL06-P2P-LINE-'+tag,
+    bookedDate:day,amount:'-37.50',description:'Synthetic purchase payment, not external bank transfer'}]
+  }).then(async r=>expect(r.status()).toBe(201));
+  const match={key:bankMatchId,statementId:bankId,lineId,command:'match',version:1,
+   targetType:'payment',targetId:payment.id};
+  const reconciled=await post(b,'/api/bank/commands',match);
+  expect(reconciled.status()).toBe(201);
+  const bankReplay=await post(b,'/api/bank/commands',match);
+  expect(bankReplay.status()).toBe(200);expect((await bankReplay.json()).replayed).toBe(true);
+  const statement=await readHml(b,'/api/bank/statements/'+bankId+'?state=matched');
+  expect(statement.summary).toMatchObject({total:1,matched:1,unmatched:0});
+  expect(statement.items[0].paymentId).toBe(payment.id);
+  await readHml(a,'/api/payables/'+invoiceKey,404);
+  await readHml(a,'/api/finance/payment-runs/'+paymentRunId,404);
+  await readHml(a,'/api/bank/statements/'+bankId,404);
+  const period=await readHml(b,'/api/finance/periods/preflight?periodStart='+day+'&periodEnd='+day);
+  mark('REL-06-TRUE-P2P-GL-BANK-CHAIN',{
+   ids,invoiceId:invoiceKey,payableId:invoiceKey,paymentRunId,paymentId:payment.id,
+   accrualJournalId:invoiceJournalId,paymentJournalId:payment.accounting.journalId,
+   bankStatementId:bankId,bankMatchId,
+   state:'ONE_PERSISTED_CHAIN',amountScaled:'375000',threeWayMatch:true,
+   stockReceivedMilli:3000,payableOutstandingScaled:'0',originLinkedDoubleEntry:true,
+   bankMatched:true,tenantDenials:3,periodClosePerformed:false,
+   monthPreflightStatus:period.tier1Readiness?.status,
+   monthPreflightBlockers:period.tier1Readiness?.blockers,
+   limitation:'No external bank transmission or closing a shared HML accounting period.'
+  });
+
   const forbiddenCancel=await post(b,'/api/procurement/'+ids.po+'/commands',{key:uid(),version:3,command:'cancel'});
   expect(forbiddenCancel.status()).toBe(409);
   mark('REL-06-PROCUREMENT-DIRECTED',{
