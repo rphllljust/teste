@@ -26,3 +26,19 @@ test('treasury rejects malformed, duplicated and unsafe page parameters without 
     assert.equal(body.code, 'VALIDATION_FAILED', 'query=' + query);
   }
 });
+
+
+test('treasury refuses ambiguous manual reconciliation filters without database reads', async () => {
+  const actor = randomUUID();
+  const invalid = [
+    'pendingOnly=true', 'pendingOnly=false', 'pendingOnly=2', 'pendingOnly=',
+    'pendingOnly=1&pendingOnly=0', 'q=uma&q=outra', 'unexpected=1',
+    'q=' + 'x'.repeat(161),
+  ];
+  for (const query of invalid) {
+    const response = await readTreasury(setTestIdentity(
+      new Request('http://localhost/api/treasury?' + query), actor));
+    assert.equal(response.status, 400, 'query=' + query);
+    assert.equal((await response.json() as {code?: string}).code, 'VALIDATION_FAILED', 'query=' + query);
+  }
+});

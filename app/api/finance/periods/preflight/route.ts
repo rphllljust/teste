@@ -9,6 +9,14 @@ export async function GET(request:Request){
   try{
     context=requestContext(request);
     const url=new URL(request.url);
+    // Reject ambiguous period scope before reading accounting ledgers.
+    const allowed=new Set(['periodStart','periodEnd']);
+    const seen=new Set<string>();
+    for(const key of url.searchParams.keys()){
+      if(!allowed.has(key)||seen.has(key))
+        throw new ApiError(400,'VALIDATION_FAILED','Filtros de pré-fechamento inválidos.');
+      seen.add(key);
+    }
     const dates=z.object({
       periodStart:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       periodEnd:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
