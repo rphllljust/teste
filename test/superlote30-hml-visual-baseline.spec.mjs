@@ -125,7 +125,7 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
      await expect(page.getByText('Conferindo fatos e bloqueios na mesma visão contábil…',{exact:true}))
       .toHaveCount(0,{timeout:70000});
      await expect(page.locator('#finance-legacy-exceptions').getByRole('status')
-      .filter({hasText:/fato\\(s\\) com contabilização pendente ou inconsistente/}).first())
+      .filter({hasText:/fato\(s\) com contabilização pendente ou inconsistente/}).first())
       .toBeVisible({timeout:70000});
      await expect(page.locator('#finance-legacy-exceptions [role="alert"]'))
       .toHaveCount(0,{timeout:10000});
