@@ -88,7 +88,8 @@ export async function POST(req:NextRequest){
   stage='engine-run-payload';
   const r=obj(response.data);
   if(!r||r.run_id!==d.runId||typeof r.event_id!=="string"||
-    !ulid.safeParse(r.event_id).success||typeof r.function_id!=="string"||r.function_id.length<8)
+    !ulid.safeParse(r.event_id).success||typeof r.function_id!=="string"||
+    !/^(?:[A-Za-z0-9_-]+-)?cisne-account-sync-receipt$/.test(r.function_id))
    return reply(503,{error:"Invalid engine run",stage});
   stage='engine-event-query';
   const source=await readEngine(origin,"/v1/events/"+r.event_id,key);
