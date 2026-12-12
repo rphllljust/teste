@@ -190,3 +190,48 @@ test('legacy BIGINT receivable preserves exact remaining balance and rejects an 
     await pool.query('DELETE FROM service_orders WHERE id=$1',[order]);
   }
 });
+
+
+test('legacy BIGINT payable preserves exact remaining balance and denies overpayment across owners', async () => {
+  const payableId = randomUUID(), legacyPaymentId = randomUUID(), finalPaymentId = randomUUID();
+  const total = '9007199254740993', alreadyPaid = '9007199254740992';
+  const foreignActor = randomUUID(), now = new Date().toISOString();
+  const pay = (identity: string, amount: string, commandKey: string) =>
+    payableCommand(reqFor(identity, `/api/payables/${payableId}/payments`, 'POST', {
+      key:commandKey, command:'record_payment', amount,
+      effectiveDate:'2026-12-03', reference:'Exact historical AP residual',
+    }), { params: Promise.resolve({ id: payableId }) });
+  try {
+    await pool.query(
+      `INSERT INTO payables(id,supplier,source_reference,description,amount,due_date,created_at,actor_id,request_hash,correlation_id)
+       VALUES($1,'CI Historical AP','CI-BIGINT-AP','Exact BIGINT payable', $2,'2026-12-18',$3,$4,'ci-bigint','ci-regression')`,
+      [payableId,total,now,actor],
+    );
+    // Simulate one legacy payment, not a new unbounded API command.
+    await pool.query(
+      `INSERT INTO payable_payments(id,payable_id,kind,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id)
+       VALUES($1,$2,'payment',$3,'2026-12-02','Legacy large AP payment',$4,$5,'ci-bigint','ci-regression')`,
+      [legacyPaymentId,payableId,alreadyPaid,now,actor],
+    );
+    assert.equal((await pay(foreignActor,'0.0001',randomUUID())).status,404);
+    const accepted = await pay(actor,'0.0001',finalPaymentId);
+    assert.equal(accepted.status,201,JSON.stringify(await json(accepted.clone())));
+    assert.equal(((await json(accepted)) as {resource?:{balance?:string}}).resource?.balance,'0');
+    const remaining = await pool.query(
+      `SELECT (p.amount-COALESCE((SELECT SUM(CASE WHEN x.kind='payment' THEN x.amount ELSE -x.amount END)
+       FROM payable_payments x WHERE x.payable_id=p.id),0))::text AS balance FROM payables p WHERE p.id=$1`,
+      [payableId],
+    );
+    assert.equal(remaining.rows[0].balance,'0');
+    assert.equal((await pay(actor,'0.0001',finalPaymentId)).status,200);
+    const excess = await pay(actor,'0.0001',randomUUID());
+    assert.equal(excess.status,409);
+    assert.equal((await json(excess)).code,'PAYMENT_EXCEEDS_BALANCE');
+    const payments = await pool.query('SELECT COUNT(*)::int AS count FROM payable_payments WHERE payable_id=$1',[payableId]);
+    assert.equal(payments.rows[0].count,2);
+  } finally {
+    await pool.query("DELETE FROM finance_audit_events WHERE entity_type='payable' AND entity_id=$1",[payableId]);
+    await pool.query('DELETE FROM payable_payments WHERE payable_id=$1',[payableId]);
+    await pool.query('DELETE FROM payables WHERE id=$1',[payableId]);
+  }
+});
