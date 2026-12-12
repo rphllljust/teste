@@ -69,7 +69,7 @@ test('Every catalogued CISNE workspace opens in a signed real HML browser; scree
       await expect.poll(async()=>{
         return main.evaluate(el=>{
           const busy=el.querySelector('.enterprise-loading-state')!==null;
-          const content=(el.textContent||'').replace(/\\s+/g,' ').trim();
+          const content=(el.textContent||'').replace(/\s+/g,' ').trim();
           const headings=el.querySelectorAll('h1,h2,h3').length;
           return !busy&&content.length>=80&&headings>0;
         });
