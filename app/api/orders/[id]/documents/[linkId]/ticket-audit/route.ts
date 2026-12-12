@@ -132,6 +132,9 @@ export async function POST(req:Request,{params}:Params){
     expiredStatus:expired.status,expiredDenied:true},ctx);
   }
 
+  // Capture the already validated non-null caller, client and digest before
+  // entering an async transaction closure (where mutable narrowing is lost).
+  const clientId=owned.clientId,validatedSha256=link.sha256,authenticatedContext=ctx!;
   // An authorization preflight is not a durable permission. Hold the same
   // row locks as document download while issuing and verifying a signed ticket.
   // Revocation must serialize with this HML audit operation: a request that
@@ -156,26 +159,26 @@ export async function POST(req:Request,{params}:Params){
       AND i.active=true AND i.verified_at IS NOT NULL
       AND d.id=$4 AND d.service_order_id=$5 AND d.nextcrm_document_id=$6
     FOR SHARE OF c,m,i,d
-   `,[owned.clientId,ctx!.actorId,config.instanceKey,linkId,id,link.nextcrm_document_id]);
+   `,[clientId,authenticatedContext.actorId,config.instanceKey,linkId,id,link.nextcrm_document_id]);
    const active=current.rows[0] as
     {accountId:string;subjectId:string;documentId:string;version:number;sha256:string|null}|undefined;
    if(!active||active.accountId!==account.accountId||
       active.subjectId!==identity.nextcrmSubjectId||
       active.documentId!==link.nextcrm_document_id||
-      active.version!==link.document_version||active.sha256!==link.sha256)
+      active.version!==link.document_version||active.sha256!==validatedSha256)
     throw new ApiError(404,'NOT_FOUND','Documento não autorizado.');
   // Do not even issue the one-minute ticket for a stale or unauthorized CRM link.
   const verified=await deps.verifyDocumentForLink(link.nextcrm_document_id,
-   identity.nextcrmSubjectId,account.accountId,owned.clientId,identity.tenantKey);
+   identity.nextcrmSubjectId,account.accountId,clientId,identity.tenantKey);
   if(!verified?.canLink||verified.id!==link.nextcrm_document_id||
      verified.accountId!==account.accountId||
-     verified.version!==link.document_version||verified.sha256!==link.sha256)
+     verified.version!==link.document_version||verified.sha256!==validatedSha256)
    throw new ApiError(404,'NOT_FOUND','Documento não autorizado.');
   const ticket=await requestNextcrmFileTicket(config,{
    documentId:link.nextcrm_document_id,subjectId:identity.nextcrmSubjectId,
-   accountId:account.accountId,erpClientId:owned.clientId,
+   accountId:account.accountId,erpClientId:clientId,
    tenantKey:identity.tenantKey,expectedVersion:link.document_version,
-   expectedSha256:link.sha256,
+   expectedSha256:validatedSha256,
   });
   if(!ticket)throw new ApiError(404,'NOT_FOUND','Ticket não autorizado.');
   const correct=new URL(ticket);
