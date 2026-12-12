@@ -102,7 +102,7 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
   let erpSaved=!!continuation;
   try{
    let id=continuation?.clientId??'';
-   let crmChanges=continuation?.changes??{};
+   let crmChanges:Record<string,string|null>=continuation?.changes??{};
    let hadMapping=continuation?.hadMapping??false;
    if(!continuation){
     const f=new FormData(e.currentTarget),nullable=(name:string)=>String(f.get(name)||'').trim()||null;
