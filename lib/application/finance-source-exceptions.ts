@@ -36,7 +36,7 @@ WITH exceptions AS (
  CASE WHEN l.id IS NULL THEN 'missing_source_journal' ELSE 'invalid_source_journal' END
  FROM receivable_settlements s JOIN receivables r ON r.id=s.receivable_id
  JOIN invoices i ON i.id=r.invoice_id JOIN service_orders o ON o.id=i.order_id
- LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id
+ LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id AND l.actor_id=o.owner_id
  LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id
  WHERE o.owner_id=$1 AND s.effective_date>=$2 AND s.effective_date<=$3
  AND NOT COALESCE((__CASH_VALID__),FALSE)
@@ -47,8 +47,8 @@ WITH exceptions AS (
   AND pi.owner_id=p.actor_id ORDER BY pi.id LIMIT 1),
  l.journal_id,'payable_accrual',
  CASE WHEN l.id IS NULL THEN 'missing_source_journal' ELSE 'invalid_source_journal' END
- FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id
- LEFT JOIN journal_entries j ON j.id=l.journal_id
+ FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id AND l.actor_id=p.actor_id
+ LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=p.actor_id
  WHERE p.actor_id=$1 AND LEFT(p.created_at,10)>=$2 AND LEFT(p.created_at,10)<=$3
  AND NOT COALESCE((__AP_VALID__),FALSE)
  UNION ALL
@@ -59,8 +59,8 @@ WITH exceptions AS (
  l.journal_id,'payable_payment',
  CASE WHEN l.id IS NULL THEN 'missing_source_journal' ELSE 'invalid_source_journal' END
  FROM payable_payments e JOIN payables p ON p.id=e.payable_id
- LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id
- LEFT JOIN journal_entries j ON j.id=l.journal_id
+ LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id AND l.actor_id=p.actor_id
+ LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=p.actor_id
  WHERE p.actor_id=$1 AND e.effective_date>=$2 AND e.effective_date<=$3
  AND NOT COALESCE((__AP_PAYMENT_VALID__),FALSE)
 )
