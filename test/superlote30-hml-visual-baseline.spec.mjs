@@ -88,7 +88,7 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     await expect.poll(()=>page.locator('main.cisne-reference-main').evaluate(main=>{
       const body=(main.textContent||'').replace(/\s+/g,' ').trim();
       const pending=[...main.querySelectorAll('[role="status"]')]
-       .some(el=>/\b(?:consultando|carregando|consolidando)\b/i.test(el.textContent||''));
+       .some(el=>/\b(?:consultando|carregando|conferindo|consolidando)\b/i.test(el.textContent||''));
       return !main.querySelector('.enterprise-loading-state')&&
        body.length>=80&&main.querySelectorAll('h1,h2,h3').length>0&&!pending;
     }),{timeout:70000,intervals:[500,1000,2000],
@@ -111,6 +111,17 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     }else if(route.id==='orders'){
      await expect(page.getByRole('status').filter({hasText:'Carregando ordens de serviço'}))
       .toHaveCount(0,{timeout:60000});
+     // The OS priority tower calls /api/enterprise/operations independently
+     // after the main orders list is ready. In prior same-SHA captures this
+     // produced a 7.36% pixel difference: one showed pending placeholder,
+     // the other showed owner-scoped exception counts and business rows.
+     const tower=page.locator('.os-tier1-exceptions');
+     await expect(tower.locator('.os-tier1-exceptions-state[role="status"]'))
+      .toHaveCount(0,{timeout:70000});
+     await expect(tower.locator('.os-tier1-exceptions-state[role="alert"]'))
+      .toHaveCount(0,{timeout:10000});
+     await expect(tower.locator('.os-tier1-exceptions-stats'))
+      .toBeVisible({timeout:70000});
     }else if(route.id==='accounting'){
      await expect(page.getByRole('status').filter({hasText:/Consultando diário|Consultando regra contábil|Consultando política de recebimentos|Consultando políticas de fornecedores/}))
       .toHaveCount(0,{timeout:60000});
