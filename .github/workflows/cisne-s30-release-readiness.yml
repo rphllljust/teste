@@ -1,0 +1,73 @@
+name: CISNE S30 enterprise release decision (strict 60)
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/cisne-s30-release-readiness.mjs'
+      - 'docs/homologation/cisne-superlote30-matriz-60-criterios.md'
+      - '.github/workflows/cisne-s30-release-readiness.yml'
+  pull_request:
+    paths:
+      - 'test/cisne-s30-release-readiness.mjs'
+      - 'docs/homologation/cisne-superlote30-matriz-60-criterios.md'
+      - '.github/workflows/cisne-s30-release-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Verify all 60 original IDs and produce evidence-based NO-GO or GO
+        env:
+          CISNE_S30_RELEASE_REPORT: ${{ runner.temp }}/s30-readiness/report.json
+        run: |
+          set -euo pipefail
+          node test/cisne-s30-release-readiness.mjs
+      - name: Assert strict release enforcement still rejects incomplete matrix
+        run: node --test test/cisne-s30-release-readiness.contract.test.mjs
+      - name: Publish explicit enterprise NO-GO or GO decision in run summary
+        if: always()
+        env:
+          CISNE_S30_RELEASE_REPORT: ${{ runner.temp }}/s30-readiness/report.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {readFileSync,appendFileSync,existsSync} from 'node:fs';
+          const file=process.env.CISNE_S30_RELEASE_REPORT;
+          const summary=process.env.GITHUB_STEP_SUMMARY;
+          if(!file||!existsSync(file)){
+            appendFileSync(summary,'## CISNE Tier 1 — NO-GO: release report unavailable\\n\\n');
+            process.exit(1);
+          }
+          const report=JSON.parse(readFileSync(file,'utf8'));
+          const counts=report.counts;
+          const pending=(report.pending||[]).map(x=>x.id).join(', ');
+          const decision=report.enterpriseReleaseDecision==='GO'?'GO':'NO-GO';
+          appendFileSync(summary,[
+            '## CISNE Tier 1 — '+decision+' (60 critérios)',
+            '',
+            '| PASS | FAIL | BLOCKED | NOT TESTED |',
+            '|---:|---:|---:|---:|',
+            '| '+counts.PASS+' | '+counts.FAIL+' | '+counts.BLOCKED+' | '+counts['NOT TESTED']+' |',
+            '',
+            '**Critérios ainda não aprovados:** '+(pending||'nenhum'),
+            '',
+            '> Workflow SUCCESS significa geração/validação da matriz, NÃO autorização de release. Somente GO formal permite promoção.',
+            ''
+          ].join('\\n'));
+          JS
+      - name: Upload enterprise acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-60-criterion-release-decision
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ runner.temp }}/s30-readiness/report.json

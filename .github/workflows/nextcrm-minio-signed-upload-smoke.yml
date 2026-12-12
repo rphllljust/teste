@@ -110,6 +110,22 @@ jobs:
           const get = await fetch(getUrl);
           assert.equal(get.status,200,'presigned GET succeeds');
           assert.deepEqual(Buffer.from(await get.arrayBuffer()),payload);
+
+          // Real MinIO SigV4 negatives. A one-second ticket is retrieved
+          // only AFTER its actual expiry, not simulated with a mocked 403.
+          const shortGet = await presignGet(key,1);
+          assert.equal(new URL(shortGet).searchParams.get('X-Amz-Expires'),'1');
+          await new Promise(resolve=>setTimeout(resolve,3000));
+          const expired = await fetch(shortGet,{redirect:'manual'});
+          assert.equal(expired.status,403,'expired real MinIO GET ticket must be denied');
+          const signedGet = await presignGet(key,60);
+          const forged = new URL(signedGet);
+          const originalSig=forged.searchParams.get('X-Amz-Signature');
+          assert.match(originalSig??'',/^[a-f0-9]{64}$/i);
+          forged.searchParams.set('X-Amz-Signature',
+            (originalSig?.[0]==='a'?'b':'a')+originalSig.slice(1));
+          const tampered = await fetch(forged.href,{redirect:'manual'});
+          assert.equal(tampered.status,403,'tampered MinIO signature must be denied');
           await minioClient.send(new DeleteObjectCommand({Bucket:bucket,Key:key}));
           console.log('Real NextCRM signatures: private document PUT, tampered MIME denied, anonymous GET denied, signed GET, content equality, delete = PASS');
           SMOKE

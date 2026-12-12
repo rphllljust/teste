@@ -1,0 +1,69 @@
+name: CISNE S30 HML equipment lifecycle and manual fiscal accounting
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-assets-fiscal.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-assets-fiscal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cisne-s30-hml-assets-fiscal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  assets-fiscal:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Confirm SHA business tree exact before HML synthetic writes
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          payload="$(curl --fail --silent --show-error --max-time 20 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready')"
+          actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty')"
+          [[ "$actual" =~ ^[a-f0-9]{40}$ ]]
+          git cat-file -e "$actual^{commit}"
+          git diff --exit-code "$expected" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+      - name: Install pinned Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-assets-fiscal"
+          npm install --prefix "$RUNNER_TEMP/s30-assets-fiscal" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-assets-fiscal/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-assets-fiscal.spec.mjs "$RUNNER_TEMP/s30-assets-fiscal/"
+      - name: Execute two independent HML suites in parallel
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-assets-fiscal/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-assets-fiscal/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-assets-fiscal/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-assets-fiscal/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s30-assets-fiscal"
+          ./node_modules/.bin/playwright test superlote30-hml-assets-fiscal.spec.mjs --workers=2 --reporter=line,junit,json,html
+      - name: Save sanitized HML evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-assets-fiscal-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-assets-fiscal/evidence/
+            ${{ runner.temp }}/s30-assets-fiscal/junit.xml
+            ${{ runner.temp }}/s30-assets-fiscal/results.json
+            ${{ runner.temp }}/s30-assets-fiscal/html/

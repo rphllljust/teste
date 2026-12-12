@@ -1,6 +1,5 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import EnterpriseOrderContextRibbon from "./components/enterprise/EnterpriseOrderContextRibbon";
 
@@ -9,6 +8,7 @@ import EnterpriseOrderContextRibbon from "./components/enterprise/EnterpriseOrde
 import type { Client } from "./ClientsWorkspace";
 
 import type { Contract } from "./ContractsWorkspace";
+import type {FiscalSupplierOrigin} from './FiscalWorkspace';
 
 import EnterpriseServiceOrderControlPanel from "./EnterpriseServiceOrderControlPanel";
 import OrderNextcrmDocuments from "./OrderNextcrmDocuments";
@@ -29,6 +29,7 @@ import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import CisneReferenceDomainFrame from "./CisneReferenceDomainFrame";
 import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
 import EnterpriseAccessNotice from "./components/enterprise/EnterpriseAccessNotice";
+import EnterpriseGlobalLogout from "./components/enterprise/EnterpriseGlobalLogout";
 
 
 
@@ -42,7 +43,7 @@ import FieldServiceCockpit from "./FieldServiceCockpit";
 
 import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader, EnterpriseErrorBoundary } from "./components/enterprise/EnterprisePrimitives";
 import type { LucideIcon } from "lucide-react";
-import { moduleGroups, moduleSearchAliases, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
+import { moduleGroups, moduleSearchAliases, type ModuleNavItem } from "../lib/navigation/catalog";
 import { objectHash, parseObjectHash } from "../lib/navigation/object-routes";
 
 import { statusNames, moneyScaled } from "../lib/domain/orders";
@@ -55,7 +56,6 @@ import {
   Truck,
   Wallet,
   Receipt,
-  Landmark,
   BookOpen,
   Package,
   Search,
@@ -382,6 +382,7 @@ function HomeView() {
   const [clientDeepLink,setClientDeepLink]=useState("");
   const [contractDeepLink,setContractDeepLink]=useState("");
   const [procurementDrilldown,setProcurementDrilldown]=useState<string|null>(null);
+  const [fiscalSupplierOrigin,setFiscalSupplierOrigin]=useState<FiscalSupplierOrigin|null>(null);
   const [ledgerDrilldown,setLedgerDrilldown]=useState<{id:string;from:string;to:string}|null>(null);
   const [orderClient, setOrderClient] = useState<Client | null>(null),
     [businessClient, setBusinessClient] = useState("");
@@ -830,6 +831,7 @@ function HomeView() {
     options[next]?.focus();
   }
   function navigate(name: string, orderId = "") {
+    setFiscalSupplierOrigin(null);
     setBusinessClient("");
     setBusinessContract("");
     setCommercialOrigin("");
@@ -1316,6 +1318,18 @@ function HomeView() {
       setDrillFilters(d.filters);
       return;
     }
+    if (d.viewKey === "operation.invoices") {
+      navigate("Faturamento");
+      return;
+    }
+    if (d.viewKey === "accounting.ledger") {
+      navigate("Razão contábil");
+      return;
+    }
+    if (d.viewKey === "finance.periods") {
+      navigate("Fechamentos");
+      return;
+    }
     navigate("Financeiro");
     setLinkedQuery(d.filters.q ?? "");
     setSettlementState(d.filters.settlementState ?? "");
@@ -1423,10 +1437,11 @@ function HomeView() {
               <SlidersHorizontal size={16} />
               <span>{density === "compact" ? "Compacta" : "Confortável"}</span>
             </button>
+            <EnterpriseGlobalLogout/>
           </div>
           {shortcutsOpen && <nav id="cisne-workbench-shortcuts" className="enterprise-quick-access" aria-label="Atalhos de trabalho">
             <span>Acesso rápido aos módulos</span>
-            {["Visão operacional", "Governança empresarial", "Dossiês empresariais", "CRM e Vendas", "Contratos", "Compras", "Contas a pagar", "Contabilidade"].map((module) => (
+            {["Visão operacional", "CRM e Vendas", "Clientes e propostas", "Contratos", "Medições", "Faturamento", "Financeiro", "Compras", "Contas a pagar", "Contabilidade", "Dossiês empresariais", "Governança empresarial"].map((module) => (
               <button
                 type="button"
                 key={module}
@@ -1631,6 +1646,7 @@ function HomeView() {
           )}
           {action?.command === "invoice" ? (
             <BillingPreparation
+              key={action.record.id}
               measurementId={action.record.id}
               onCancel={() => setAction(null)}
               onCreated={async (id, orderId) => {
@@ -2163,11 +2179,6 @@ function HomeView() {
                       </p>
                       {error ? (
                         <>
-                          {/autentic|sessão|sessao|login|forbidden|proibid/i.test(error) && (
-                            <Link className="secondary" href="/staging-login">
-                              Entrar na homologação
-                            </Link>
-                          )}
                           <button
                             className="secondary"
                             onClick={() => void load()}
@@ -2645,7 +2656,7 @@ function HomeView() {
           ) : page === "Necessidades de serviço" ? (
             <ServiceNeedsWorkspace onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
           ) : page === "Minha caixa de OS" ? (
-            <ServiceNeedsWorkspace mode="inbox" onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
+            <ServiceNeedsWorkspace mode="inbox" onManageNeeds={()=>navigate("Necessidades de serviço")} onOpenOrder={id=>{navigate("Ordens de serviço",id);void openOrigin(id);}}/>
           ) : page === "Governança empresarial" ? (
             <EnterpriseGovernanceWorkspace />
           ) : page === "Dossiês empresariais" ? (
@@ -2734,12 +2745,13 @@ function HomeView() {
           ) : page === "Contabilidade" ? (
             <AccountingWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Fiscal e tributos" ? (
-            <FiscalWorkspace />
+            <FiscalWorkspace initialSupplierOrigin={fiscalSupplierOrigin??undefined} />
           ) : page === "Fechamentos" ? (
             <CloseCenterWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Compras" ? (
             <ProcurementWorkspace initialOrderId={procurementDrilldown||mrpOrderId}
               onOpenPayable={id=>navigate("Contas a pagar",id)}
+              onOpenFiscalDocument={origin=>{navigate('Fiscal e tributos');setFiscalSupplierOrigin(origin);}}
               onNavigate={navigate} />
           ) : page === "Estoque e compras" ? (
             <section className="supply-workspace" aria-label="Suprimentos">

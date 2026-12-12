@@ -43,7 +43,13 @@ export async function requestNextcrmFileTicket(
     const sameProjectStaging = process.env.RAILWAY_ENVIRONMENT_NAME !== 'production' &&
       privateUrl.protocol === 'http:' &&
       privateUrl.hostname === 'nextcrm-web.railway.internal' && privateUrl.port === '3000';
-    if ((!loopback && !crossProjectProduction && !sameProjectStaging) ||
+    // Allow ONLY the privately routed S28 homologation HMAC gateway.
+    // This is the same strict channel and DNS pin used by document metadata verification.
+    const isolatedHml28 = process.env.RAILWAY_ENVIRONMENT_NAME === 'homologation' &&
+      process.env.CISNE_HML_RELEASE_CHANNEL === 'superlote28' &&
+      privateUrl.protocol === 'http:' &&
+      privateUrl.hostname === 'nextcrm-gateway-hml.railway.internal' && privateUrl.port === '8080';
+    if ((!loopback && !crossProjectProduction && !sameProjectStaging && !isolatedHml28) ||
         privateUrl.username || privateUrl.password ||
         (privateUrl.pathname !== '/' && privateUrl.pathname !== '') ||
         privateUrl.search || privateUrl.hash ||
@@ -65,9 +71,11 @@ export async function requestNextcrmFileTicket(
         allowed.hostname !== (
           process.env.RAILWAY_ENVIRONMENT_NAME === 'production'
             ? 'nextcrm-minio-production.up.railway.app'
-            : process.env.RAILWAY_ENVIRONMENT_NAME === 'staging' ||
-              process.env.NODE_ENV === 'test'
-                ? 'nextcrm-minio-staging.up.railway.app' : ''
+            : isolatedHml28
+              ? 'nextcrm-minio-hml-homologation.up.railway.app'
+              : process.env.RAILWAY_ENVIRONMENT_NAME === 'staging' ||
+                process.env.NODE_ENV === 'test'
+                  ? 'nextcrm-minio-staging.up.railway.app' : ''
         ) || allowed.port) throw new NextcrmBridgeUnavailable();
 
     const body = JSON.stringify({
@@ -115,10 +123,28 @@ export async function requestNextcrmFileTicket(
         typeof v.fileUrl !== 'string' || v.fileUrl.length > 2048)
       throw new NextcrmBridgeUnavailable();
 
+    // The private HML bridge signs the exact object key authorized in Prisma.
+    // Match that key to the S3 path: a valid host and bucket prefix alone
+    // would also allow substituting a different document in the same bucket.
+    // Keep the field optional outside HML for staggered production rollout.
+    const objectKey = v.objectKey;
+    if (isolatedHml28 && typeof objectKey !== 'string')
+      throw new NextcrmBridgeUnavailable();
+    if (objectKey !== undefined &&
+        (typeof objectKey !== 'string' || objectKey.length > 512 ||
+         !objectKey.startsWith('documents/') ||
+         objectKey.split('/').some(segment => !segment || segment === '.' || segment === '..') ||
+         /[\\\\?#]/.test(objectKey)))
+      throw new NextcrmBridgeUnavailable();
+
     const signed = new URL(v.fileUrl);
+    const singleSignatureKeys = ['X-Amz-Algorithm', 'X-Amz-Expires', 'X-Amz-Signature'];
     if (signed.protocol !== 'https:' || signed.origin !== allowed.origin ||
         signed.username || signed.password || signed.hash ||
         !signed.pathname.startsWith('/' + config.minioBucket + '/documents/') ||
+        (typeof objectKey === 'string' &&
+          signed.pathname !== new URL('/' + config.minioBucket + '/' + objectKey, allowed.origin).pathname) ||
+        singleSignatureKeys.some(key => signed.searchParams.getAll(key).length !== 1) ||
         signed.searchParams.get('X-Amz-Algorithm') !== 'AWS4-HMAC-SHA256' ||
         signed.searchParams.get('X-Amz-Expires') !== '60' ||
         !/^[a-f0-9]{64}$/i.test(signed.searchParams.get('X-Amz-Signature') ?? '')) {

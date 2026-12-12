@@ -1,10 +1,11 @@
 import { database } from '../../db/raw';
-import { ApiError, type RequestContext } from '../api/http';
+import { ApiError, validDate, type RequestContext } from '../api/http';
 import { postReceiptIfConfigured,reverseReceiptPostingIfAny,savedReceiptPosting } from './receivable-posting';
 import { postPayablePaymentIfConfigured,reversePayablePaymentPostingIfAny,savedPayablePaymentPosting } from './payable-posting';
 import { getPayableCloseReadiness } from './payable-close-readiness';
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>>; rowCount: number | null }>;
+const MAX_INT4 = 2147483647;
 const audit = (query: Query, context: RequestContext, entityType: string, entityId: string, action: string, requestHash: string, metadata: Record<string, unknown>) => query(`INSERT INTO finance_audit_events (id,entity_type,entity_id,action,actor_id,request_hash,correlation_id,metadata,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [crypto.randomUUID(), entityType, entityId, action, context.actorId, requestHash, context.correlationId, JSON.stringify(metadata), new Date().toISOString()]);
 // All finance mutations and period closes share the same actor-scoped transaction lock.
 // This serializes the close with in-flight postings and prevents a stale open-period check.
@@ -23,6 +24,16 @@ export async function assertFinancePeriodOpen(query: Query, actorId: string, eff
  * owner's invoices and does not interpret free-text source references as keys.
  * In a close transaction, the caller MUST hold lockFinancePeriodScope first.
  */
+export const RECEIVABLE_SETTLEMENT_VALID_SQL =
+    "l.actor_id=o.owner_id AND s.actor_id=o.owner_id AND l.kind=s.kind AND l.amount=s.amount AND l.effective_date=s.effective_date "+
+    "AND j.status='posted' AND j.effective_date=s.effective_date "+
+    'AND (SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
+    'AND (SELECT COALESCE(SUM(credit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
+    "AND ((s.kind='receipt' AND j.reversal_of IS NULL) OR "+
+    "(s.kind='reversal' AND COALESCE(j.reversal_of=(SELECT orig.journal_id "+
+    "FROM accounting_settlement_links orig WHERE orig.settlement_id=s.reverses_id "+
+    "AND orig.actor_id=o.owner_id),FALSE)))";
+
 export async function getPeriodCloseReadiness(query: Query, actorId: string, periodStart: string, periodEnd: string) {
   const result = await query(
     'SELECT COUNT(*)::int AS "blockingInvoices", '+
@@ -32,25 +43,17 @@ export async function getPeriodCloseReadiness(query: Query, actorId: string, per
     'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id '+
     'LEFT JOIN journal_entries rev ON rev.reversal_of=j.id '+
     'WHERE o.owner_id=$1 AND LEFT(i.created_at,10)>=$2 AND LEFT(i.created_at,10)<=$3 '+
-    'AND NOT (l.id IS NOT NULL AND l.amount=i.amount '+
+    'AND NOT COALESCE((l.id IS NOT NULL AND l.amount=i.amount '+
     "AND j.status='posted' AND j.reversal_of IS NULL AND rev.id IS NULL "+
     'AND j.effective_date>=$2 AND j.effective_date<=$3 '+
     'AND (SELECT COALESCE(SUM(jl.debit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount '+
-    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount)',
+    'AND (SELECT COALESCE(SUM(jl.credit),0) FROM journal_lines jl WHERE jl.entry_id=j.id)=i.amount),FALSE)',
     [actorId,periodStart,periodEnd],
   );
   // Legacy cash events without a source journal are evidence gaps. They are
   // never backfilled automatically, and block a new certified close. Any
   // persisted accounting link must also reconcile exactly.
-  const cashValid =
-    "l.actor_id=o.owner_id AND s.actor_id=o.owner_id AND l.kind=s.kind AND l.amount=s.amount AND l.effective_date=s.effective_date "+
-    "AND j.status='posted' AND j.effective_date=s.effective_date "+
-    'AND (SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
-    'AND (SELECT COALESCE(SUM(credit),0) FROM journal_lines WHERE entry_id=j.id)=s.amount '+
-    "AND ((s.kind='receipt' AND j.reversal_of IS NULL) OR "+
-    "(s.kind='reversal' AND COALESCE(j.reversal_of=(SELECT orig.journal_id "+
-    "FROM accounting_settlement_links orig WHERE orig.settlement_id=s.reverses_id "+
-    "AND orig.actor_id=o.owner_id),FALSE)))";
+  const cashValid = RECEIVABLE_SETTLEMENT_VALID_SQL;
   const invalidLink='l.id IS NOT NULL AND NOT COALESCE(('+cashValid+'),FALSE)';
   const cash=await query(
     'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedCashEvents", '+
@@ -60,7 +63,7 @@ export async function getPeriodCloseReadiness(query: Query, actorId: string, per
     'JOIN receivables r ON r.id=s.receivable_id '+
     'JOIN invoices i ON i.id=r.invoice_id '+
     'JOIN service_orders o ON o.id=i.order_id '+
-    'LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id '+
+     'LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id '+
     'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id '+
     'WHERE o.owner_id=$1 AND s.effective_date>=$2 AND s.effective_date<=$3',
     [actorId,periodStart,periodEnd],
@@ -111,8 +114,8 @@ export async function registerReceivableSettlement(context: RequestContext, inpu
 }
 
 export async function registerReceivableSettlementWithQuery(query: Query, context: RequestContext, input: SettlementInput) {
-  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor da baixa deve ser positivo.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data da baixa é inválida.');
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > MAX_INT4) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor da baixa está fora do limite suportado.');
+  if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data da baixa é inválida.');
   if (!input.commandKey || !input.requestHash) throw new ApiError(400, 'VALIDATION_FAILED', 'A operação precisa de idempotência.');
   await lockFinancePeriodScope(query, context.actorId);
 
@@ -136,8 +139,11 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
     WHERE r.id=$1 AND o.owner_id=$2 FOR UPDATE OF r`, [input.receivableId, context.actorId]);
   if (!receivable.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Título financeiro não encontrado.');
   const row = receivable.rows[0];
-  const balance = Number(row.amount) - Number(row.settled);
-  if (input.amount > balance) throw new ApiError(409, 'SETTLEMENT_EXCEEDS_BALANCE', 'A baixa excede o saldo do título.');
+  // Ledger BIGINT can exceed IEEE-754 safe integer range (legacy/migrated facts).
+  // A validated command amount is safe, but conversion of the persisted total
+  // or accumulated settlements to Number silently rounds the remaining balance.
+  const balance = BigInt(String(row.amount)) - BigInt(String(row.settled));
+  if (BigInt(input.amount) > balance) throw new ApiError(409, 'SETTLEMENT_EXCEEDS_BALANCE', 'A baixa excede o saldo do título.');
 
   await query(`INSERT INTO receivable_settlements
     (id, receivable_id, kind, amount, effective_date, reference, created_at, actor_id, request_hash, correlation_id)
@@ -148,12 +154,12 @@ export async function registerReceivableSettlementWithQuery(query: Query, contex
     receivableId:input.receivableId,amount:input.amount,effectiveDate:input.effectiveDate,requestHash:input.requestHash});
   await audit(query, context, 'receivable', input.receivableId, 'receipt_registered', input.requestHash, { settlementId: input.commandKey, amount: input.amount, reference: input.reference });
 
-  return { ok: true, replayed: false, resource: { type: 'receivableSettlement', id: input.commandKey, receivableId: input.receivableId, amount: String(input.amount), balance: String(balance - input.amount), accounting } };
+  return { ok: true, replayed: false, resource: { type: 'receivableSettlement', id: input.commandKey, receivableId: input.receivableId, amount: String(input.amount), balance: String(balance - BigInt(input.amount)), accounting } };
 }
 
 export async function reverseReceivableSettlement(context: RequestContext, input: { settlementId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
   return database().transaction(async query => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
+    if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
     await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, receivable_id, amount, request_hash, actor_id FROM receivable_settlements WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
@@ -180,6 +186,16 @@ export async function reverseReceivableSettlement(context: RequestContext, input
     );
     if (closedOrigin.rows.length) throw new ApiError(409, 'ACCOUNTING_CLOSED_ORIGIN',
       'Não é possível estornar uma baixa originada em competência encerrada.');
+    // An active bank reconciliation must be explicitly undone before its
+    // immutable receipt source can be reversed. Symmetric with AP payments.
+    // This runs while holding the source row lock, serializing with bank match.
+    const activeBankMatch=await query(
+      "SELECT 1 FROM bank_reconciliation_events e WHERE e.receipt_id=$1 AND e.actor_id=$2 AND e.kind='match' "+
+      "AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_events u WHERE u.reverses_id=e.id) LIMIT 1",
+      [input.settlementId,context.actorId],
+    );
+    if(activeBankMatch.rows.length)throw new ApiError(409,'BANK_RECONCILIATION_ACTIVE',
+      'Desfaça a conciliação bancária antes de estornar o recebimento.');
     const alreadyReversed = await query("SELECT 1 FROM receivable_settlements WHERE reverses_id=$1", [input.settlementId]);
     if (alreadyReversed.rows.length) throw new ApiError(409, 'SETTLEMENT_ALREADY_REVERSED', 'Esta baixa já foi estornada.');
     await query(`INSERT INTO receivable_settlements
@@ -188,7 +204,7 @@ export async function reverseReceivableSettlement(context: RequestContext, input
       [input.commandKey, row.receivable_id, row.amount, input.effectiveDate, input.reference, input.settlementId,
         new Date().toISOString(), context.actorId, input.requestHash, context.correlationId]);
     const accounting=await reverseReceiptPostingIfAny(query,context,{originalSettlementId:input.settlementId,
-      reversalSettlementId:input.commandKey,receivableId:String(row.receivable_id),amount:Number(row.amount),
+      reversalSettlementId:input.commandKey,receivableId:String(row.receivable_id),amount:String(row.amount),
       effectiveDate:input.effectiveDate,requestHash:input.requestHash});
     await audit(query, context, 'receivable', row.receivable_id as string, 'receipt_reversed', input.requestHash, { settlementId: input.settlementId, reversalId: input.commandKey, reference: input.reference });
     return { ok: true, replayed: false, resource: { type: 'receivableReversal', id: input.commandKey, receivableId: row.receivable_id, amount: String(row.amount),accounting } };
@@ -200,8 +216,8 @@ export async function registerPayablePayment(context: RequestContext, input: { p
 }
 
 export async function registerPayablePaymentWithQuery(query: Query, context: RequestContext, input: { payableId: string; amount: number; effectiveDate: string; reference: string; commandKey: string; requestHash: string }) {
-    if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor do pagamento deve ser positivo.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do pagamento é inválida.');
+    if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > MAX_INT4) throw new ApiError(400, 'VALIDATION_FAILED', 'O valor do pagamento está fora do limite suportado.');
+    if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do pagamento é inválida.');
     await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, payable_id, amount, request_hash, actor_id FROM payable_payments WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
@@ -219,8 +235,9 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
       FROM payables p WHERE p.id=$1 AND p.actor_id=$2 FOR UPDATE`, [input.payableId, context.actorId]);
     if (!payable.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Título a pagar não encontrado.');
     const row = payable.rows[0];
-    const balance = Number(row.amount) - Number(row.settled);
-    if (input.amount > balance) throw new ApiError(409, 'PAYMENT_EXCEEDS_BALANCE', 'O pagamento excede o saldo do título.');
+    // Persisted AP amounts are BIGINT: Number() can silently lose historical units above 2^53.
+    const balance = BigInt(String(row.amount)) - BigInt(String(row.settled));
+    if (BigInt(input.amount) > balance) throw new ApiError(409, 'PAYMENT_EXCEEDS_BALANCE', 'O pagamento excede o saldo do título.');
     await query(`INSERT INTO payable_payments
       (id, payable_id, kind, amount, effective_date, reference, created_at, actor_id, request_hash, correlation_id)
       VALUES ($1,$2,'payment',$3,$4,$5,$6,$7,$8,$9)`,
@@ -229,12 +246,12 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
     const accounting=await postPayablePaymentIfConfigured(query,context,{payableId:input.payableId,
       paymentId:input.commandKey,amount:input.amount,effectiveDate:input.effectiveDate,requestHash:input.requestHash});
     await audit(query, context, 'payable', input.payableId, 'payment_registered', input.requestHash, { paymentId: input.commandKey, amount: input.amount, reference: input.reference });
-    return { ok: true, replayed: false, resource: { type: 'payablePayment', id: input.commandKey, payableId: input.payableId, amount: String(input.amount), balance: String(balance - input.amount),accounting } };
+    return { ok: true, replayed: false, resource: { type: 'payablePayment', id: input.commandKey, payableId: input.payableId, amount: String(input.amount), balance: String(balance - BigInt(input.amount)),accounting } };
 }
 
 export async function reversePayablePayment(context: RequestContext, input: { paymentId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
   return database().transaction(async query => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
+    if (!validDate(input.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'A data do estorno é inválida.');
     await lockFinancePeriodScope(query, context.actorId);
     const prior = await query('SELECT id, payable_id, amount, request_hash, actor_id FROM payable_payments WHERE id=$1', [input.commandKey]);
     if (prior.rows.length) {
@@ -267,7 +284,7 @@ export async function reversePayablePayment(context: RequestContext, input: { pa
       [input.commandKey, row.payable_id, row.amount, input.effectiveDate, input.reference, input.paymentId,
         new Date().toISOString(), context.actorId, input.requestHash, context.correlationId]);
     const accounting=await reversePayablePaymentPostingIfAny(query,context,{payableId:String(row.payable_id),
-      originalPaymentId:input.paymentId,reversalPaymentId:input.commandKey,amount:Number(row.amount),
+      originalPaymentId:input.paymentId,reversalPaymentId:input.commandKey,amount:String(row.amount),
       effectiveDate:input.effectiveDate,requestHash:input.requestHash});
     await audit(query, context, 'payable', row.payable_id as string, 'payment_reversed', input.requestHash, { paymentId: input.paymentId, reversalId: input.commandKey, reference: input.reference });
     return { ok: true, replayed: false, resource: { type: 'payableReversal', id: input.commandKey, payableId: row.payable_id, amount: String(row.amount),accounting } };

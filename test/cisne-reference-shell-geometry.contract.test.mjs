@@ -43,3 +43,13 @@ test('canonical shell stylesheet is imported last and no protected business data
  assert.doesNotMatch(canonical,/display:\s*none[^;]*\!important[^}]*api|mockData|fakeData/);
  assert.match(canonical,/\.app\[data-layout-system="tier1"\]>.sidebar>nav \.nav-group button\.active/);
 });
+
+test('final cascade keeps a single neutral topbar with legible controls',()=>{
+ const tail=canonical.slice(canonical.lastIndexOf('/* Shell header'));
+ assert.match(tail,/background:#fff!important/);
+ assert.match(tail,/color:#203740!important/);
+ assert.match(tail,/\.enterprise-density-control,\.global-search/);
+ assert.match(tail,/@media\(forced-colors:active\)/);
+ assert.match(shell,/<header className="topbar">/);
+ assert.equal((canonical.match(/\{/g)||[]).length,(canonical.match(/\}/g)||[]).length);
+});

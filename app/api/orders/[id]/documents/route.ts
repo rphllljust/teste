@@ -118,6 +118,8 @@ export async function GET(request: Request, {params}: RouteContext) {
         (link.sha256!==null&&approved.sha256!==link.sha256))continue;
       items.push(publicNextcrmLinkedDocument(link,approved.sha256));
     }
-    return respond({enabled:true,items,limit:50},context);
+    return respond({enabled:true,items,limit:50,
+      uploadEnabled:process.env.RAILWAY_ENVIRONMENT_NAME==='homologation' &&
+        process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28'},context);
   }catch(error){return safeFailure(error,context);}
 }

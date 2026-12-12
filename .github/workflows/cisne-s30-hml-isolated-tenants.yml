@@ -1,0 +1,46 @@
+name: CISNE S30 isolated NextCRM tenant identity gates
+on:
+  pull_request:
+    paths:
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/route.ts'
+      - 'lib/integrations/nextcrm/hml-tenant-identity-provision.ts'
+      - 'scripts/nextcrm-automatic-sync.ts'
+      - 'test/superlote30-hml-isolated-tenants.test.mjs'
+      - 'test/s28-hml-service-identity-contract.test.mjs'
+      - '.github/workflows/cisne-s30-hml-isolated-tenants.yml'
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/route.ts'
+      - 'lib/integrations/nextcrm/hml-tenant-identity-provision.ts'
+      - 'scripts/nextcrm-automatic-sync.ts'
+      - 'test/superlote30-hml-isolated-tenants.test.mjs'
+      - 'test/s28-hml-service-identity-contract.test.mjs'
+      - '.github/workflows/cisne-s30-hml-isolated-tenants.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: s30-isolated-tenant-gate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tenant-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: HML tenant HMAC, scope, conflict and transactional rollback tests
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types --test test/superlote30-hml-isolated-tenants.test.mjs
+      - name: Legacy S28 principal contract remains intact
+        run: node --test test/s28-hml-service-identity-contract.test.mjs
+      - name: Verify no production switches enabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${CISNE_HML_NEXTCRM_ISOLATED_TENANTS_CONFIRM:-}"
+          test -z "${CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS:-}"

@@ -15,7 +15,7 @@ const uuid = z.string().uuid();
 const input = z.object({
   subjectId: uuid, erpClientId: uuid,
   tenantKey: z.string().regex(/^[A-Za-z0-9_-]{3,128}$/),
-  requestId: uuid,
+  requestId: uuid, sourceEventId: uuid.optional(),
   accountId: uuid,
   changes:z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,40}$/),z.string().max(500).nullable()).refine(
     values=>Object.keys(values).length>0&&Object.keys(values).every(k=>Object.hasOwn(FIELDS,k)),
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
   const parsed=input.safeParse(body);
   if (!parsed.success || parsed.data.tenantKey!==instanceKey) return reply(404,{authorized:false});
   try {
-    const {subjectId,erpClientId,accountId,changes}=parsed.data;
+    const {subjectId,erpClientId,accountId,changes,sourceEventId}=parsed.data;
     const user=await prismadb.users.findUnique({where:{id:subjectId},
       select:{id:true,role:true,userStatus:true,banned:true}});
     if (!user||user.userStatus!=="ACTIVE"||user.banned) return reply(404,{authorized:false});
@@ -97,9 +97,9 @@ export async function POST(req: NextRequest) {
     const changed=await prismadb.crm_Accounts.updateMany({where:scope,
       data:{...data,updatedBy:subjectId} as never});
     if(changed.count!==1)return reply(404,{authorized:false});
-    await emitCisneAccountSyncReceipt({erpClientId,accountId,tenantKey:instanceKey,
-      operation:"update",changes});
-    return reply(200,{authorized:true,tenantKey:instanceKey,accountId,erpClientId});
+    const receiptEventId=await emitCisneAccountSyncReceipt({erpClientId,accountId,tenantKey:instanceKey,
+      operation:"update",changes,sourceEventId});
+    return reply(200,{authorized:true,tenantKey:instanceKey,accountId,erpClientId,receiptEventId});
   } catch {
     return reply(503,{error:"Unavailable"});
   }

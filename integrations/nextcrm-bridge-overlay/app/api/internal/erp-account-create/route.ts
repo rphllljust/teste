@@ -19,7 +19,7 @@ const changesSchema = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,40}$/), 
 });
 const bodySchema = z.object({
   subjectId: uuid, erpClientId: uuid, tenantKey: z.string().regex(/^[A-Za-z0-9_-]{3,128}$/),
-  requestId: uuid, name: z.string().trim().min(2).max(200), changes: changesSchema,
+  requestId: uuid, sourceEventId: uuid.optional(), name: z.string().trim().min(2).max(200), changes: changesSchema,
 }).strict();
 const fields: Record<string,string> = {
   officePhone:"office_phone", website:"website", fax:"fax", email:"email", billingStreet:"billing_street",
@@ -49,30 +49,41 @@ export async function POST(req: NextRequest) {
   let input:unknown;try{input=JSON.parse(raw);}catch{return reply(404,{authorized:false});}
   const parsed=bodySchema.safeParse(input);if(!parsed.success||parsed.data.tenantKey!==instanceKey)return reply(404,{authorized:false});
   try {
-    const {subjectId,erpClientId,name,changes}=parsed.data;
+    const {subjectId,erpClientId,name,changes,sourceEventId}=parsed.data;
     const user=await prismadb.users.findUnique({where:{id:subjectId},select:{id:true,role:true,userStatus:true,banned:true}});
     if(!user||user.userStatus!=="ACTIVE"||user.banned)return reply(404,{authorized:false});
     const actor={id:user.id,role:mapLegacyRole(user.role)};
     // Serializable account-create scope: concurrent retries for this owner and ERP client
     // serialize before checking existence, avoiding duplicate external references.
-    const lockKey=instanceKey+":"+subjectId+":"+erpClientId;
+    // Serialize by authoritative ERP client, not CRM subject: a second company
+    // must never claim the same ERP client as a distinct CRM account.
+    const lockKey=instanceKey+":"+erpClientId;
     const result=await prismadb.$transaction(async tx=>{
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       const existing=await tx.crm_Accounts.findFirst({
-        where:{external_ref:erpClientId,...accountReadScopeWhere(actor)},
+        where:{external_ref:erpClientId,createdBy:subjectId,...accountReadScopeWhere(actor)},
         select:{id:true},
       });
       if(existing)return {accountId:existing.id,created:false};
+      // A foreign-owned account with the same ERP reference is a hard
+      // ownership conflict, not an invitation to create a shadow copy.
+      // The lookup is deliberately not owner-scoped; the HTTP response is
+      // a generic 404 so the caller learns no foreign account details.
+      const claimed=await tx.crm_Accounts.findFirst({
+        where:{external_ref:erpClientId},select:{id:true},
+      });
+      if(claimed)return {accountId:null,created:false};
       const data:Record<string,unknown>={v:0,name,createdBy:subjectId,updatedBy:subjectId,
         assigned_to:subjectId,partnerUserId:null,status:"Active",type:"Customer",external_ref:erpClientId};
       for(const [key,value] of Object.entries(changes))data[fields[key]]=value;
       const account=await tx.crm_Accounts.create({data:data as never,select:{id:true}});
       return {accountId:account.id,created:true};
     },{maxWait:5000,timeout:10000});
-    await emitCisneAccountSyncReceipt({erpClientId,accountId:result.accountId,
-      tenantKey:instanceKey,operation:"create",changes:{name,...changes}});
+    if(!result.accountId)return reply(404,{authorized:false});
+    const receiptEventId=await emitCisneAccountSyncReceipt({erpClientId,accountId:result.accountId,
+      tenantKey:instanceKey,operation:"create",changes:{name,...changes},sourceEventId});
     return reply(result.created?201:200,{authorized:true,created:result.created,
-      accountId:result.accountId,erpClientId,tenantKey:instanceKey});
+      accountId:result.accountId,erpClientId,tenantKey:instanceKey,receiptEventId});
   } catch { return reply(503,{error:"Unavailable"}); }
 }
 

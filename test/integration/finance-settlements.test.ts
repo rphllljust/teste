@@ -47,6 +47,11 @@ after(async () => {
 });
 
 test('receivable settlement is idempotent, concurrent-safe by lock, and reversable', async () => {
+  const invalidDate = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '1000', effectiveDate: '2026-02-30', reference: 'CI invalid date', commandKey: randomUUID() }));
+  assert.equal(invalidDate.status, 400);
+  const overflow = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '2147483648', effectiveDate: '2026-11-16', reference: 'CI overflow', commandKey: randomUUID() }));
+  assert.equal(overflow.status, 400);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM receivable_settlements WHERE receivable_id=$1", [receivableId])).rows[0].n, 0);
   const commandKey = randomUUID();
   const first = await settle(req('/api/finance/receivables/settlements', 'POST', { receivableId, amount: '4000', effectiveDate: '2026-11-16', reference: 'CI receipt', commandKey }));
   assert.equal(first.status, 201, JSON.stringify(await json(first.clone())));
@@ -123,6 +128,10 @@ test('payable payments and reversals are denied outside their owner', async () =
     [payableId, new Date().toISOString(), actor],
   );
   try {
+    const invalidDate = await command(actor, { key: randomUUID(), command: 'record_payment', amount: '5', effectiveDate: '2026-02-30', reference: 'CI payment invalid date' });
+    assert.equal(invalidDate.status, 400);
+    const overflow = await command(actor, { key: randomUUID(), command: 'record_payment', amount: '214748.3648', effectiveDate: '2026-12-01', reference: 'CI payment overflow' });
+    assert.equal(overflow.status, 400);
     const input = { key: paymentId, command: 'record_payment', amount: '5', effectiveDate: '2026-12-01', reference: 'CI payment' };
     assert.equal((await command(foreignActor, { ...input, key: randomUUID() })).status, 404);
     assert.equal((await command(actor, input)).status, 201);
@@ -134,5 +143,95 @@ test('payable payments and reversals are denied outside their owner', async () =
     await pool.query("DELETE FROM finance_audit_events WHERE entity_type='payable' AND entity_id=$1", [payableId]);
     await pool.query('DELETE FROM payable_payments WHERE payable_id=$1', [payableId]);
     await pool.query('DELETE FROM payables WHERE id=$1', [payableId]);
+  }
+});
+
+
+// Preserves an exact remaining cent-scale unit across persisted BIGINT values
+// larger than Number.MAX_SAFE_INTEGER. Migration 0055 intentionally permits
+// historical amounts outside JavaScript Number's integral precision.
+test('legacy BIGINT receivable preserves exact remaining balance and rejects an extra cent', async () => {
+  const order = randomUUID(), measurement = randomUUID(), invoice = randomUUID();
+  const receivable = randomUUID(), historicalReceipt = randomUUID(), currentReceipt = randomUUID();
+  const total = '9007199254740993', alreadySettled = '9007199254740992';
+  const now = new Date().toISOString();
+  try {
+    await pool.query('INSERT INTO service_orders(id,owner_id,title,client,category,description,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [order, actor, 'Exact bigint receivable regression', 'Synthetic CI owner', 'Serviços', 'Exact integer regression', now]);
+    await pool.query('INSERT INTO measurements(id,order_id,description,amount,status,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+      [measurement,order,'Synthetic migration 0055 balance',total,'approved',now]);
+    await pool.query('INSERT INTO invoices(id,measurement_id,order_id,amount,due_date,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+      [invoice,measurement,order,total,'2026-12-18',now]);
+    await pool.query('INSERT INTO receivables(id,invoice_id,amount,due_date,created_at) VALUES($1,$2,$3,$4,$5)',
+      [receivable,invoice,total,'2026-12-18',now]);
+    // Directly seed synthetic historical data: the ordinary receipt API
+    // correctly limits NEW commands to int4 amounts.
+    await pool.query("INSERT INTO receivable_settlements(id,receivable_id,kind,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id) VALUES($1,$2,'receipt',$3,$4,$5,$6,$7,$8,$9)",
+      [historicalReceipt,receivable,alreadySettled,'2026-12-02','Synthetic legacy receipt',now,actor,'legacy-exact-bigint','ci-regression']);
+    const accepted=await settle(req('/api/finance/receivables/settlements','POST',{
+      receivableId:receivable,amount:'1',effectiveDate:'2026-12-03',
+      reference:'Exact last scaled unit',commandKey:currentReceipt,
+    }));
+    assert.equal(accepted.status,201,JSON.stringify(await json(accepted.clone())));
+    const remaining=await pool.query("SELECT (r.amount - COALESCE((SELECT SUM(CASE WHEN s.kind='receipt' THEN s.amount ELSE -s.amount END) FROM receivable_settlements s WHERE s.receivable_id=r.id),0))::text AS balance FROM receivables r WHERE r.id=$1",[receivable]);
+    assert.equal(remaining.rows[0].balance,'0');
+    const overpayment=await settle(req('/api/finance/receivables/settlements','POST',{
+      receivableId:receivable,amount:'1',effectiveDate:'2026-12-03',
+      reference:'Must reject oversettlement',commandKey:randomUUID(),
+    }));
+    assert.equal(overpayment.status,409);
+    assert.equal((await json(overpayment)).code,'SETTLEMENT_EXCEEDS_BALANCE');
+  } finally {
+    await pool.query('DELETE FROM finance_audit_events WHERE entity_id=$1',[receivable]);
+    await pool.query('DELETE FROM receivable_settlements WHERE receivable_id=$1',[receivable]);
+    await pool.query('DELETE FROM receivables WHERE id=$1',[receivable]);
+    await pool.query('DELETE FROM invoices WHERE id=$1',[invoice]);
+    await pool.query('DELETE FROM measurements WHERE id=$1',[measurement]);
+    await pool.query('DELETE FROM service_orders WHERE id=$1',[order]);
+  }
+});
+
+
+test('legacy BIGINT payable preserves exact remaining balance and denies overpayment across owners', async () => {
+  const payableId = randomUUID(), legacyPaymentId = randomUUID(), finalPaymentId = randomUUID();
+  const total = '9007199254740993', alreadyPaid = '9007199254740992';
+  const foreignActor = randomUUID(), now = new Date().toISOString();
+  const pay = (identity: string, amount: string, commandKey: string) =>
+    payableCommand(reqFor(identity, `/api/payables/${payableId}/payments`, 'POST', {
+      key:commandKey, command:'record_payment', amount,
+      effectiveDate:'2026-12-03', reference:'Exact historical AP residual',
+    }), { params: Promise.resolve({ id: payableId }) });
+  try {
+    await pool.query(
+      `INSERT INTO payables(id,supplier,source_reference,description,amount,due_date,created_at,actor_id,request_hash,correlation_id)
+       VALUES($1,'CI Historical AP','CI-BIGINT-AP','Exact BIGINT payable', $2,'2026-12-18',$3,$4,'ci-bigint','ci-regression')`,
+      [payableId,total,now,actor],
+    );
+    // Simulate one legacy payment, not a new unbounded API command.
+    await pool.query(
+      `INSERT INTO payable_payments(id,payable_id,kind,amount,effective_date,reference,created_at,actor_id,request_hash,correlation_id)
+       VALUES($1,$2,'payment',$3,'2026-12-02','Legacy large AP payment',$4,$5,'ci-bigint','ci-regression')`,
+      [legacyPaymentId,payableId,alreadyPaid,now,actor],
+    );
+    assert.equal((await pay(foreignActor,'0.0001',randomUUID())).status,404);
+    const accepted = await pay(actor,'0.0001',finalPaymentId);
+    assert.equal(accepted.status,201,JSON.stringify(await json(accepted.clone())));
+    assert.equal(((await json(accepted)) as {resource?:{balance?:string}}).resource?.balance,'0');
+    const remaining = await pool.query(
+      `SELECT (p.amount-COALESCE((SELECT SUM(CASE WHEN x.kind='payment' THEN x.amount ELSE -x.amount END)
+       FROM payable_payments x WHERE x.payable_id=p.id),0))::text AS balance FROM payables p WHERE p.id=$1`,
+      [payableId],
+    );
+    assert.equal(remaining.rows[0].balance,'0');
+    assert.equal((await pay(actor,'0.0001',finalPaymentId)).status,200);
+    const excess = await pay(actor,'0.0001',randomUUID());
+    assert.equal(excess.status,409);
+    assert.equal((await json(excess)).code,'PAYMENT_EXCEEDS_BALANCE');
+    const payments = await pool.query('SELECT COUNT(*)::int AS count FROM payable_payments WHERE payable_id=$1',[payableId]);
+    assert.equal(payments.rows[0].count,2);
+  } finally {
+    await pool.query("DELETE FROM finance_audit_events WHERE entity_type='payable' AND entity_id=$1",[payableId]);
+    await pool.query('DELETE FROM payable_payments WHERE payable_id=$1',[payableId]);
+    await pool.query('DELETE FROM payables WHERE id=$1',[payableId]);
   }
 });

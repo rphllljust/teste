@@ -26,6 +26,8 @@ type Need={id:string;channel:string;originRef:string;clientName:string;contactNa
 type Event={event:string;actorId:string;reason:string|null;createdAt:string};
 type Detail={need:Need;planHistory?:PlanRevision[];workReports?:WorkReport[];executionVariance?:{kind:string;resourceRef:string;unit:string;plannedMilli:string;actualMilli:string;varianceMilli:string}[];events:Event[];planned:{kind:string;resourceRef:string;quantityMilli:number;unit:string}[];actual:{kind:string;resourceRef:string;quantityMilli:number;unit:string}[];assignments:{id:string;employeeActorId:string;events:string[]}[];financials?:{estimatedCostCents:number;marginBps:number}|null;commercial?:Commercial;additionalRequests?:AdditionalRequest[];fieldEvents?:{id:string;eventType:string;description:string;quantityMilli:string|null;unit:string|null;evidenceRef:string|null;actorId:string;createdAt:string}[]};
 type InboxItem={assignmentId:string;needId:string;orderId:string|null;clientName:string;serviceDescription:string;location:string;requestedDate:string;status:string;events:string[];workReview?:{reportId:string;submittedAt:string;status:string;reason:string|null}|null;planned:{kind:string;resourceRef:string;quantityMilli:string;unit:string}[]};
+type AssignmentMonitorItem={needId:string;orderId:string|null;assignmentId:string|null;clientName:string;serviceDescription:string;status:string;priority:string;requestedDate:string;operatorLogin:string|null;operatorEligible:boolean;viewed:boolean;received:boolean;assignedAt:string|null};
+type AssignmentMonitor={items:AssignmentMonitorItem[];summary:{total:number;unassigned:number;awaitingReceipt:number};pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}};
 const uuid=()=>crypto.randomUUID();
 async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
  const response=await fetch(url,{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
@@ -47,12 +49,16 @@ export function validateEmployeeInbox(value:unknown):InboxItem[]{
   return {...item,events};
  });
 }
-export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:'needs'|'inbox';onOpenOrder?:(id:string)=>void}){
+export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder,onManageNeeds}:{mode?:'needs'|'inbox';onOpenOrder?:(id:string)=>void;onManageNeeds?:()=>void}){
  const [tenants,setTenants]=useState<Tenant[]>([]);
  const [tenantReadState,setTenantReadState]=useState<'loading'|'ready'|'authentication'|'failure'>('loading');
  const [tenantId,setTenantId]=useState('');
  const [items,setItems]=useState<Need[]>([]);
  const [inbox,setInbox]=useState<InboxItem[]>([]);
+ const [monitor,setMonitor]=useState<AssignmentMonitor|null>(null);
+ const [monitorPage,setMonitorPage]=useState(1);
+ const [monitorLoading,setMonitorLoading]=useState(false);
+ const [monitorError,setMonitorError]=useState('');
  const [selected,setSelected]=useState('');
  const [detail,setDetail]=useState<Detail|null>(null);
  const [pending,setPending]=useState(false);
@@ -120,7 +126,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
      mode==='needs'?api<{items:Need[];pageInfo:{page:number;pageSize:number;total:number;hasMore:boolean}}>(
       base+'/service-needs?page='+page+'&pageSize=50&q='+encodeURIComponent(appliedSearch),undefined,controller.signal
      ):Promise.resolve({items:[] as Need[],pageInfo:null}),
-     mode==='inbox'?api<{items:InboxItem[]}>(base+'/employee-inbox',undefined,controller.signal):Promise.resolve({items:[] as InboxItem[]})
+     mode==='inbox'&&tenant?.role==='operator'?api<{items:InboxItem[]}>(base+'/employee-inbox',undefined,controller.signal):Promise.resolve({items:[] as InboxItem[]})
     ]);
     if(!live)return;
     if(mode==='needs'&&!Array.isArray(queue.items))throw Error('Carteira de necessidades retornou itens inválidos.');
@@ -132,7 +138,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
   };
   void run();
   return()=>{live=false;controller.abort();};
- },[tenantId,mode,revision,page,appliedSearch]);
+ },[tenantId,mode,tenant?.role,revision,page,appliedSearch]);
  useEffect(()=>{
   const controller=new AbortController();
   let live=true;
@@ -159,6 +165,28 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    }});
   return()=>{live=false;controller.abort();};
  },[tenantId,selected,revision,mode]);
+ // Management reads are separate from employee acknowledgements and execution.
+ useEffect(()=>{
+  let live=true;const controller=new AbortController();
+  const eligible=mode==='inbox'&&Boolean(tenantId)&&['owner','admin'].includes(tenant?.role??'');
+  // Reset the displayed view in a scheduled callback rather than synchronously
+  // cascading a React render from within the effect itself.
+  queueMicrotask(()=>{if(live&&!controller.signal.aborted){
+   setMonitor(null);setMonitorError('');setMonitorLoading(eligible);
+  }});
+  if(!eligible)return()=>{live=false;controller.abort();};
+  const base='/api/enterprise/tenants/'+encodeURIComponent(tenantId);
+  void api<AssignmentMonitor>(base+'/assignment-monitor?page='+monitorPage,undefined,controller.signal)
+   .then(report=>{
+    if(!live||controller.signal.aborted)return;
+    if(!Array.isArray(report.items)||!report.pageInfo||!report.summary)
+     throw Error('Acompanhamento de atribuições retornou dados inválidos.');
+    setMonitor(report);setMonitorError('');
+   }).catch(e=>{if(live&&!controller.signal.aborted){
+    setMonitor(null);setMonitorError(e instanceof Error?e.message:'Acompanhamento indisponível.');
+   }}).finally(()=>{if(live&&!controller.signal.aborted)setMonitorLoading(false);});
+  return()=>{live=false;controller.abort();};
+ },[tenantId,mode,tenant?.role,revision,monitorPage]);
  const submit=async(url:string,body:object,success:string):Promise<boolean>=>{
   if(transactionPending.current)return false;
   transactionPending.current=true;setPending(true);setError('');setNotice('');
@@ -232,7 +260,7 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    onRetry={refresh}/>}
   {tenantReadState==='ready'&&tenantId&&<div className="enterprise-governance-panel cisne-needs-active-context">
    <label>Empresa ativa
-    <select value={tenantId} disabled={pending} onChange={e=>{commandAttempts.current.clear();createAttempt.current=null;setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
+    <select value={tenantId} disabled={pending} onChange={e=>{commandAttempts.current.clear();createAttempt.current=null;setTenantId(e.target.value);setSelected('');setDetail(null);setError('');setItems([]);setInbox([]);setPageInfo(null);setAssignmentCandidates(null);setEmployeeId('');setMonitor(null);setMonitorPage(1);setPage(1);setSearch('');setAppliedSearch('');setLoading(true);}}>
      {tenants.length===0&&<option value="">Nenhuma empresa vinculada</option>}
      {tenants.map(t=><option value={t.id} key={t.id}>{t.name} · {t.role}</option>)}
     </select>
@@ -241,8 +269,36 @@ export default function ServiceNeedsWorkspace({mode='needs',onOpenOrder}:{mode?:
    {notice&&<p role="status" className="linked-info">{notice}</p>}
   </div>}
   {tenantId&&mode==='inbox'&&<div className="enterprise-governance-panel">
-   <h2>Ordens atribuídas a esta identidade</h2>
-   {!loading&&!error&&!inbox.length&&<p role="status">Não há atribuições autenticadas para esta identidade. A conta compartilhada do staging não substitui a conta do empregado. Para receber ordens, é necessário vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição ao usuário individual. Após a atribuição, atualize esta consulta. {tenant?.role!=='operator'?'A sessão atual é de controlador: para executar, encerre-a e entre com a conta individual do operador.':'Esta conta de operador ainda não recebeu nenhuma OS liberada.'}</p>}
+   <h2>{tenant?.role==='operator'?'Ordens atribuídas a esta identidade':'Controle de atribuições da empresa'}</h2>
+   {tenant?.role!=='operator'&&<p role="status">Este acesso tem função {tenant?.role??'não identificada'}. A conta compartilhada do staging não substitui a conta do empregado. Confirmação de recebimento e execução exigem a conta individual do empregado. O acompanhamento administrativo abaixo não concede permissão de agir em nome de terceiros.</p>}
+   {tenant?.role==='operator'&&!loading&&!error&&!inbox.length&&<p role="status">Nenhuma OS foi atribuída a este operador. É necessário login pessoal habilitado, vínculo empresarial ativo, vínculo com profissional, liberação da necessidade e atribuição pelo controlador. Atualizar a consulta não cria ordens.</p>}
+   {['owner','admin'].includes(tenant?.role??'')&&<section className="enterprise-governance-panel" aria-label="Acompanhamento de atribuições da empresa">
+    <h3>Acompanhamento de atribuições da empresa</h3>
+    <p>Visão administrativa da empresa selecionada, distinta da caixa pessoal do operador.</p>
+    {monitorLoading&&<p role="status">Consultando atribuições reais da empresa…</p>}
+    {monitorError&&<p role="alert" className="form-error">{monitorError}</p>}
+    {monitor&&!monitorLoading&&<>
+     <p role="status">Registros: <strong>{monitor.summary.total}</strong> · Sem operador atribuído: <strong>{monitor.summary.unassigned}</strong> · Aguardando recebimento: <strong>{monitor.summary.awaitingReceipt}</strong>.</p>
+     {monitor.items.length===0&&<p>Não há necessidades liberadas ou atribuídas neste contexto. Este total não equivale à contagem geral de ordens de serviço.</p>}
+     {monitor.items.map(item=><article key={item.assignmentId??item.needId} className="enterprise-governance-panel">
+      <strong>{item.clientName}</strong><p>{item.serviceDescription}</p>
+      <p>Prazo: {item.requestedDate} · Situação: {item.status} · Prioridade: {item.priority}</p>
+      <p>{item.assignmentId
+       ?<>Operador: {item.operatorLogin??'Conta individual indisponível'} · {item.operatorEligible?'Credencial/vínculo ativos':'Identidade ou vínculo inativo'} · {item.received?'Recebimento confirmado':item.viewed?'Visualizada, aguardando recebimento':'Aguardando visualização'}</>
+       :'Sem atribuição: selecione o operador na gestão de necessidades.'}</p>
+      <div className="form-row">
+       {item.orderId&&<button type="button" className="secondary" onClick={()=>onOpenOrder?.(item.orderId!)}>Abrir OS vinculada</button>}
+       {onManageNeeds&&<button type="button" onClick={onManageNeeds}>Gerenciar necessidade e atribuição</button>}
+      </div>
+     </article>)}
+     {monitor.pageInfo.total>monitor.pageInfo.pageSize&&<div className="form-row" aria-label="Paginação do acompanhamento">
+      <button type="button" disabled={monitorPage===1||monitorLoading} onClick={()=>setMonitorPage(x=>Math.max(1,x-1))}>Anterior</button>
+      <span>Página {monitor.pageInfo.page} · {monitor.pageInfo.total} registros</span>
+      <button type="button" disabled={!monitor.pageInfo.hasMore||monitorLoading} onClick={()=>setMonitorPage(x=>x+1)}>Próxima</button>
+     </div>}
+    </>}
+    {onManageNeeds&&<button type="button" className="primary" onClick={onManageNeeds}>Abrir gestão de necessidades e atribuições</button>}
+   </section>}
    {inbox.map(x=><article key={x.assignmentId} className="enterprise-governance-panel">
     <strong>{x.clientName}</strong><p>{x.serviceDescription}</p>
     <p>{x.location} · {x.requestedDate} · {x.status} · {x.events.join(' → ')}</p>

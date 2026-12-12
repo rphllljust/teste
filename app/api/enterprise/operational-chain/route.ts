@@ -21,7 +21,8 @@ export async function GET(request:Request){
    const rows=await q(`SELECT o.id,o.title,o.status,o.contract_id AS "contractId",
      g.state AS "planningGate",
      (SELECT COUNT(*)::int FROM enterprise_os_work_packages w WHERE w.owner_id=o.owner_id AND w.order_id=o.id) AS "workPackages",
-     (SELECT COUNT(*)::int FROM execution_entries e WHERE e.order_id=o.id AND e.kind='report') AS "executionEntries",
+     (SELECT COUNT(*)::int FROM execution_entries e WHERE e.order_id=o.id AND e.kind='report'
+       AND NOT EXISTS (SELECT 1 FROM execution_entries rev WHERE rev.reverses_id=e.id)) AS "executionEntries",
      (SELECT COUNT(*)::int FROM rental_jobs r WHERE r.owner_id=o.owner_id AND r.order_id=o.id) AS "rentals",
      (SELECT COUNT(*)::int FROM rental_inspections x JOIN rental_jobs r ON r.id=x.rental_id
        WHERE r.owner_id=o.owner_id AND r.order_id=o.id) AS "rentalInspections",

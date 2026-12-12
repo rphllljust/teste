@@ -1,4 +1,4 @@
-import {createHash} from "node:crypto";
+import {cisneSyncReceiptEventId} from "./account-sync-receipt-id";
 import {inngest} from "@/inngest/client";
 
 /** Called only from HMAC-verified NextCRM private account handlers, after Prisma
@@ -8,16 +8,15 @@ import {inngest} from "@/inngest/client";
  */
 export async function emitCisneAccountSyncReceipt(input:{
   erpClientId:string;accountId:string;tenantKey:string;
-  operation:"create"|"update";changes:Record<string,string|null>;
-}):Promise<void>{
- const {erpClientId,accountId,tenantKey,operation,changes}=input;
- const hashed=createHash("sha256").update(JSON.stringify([
-   tenantKey,erpClientId,accountId,operation,
-   Object.entries(changes).sort(([a],[b])=>a.localeCompare(b)),
- ])).digest("hex");
- const eventId="cisne-"+hashed;
+  operation:"create"|"update";changes:Record<string,string|null>;sourceEventId?:string;
+}):Promise<string>{
+ const {erpClientId,accountId,tenantKey,operation,changes,sourceEventId}=input;
+ const eventId=cisneSyncReceiptEventId({
+  tenantKey,erpClientId,accountId,operation,changes,sourceEventId,
+ });
  const receipt=await inngest.send({id:eventId,name:"cisne/account.synchronized",
    data:{erp_client_id:erpClientId,account_id:accountId,tenant_key:tenantKey,
-     operation,schema_version:1}});
+     operation,schema_version:1,...(sourceEventId?{erp_event_id:sourceEventId}:{})}});
  if(!receipt?.ids?.length)throw new Error("CISNE_SYNC_EVENT_NOT_ACCEPTED");
+ return eventId;
 }

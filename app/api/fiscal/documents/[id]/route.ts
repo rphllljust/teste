@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { database } from '../../../../../db/raw';
 import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type RequestContext } from '../../../../../lib/api/http';
-import { assertFinancePeriodOpen } from '../../../../../lib/application/finance';
+import { assertFinancePeriodOpen, lockFinancePeriodScope } from '../../../../../lib/application/finance';
+import { lockIdempotencyKey } from '../../../../../lib/api/transaction-idempotency';
 
 export const dynamic = 'force-dynamic';
 type RouteContext = { params: Promise<{ id: string }> };
@@ -33,6 +34,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     const hash = await fingerprint({ actor: context.actorId, entity: id, data: parsed.data });
     const db = database();
     const result = await db.transaction(async query => {
+      await lockFinancePeriodScope(query, context!.actorId);
+      await lockIdempotencyKey(query, 'business_commands', parsed.data.key);
       const existing = await query('SELECT actor_id,entity_type,entity_id,request_hash,result FROM business_commands WHERE id=$1', [parsed.data.key]);
       if (existing.rows[0]) {
         const old = existing.rows[0] as { actor_id: string; entity_type: string; entity_id: string; request_hash: string; result: string | null };

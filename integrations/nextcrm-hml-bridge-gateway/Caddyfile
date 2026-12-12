@@ -1,0 +1,35 @@
+{
+    admin off
+    auto_https off
+}
+
+:8080 {
+    @health path /__bridge_health
+    handle @health {
+        respond "ready" 200
+    }
+
+    @signed_bridge {
+        method POST
+        path /api/internal/erp-document-authorization /api/internal/erp-document-upload /api/internal/erp-account-create /api/internal/erp-account-lookup /api/internal/erp-account-update /api/internal/erp-hml-service-identity /api/internal/erp-inngest-run-evidence
+        header Content-Type application/json*
+        header X-Cisne-Bridge-Signature *
+        header X-Cisne-Bridge-Timestamp *
+        header X-Cisne-Bridge-Nonce *
+    }
+    handle @signed_bridge {
+        reverse_proxy nextcrm-web-hml.railway.internal:3000 {
+            header_up Host {http.request.host}
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Port 443
+            transport http {
+                dial_timeout 3s
+                response_header_timeout 15s
+            }
+        }
+    }
+
+    handle {
+        respond "Not found" 404
+    }
+}

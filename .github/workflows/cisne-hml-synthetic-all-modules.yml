@@ -1,0 +1,128 @@
+name: CISNE HML synthetic data coverage across enterprise modules
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-hml-synthetic-all-modules.yml'
+      - 'test/superlote30-hml-synthetic-crm-showcase.spec.mjs'
+      - 'test/superlote30-hml-synthetic-all-navigation.spec.mjs'
+      - 'test/superlote30-hml-operation-to-cash.spec.mjs'
+      - 'test/superlote30-hml-procurement-supply.spec.mjs'
+      - 'test/cisne-hml-synthetic-fixtures.contract.test.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cisne-hml-synthetic-coverage-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic-hml:
+    name: Synthetic HML / ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: crm-client-proposal
+            spec: test/superlote30-hml-synthetic-crm-showcase.spec.mjs
+          - suite: order-execution-billing
+            spec: test/superlote30-hml-operation-to-cash.spec.mjs
+          - suite: procurement-inventory
+            spec: test/superlote30-hml-procurement-supply.spec.mjs
+          - suite: equipment-manual-fiscal
+            spec: test/superlote30-hml-assets-fiscal.spec.mjs
+          - suite: payables-payment-batches
+            spec: test/superlote30-hml-payables-paymentrun.spec.mjs
+          - suite: accounting-bank-reconciliation
+            spec: test/superlote30-hml-accounting-bank-posting.spec.mjs
+          - suite: rental-transport-resources
+            spec: test/superlote30-hml-rental-transport.spec.mjs
+          - suite: nextcrm-minio-documents
+            spec: test/superlote30-hml-document-upload.spec.mjs
+          - suite: governance-tenant-isolation
+            spec: test/superlote30-hml-two-real-tenants.spec.mjs
+          - suite: async-inngest
+            spec: test/superlote30-hml-inngest-terminal.spec.mjs
+          - suite: enterprise-visual
+            spec: test/superlote30-hml-visual-baseline.spec.mjs
+          - suite: all-31-workspace-navigation
+            spec: test/superlote30-hml-synthetic-all-navigation.spec.mjs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Validate local safety contracts before any HML request
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check test/superlote30-hml-synthetic-crm-showcase.spec.mjs
+          node --check test/superlote30-hml-synthetic-all-navigation.spec.mjs
+          node --check test/superlote30-hml-operation-to-cash.spec.mjs
+          node --check test/superlote30-hml-procurement-supply.spec.mjs
+          node --test test/cisne-hml-synthetic-fixtures.contract.test.mjs
+      - name: Fail closed unless exact HML application source tree is deployed
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          approved="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          [[ "$approved" =~ ^[a-f0-9]{40}$ ]]
+          payload="$(curl --fail --silent --show-error --retry 3 --max-time 20 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready')"
+          actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty')"
+          ready="$(printf '%s' "$payload" | jq -r '.ready // false')"
+          [[ "$ready" == true && "$actual" =~ ^[a-f0-9]{40}$ ]]
+          git cat-file -e "$actual^{commit}"
+          git diff --quiet "$approved" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "HML release business source confirmed: $actual"
+      - name: Install pinned isolated browser runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cisne-synthetic"
+          npm install --prefix "$RUNNER_TEMP/cisne-synthetic" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/cisne-synthetic/node_modules/.bin/playwright" install --with-deps chromium
+          cp "${{ matrix.spec }}" "$RUNNER_TEMP/cisne-synthetic/"
+      - name: Create and verify synthetic records ONLY inside authorized HML owners
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_MIN_ENGINE_ENDED_AT: '2026-12-08T21:44:51Z'
+          CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS: ${{ vars.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS }}
+          CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM: ${{ secrets.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM || vars.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM }}
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/cisne-synthetic/result/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/cisne-synthetic/result/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/cisne-synthetic/result/html
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/cisne-synthetic/result/evidence
+          CISNE_HML_VISUAL_DIR: ${{ runner.temp }}/cisne-synthetic/result/visual
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/cisne-synthetic"
+          mkdir -p result/evidence result/visual
+          ./node_modules/.bin/playwright test "$(basename '${{ matrix.spec }}')" \
+            --workers=1 --retries=0 --forbid-only --reporter=line,junit,json,html
+          test -s result/junit.xml
+          if grep -Eq 'skipped="[1-9]|<skipped' result/junit.xml; then
+            echo '::error::Synthetic test attempted skip; evidence rejected.'
+            exit 1
+          fi
+          echo "HML synthetic coverage PASS: ${{ matrix.suite }}"
+      - name: Preserve immutable evidence even after a failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-hml-synthetic-${{ matrix.suite }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/cisne-synthetic/result/

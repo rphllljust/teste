@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const browser=read('test/hml-live-acceptance.mjs');
@@ -14,8 +16,11 @@ test('HML browser is pinned to actual Railway Staging and never changes business
   assert.match(browser,/768, height:1024/);
   assert.match(browser,/390, height:844/);
   assert.match(browser,/page\.getByRole\('heading',\{name:'Dossiês empresariais'/);
-  assert.match(browser,/\.enterprise-dossier-auth input\[name="passphrase"\]\[type="password"\]/);
-  assert.match(browser,/name:'Entrar nos Dossiês',exact:true/);
+  assert.match(browser,/\.enterprise-dossier-auth\[role="status"\]/);
+  assert.match(browser,/name:'Acessar o CISNE ERP',exact:true/);
+  assert.match(browser,/#cisne-hml-password\[type="password"\]/);
+  assert.match(browser,/must not offer a second module-specific login/);
+  assert.doesNotMatch(browser,/Entrar nos Dossiês/);
   assert.doesNotMatch(browser,/\/api\/enterprise\/journeys.*method:\s*'POST'/);
   assert.doesNotMatch(browser,/console\.(?:log|error)\(secret\)/);
 });
@@ -105,6 +110,24 @@ test('Tier1 HML UAT never accepts one shared actor as three business identities'
  assert.match(browser,/CISNE_HML_LOGIN_NAME/);
  assert.match(browser,/mode==='individual'\?\{login:loginName,passphrase:secret\}:\{passphrase:secret\}/);
  const ui=read('app/EnterpriseDossierWorkspace.tsx');
- assert.match(ui,/hmlMode==='individual'/);
- assert.match(ui,/name="login"/);
+ const loginPage=read('app/staging-login/page.tsx');
+ const loginRoute=read('app/api/auth/staging-login/route.ts');
+ assert.match(loginPage,/mode==='individual'\|\|mode==='named_shared'/);
+ assert.match(loginPage,/autoComplete="username"/);
+ assert.match(loginRoute,/issuePersonalStagingSession/);
+ assert.match(ui,/needsAuth&&<div className="enterprise-dossier-auth" role="status"/);
+ assert.doesNotMatch(ui,/loginHml|hmlMode|name="passphrase"/);
+});
+
+test('HML signed read-only CLI fails closed on BLOCKED verdict without network requests',()=>{
+ const src=read('scripts/hml-real-signed-acceptance.mjs');
+ assert.match(src,/if\(summary\.result!=='APROVADO'\)process\.exitCode=1/);
+ const scriptPath=new URL('../scripts/hml-real-signed-acceptance.mjs',import.meta.url);
+ const result=spawnSync(process.execPath,[fileURLToPath(scriptPath)],{
+  encoding:'utf8',timeout:10000,
+  env:{NODE_ENV:'test',PATH:process.env.PATH||''}
+ });
+ assert.equal(result.error,undefined);
+ assert.equal(result.status,1,'a blocked HML acceptance must never be a successful CI step');
+ assert.match(result.stdout,/CISNE_HML_REAL_VERDICT \{[^\n]*"result":"BLOQUEADO"/);
 });

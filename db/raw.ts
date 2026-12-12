@@ -57,13 +57,34 @@ export function database() {
     },
     async transaction<T>(work: (query: (sql: string, params?: unknown[]) => Promise<QueryResult>) => Promise<T>): Promise<T> {
       const client = await getPool().connect();
+      // pg@8 warns about multiple simultaneous client.query calls; pg@9
+      // removes support. Promise.all inside a business transaction must never
+      // submit overlapping SQL to the same leased connection. Preserve query
+      // invocation order and finish every submitted query before COMMIT or
+      // ROLLBACK. A failed query cannot be hidden by a detached promise.
+      let tail: Promise<void> = Promise.resolve();
+      let queryFailed = false;
+      let firstQueryFailure: unknown;
+      const serialized = (sql: string, params: unknown[] = []): Promise<QueryResult> => {
+        const current = tail.then(() => client.query(sql, params));
+        tail = current.then(
+          () => undefined,
+          error => {
+            if (!queryFailed) { queryFailed = true; firstQueryFailure = error; }
+          },
+        );
+        return current;
+      };
       try {
         await client.query('BEGIN');
-        const result = await work((sql, params = []) => client.query(sql, params));
+        const result = await work(serialized);
+        await tail;
+        if (queryFailed) throw firstQueryFailure;
         await client.query('COMMIT');
         return result;
       } catch (error) {
-        await client.query('ROLLBACK');
+        await tail;
+        await client.query('ROLLBACK').catch(() => {});
         throw error;
       } finally { client.release(); }
     },

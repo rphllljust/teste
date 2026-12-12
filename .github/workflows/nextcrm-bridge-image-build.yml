@@ -1,6 +1,23 @@
 name: NextCRM custom bridge end-to-end image smoke (ephemeral)
 
 on:
+  # The HML release gate requires this exact-SHA smoke evidence for any
+  # updated application tree. Its original pull_request trigger is preserved.
+  push:
+    branches: ['feat/cisne-superlote28-outbox-hml-20261206']
+    paths:
+      - '.github/workflows/nextcrm-bridge-image-build.yml'
+      - 'app/**'
+      - 'lib/**'
+      - 'db/**'
+      - 'drizzle-pg/**'
+      - 'scripts/**'
+      - 'test/**'
+      - 'integrations/**'
+      - 'Dockerfile.nextcrm*'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
   pull_request:
     paths:
       - '.gitmodules'
@@ -8,7 +25,14 @@ on:
       - 'lib/integrations/nextcrm/bridge-protocol.ts'
       - 'scripts/install-nextcrm-bridge-overlay.mjs'
       - '.github/workflows/nextcrm-bridge-image-build.yml'
+      - 'test/superlote26-dual-postgres-e2e.ts'
+      - 'test/superlote28-outbox-approval.contract.test.mjs'
+      - 'test/cisne-s30-inngest-terminal-failure-ci.mjs'
+      - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
+      - 'drizzle-pg/0058_nextcrm_approval_event_reliability.sql'
+      - 'scripts/migrate-postgres.mjs'
       - 'Dockerfile.nextcrm'
+      - 'Dockerfile.nextcrm.production'
       - 'scripts/verify-nextcrm-dockerfile-derivation.mjs'
       - '.dockerignore'
   workflow_dispatch:
@@ -62,7 +86,7 @@ jobs:
             test -f /app/server.js
             test -d /app/.next/server/app/api/internal/erp-document-authorization
             find /app/.next/server/app/api/internal/erp-document-authorization -type f -name "*.js" | grep -q .
-            for route in erp-account-create erp-account-lookup erp-account-update; do
+            for route in erp-account-create erp-account-lookup erp-account-update erp-inngest-run-evidence; do
               test -d "/app/.next/server/app/api/internal/$route"
             done
             echo "Custom NextCRM document + account routes compiled in standalone runner image."
@@ -295,30 +319,41 @@ jobs:
               res.headers.get('x-cisne-bridge-response-signature')??'',path));
             return {status:res.status,body:JSON.parse(raw)};
           }
+          const sourceEventId=randomUUID();
           const input={subjectId:id,erpClientId,tenantKey,requestId:randomUUID()};
-          const created=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
+          const created=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,sourceEventId,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
           assert.equal(created.status,201);
           assert.equal(created.body.created,true);
+          assert.match(created.body.receiptEventId,/^cisne-[a-f0-9]{64}$/);
           const accountId=created.body.accountId;
-          const again=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
+          const again=await signed(NEXTCRM_ACCOUNT_CREATE_PATH,{...input,sourceEventId,name:'CISNE CI isolated E2E',changes:{email:'ci@fixture.invalid'}});
           assert.equal(again.status,200);
           assert.equal(again.body.accountId,accountId);
+          assert.equal(again.body.receiptEventId,created.body.receiptEventId,
+            'same ERP source event must dedupe an already created remote account');
           const lookup=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
           assert.equal(lookup.status,200);
           assert.equal(lookup.body.profile.email,'ci@fixture.invalid');
-          const updated=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,
+          const updated=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,sourceEventId,accountId,
             changes:{email:'updated@fixture.invalid'}});
           assert.equal(updated.status,200);
+          assert.equal(updated.body.receiptEventId,created.body.receiptEventId,
+            'same ERP source event must remain stable from CREATE to UPDATE despite different changes');
+          const revised=await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,sourceEventId,accountId,
+            changes:{email:'updated@fixture.invalid',website:'https://fixture.invalid/s30'}});
+          assert.equal(revised.status,200);
+          assert.equal(revised.body.receiptEventId,created.body.receiptEventId,
+            'same ERP source event must remain stable if mutable profile changes again');
           const fresh=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input);
           assert.equal(fresh.body.profile.email,'updated@fixture.invalid');
           assert.equal((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{...input,subjectId:randomUUID()})).status,404);
-          assert.equal((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,accountId,changes:{status:'inactive'}})).status,404);
+          assert.equal((await signed(NEXTCRM_ACCOUNT_UPDATE_PATH,{...input,sourceEventId,accountId,changes:{status:'inactive'}})).status,404);
           assert.equal((await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,input,true)).status,401);
           const count=execFileSync('docker',['exec','-e','PGPASSWORD='+process.env.CI_DB_PASSWORD,
             'nextcrm-runtime-db','psql','-At','-U','nextcrm','-d','nextcrm','-c',
             "SELECT count(*) FROM \"crm_Accounts\" WHERE external_ref='"+erpClientId+"'"],{encoding:'utf8'}).trim();
           assert.equal(count,'1','real database must contain exactly one account after retry');
-          console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, duplicate retry, tenant/authorization denies.');
+          console.log('PASS real NextCRM PostgreSQL signed create, lookup, update, stable UUID ingress across CREATE/UPDATE retries, tenant/authorization denies.');
           JS
 
       - name: Real ERP handler plus NextCRM HMAC gateway with two disposable PostgreSQL databases
@@ -374,6 +409,12 @@ jobs:
           }
           throw Error('S27 signed CRM account sync event did not finish in self-hosted Inngest.');
           JS
+
+      - name: S30 real Inngest permanent failure is terminal and leaves PostgreSQL unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          node test/cisne-s30-inngest-terminal-failure-ci.mjs
 
       - name: Real Inngest function execution correlated with event and persisted no-op
         shell: bash

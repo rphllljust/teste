@@ -35,6 +35,22 @@ const changes = z.record(
 });
 const inputSchema = z.object({ key: uuid, changes }).strict();
 
+type AccountMapping = {
+  accountId: string;
+  instanceKey: string;
+  ownerId: string;
+  verifiedAt: string | null;
+  active: boolean;
+};
+
+/** The account-creation endpoint must never double as an approval endpoint. */
+function assertApprovedMapping(mapping: AccountMapping, actorId: string, instanceKey: string) {
+  if (mapping.ownerId !== actorId || mapping.instanceKey !== instanceKey)
+    throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'O cliente possui um vínculo NextCRM diferente.');
+  if (!mapping.active || !mapping.verifiedAt)
+    throw new ApiError(403, 'NEXTCRM_MAPPING_REVOKED', 'O vínculo NextCRM exige reaprovação empresarial.');
+}
+
 export async function PATCH(request: Request, { params }: RouteContext) {
   let context: RequestContext | undefined;
   try {
@@ -71,20 +87,47 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     if (!evidence || evidence.accountId !== mapping.accountId) {
       throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'A conta CRM confirmada não corresponde ao vínculo do cliente.');
     }
-    await verifier.updateAccountForClient(
-      identity.nextcrmSubjectId, id, instanceKey, mapping.accountId, parsed.data.changes,
-    );
-    const refreshed = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
-    if (!refreshed || refreshed.accountId !== mapping.accountId) {
-      throw new ApiError(503, 'NEXTCRM_PROFILE_REFRESH_FAILED', 'A atualização foi enviada, mas não pôde ser confirmada pelo NextCRM.');
-    }
-    return respond({
-      mapped: true,
-      state: 'synchronized',
-      accountId: mapping.accountId,
-      profile: refreshed.profile,
-      refreshPolicy: ['clients.detail'],
-    }, context);
+    // The read-only HMAC preflight can race with a second-owner revocation.
+    // Hold a lock on the exact approved mapping through the remote write and
+    // its verification. Approval/revocation locks these same PostgreSQL rows.
+    // A request already writing completes BEFORE a revocation may commit;
+    // an operation whose preflight races a committed revoke never writes.
+    return await database().transaction(async query => {
+      const locked = await query(`
+        SELECT m.nextcrm_account_id AS "accountId",
+          i.nextcrm_subject_id AS "subjectId"
+        FROM clients c
+        JOIN nextcrm_erp_client_account_mappings m
+          ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
+        JOIN nextcrm_erp_identity_mappings i
+          ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+        WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+          AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
+          AND i.active=true AND i.verified_at IS NOT NULL
+        FOR UPDATE OF m FOR SHARE OF c,i
+      `, [id, context!.actorId, instanceKey]);
+      const approved = locked.rows[0] as {accountId:string;subjectId:string}|undefined;
+      if (!approved || approved.accountId !== mapping.accountId ||
+          approved.subjectId !== identity.nextcrmSubjectId) {
+        throw new ApiError(409, 'NEXTCRM_MAPPING_REVOKED',
+          'O vínculo empresarial mudou antes da alteração CRM.');
+      }
+      await verifier.updateAccountForClient(
+        identity.nextcrmSubjectId, id, instanceKey, mapping.accountId, parsed.data.changes,
+      );
+      const refreshed = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
+      if (!refreshed || refreshed.accountId !== mapping.accountId) {
+        throw new ApiError(503, 'NEXTCRM_PROFILE_REFRESH_FAILED',
+          'A atualização foi enviada, mas não pôde ser confirmada pelo NextCRM.');
+      }
+      return respond({
+        mapped: true,
+        state: 'synchronized',
+        accountId: mapping.accountId,
+        profile: refreshed.profile,
+        refreshPolicy: ['clients.detail'],
+      }, context!);
+    });
   } catch (error) {
     if (error instanceof NextcrmAccountLookupUnavailable) {
       return failure(new ApiError(503, 'NEXTCRM_UNAVAILABLE', 'O NextCRM não pôde confirmar a alteração.'), context);
@@ -106,8 +149,9 @@ export async function POST(request: Request, { params }: RouteContext) {
     const instanceKey = getNextcrmInstanceKey();
     if (!instanceKey) throw new ApiError(503, 'NEXTCRM_NOT_CONFIGURED', 'A instância NextCRM não está configurada.');
 
+    const config = getNextcrmBridgeConfig();
     const pool = databasePool();
-    const identity = await createPostgresNextcrmLinkDependencies(pool, context.actorId, getNextcrmBridgeConfig()).resolveMappedIdentity(context.actorId);
+    const identity = await createPostgresNextcrmLinkDependencies(pool, context.actorId, config).resolveMappedIdentity(context.actorId);
     if (!identity) throw new ApiError(403, 'NEXTCRM_IDENTITY_REQUIRED', 'O contexto empresarial ainda não possui identidade NextCRM aprovada.');
 
     const owned = await pool.query(
@@ -116,21 +160,51 @@ export async function POST(request: Request, { params }: RouteContext) {
     );
     if (!owned.rows[0]) throw new ApiError(404, 'NOT_FOUND', 'Cliente não encontrado.');
 
-    const existing = await pool.query(
-      `SELECT nextcrm_account_id AS "accountId", instance_key AS "instanceKey", verified_at AS "verifiedAt"
-         FROM nextcrm_erp_client_account_mappings
-        WHERE erp_client_id=$1 AND erp_owner_id=$2 AND active=true
-        LIMIT 1`,
-      [id, context.actorId],
+    // Inspect ALL existing mappings, including revoked ones. Filtering by active
+    // here allowed POST to silently reapprove an inactive mapping via UPSERT.
+    const existing = await pool.query<AccountMapping>(
+      `SELECT nextcrm_account_id AS "accountId",instance_key AS "instanceKey",
+         erp_owner_id AS "ownerId",verified_at AS "verifiedAt",active
+       FROM nextcrm_erp_client_account_mappings WHERE erp_client_id=$1 LIMIT 1`,
+      [id],
     );
+    const verifier = createNextcrmHttpAccountVerifier(config);
     if (existing.rows[0]) {
-      if (existing.rows[0].instanceKey !== instanceKey) throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'O cliente já está vinculado a outra instância NextCRM.');
+      assertApprovedMapping(existing.rows[0], context.actorId, instanceKey);
+      // The read-only remote attestation must not acknowledge a link that
+      // another owner revoked while the HTTP lookup was in flight. Lock the
+      // same exact mapping, client and identity rows as the approval route.
+      const current = await database().transaction(async query => {
+        const locked = await query(`
+          SELECT m.nextcrm_account_id AS "accountId",m.verified_at AS "verifiedAt",
+            i.nextcrm_subject_id AS "subjectId"
+          FROM clients c
+          JOIN nextcrm_erp_client_account_mappings m
+            ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
+          JOIN nextcrm_erp_identity_mappings i
+            ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+          WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+            AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
+            AND i.active=true AND i.verified_at IS NOT NULL
+          FOR SHARE OF c,m,i
+        `, [id, context!.actorId, instanceKey]);
+        const approved = locked.rows[0] as {
+          accountId:string;verifiedAt:string|Date;subjectId:string
+        }|undefined;
+        if (!approved || approved.accountId !== existing.rows[0].accountId ||
+            approved.subjectId !== identity.nextcrmSubjectId)
+          throw new ApiError(403, 'NEXTCRM_MAPPING_REVOKED',
+            'A aprovação empresarial mudou durante a confirmação CRM.');
+        const external = await verifier.lookupAccountForClient(identity.nextcrmSubjectId, id, instanceKey);
+        if (!external || external.accountId !== approved.accountId)
+          throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT',
+            'A conta NextCRM aprovada não pôde ser confirmada.');
+        return approved;
+      });
       return respond({ mapped: true, created: false, state: 'synchronized', mapping: {
-        accountId: existing.rows[0].accountId, instanceKey, verifiedAt: existing.rows[0].verifiedAt,
+        accountId: current.accountId, instanceKey, verifiedAt: current.verifiedAt,
       }}, context);
     }
-
-    const verifier = createNextcrmHttpAccountVerifier(getNextcrmBridgeConfig());
     const created = await verifier.createAccountForClient(
       identity.nextcrmSubjectId, id, instanceKey, owned.rows[0].legalName, parsed.data.changes,
     );
@@ -141,26 +215,46 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     client = await pool.connect();
     await client.query('BEGIN');
-    const locked = await client.query(
-      `SELECT nextcrm_account_id AS "accountId", instance_key AS "instanceKey", active
-         FROM nextcrm_erp_client_account_mappings
-        WHERE erp_client_id=$1 FOR UPDATE`,
+    // Network requests are complete; lock and revalidate the actor approval
+    // and ERP client state before any account mapping may be persisted.
+    const approved = await client.query<{subjectId:string}>(`
+      SELECT i.nextcrm_subject_id AS "subjectId"
+      FROM clients c JOIN nextcrm_erp_identity_mappings i
+        ON i.erp_actor_id=c.owner_id AND i.instance_key=$3
+      WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+        AND i.active=true AND i.verified_at IS NOT NULL
+      FOR SHARE OF c,i`, [id, context.actorId, instanceKey]);
+    if (approved.rows[0]?.subjectId !== identity.nextcrmSubjectId)
+      throw new ApiError(403, 'NEXTCRM_IDENTITY_REVOKED', 'A identidade empresarial foi revogada durante a operação.');
+
+    const locked = await client.query<AccountMapping>(
+      `SELECT nextcrm_account_id AS "accountId",instance_key AS "instanceKey",
+         erp_owner_id AS "ownerId",verified_at AS "verifiedAt",active
+       FROM nextcrm_erp_client_account_mappings WHERE erp_client_id=$1 FOR UPDATE`,
       [id],
     );
-    if (locked.rows[0]?.active && locked.rows[0].accountId !== created.accountId) {
-      throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'O cliente foi vinculado a outra conta durante a operação.');
+    if (locked.rows[0]) {
+      assertApprovedMapping(locked.rows[0], context.actorId, instanceKey);
+      if (locked.rows[0].accountId !== created.accountId)
+        throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'O cliente foi vinculado a outra conta durante a operação.');
+      await client.query('COMMIT');
+      client.release(); client = undefined;
+      return respond({mapped:true,created:false,state:'synchronized',mapping:{
+        accountId:locked.rows[0].accountId,instanceKey,verifiedAt:locked.rows[0].verifiedAt,
+      }},context);
     }
+    // Never overwrite or reapprove an existing mapping from an account-create
+    // request. A concurrent first-time registration can safely retry.
     const saved = await client.query(
       `INSERT INTO nextcrm_erp_client_account_mappings
         (erp_client_id,erp_owner_id,nextcrm_account_id,instance_key,active,verified_source,verified_by,verified_at)
        VALUES($1,$2,$3,$4,true,$5,$6,now())
-       ON CONFLICT (erp_client_id) DO UPDATE SET
-         erp_owner_id=EXCLUDED.erp_owner_id,nextcrm_account_id=EXCLUDED.nextcrm_account_id,
-         instance_key=EXCLUDED.instance_key,active=true,verified_source=EXCLUDED.verified_source,
-         verified_by=EXCLUDED.verified_by,verified_at=EXCLUDED.verified_at
+       ON CONFLICT (erp_client_id) DO NOTHING
        RETURNING nextcrm_account_id AS "accountId", instance_key AS "instanceKey", verified_at AS "verifiedAt"`,
       [id, context.actorId, created.accountId, instanceKey, 'nextcrm-bridge-account-create', identity.nextcrmSubjectId],
     );
+    if (!saved.rows[0])
+      throw new ApiError(409, 'NEXTCRM_MAPPING_CONFLICT', 'O vínculo mudou durante a operação; consulte novamente.');
     await client.query('COMMIT');
     client.release(); client = undefined;
     return respond({ mapped: true, created: true, state: 'synchronized', accountId: saved.rows[0].accountId,

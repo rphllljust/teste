@@ -12,6 +12,7 @@ import {GET as needDetail} from '../../app/api/enterprise/tenants/[id]/service-n
 import {POST as command,GET as fieldPreflight} from '../../app/api/enterprise/tenants/[id]/service-needs/[needId]/commands/route';
 import {POST as linkEmployee} from '../../app/api/enterprise/tenants/[id]/employee-links/route';
 import {GET as inboxGet} from '../../app/api/enterprise/tenants/[id]/employee-inbox/route';
+import {GET as ownerMonitorGet} from '../../app/api/enterprise/tenants/[id]/assignment-monitor/route';
 import {POST as orderCommand} from '../../app/api/commands/route';
 import {GET as orderDetail} from '../../app/api/orders/[id]/route';
 import {GET as orderAudit} from '../../app/api/orders/[id]/audit/route';
@@ -232,6 +233,15 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.ok(otherOwnerWorklist.items.some((x:any)=>x.id===orderId),'verified co-owner sees linked order in canonical worklist');
  assert.equal((await cmd(admin,tenantA,needId,{command:'release'})).status,403,'admin cannot release');
  assert.equal((await cmd(abrahim,tenantA,needId,{command:'release'})).status,200);
+ const pendingMonitorResponse=await ownerMonitorGet(get(abrahim),tp(tenantA));
+ assert.equal(pendingMonitorResponse.status,200,'owner sees unassigned released need in their tenant');
+ const pendingMonitor=await pendingMonitorResponse.json() as any;
+ assert.equal(pendingMonitor.summary.unassigned,1);
+ assert.ok(pendingMonitor.items.some((x:any)=>x.needId===needId&&x.assignmentId===null));
+ assert.equal((await ownerMonitorGet(get(employee),tp(tenantA))).status,403,
+  'operator never sees the owner monitor');
+ assert.equal((await ownerMonitorGet(get(otherOwner),tp(tenantA))).status,404,
+  'foreign tenant cannot access monitoring');
  // Concrete supply chain and workforce transactions before the assignment.
  // Neither a draft OS nor a tenant outsider can reserve this stock.
  const materialId=randomUUID(),materialReservationId=randomUUID();
@@ -407,6 +417,16 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal((await lk(rafael,employee,professional2)).status,409);
  const asg=await cmd(rafael,tenantA,needId,{command:'assign',employeeActorId:employee});assert.equal(asg.status,200);
  const assignmentId=asg.body.assignmentId as string;
+ const assignedMonitor=await (await ownerMonitorGet(get(abrahim),tp(tenantA))).json() as any;
+ const monitored=assignedMonitor.items.find((x:any)=>x.assignmentId===assignmentId);
+ assert.equal(assignedMonitor.summary.unassigned,0);
+ assert.equal(assignedMonitor.summary.awaitingReceipt,1);
+ assert.equal(monitored?.operatorLogin,'test-employee');
+ assert.equal(monitored?.operatorEligible,true);
+ assert.equal(monitored?.received,false);
+ assert.equal(monitored?.viewed,false);
+ assert.ok(!('commercialLimitCents' in monitored)&&!('commercialTerms' in monitored),
+  'manager monitor excludes restricted financials');
  let inbox=await (await inboxGet(get(employee),tp(tenantA))).json() as any;
  assert.deepEqual(inbox.items[0].events,['assigned']);
  assert.deepEqual(validateEmployeeInbox(inbox)[0].events,['assigned'],
@@ -426,6 +446,11 @@ test('full journey: intake, owner decision, draft OS, plan, release, assignment,
  assert.equal((await cmd(abrahim,tenantA,needId,{command:'mark_received',assignmentId})).status,404,'owner cannot fake receipt');
  assert.equal((await cmd(employee,tenantA,needId,{command:'mark_viewed',assignmentId})).status,200);
  assert.equal((await cmd(employee,tenantA,needId,{command:'mark_received',assignmentId})).status,200);
+ const receiptMonitor=await (await ownerMonitorGet(get(rafael),tp(tenantA))).json() as any;
+ assert.equal(receiptMonitor.summary.awaitingReceipt,0);
+ const confirmed=receiptMonitor.items.find((x:any)=>x.assignmentId===assignmentId);
+ assert.equal(confirmed?.viewed,true);
+ assert.equal(confirmed?.received,true);
  assert.equal((await cmd(employee2,tenantA,needId,{command:'start_execution',assignmentId})).status,404);
  const started=await cmd(employee,tenantA,needId,{command:'start_execution',assignmentId});
  assert.equal(started.status,200);

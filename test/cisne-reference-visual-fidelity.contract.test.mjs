@@ -12,16 +12,16 @@ test('fidelidade visual do HTML original se aplica aos módulos reais',()=>{
  for(const cls of ['.enterprise-page-header','.cisne-crm-heading','.finance-tier1-metric-grid',
   '.enterprise-smart-scroll','.procurement-strip','.inventory-strip','.enterprise-operations-indicators'])
   assert.ok(css.includes(cls),'Componente sem regra de referência: '+cls);
- assert.equal((css.match(/\\{/g)||[]).length,(css.match(/\\}/g)||[]).length);
+ assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);
 });
 test('painéis direitos não abrem sozinhos e continuam acessíveis',()=>{
- assert.doesNotMatch(app,/setDocked\\(media\\.matches\\)/);
- assert.match(app,/setDocked\\(value=>!value\\)/);
+ assert.doesNotMatch(app,/setDocked\(media\.matches\)/);
+ assert.match(app,/setDocked\(value=>!value\)/);
  for(const view of [proc,inv]) {
-  assert.match(view,/aria-expanded=\\{contextOpen\\}/);
-  assert.match(view,/data-context=\\{contextOpen\\?'open':'closed'\\}/);
+  assert.match(view,/aria-expanded=\{contextOpen\}/);
+  assert.match(view,/data-context=\{contextOpen\?'open':'closed'\}/);
  }
- assert.match(proc,/\\{contextOpen&&<aside id="cisne-procurement-context"/);
- assert.match(inv,/\\{contextOpen&&<aside id="cisne-inventory-context"/);
- assert.match(css,/\\[data-context="closed"\\]/);
+ assert.match(proc,/\{contextOpen&&<aside id="cisne-procurement-context"/);
+ assert.match(inv,/\{contextOpen&&<aside id="cisne-inventory-context"/);
+ assert.match(css,/\[data-context="closed"\]/);
 });

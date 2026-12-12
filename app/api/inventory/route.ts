@@ -4,10 +4,11 @@ import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type
 import { buildStockLedger, reconcileStockLedger } from '../../lib/inventory/stockLedger';
 
 const id = z.string().uuid();
+const MAX_INT4 = 2147483647;
 const quantity = z.string().trim().regex(/^\d{1,10}(?:[,.]\d{1,3})?$/).transform(value => {
  const [whole, fraction = ''] = value.split(/[,.]/);
  return Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
-}).refine(value => value <= 1_000_000_000_000);
+}).refine(value => Number.isSafeInteger(value) && value <= MAX_INT4, 'Quantidade fora do limite inteiro PostgreSQL.');
 const command = z.discriminatedUnion('type', [
  z.object({
   type: z.literal('create'), id,
@@ -123,7 +124,7 @@ export async function GET(request: Request) {
    " AND COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id),0)<=minimum":'';
   const results = await db.batch([
    db.prepare("SELECT id, sku, name, unit, minimum, COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id),0) AS balance FROM inventory_items WHERE owner_id=? AND (LOWER(sku) LIKE '%' || LOWER(?) || '%' OR LOWER(name) LIKE '%' || LOWER(?) || '%') "+lowFilter+" ORDER BY sku LIMIT 26 OFFSET ?").bind(context.actorId, query, query, (page - 1) * 25),
-   db.prepare('SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id),0) <= minimum) AS low FROM inventory_items WHERE owner_id=?').bind(context.actorId),
+   db.prepare('SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE COALESCE((SELECT SUM(delta) FROM inventory_movements WHERE item_id=inventory_items.id AND owner_id=inventory_items.owner_id),0) <= minimum) AS low FROM inventory_items WHERE owner_id=?').bind(context.actorId),
   ]);
   return respond({ items: results[0].results.slice(0, 25), hasMore: results[0].results.length > 25, summary: results[1].results[0] }, context);
  } catch (error) { return failure(error, context); }
@@ -246,7 +247,7 @@ export async function POST(request: Request) {
      const pending = await query("SELECT COALESCE(SUM(quantity-consumed_quantity),0)::bigint AS reserved FROM inventory_reservations WHERE item_id=$1 AND owner_id=$2 AND status='reserved'", [data.itemId, context!.actorId]);
      const free=balance-Number(pending.rows[0]?.reserved??0);
      if (delta<0&&free+delta<0) throw new ApiError(409, 'AVAILABILITY_CONFLICT', 'Saldo disponível comprometido por reservas ativas de outras operações.');
-     if (balance + delta < 0 || balance + delta > 1_000_000_000_000) {
+     if (balance + delta < 0 || balance + delta > MAX_INT4) {
       throw new ApiError(409, 'BALANCE_CONFLICT', 'A movimentação supera o saldo disponível ou o limite de estoque.');
      }
      await query('INSERT INTO inventory_movements (id,item_id,owner_id,order_id,delta,reference,created_at,request_hash,correlation_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',

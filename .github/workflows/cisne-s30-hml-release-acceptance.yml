@@ -1,0 +1,128 @@
+name: CISNE S30 HML release acceptance matrix on exact deployed SHA
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-s30-hml-release-acceptance.yml'
+      - 'app/**'
+      - 'lib/**'
+      # Release authorization changes affect what is allowed to reach HML.
+      - 'scripts/staging-ci-release-gate.mjs'
+      - 'db/**'
+      - 'test/superlote30-hml-*.spec.mjs'
+      # Re-run all HML acceptance suites when the reviewed egress fingerprint changes.
+      - 'test/cisne-s30-egress-policy-audit.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: s30-release-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  release-acceptance:
+    name: HML acceptance / ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [core, documentary, dual-owner, inngest, visual, egress]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Verify published HML business tree matches release candidate
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          approved="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          [[ "$approved" =~ ^[a-f0-9]{40}$ ]]
+          for attempt in {1..90}; do
+            payload="$(curl --silent --show-error --max-time 12 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' || true)"
+            deployed="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty' 2>/dev/null || true)"
+            if [[ "$deployed" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$deployed^{commit}" 2>/dev/null &&
+              git diff --quiet "$approved" "$deployed" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'; then
+              echo "sha=$deployed" >> "$GITHUB_OUTPUT"
+              echo "Approved business tree=$approved; HML deployment=$deployed"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::HML never matched the source tree. No business writes executed.'
+          exit 1
+      - name: Verify static egress policy with evidence
+        if: matrix.suite == 'egress'
+        env:
+          CISNE_EGRESS_AUDIT_OUTPUT: ${{ runner.temp }}/s30-acceptance/egress/report.json
+        run: node test/cisne-s30-egress-policy-audit.mjs
+      - name: Install pinned standalone Chromium
+        if: matrix.suite != 'egress'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/s30-acceptance"
+          npm install --prefix "$RUNNER_TEMP/s30-acceptance" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-acceptance/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-{operation-to-cash,procurement-supply,assets-fiscal,two-real-tenants,document-upload,dual-approval,inngest-terminal,visual-baseline}.spec.mjs "$RUNNER_TEMP/s30-acceptance/"
+      - name: Run independently verifiable real HML suite without retries/skips
+        if: matrix.suite != 'egress'
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_MIN_ENGINE_ENDED_AT: '2026-12-08T21:44:51Z'
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          HML_SUITE: ${{ matrix.suite }}
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP/s30-acceptance"
+          case "$HML_SUITE" in
+            core) specs=(superlote30-hml-procurement-supply.spec.mjs
+                         superlote30-hml-operation-to-cash.spec.mjs
+                         superlote30-hml-assets-fiscal.spec.mjs
+                         superlote30-hml-two-real-tenants.spec.mjs) ;;
+            documentary) specs=(superlote30-hml-document-upload.spec.mjs) ;;
+            dual-owner) specs=(superlote30-hml-dual-approval.spec.mjs) ;;
+            inngest) specs=(superlote30-hml-inngest-terminal.spec.mjs) ;;
+            visual) specs=(superlote30-hml-visual-baseline.spec.mjs) ;;
+            *) echo "::error::Unknown suite"; exit 1 ;;
+          esac
+          failed=0
+          for spec in "${specs[@]}"; do
+            name="${spec%.spec.mjs}"
+            dest="$RUNNER_TEMP/s30-acceptance/results/$name"
+            mkdir -p "$dest/evidence"
+            export CISNE_HML_EVIDENCE_DIR="$dest/evidence"
+            export CISNE_HML_VISUAL_DIR="$dest/evidence/visual"
+            export PLAYWRIGHT_JUNIT_OUTPUT_FILE="$dest/junit.xml"
+            export PLAYWRIGHT_JSON_OUTPUT_FILE="$dest/results.json"
+            export PLAYWRIGHT_HTML_OUTPUT_DIR="$dest/html"
+            if ./node_modules/.bin/playwright test "$spec" --workers=1 --retries=0 --reporter=line,junit,json,html; then
+              echo "PASS $spec"
+            else
+              failed=1
+              echo "::error::FAIL HML $spec"
+            fi
+            if [[ ! -s "$dest/junit.xml" ]] || grep -Eq 'skipped="[1-9]|<skipped' "$dest/junit.xml"; then
+              failed=1
+              echo "::error::Missing or skipped HML JUnit $spec"
+            fi
+          done
+          exit "$failed"
+      - name: Preserve immutable evidences even for failed suites
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-release-${{ matrix.suite }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/s30-acceptance/

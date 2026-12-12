@@ -121,6 +121,29 @@ test('inventory handler persists receipts/issues, rejects overdraft, and reports
   } finally { await clean(owner); }
 });
 
+test('inventory summary keeps low-stock counts scoped to the item owner', async () => {
+  const owner = actor(), foreign = actor(), itemId = randomUUID();
+  try {
+    const created = await inventoryCommand(req('/api/inventory', 'POST', {
+      type: 'create', id: itemId, sku: `SCOPE-${itemId.slice(0, 8)}`,
+      name: 'Scoped inventory item', unit: 'un', minimum: '5',
+    }, owner));
+    assert.equal(created.status, 201);
+    await pool.query(
+      'INSERT INTO inventory_movements(id,item_id,owner_id,delta,reference,created_at,request_hash,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [randomUUID(), itemId, foreign, 10000, 'foreign movement fixture', new Date().toISOString(), 'fixture', randomUUID()],
+    );
+    const listed = await getInventory(req('/api/inventory', 'GET', undefined, owner));
+    assert.equal(listed.status, 200);
+    const summary = (await json(listed)).summary as { total: number; low: number };
+    assert.equal(summary.total, 1);
+    assert.equal(summary.low, 1, 'foreign movements must not change this owner\'s low-stock count');
+  } finally {
+    await pool.query('DELETE FROM inventory_movements WHERE item_id=$1', [itemId]);
+    await clean(owner);
+  }
+});
+
 test('procurement handler persists supplier/order/lines with linked inventory', async () => {
   const owner=actor(), supplierId=randomUUID(), itemId=randomUUID(), orderId=randomUUID(), lineId=randomUUID();
   try {
@@ -158,6 +181,13 @@ test('receiving is versioned, idempotent, and posts accepted quantities to inven
     const replay = await receivePurchaseOrder(req(`/api/procurement/${orderId}/receipts`, 'POST', receiptBody, owner), { params: Promise.resolve({ id: orderId }) });
     assert.equal(replay.status, 200);
     assert.equal((await json(replay)).replayed, true);
+    const duplicateLine = await receivePurchaseOrder(req(`/api/procurement/${orderId}/receipts`, 'POST', {
+      key: randomUUID(), version: 3, reference: 'NF-CI-DUPLICATE-LINE',
+      lines: [{ lineId, accepted: '1', rejected: '0' }, { lineId, accepted: '1', rejected: '0' }],
+    }, owner), { params: Promise.resolve({ id: orderId }) });
+    assert.equal(duplicateLine.status, 400, JSON.stringify(await json(duplicateLine.clone())));
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM procurement_receipts WHERE order_id=$1', [orderId])).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT row_version,status FROM supplier_purchase_orders WHERE id=$1', [orderId])).rows[0].row_version, 3);
     const detail = await getPurchaseOrder(req(`/api/procurement/${orderId}`, 'GET', undefined, owner), { params: Promise.resolve({ id: orderId }) });
     assert.equal(detail.status, 200);
     const payload = await json(detail) as unknown as { order: { status: string; rowVersion: number }; lines: Array<{ receivedQuantity: number }>; receipts: Array<{ acceptedQuantity: number }>; reconciled: boolean };
@@ -185,6 +215,35 @@ test('receiving is versioned, idempotent, and posts accepted quantities to inven
       FROM inventory_movements WHERE owner_id=$1 AND procurement_order_id=$2`, [owner, orderId]);
     assert.deepEqual(stored.rows[0], { balance: 5000, movements: 2, linked: 2 },
       'both accepted receipts must produce exactly one linked inventory movement each');
+  } finally { await clean(owner); }
+});
+
+test('procurement quantity contracts reject PostgreSQL integer overflow before persistence', async () => {
+  const owner = actor(), supplierId = randomUUID(), itemId = randomUUID(), orderId = randomUUID(), validOrderId = randomUUID(), validLineId = randomUUID();
+  try {
+    assert.equal((await inventoryCommand(req('/api/inventory', 'POST', { type: 'create', id: itemId, sku: `OVF-${itemId.slice(0, 8)}`, name: 'CI overflow material', unit: 'un', minimum: '0' }, owner))).status, 201);
+    assert.equal((await procurementCommand(req('/api/procurement', 'POST', { type: 'supplier', id: supplierId, legalName: 'CI overflow supplier', document: `OVF-${supplierId}`, email: '' }, owner))).status, 201);
+    const overflow = await procurementCommand(req('/api/procurement', 'POST', {
+      type: 'order', id: orderId, supplierId, reference: `OVF-${orderId.slice(0, 8)}`, expectedOn: '2027-01-15',
+      lines: [{ id: randomUUID(), itemId, quantity: '2147483.648', unitPrice: '1.00' }],
+    }, owner));
+    assert.equal(overflow.status, 400);
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM supplier_purchase_orders WHERE id=$1', [orderId])).rows[0].n, 0);
+    assert.equal((await procurementCommand(req('/api/procurement', 'POST', {
+      type: 'order', id: validOrderId, supplierId, reference: `OVF-${validOrderId.slice(0, 8)}`, expectedOn: '2027-01-15',
+      lines: [{ id: validLineId, itemId, quantity: '1', unitPrice: '1.00' }],
+    }, owner))).status, 201);
+    const inventoryOverflow = await inventoryCommand(req('/api/inventory', 'POST', {
+      type: 'move', id: randomUUID(), itemId, direction: 'in', quantity: '2147483.648', reference: 'OVF-INVENTORY', orderId: null,
+    }, owner));
+    assert.equal(inventoryOverflow.status, 400);
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM inventory_movements WHERE item_id=$1', [itemId])).rows[0].n, 0);
+    assert.equal((await purchaseOrderCommand(req(`/api/procurement/${validOrderId}/commands`, 'POST', { key: randomUUID(), version: 1, command: 'approve' }, owner), { params: Promise.resolve({ id: validOrderId }) })).status, 200);
+    const receiptOverflow = await receivePurchaseOrder(req(`/api/procurement/${validOrderId}/receipts`, 'POST', {
+      key: randomUUID(), version: 2, reference: 'OVF-RECEIPT', lines: [{ lineId: validLineId, accepted: '2147483.648', rejected: '0' }],
+    }, owner), { params: Promise.resolve({ id: validOrderId }) });
+    assert.equal(receiptOverflow.status, 400);
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM procurement_receipts WHERE order_id=$1', [validOrderId])).rows[0].n, 0);
   } finally { await clean(owner); }
 });
 

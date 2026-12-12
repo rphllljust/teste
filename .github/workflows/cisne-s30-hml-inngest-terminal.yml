@@ -1,0 +1,83 @@
+# S30 HML terminal proof: rerun against the pinned published application
+name: CISNE S30 HML Inngest terminal proof
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-inngest-terminal.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-inngest-terminal.yml'
+      - 'app/api/clients/**/nextcrm/runs/**'
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/**'
+      - 'Dockerfile.nextcrm.production'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cisne-s30-hml-terminal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  terminal-evidence:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Require exact business source on Railway HML
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          [[ "$expected" =~ ^[a-f0-9]{40}$ ]]
+          for attempt in {1..96}; do
+            payload="$(curl --silent --show-error --max-time 12 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' || true)"
+            deployed="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty' 2>/dev/null || true)"
+            if [[ "$deployed" =~ ^[a-f0-9]{40}$ ]] &&
+               git cat-file -e "$deployed^{commit}" 2>/dev/null &&
+               git diff --quiet "$expected" "$deployed" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'; then
+              echo "sha=$deployed" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::HML runtime SHA mismatch; synthetic writes NOT executed'; exit 1
+      - name: Install pinned standalone Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-terminal/evidence" "$RUNNER_TEMP/s30-terminal/html"
+          npm install --prefix "$RUNNER_TEMP/s30-terminal" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-terminal/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-inngest-terminal.spec.mjs "$RUNNER_TEMP/s30-terminal/"
+      - name: Query real Inngest terminal state for mapped ERP transaction
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS: ffd830fe-1019-419d-9293-a1987f3fa4dd,3745e920-672b-4a28-b0a2-a77bd0a682a2
+          CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM: ${{ secrets.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM || vars.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM }}
+          CISNE_HML_MIN_ENGINE_ENDED_AT: '2026-12-08T21:44:51Z'
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-terminal/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-terminal/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-terminal/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-terminal/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s30-terminal"
+          ./node_modules/.bin/playwright test superlote30-hml-inngest-terminal.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Save sanitized proof even when blocked
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-terminal-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-terminal/evidence/
+            ${{ runner.temp }}/s30-terminal/junit.xml
+            ${{ runner.temp }}/s30-terminal/results.json
+            ${{ runner.temp }}/s30-terminal/html/

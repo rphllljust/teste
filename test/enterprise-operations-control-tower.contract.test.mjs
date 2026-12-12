@@ -176,3 +176,48 @@ test('finance cards derive values from a single read-only repeatable-read Postgr
  assert.match(finance,/WHERE p\.actor_id=\?/);
  assert.doesNotMatch(finance,/Math\.random|faker|mockBalance/);
 });
+
+
+test('reference overview labels its counters accurately and verifies monetary evidence before display',()=>{
+ const ui=read('app/CisneReferenceHome.tsx');
+ const guard=read('lib/ui/overview-evidence.ts');
+ for(const token of ['Carteira de ordens de serviço','OS planejadas / autorizadas','Medições pendentes','Planejadas / autorizadas','Valor não disponível nesta consulta'])
+  assert.ok(ui.includes(token),token);
+ assert.doesNotMatch(ui,/<h2>Ordens em andamento/);
+ for(const token of ['isTrustedOperationsResponse(body)','isTrustedFinanceSnapshot(payload)','isCertifiedReceivableMetric(metric,id)',"setLoading(true);setError('');setData(null)"])
+  assert.ok(ui.includes(token),token);
+ assert.match(guard,/receivables\.persistedSettlementLedger\.v1/);
+ assert.match(guard,/postgres_owner_scoped_operations/);
+ assert.doesNotMatch(ui,/mockOrders|Math\.random|faker/);
+});
+
+test('CISNE cycle stage aggregates are backed by verified owner-scoped PostgreSQL evidence',()=>{
+ const api=read('app/api/finance/workspace/route.ts');
+ const ui=read('app/CisneReferenceHome.tsx');
+ const guard=read('lib/ui/overview-evidence.ts');
+ for(const [id,authority] of [
+  ['billing.invoiced','billing.persistedInvoiceLedger.v1'],
+  ['receivables.settled','receivables.persistedSettlementLedger.v1'],
+  ['accounting.invoices.posted','accounting.verifiedInvoiceJournal.v1'],
+  ['finance.period.closed','finance.persistedPeriodCloses.v1']]){
+  assert.ok(api.includes(id),'missing persisted stage '+id);
+  assert.ok(api.includes(authority),'no authoritative source '+authority);
+  assert.ok(guard.includes(id),'missing client guard '+id);
+ }
+ for(const token of ["FROM invoices i JOIN service_orders o ON o.id=i.order_id",
+   "WHERE o.owner_id=?", "s.actor_id=?", "undo.reverses_id=s.id",
+   "l.actor_id=o.owner_id AND l.amount=i.amount", "j.status='posted'",
+   "j.reversal_of IS NULL", "undo.reversal_of=j.id",
+   "SUM(jl.debit)", "SUM(jl.credit)", "FROM finance_period_closes p",
+   "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+   "FINANCE_DASHBOARD_PROJECTION_INVALID"])
+  assert.ok(api.includes(token),'missing finance invariant '+token);
+ for(const token of ['financialValue(invoiced)','financialValue(settled)',
+   'financialValue(posted)','isCertifiedClosedPeriodMetric(closeCandidate)',
+   'navigate(stageModule(stage.key))','Sem fechamento integral registrado'])
+  assert.ok(ui.includes(token),'missing dashboard integration '+token);
+ assert.ok(!ui.includes("{label:'Faturamento',key:null}"));
+ assert.ok(!ui.includes("{label:'Baixas',key:null}"));
+ assert.ok(!ui.includes("{label:'Contabilizado',key:null}"));
+ assert.doesNotMatch(api,/Math.random|faker|mockBalance/);
+});

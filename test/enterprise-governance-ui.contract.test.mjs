@@ -109,7 +109,6 @@ test('stale company and role responses cannot leak across rapid tenant switches'
  assert.match(page,/setCompanies\(\[\]\);setMembers\(\[\]\);setTenantId\(e\.target\.value\)/);
 });
 
-
 test('governance and company CNAEs live inside the ERP module shell',async()=>{
  const [catalog,domains,legacy,styles]=await Promise.all([
   'lib/navigation/catalog.ts',
@@ -130,4 +129,16 @@ test('governance and company CNAEs live inside the ERP module shell',async()=>{
  assert.ok(!page.includes('Voltar ao ERP'));
  assert.ok(legacy.includes("redirect('/#Governan%C3%A7a%20empresarial')"));
  assert.ok(styles.includes('.enterprise-governance-embedded'));
+});
+
+test('object page section navigation stays isolated when duplicate ids are mounted in separate workspaces',async()=>{
+ const primitives=await readFile(new URL('../app/components/enterprise/EnterprisePrimitives.tsx',import.meta.url),'utf8');
+ assert.match(primitives,/const pageRef\s*=\s*useRef<HTMLElement>\(null\)/);
+ assert.match(primitives,/const root\s*=\s*pageRef\.current/);
+ assert.match(primitives,/root\.querySelectorAll<HTMLElement>\('\[id\]'\)/);
+ assert.doesNotMatch(primitives,/document\.getElementById\(section\.id\)/);
+ assert.match(primitives,/ref=\{pageRef\}/);
+ assert.match(primitives,/onClick=\{event => navigateToSection\(event, section\.id\)\}/);
+ assert.match(primitives,/event\.preventDefault\(\)/);
+ assert.match(primitives,/target\.focus\(\{ preventScroll: true \}\)/);
 });

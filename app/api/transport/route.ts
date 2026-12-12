@@ -81,6 +81,12 @@ export async function POST(request:Request){
      throw new ApiError(409,'RESOURCE_UNAVAILABLE','Veículo ou motorista indisponível.');
     if((await q('SELECT id FROM transport_jobs WHERE id=$1',[p.id])).rowCount)
      throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Identificador de transporte reutilizado.');
+    const allocationIds=[p.vehicleAllocationId,p.driverAllocationId];
+    const existingAllocations=await q(
+      'SELECT id FROM resource_allocations WHERE id=ANY($1::text[])',
+      [allocationIds]);
+    if(existingAllocations.rowCount)
+     throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Identificador de reserva de recurso já utilizado.');
     for(const r of [{kind:'asset',id:p.vehicleId},{kind:'professional',id:p.driverId}]){
      const clash=await q(`SELECT id FROM resource_allocations WHERE owner_id=$1 AND resource_type=$2 AND resource_id=$3
       AND status='active' AND starts_at<$5::timestamptz AND ends_at>$4::timestamptz LIMIT 1 FOR UPDATE`,

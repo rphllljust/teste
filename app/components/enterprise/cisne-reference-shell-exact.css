@@ -1227,3 +1227,50 @@
   grid-template-columns:repeat(5,minmax(0,1fr))!important;
  }
 }
+
+/* Shell header — keep the top navigation neutral and unobtrusive. */
+.app[data-layout-system="tier1"]>.main>.topbar{
+ background:#fff!important;
+ color:#203740!important;
+ border-bottom:1px solid #dce5e9!important;
+ box-shadow:none!important;
+ backdrop-filter:none!important;
+}
+.app[data-layout-system="tier1"]>.main>.topbar .crumb,
+.app[data-layout-system="tier1"]>.main>.topbar .crumb strong{
+ color:#203740!important;
+}
+.app[data-layout-system="tier1"]>.main>.topbar :is(
+ .enterprise-nav-collapse,.enterprise-shortcut-trigger,
+ .enterprise-density-control,.global-search
+){
+ color:#5f737b!important;
+ background:#fff!important;
+ border:1px solid #dce5e9!important;
+}
+.app[data-layout-system="tier1"]>.main>.topbar :is(
+ .enterprise-nav-collapse,.enterprise-shortcut-trigger,
+ .enterprise-density-control,.global-search
+):hover{
+ background:#f1f6f6!important;
+ border-color:#b9cdd2!important;
+}
+.app[data-layout-system="tier1"]>.main>.topbar .global-search kbd{
+ background:#f6f9f9!important;
+ border-color:#dce5e9!important;
+ color:#5f737b!important;
+}
+.app[data-layout-system="tier1"]>.main>.topbar :is(button,a):focus-visible{
+ outline:2px solid #27b5b9!important;
+ outline-offset:2px!important;
+}
+@media(forced-colors:active){
+ .app[data-layout-system="tier1"]>.main>.topbar{
+  background:Canvas!important;color:CanvasText!important;
+  border-bottom:1px solid CanvasText!important;box-shadow:none!important;
+ }
+ .app[data-layout-system="tier1"]>.main>.topbar .crumb,
+ .app[data-layout-system="tier1"]>.main>.topbar .crumb strong{
+  color:CanvasText!important;
+ }
+}

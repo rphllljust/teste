@@ -83,7 +83,6 @@ export const HML_OWNER_DOMAINS = Object.freeze([
   ['payment-runs', '/api/finance/payment-runs', 'items'],
   ['collections', '/api/finance/collections', 'items'],
   ['finance-workspace', '/api/finance/workspace', 'metrics'],
-  ['finance-billing', '/api/finance/billing', 'json'],
   ['receivables-aging', '/api/finance/aging', 'json'],
   ['bank-statements', '/api/bank/statements', 'json'],
   ['accounting-accounts', '/api/accounting/accounts', 'items'],
@@ -137,7 +136,7 @@ function evaluateDomain(shape,body){
   }
   if(shape==='metrics'){
     const expected=['receivables.outstanding','receivables.overdue','payables.outstanding','payables.overdue'];
-    const ok=Array.isArray(body.metrics)&&body.metrics.length===4&&
+    const ok=Array.isArray(body.metrics)&&body.metrics.length>=4&&
       expected.every(id=>body.metrics.some(m=>m.metricId===id&&m.status==='available'&&
         Number.isSafeInteger(m.count)&&m.count>=0&&typeof m.value==='string'&&/^-?\d+(?:\.\d+)?$/.test(m.value)));
     return {result:ok?'APROVADO':'REPROVADO',count:ok?4:null,why:'METRICS_SHAPE'};

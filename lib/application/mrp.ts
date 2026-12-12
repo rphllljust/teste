@@ -1,6 +1,9 @@
 export type MrpMaterialInput={physicalOnHand:number;reserved?:number;eligibleIncoming?:number;openDemand?:number;safetyStock:number};
 export type MrpMaterialResult=MrpMaterialInput&{availableBeforeReplenishment:number;projectedBalanceBeforeReplenishment:number;netReplenishmentRequirement:number;projectedBalanceAfterReplenishment:number;explanation:string};
-function quantity(name:string,value:number){if(!Number.isSafeInteger(value)||value<0)throw new Error(name+' must be a non-negative safe integer in thousandths');}
+function quantity(name:string,value:number){
+ if(!Number.isSafeInteger(value)||value<0||value>=Number.MAX_SAFE_INTEGER)
+  throw new Error(name+' must be a non-negative integer below the safe-number limit in thousandths');
+}
 export function calculateMaterialRequirement(input:MrpMaterialInput):MrpMaterialResult{
  for(const [k,v] of Object.entries(input))quantity(k,v);
  const reserved=input.reserved??0,incoming=input.eligibleIncoming??0,open=input.openDemand??0;

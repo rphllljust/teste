@@ -1,0 +1,94 @@
+name: CISNE S30 HML NextCRM MinIO verified upload and download
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'app/api/orders/**/documents/upload/route.ts'
+      - 'app/api/orders/**/documents/**/file/route.ts'
+      - 'app/api/orders/**/documents/**/ticket-audit/route.ts'
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-upload/route.ts'
+      - 'test/superlote30-hml-document-upload.spec.mjs'
+      - 'test/cisne-s30-ticket-audit-revocation-lock.contract.test.mjs'
+      - '.github/workflows/cisne-s30-hml-nextcrm-document-e2e.yml'
+  workflow_dispatch:
+concurrency:
+  group: s30-hml-real-minio-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  hml-real-minio:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Prove signed-ticket authorization is serialized with revocation
+        run: node --test test/cisne-s30-ticket-audit-revocation-lock.contract.test.mjs
+      - name: Validate approved owner secret
+        env:
+          HML_PASS: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+        shell: bash
+        run: |
+          if (( ${#HML_PASS} < 24 )); then echo "::error::HML owner login not connected"; exit 1; fi
+      - name: Install pinned browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-minio"
+          npm install --prefix "$RUNNER_TEMP/s30-minio" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-minio/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-document-upload.spec.mjs "$RUNNER_TEMP/s30-minio/"
+      - name: Resolve immutable application SHA excluding all tests, docs and CI workflows
+        id: release
+        shell: bash
+        run: |
+          sha="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then exit 1; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Published application release expected: $sha"
+      - name: Compare published HML runtime SHA to approved app source tree
+        id: runtime
+        shell: bash
+        env:
+          APPROVED_SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          payload="$(curl --fail --silent --show-error --retry 3 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready')"
+          actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty')"
+          if [[ ! "$actual" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::Runtime SHA absent"; exit 1; fi
+          git cat-file -e "$actual^{commit}"
+          # Runtime may report the PR HEAD including CI-only commits; ensure
+          # business code/CSS is byte-for-byte the CI-approved app release.
+          git diff --exit-code "$APPROVED_SHA" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Runtime SHA $actual has identical application tree to $APPROVED_SHA"
+      - name: Verify real Railway SHA and execute one HML MinIO path
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.runtime.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-minio/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-minio/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-minio/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-minio/html
+          PLAYWRIGHT_HTML_OPEN: never
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/s30-minio"
+          ./node_modules/.bin/playwright test superlote30-hml-document-upload.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Publish sanitized real HML evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-real-minio-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-minio/evidence/
+            ${{ runner.temp }}/s30-minio/junit.xml
+            ${{ runner.temp }}/s30-minio/results.json
+            ${{ runner.temp }}/s30-minio/html/

@@ -1,0 +1,35 @@
+name: CISNE ERP integral - static egress source integrity
+
+on:
+  push:
+    branches:
+      - feat/cisne-erp-integral-integration-20261211
+  pull_request:
+    branches:
+      - feat/cisne-erp-integral-integration-20261211
+
+permissions:
+  contents: read
+
+jobs:
+  fail-closed-egress-source:
+    name: Reviewed outbound callsites on exact source SHA
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate reviewed source callsites and locked hash
+        run: node test/cisne-s30-egress-policy-audit.mjs
+      - name: Preserve audited evidence, including failed revisions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-erp-integral-egress-source
+          path: s30-egress-audit.json
+          if-no-files-found: warn
+          retention-days: 30

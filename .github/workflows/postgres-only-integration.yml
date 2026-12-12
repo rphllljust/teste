@@ -1,7 +1,7 @@
 name: PostgreSQL-only gate and real handler integration
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/cisne-superlote28-outbox-hml-20261206']
   pull_request:
     paths:
       - '.openai/hosting.json'

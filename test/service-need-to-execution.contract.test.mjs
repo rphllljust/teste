@@ -131,3 +131,28 @@ test('GO readiness rejects invalid or unlinked receivable posting rules',async()
   /receipt credit must match invoice receivables debit/,
  ])assert.match(integration,invariant);
 });
+
+test('controller assignment monitor is tenant-scoped, paginated and cannot impersonate a worker',async()=>{
+ const [backend,route,workspace,entry]=await Promise.all([
+  r('lib/application/service-assignment-monitor.ts'),
+  r('app/api/enterprise/tenants/[id]/assignment-monitor/route.ts'),
+  r('app/ServiceNeedsWorkspace.tsx'),
+  r('app/page.tsx'),
+ ]);
+ assert.match(backend,/await memberRole\(q,c\.tenantId,c\.actorId,false\)/);
+ assert.match(backend,/\['owner','admin'\]\.includes\(role\)/);
+ assert.match(backend,/WHERE n\.tenant_id=\$1/);
+ assert.match(backend,/a\.tenant_id=n\.tenant_id/);
+ assert.match(backend,/e\.tenant_id=n\.tenant_id/);
+ assert.match(backend,/ORDER BY CASE WHEN a\.id IS NULL/);
+ assert.match(backend,/LIMIT \$2 OFFSET \$3/);
+ assert.doesNotMatch(backend,/commercial_terms|financials|estimated_cost_cents|margin_bps|password_hash/i);
+ assert.match(route,/SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
+ assert.match(route,/requestContext\(request\)/);
+ assert.match(route,/getServiceAssignmentMonitor/);
+ assert.match(workspace,/tenant\?\.role==='operator'\?api<\{items:InboxItem\[\]\}>/);
+ assert.match(workspace,/Acompanhamento de atribuições da empresa/);
+ assert.match(workspace,/mode==='inbox'/);
+ assert.match(entry,/onManageNeeds=\{\(\)=>navigate\("Necessidades de serviço"\)\}/);
+ assert.doesNotMatch(route,/export async function POST|issueStagingSession|setTestIdentity/);
+});

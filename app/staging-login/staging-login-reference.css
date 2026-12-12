@@ -1,14 +1,14 @@
 /* Login CISNE HML — aligned to the actual enterprise reference shell. */
-.cisne-hml-login{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;padding:40px 20px;color:#1a2a2c;background:radial-gradient(900px 380px at 62% -12%,rgba(10,124,128,.10),transparent 70%),#f3f4f1;font:400 14px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+.cisne-hml-login{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;padding:40px 20px;color:#1a2a2c;background:linear-gradient(180deg,#112945 0,#173f73 7px,transparent 7px),radial-gradient(900px 380px at 62% -12%,rgba(31,80,158,.12),transparent 70%),#f4f7fb;font:400 14px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
 .cisne-hml-login-brand{display:flex;align-items:center;gap:11px;color:#15383b}
-.cisne-hml-login-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;background:linear-gradient(145deg,#12979b,#0a5f66);color:white;font-size:23px;font-weight:500}
+.cisne-hml-login-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;background:linear-gradient(145deg,#264f95,#11253f);color:white;font-size:23px;font-weight:500}
 .cisne-hml-login-brand strong{display:block;font-size:19px;font-weight:600;letter-spacing:1.1px;line-height:1.1}
 .cisne-hml-login-brand small{display:block;font-size:11px;letter-spacing:1.8px;color:#657579;margin-top:3px}
 .cisne-hml-login-card{width:100%;max-width:480px;padding:32px;border:1px solid #e2e6e2;border-radius:15px;background:#fff;box-shadow:0 1px 2px rgba(8,36,44,.05),0 20px 45px -25px rgba(8,36,44,.35)}
-.cisne-hml-login-heading .eyebrow{color:#0a7c80;font-size:10px;font-weight:600;letter-spacing:1.2px}
+.cisne-hml-login-heading .eyebrow{color:#214e92;font-size:10px;font-weight:600;letter-spacing:1.2px}
 .cisne-hml-login-heading h1{margin:9px 0 8px;font-size:29px;line-height:1.2;letter-spacing:-.9px;font-weight:500}
 .cisne-hml-login-heading p{margin:0 0 22px;font-size:13px;line-height:1.65;color:#657579}
-.cisne-hml-login-mode{padding:10px 12px;border:1px solid #d5e7e3;border-radius:8px;background:#f1f8f6;color:#225b59;font-size:12px;margin-bottom:18px}
+.cisne-hml-login-mode{padding:10px 12px;border:1px solid #d8e4f5;border-radius:8px;background:#f3f7ff;color:#1d426f;font-size:12px;margin-bottom:18px}
 .cisne-hml-login-status{padding:16px 14px;border:1px solid #e2e6e2;border-radius:8px;background:#f8f9f6;color:#657579;font-size:13px}
 .cisne-hml-login-status p{color:#657579}
 .cisne-hml-login-secondary{border:1px solid #d4ddd8;border-radius:8px;min-height:36px;padding:7px 12px;background:white;color:#1a2a2c;cursor:pointer}
@@ -16,9 +16,15 @@
 .cisne-hml-login-form{display:grid;gap:15px}
 .cisne-hml-login-form label{display:grid;gap:6px;color:#354b4e;font-size:12px;font-weight:600}
 .cisne-hml-login-form input{height:42px;width:100%;padding:9px 12px;border:1px solid #d8e2df;border-radius:8px;background:white;color:#1a2a2c;font:400 14px "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
-.cisne-hml-login-form input:focus-visible,.cisne-hml-login-form button:focus-visible{outline:2px solid #0a7c80;outline-offset:2px}
-.cisne-hml-login-submit{height:43px;border:0;border-radius:8px;background:#0a7c80;color:white;font:500 14px "IBM Plex Sans","Segoe UI",system-ui,sans-serif;cursor:pointer}
-.cisne-hml-login-submit:hover{background:#086970}
+.cisne-hml-login-form input:focus-visible,.cisne-hml-login-form button:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+.cisne-hml-login-form input[readonly]{background:#f5f8fc;color:#193455;font-weight:600;cursor:default}
+.cisne-hml-login-password-field{position:relative;display:block}
+.cisne-hml-login-password-field input{padding-right:96px}
+.cisne-hml-login-password-toggle{position:absolute;top:4px;right:4px;height:34px;min-width:80px;padding:0 9px;border:1px solid transparent;border-radius:6px;background:#f1f5fb;color:#183f7c;font:600 12px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+.cisne-hml-login-password-toggle:hover{background:#e4edf9}
+.cisne-hml-login-password-toggle:disabled{opacity:.6;cursor:not-allowed}
+.cisne-hml-login-submit{height:45px;border:0;border-radius:8px;background:linear-gradient(105deg,#152945,#1f4f9d);color:white;font:600 14px "IBM Plex Sans","Segoe UI",system-ui,sans-serif;cursor:pointer}
+.cisne-hml-login-submit:hover{background:linear-gradient(105deg,#0e203a,#1a448b)}
 .cisne-hml-login-submit:disabled{opacity:.6;cursor:not-allowed}
 .cisne-hml-login-policy{margin:22px 0 0;padding-top:15px;border-top:1px solid #e2e6e2;color:#657579;font-size:11px;line-height:1.6}
 .cisne-hml-login-footer{font-size:11px;color:#657579;text-align:center}

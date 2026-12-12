@@ -1,0 +1,67 @@
+name: CISNE S30 HML pixel baseline candidates for UI-15
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-visual-baseline.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-visual-baseline.yml'
+  pull_request:
+    paths:
+      - 'test/superlote30-hml-visual-baseline.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-visual-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cisne-s30-ui15-capture-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture-ui15:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Verify exact deployed application tree
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          approved="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          actual="$(curl --fail --silent --show-error --retry 3 --max-time 20 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' | jq -r '.deploymentSha // empty')"
+          [[ "$approved" =~ ^[a-f0-9]{40}$ && "$actual" =~ ^[a-f0-9]{40}$ ]]
+          git cat-file -e "$actual^{commit}"
+          git diff --exit-code "$approved" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+      - name: Install standalone pinned Playwright Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-visual"
+          npm install --prefix "$RUNNER_TEMP/s30-visual" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-visual/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-visual-baseline.spec.mjs "$RUNNER_TEMP/s30-visual/"
+      - name: Capture 31 real business modules at three viewports without mocked payloads
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_VISUAL_DIR: ${{ runner.temp }}/s30-visual/screenshots
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-visual/junit.xml
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/s30-visual"
+          ./node_modules/.bin/playwright test superlote30-hml-visual-baseline.spec.mjs --workers=1 --retries=0 --reporter=line,junit
+      - name: Save candidate image set and JUnit even when checks fail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-ui15-candidate-pixel-baselines
+          retention-days: 21
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-visual/screenshots/
+            ${{ runner.temp }}/s30-visual/junit.xml

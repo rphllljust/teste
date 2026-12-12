@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
+import EnterpriseGlobalLogout from '../components/enterprise/EnterpriseGlobalLogout';
 import './approvals.css';
 import {confirmedApprovalDecision} from '../../lib/ui/approval-decision-receipt';
 type FilterBox='inbox'|'outbox'|'all';
@@ -69,6 +70,7 @@ export default function ApprovalsPage(){
  return <main className="cisne-approvals" aria-label="Caixa empresarial de aprovações">
   <header className="cisne-approvals-hero">
    <Link href="/" className="cisne-approvals-back">CISNE ERP · Voltar ao sistema</Link>
+   <EnterpriseGlobalLogout/>
    <p className="cisne-approvals-eyebrow">GOVERNANÇA EMPRESARIAL · WORKLIST</p>
    <h1>Aprovações e decisões</h1>
    <p>Documentos autorizados, segregação de funções e decisões auditáveis. Estado persistido no PostgreSQL.</p>
@@ -87,7 +89,7 @@ export default function ApprovalsPage(){
     </label>
     <button type="button" disabled={loading||busy} onClick={()=>{setLoading(true);setReport(null);setRevision(n=>n+1);}}>Atualizar</button>
    </div>
-   {error&&<p role="alert" className="cisne-approvals-error">{error} <Link href="/staging-login">Login</Link></p>}
+   {error&&<p role="alert" className="cisne-approvals-error">{error}</p>}
    {notice&&<p role="status" className="cisne-approvals-notice">{notice}</p>}
    {loading&&<p role="status">Consultando a caixa autorizada…</p>}
    {!loading&&report&&<>

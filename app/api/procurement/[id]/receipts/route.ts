@@ -7,6 +7,7 @@ const body = z.object({
   lines: z.array(z.object({ lineId: z.string().uuid(), accepted: z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,3})?$/), rejected: z.string().trim().regex(/^\d{1,9}(?:[,.]\d{1,3})?$/) }).strict()).min(1).max(100),
 }).strict();
 
+const MAX_INT4 = 2147483647;
 function qty(value: string) { const [whole, fraction = ''] = value.split(/[,.]/); return Number(whole) * 1000 + Number(fraction.padEnd(3, '0')); }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -18,13 +19,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parsed = body.safeParse(await jsonBody(request));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Recebimento inválido.');
     const input = parsed.data;
+    if (new Set(input.lines.map(line => line.lineId)).size !== input.lines.length)
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Cada item do pedido deve aparecer uma única vez por recebimento.');
     const normalized = input.lines.map(line => ({ ...line, acceptedQuantity: qty(line.accepted), rejectedQuantity: qty(line.rejected) }));
-    if (normalized.some(line => line.acceptedQuantity + line.rejectedQuantity <= 0)) throw new ApiError(400, 'VALIDATION_FAILED', 'Informe quantidade aceita ou rejeitada.');
-    if (new Set(normalized.map(line=>line.lineId)).size!==normalized.length)
-      throw new ApiError(400,'VALIDATION_FAILED','Um item do pedido só pode constar uma vez em cada recebimento.');
-    if (normalized.some(line=>line.acceptedQuantity>2147483647||line.rejectedQuantity>2147483647||
-      line.acceptedQuantity+line.rejectedQuantity>2147483647))
-      throw new ApiError(400,'VALIDATION_FAILED','Quantidade fora do limite de escrituração física.');
+    if (normalized.some(line =>
+      !Number.isSafeInteger(line.acceptedQuantity) || !Number.isSafeInteger(line.rejectedQuantity) ||
+      line.acceptedQuantity < 0 || line.rejectedQuantity < 0 ||
+      line.acceptedQuantity > MAX_INT4 || line.rejectedQuantity > MAX_INT4 ||
+      line.acceptedQuantity + line.rejectedQuantity <= 0
+    )) throw new ApiError(400, 'VALIDATION_FAILED', 'Quantidade recebida fora do limite suportado.');
     const hash = await fingerprint({ actor: context.actorId, entity: id, scope: 'procurement.receipt', data: { ...input, lines: normalized } });
     const receiptId = input.key;
     const now = new Date().toISOString();

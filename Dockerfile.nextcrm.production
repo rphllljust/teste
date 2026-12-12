@@ -39,9 +39,13 @@ COPY --from=deps /tmp/nextcrm-upstream/ .
 # Install the reviewed ERP bridge on top of the pinned upstream worktree.
 COPY lib/integrations/nextcrm/bridge-protocol.ts ./lib/erp-bridge/bridge-protocol.ts
 COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-authorization/route.ts ./app/api/internal/erp-document-authorization/route.ts
+COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-upload/route.ts ./app/api/internal/erp-document-upload/route.ts
 COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-create/route.ts ./app/api/internal/erp-account-create/route.ts
 COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-lookup/route.ts ./app/api/internal/erp-account-lookup/route.ts
 COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-account-update/route.ts ./app/api/internal/erp-account-update/route.ts
+COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-hml-service-identity/route.ts ./app/api/internal/erp-hml-service-identity/route.ts
+COPY integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts ./app/api/internal/erp-inngest-run-evidence/route.ts
+COPY integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-receipt-id.ts ./lib/erp-bridge/account-sync-receipt-id.ts
 COPY integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-event.ts ./lib/erp-bridge/account-sync-event.ts
 COPY integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts ./inngest/functions/cisne-account-sync-receipt.ts
 COPY integrations/nextcrm-bridge-overlay/app/api/inngest/route.ts ./app/api/inngest/route.ts

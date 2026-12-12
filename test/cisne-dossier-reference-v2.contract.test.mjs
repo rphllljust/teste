@@ -9,11 +9,9 @@ test('real dossier uses four KPI cells, tabs, protected table and server data',(
  assert.doesNotMatch(ui,/OS-2641|Construtora Rio Madeira|Math\.random|mockData/);
 });
 test('HML remains secure without a second access error banner',()=>{
- assert.ok(ui.includes('needsAuth&&<details className="cisne-dossier-auth-disclosure"'));
- assert.ok(ui.includes('<section className="enterprise-dossier-auth"'));
- assert.ok(ui.includes('</section></details>}'));
-
- assert.ok(ui.includes("hmlMode==='individual'?{login,passphrase}:{passphrase}"));
+ assert.ok(ui.includes('needsAuth&&<div className="enterprise-dossier-auth" role="status"'));
+ assert.ok(ui.includes('SESSÃO EMPRESARIAL NECESSÁRIA'));
+ assert.doesNotMatch(ui,/loginHml|hmlMode|name="passphrase"|cisne-dossier-auth-disclosure/);
  assert.ok(ui.includes('error&&!needsAuth &&'));
  assert.ok(ui.includes('disabled={needsAuth}'));
  assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);

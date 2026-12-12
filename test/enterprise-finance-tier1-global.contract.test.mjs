@@ -158,3 +158,56 @@ test('AP run readiness never bypasses locked posting and requires a fresh author
  assert.ok(execute.includes('assertFinancePeriodOpen'));
  assert.ok(execute.includes('registerPayablePaymentWithQuery'));
 });
+
+test('finance as-of selector never claims cumulative balances are historical balances',()=>{
+ const ui=read('app/FinanceOverviewWorkspace.tsx');
+ const api=read('app/api/finance/workspace/route.ts');
+ for(const t of [
+  "asOf||snapshot?.asOf||''",
+  'Referência para vencimentos e fechamento',
+  "value={effectiveDueDate}",
+  "não é posição histórica",
+  'Vencimentos e competência:',
+  'Saldos acumulados atuais',
+  'setSnapshot(null);setPayableEvidence(null)',
+ ]) assert.ok(ui.includes(t),'missing explicit date scope '+t);
+ assert.ok(api.includes("const monthStart=asOf.slice(0,7)+'-01'"));
+ assert.ok(api.includes("r.due_date<?"));
+ assert.ok(api.includes("p.due_date<?"));
+ assert.ok(api.includes("p.period_start<=? AND p.period_end>=?"));
+ assert.ok(!api.includes("AND i.created_at<=?"),'Historical totals must not be simulated.');
+});
+test('payable amounts are reconciled against an authenticated list with deep document links',()=>{
+ const ui=read('app/FinanceOverviewWorkspace.tsx');
+ const evidence=read('lib/ui/finance-payables-evidence.ts');
+ const payableApi=read('app/api/payables/route.ts');
+ for(const t of [
+  "'/api/payables?state=outstanding&page=1&pageSize=25&sort=dueDate.asc'",
+  'verifyPayablesOverview(payablesMetric,payableEvidence)',
+  "payablesAudit.status==='consistent'",
+  'Soma conferida',
+  'Revisar diferença',
+  'Examinar título',
+  "viewKey:'payables.worklist'",
+  "q:row.id,state:'outstanding'",
+  'Abrir carteira completa',
+ ]) assert.ok(ui.includes(t),'missing itemized payable evidence '+t);
+ assert.ok(evidence.includes("BigInt(metric.value)"));
+ assert.ok(evidence.includes("principal-paid!==outstanding"));
+ assert.ok(evidence.includes("sum!==expected"));
+ assert.ok(evidence.includes("p.hasMore"));
+ assert.ok(payableApi.includes('payableQuery(p, context.actorId)'));
+ assert.ok(payableApi.includes("const items = results[0].results.slice(0, p.pageSize)"));
+ assert.doesNotMatch(ui,/Math.random|faker|method:'POST'/);
+});
+test('exception summary reports only three assessed categories, not all banking references',()=>{
+ const ui=read('app/FinanceOverviewWorkspace.tsx');
+ assert.ok(ui.includes("knownIssues+' de 3 verificações com ocorrência'"));
+ assert.ok(ui.includes("knownIssues+' de 3 categorias com ocorrência confirmada'"));
+ assert.ok(ui.includes('Referências bancárias informadas não são exceções.'));
+ assert.ok(ui.includes("'Apuração incompleta'"));
+ assert.ok(ui.includes("'Verificações incompletas'"));
+ const css=read('app/components/enterprise/enterprise-finance-tier1.css');
+ assert.ok(css.includes('.app[data-workspace="finance"] .finance-payables-audit'));
+ assert.ok(css.includes('.finance-payables-audit-table {overflow-x:auto'));
+});

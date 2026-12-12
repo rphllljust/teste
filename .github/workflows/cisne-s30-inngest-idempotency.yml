@@ -1,0 +1,53 @@
+name: CISNE S30 immutable outbox to Inngest idempotency
+on:
+  pull_request:
+    paths:
+      - 'integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-*'
+      - 'test/cisne-s30-inngest-receipt-idempotency.test.mjs'
+      - 'test/cisne-s30-inngest-failure-classification.contract.test.mjs'
+      - 'test/cisne-s30-inngest-receipt-runtime.test.mjs'
+      - 'test/superlote30-hml-inngest-status.contract.test.mjs'
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts'
+      - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
+      - 'Dockerfile.nextcrm.production'
+      - 'scripts/install-nextcrm-bridge-overlay.mjs'
+      - '.github/workflows/cisne-s30-inngest-idempotency.yml'
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-*'
+      - 'test/cisne-s30-inngest-receipt-idempotency.test.mjs'
+      - 'test/cisne-s30-inngest-failure-classification.contract.test.mjs'
+      - 'test/cisne-s30-inngest-receipt-runtime.test.mjs'
+      - 'test/superlote30-hml-inngest-status.contract.test.mjs'
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts'
+      - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
+      - 'Dockerfile.nextcrm.production'
+      - 'scripts/install-nextcrm-bridge-overlay.mjs'
+      - '.github/workflows/cisne-s30-inngest-idempotency.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receipt-idempotence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: One outbox UUID, one deterministic Inngest ingress ID
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types --test test/cisne-s30-inngest-receipt-idempotency.test.mjs
+          node --test test/cisne-s30-inngest-failure-classification.contract.test.mjs
+          node --test test/cisne-s30-inngest-receipt-runtime.test.mjs
+          node --test test/superlote30-hml-inngest-status.contract.test.mjs
+      - name: Preserve pinned image assembly and checked legacy authorization guards
+        run: |
+          set -euo pipefail
+          node --test test/superlote28-outbox-approval.contract.test.mjs
+          grep -Fq 'COPY integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-receipt-id.ts ./lib/erp-bridge/account-sync-receipt-id.ts' Dockerfile.nextcrm.production
+          grep -Fq "'lib/erp-bridge/account-sync-receipt-id.ts'" scripts/install-nextcrm-bridge-overlay.mjs
+          grep -Fq 'cisneSyncReceiptEventId' integrations/nextcrm-bridge-overlay/lib/erp-bridge/account-sync-event.ts

@@ -6,6 +6,7 @@ import {
   type OrderDocumentLinkDependencies,
   type AuthorizedOrderDocumentLink,
 } from './document-link-preflight.ts';
+import { validateNextcrmOrderDocumentLinkInput } from './document-link-contract.ts';
 
 /**
  * One-way ERP metadata link. No document content, secrets, S3 URLs or NextCRM
@@ -34,6 +35,28 @@ export interface StoredDocumentLinkResult {
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const CORRELATION = /^[a-zA-Z0-9_-]{8,64}$/;
 
+type ExistingIdempotentLink = {
+  id: string;
+  idempotency_key: string;
+  request_hash: string;
+  service_order_id: string;
+  nextcrm_document_id: string;
+  document_kind: string;
+  document_version: number;
+  sha256: string | null;
+};
+
+function matchesIdempotentInput(
+  row: ExistingIdempotentLink,
+  input: ReturnType<typeof validateNextcrmOrderDocumentLinkInput>,
+): boolean {
+  return row.service_order_id === input.serviceOrderId &&
+    row.nextcrm_document_id === input.nextcrmDocumentId &&
+    row.document_kind === input.documentKind &&
+    row.document_version === input.version &&
+    (input.sha256 === undefined || row.sha256 === input.sha256);
+}
+
 function hashLink(link: AuthorizedOrderDocumentLink): string {
   return createHash('sha256').update(JSON.stringify({
     serviceOrderId: link.serviceOrderId,
@@ -55,6 +78,45 @@ export async function authorizeAndPersistOrderDocumentLink(
   const { trustedErpActorId: actor, idempotencyKey, correlationId, db } = request;
   if (!actor || actor.length > 200 || !UUID.test(idempotencyKey) ||
       !CORRELATION.test(correlationId)) throw new OrderDocumentLinkDenied();
+
+  // A completed idempotent command is a local ERP fact. Replaying it must not
+  // depend on the current NextCRM bridge, ACL or mapping state. Validate the
+  // immutable caller intent, then reconcile it against the stored row before
+  // making any external call. New commands still pass the full authorization
+  // path below.
+  const input = validateNextcrmOrderDocumentLinkInput(request.payload);
+  const replayClient = await db.connect();
+  try {
+    await replayClient.query('BEGIN');
+    const replay = await replayClient.query<ExistingIdempotentLink>(`
+      SELECT id,idempotency_key,request_hash,service_order_id,
+             nextcrm_document_id,document_kind,document_version,sha256
+      FROM nextcrm_order_document_links
+      WHERE owner_id = $1 AND idempotency_key = $2
+      FOR SHARE
+    `, [actor, idempotencyKey]);
+    if (replay.rowCount) {
+      const row = replay.rows[0];
+      if (replay.rowCount !== 1) {
+        throw new OrderDocumentLinkConflict();
+      }
+      await replayClient.query('COMMIT');
+      // A persisted fact may be replayed offline only when the mapped identity
+      // is unavailable. If an identity is present, continue through the full
+      // private authorization and mapping revalidation path so revocation
+      // between signed response and persistence cannot be bypassed.
+      if (matchesIdempotentInput(row, input) &&
+          !(await request.dependencies.resolveMappedIdentity(actor))) {
+        return { id: row.id, created: false };
+      }
+    }
+    await replayClient.query('COMMIT');
+  } catch (error) {
+    await replayClient.query('ROLLBACK');
+    throw error;
+  } finally {
+    replayClient.release();
+  }
 
   // Fail closed: this is an upstream NextCRM authorization boundary, NOT a
   // claim from an HTTP payload. Concrete dependencies must be independently

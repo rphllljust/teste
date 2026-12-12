@@ -1,0 +1,67 @@
+name: CISNE S30 real HML operation to cash gap
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - 'test/superlote30-hml-operation-to-cash.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-operation-to-cash.yml'
+  workflow_dispatch:
+concurrency:
+  group: s30-hml-operation-to-cash-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  hml-real-operation-to-cash:
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.16.0}
+      - name: Install pinned Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/s30-journey"
+          npm install --prefix "$RUNNER_TEMP/s30-journey" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/s30-journey/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-operation-to-cash.spec.mjs "$RUNNER_TEMP/s30-journey/"
+      - name: Verify actual HML deployment matches approved functional tree
+        id: verify
+        shell: bash
+        run: |
+          approved="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          actual="$(curl --fail --silent --show-error --retry 3 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' | jq -r '.deploymentSha // empty')"
+          [[ "$approved" =~ ^[0-9a-f]{40}$ && "$actual" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$actual^{commit}"
+          git diff --exit-code "$approved" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+      - name: Execute real HML financial continuation
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.verify.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/s30-journey/evidence
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/s30-journey/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/s30-journey/results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/s30-journey/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          cd "$RUNNER_TEMP/s30-journey"
+          ./node_modules/.bin/playwright test superlote30-hml-operation-to-cash.spec.mjs --workers=1 --reporter=line,junit,json,html
+      - name: Save sanitized partial outcomes even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-operation-to-cash-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/s30-journey/evidence/
+            ${{ runner.temp }}/s30-journey/junit.xml
+            ${{ runner.temp }}/s30-journey/results.json
+            ${{ runner.temp }}/s30-journey/html/

@@ -130,9 +130,13 @@ export async function POST(req: NextRequest) {
         accounts: { some: { account_id: accountId } },
         ...documentReadScopeWhere(actor),
       },
-      select: { id: true, version: true, content_hash: true, key: true, document_file_url: true },
+      select: { id: true, version: true, content_hash: true, key: true,
+        processing_status:true,document_file_url: true },
     });
-    if (!document || !Number.isInteger(document.version) || document.version < 1) {
+    if (!document || !Number.isInteger(document.version) || document.version < 1 ||
+        (process.env.RAILWAY_ENVIRONMENT_NAME === 'homologation' &&
+         document.key?.startsWith('documents/cisne-hml-') &&
+         document.processing_status !== 'READY')) {
       return reply(404, { authorized: false });
     }
     const hash = document.content_hash;
@@ -161,7 +165,9 @@ export async function POST(req: NextRequest) {
           !/^[a-f0-9]{64}$/i.test(signed.searchParams.get("X-Amz-Signature") ?? ""))
         return reply(503, { error: "Unavailable" });
       return reply(200, { authorized: true, id: document.id, tenantKey: instanceKey,
-        accountId, version: document.version, sha256, expiresIn: 60, fileUrl: url });
+        accountId, version: document.version, sha256, expiresIn: 60,
+        // Only in private signed HMAC response; never returned to ERP browser.
+        objectKey, fileUrl: url });
     }
     return reply(200, {
       authorized: true, id: document.id, tenantKey: instanceKey,

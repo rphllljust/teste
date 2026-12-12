@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('S30 HML engine run evidence never approves ingress-only results and enforces owner mapping',()=>{
+ const erp=read('app/api/clients/[id]/nextcrm/runs/route.ts');
+ const crm=read('integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts');
+ const proto=read('lib/integrations/nextcrm/bridge-protocol.ts');
+ const gateway=read('integrations/nextcrm-hml-bridge-gateway/Caddyfile');
+ const install=read('scripts/install-nextcrm-bridge-overlay.mjs');
+ assert.match(erp,/requestContext\(req\)/);
+ assert.match(erp,/o.erp_owner_id=\$3/);
+ assert.match(erp,/o.status='completed'/);
+ assert.match(erp,/i.active=true AND i.verified_at IS NOT NULL/);
+ assert.match(erp,/m.active=true AND m.verified_at IS NOT NULL/);
+ assert.match(erp,/verifyBridgeResponseForPath/);
+ assert.match(crm,/verifyBridgeRequestForPath/);
+ assert.match(crm,/accountReadScopeWhere\(actor\)/);
+ assert.doesNotMatch(crm,/deletedAt:null,\.\.\.accountReadScopeWhere\(actor\)/);
+
+ assert.match(crm,/RAILWAY_ENVIRONMENT_NAME!=="homologation"/);
+ assert.match(crm,/INNGEST_BASE_URL/);
+ assert.match(crm,/INNGEST_SIGNING_KEY/);
+ assert.match(crm,/\/v1\/runs\//);
+ assert.match(crm,/\/v1\/events\//);
+ assert.match(crm,/payload.erp_client_id!==d.erpClientId/);
+ assert.match(crm,/payload.account_id!==d.accountId/);
+ assert.match(crm,/payload.tenant_key!==tenant/);
+ // A completed engine run for a different Inngest function is not a CISNE receipt.
+ assert.match(crm,/cisne-account-sync-receipt\$\/\.test\(r\.function_id\)/);
+ assert.match(crm,/CISNE_HML_RECEIPT_ENGINE_FUNCTION_UUID="15a9e3d9-9d43-537c-ac2e-e8f73f86c371"/);
+ assert.match(crm,/r\.function_id===CISNE_HML_RECEIPT_ENGINE_FUNCTION_UUID/);
+ assert.match(crm,/state==="COMPLETED"&&!endedAt/);
+ assert.match(crm,/terminalSuccess:state==="COMPLETED"&&!!endedAt/);
+ assert.match(proto,/NEXTCRM_RUN_EVIDENCE_PATH/);
+ assert.match(gateway,/erp-inngest-run-evidence/);
+ assert.match(install,/erp-inngest-run-evidence/);
+ const docker=read('Dockerfile.nextcrm.production');
+ assert.match(docker,/COPY integrations\/nextcrm-bridge-overlay\/app\/api\/internal\/erp-inngest-run-evidence\/route\.ts \.\/app\/api\/internal\/erp-inngest-run-evidence\/route\.ts/);
+ const imageWorkflow=read('.github/workflows/nextcrm-bridge-image-build.yml');
+ assert.match(imageWorkflow,/for route in erp-account-create erp-account-lookup erp-account-update erp-inngest-run-evidence/);
+ assert.doesNotMatch(erp,/INNGEST_SIGNING_KEY/);
+});

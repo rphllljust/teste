@@ -8,10 +8,11 @@ const finance=read('app/FinanceOverviewWorkspace.tsx');
 const mrp=read('app/MRPWorkspace.tsx');
 const operations=read('app/EnterpriseOperationsWorkbench.tsx');
 const css=read('app/components/enterprise/cisne-reference-shell-exact.css');
-test('Dossiers retains real login but no giant authorization pane by default',()=>{
- assert.match(docs,/needsAuth&&<details className="cisne-dossier-auth-disclosure"/);
- assert.match(docs,/name="passphrase"/);
- assert.match(docs,/loginHml\(event\)/);
+test('Dossiers preserves fail-closed access without duplicating the ERP login',()=>{
+ assert.match(docs,/needsAuth&&<div className="enterprise-dossier-auth" role="status"/);
+ assert.match(docs,/HmlSessionRequired/);
+ assert.match(docs,/if\(cause instanceof HmlSessionRequired\)setNeedsAuth\(true\)/);
+ assert.doesNotMatch(docs,/name="passphrase"|loginHml|cisne-dossier-auth-disclosure/);
  assert.match(docs,/pageMetric\(executing\)/);
  assert.match(docs,/pageMetric\(measured\)/);
 });

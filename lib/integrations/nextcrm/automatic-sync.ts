@@ -23,6 +23,12 @@ export function nextcrmSyncRuntimeAllowed():boolean {
   if(process.env.RAILWAY_ENVIRONMENT_NAME==='production')
    return process.env.CISNE_NEXTCRM_SYNC_WORKER==='enabled' &&
      (url.protocol==='postgresql:'||url.protocol==='postgres:');
+  if(process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'){
+   return process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28' &&
+      process.env.CISNE_NEXTCRM_SYNC_WORKER==='enabled' &&
+      (url.protocol==='postgresql:'||url.protocol==='postgres:') &&
+      url.hostname==='postgres.railway.internal';
+  }
   return process.env.NODE_ENV==='test' &&
     (url.hostname==='127.0.0.1'||url.hostname==='localhost') &&
     url.pathname==='/cisne_test';
@@ -57,24 +63,35 @@ class SyncBlock extends Error {
 const block=(code:string):never=>{throw new SyncBlock(code);};
 
 type Identity={erp_client_id:string;owner_id:string;legal_name:string;row_version:number;
- subject_id:string;account_id:string|null;client_status:string};
+ subject_id:string;account_id:string|null;client_status:string;
+ account_active:boolean|null;account_instance:string|null;account_owner:string|null;
+ account_verified_at:Date|string|null};
 async function resolveIdentity(db:Pool,row:OutboxRow,instance:string):Promise<Identity>{
  const q=await db.query<Identity>(`
   SELECT c.id AS erp_client_id,c.owner_id,c.legal_name,c.row_version,
    c.status AS client_status,i.nextcrm_subject_id AS subject_id,
-   m.nextcrm_account_id AS account_id
+   m.nextcrm_account_id AS account_id,m.active AS account_active,
+   m.instance_key AS account_instance,m.erp_owner_id AS account_owner,
+   m.verified_at AS account_verified_at
   FROM clients c
   LEFT JOIN nextcrm_erp_identity_mappings i
    ON i.erp_actor_id=c.owner_id AND i.instance_key=$3
    AND i.active=true AND i.verified_at IS NOT NULL
-  LEFT JOIN nextcrm_erp_client_account_mappings m
-   ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id AND m.instance_key=$3
-   AND m.active=true AND m.verified_at IS NOT NULL
+  -- Do not hide revoked or conflicting mappings behind a filtered JOIN:
+  -- treating one as absent would invoke external account creation before
+  -- bindAccount can reject the old row. Existing mapping always wins.
+  LEFT JOIN nextcrm_erp_client_account_mappings m ON m.erp_client_id=c.id
   WHERE c.id=$1 AND c.owner_id=$2 LIMIT 1`,[row.erp_client_id,row.erp_owner_id,instance]);
  const v=q.rows[0];
  if(!v)block('CLIENT_NOT_FOUND');
  if(v.client_status!=='active')block('CLIENT_INACTIVE');
  if(!v.subject_id||!verified(v.subject_id))block('IDENTITY_MAPPING_REQUIRED');
+ if(v.account_id){
+  if(v.account_instance!==instance||v.account_owner!==v.owner_id)
+   block('ACCOUNT_MAPPING_CONFLICT');
+  if(v.account_active!==true||!v.account_verified_at)
+   block('OWNER_MAPPING_REVOKED');
+ }
  if(Number(v.row_version)<row.source_version)block('OUTBOX_STALE');
  return v;
 }
@@ -184,23 +201,33 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
  const verifier=createNextcrmHttpAccountVerifier(config);
  const summary:SyncSummary={attempted:0,completed:0,blocked:0,retried:0,dead:0,polled:0,mirrored:0,pollErrors:0};
  for(const row of await claim(db)){
+  // Claims are acquired in a batch. A late row may have passed its original
+  // 40-second lease while earlier remote calls were running. Extend it with
+  // a compare-and-set on the claim attempt before any external side effect.
+  // If another worker already reclaimed it, this worker does no CRM writes.
+  const lease=await db.query(`UPDATE nextcrm_erp_sync_outbox
+    SET lease_until=now()+interval '120 seconds'
+    WHERE id=$1 AND status='processing' AND attempts=$2
+    RETURNING id`,[row.id,row.attempts]);
+  if(lease.rowCount!==1)continue;
   summary.attempted++;
   try {
    const v=await resolveIdentity(db,row,config.instanceKey);
    // A superseded event cannot replay older ERP data. The newest version will
    // produce its own trigger record in the same committed business transaction.
    if(v.row_version>row.source_version&&row.event_kind==='client.changed'){
-    await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
+    const staleAck=await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
      processed_at=now(),last_error_code='OUTBOX_STALE',lease_until=NULL
-     WHERE id=$1 AND status='processing' AND attempts=$2`,[row.id,row.attempts]);
-    summary.completed++;continue;
+     WHERE id=$1 AND status='processing' AND attempts=$2 RETURNING id`,[row.id,row.attempts]);
+    if(staleAck.rowCount===1)summary.completed++;
+    continue;
    }
    let remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
    if(v.account_id){
     if(!remote||remote.accountId!==v.account_id)throw new SyncBlock('ACCOUNT_MAPPING_CONFLICT');
    }else{
     const created=await verifier.createAccountForClient(v.subject_id,v.erp_client_id,
-      config.instanceKey,v.legal_name,{description:null});
+      config.instanceKey,v.legal_name,{description:null},row.id);
     remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
     if(!remote||remote.accountId!==created.accountId)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
     await bindAccount(db,v,config.instanceKey,remote.accountId);
@@ -211,29 +238,42 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
    // Reasserting the same ERP-owned name is safe, and the NextCRM event id
    // deduplicates the associated Inngest receipt.
    if(!remote)throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
-   await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
-     config.instanceKey,remote.accountId,{name:v.legal_name});
+   const delivery=await verifier.updateAccountForClient(v.subject_id,v.erp_client_id,
+     config.instanceKey,remote.accountId,{name:v.legal_name},row.id);
    remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
    if(!remote||remote.profile?.name!==v.legal_name)
      throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
    if(await mirrorAccount(db,v.owner_id,v.erp_client_id,config.instanceKey,v.subject_id,
         remote.accountId,remote,row.id))summary.mirrored++;
-   await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
+   const completedAck=await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
      processed_at=now(),last_error_code=NULL,lease_until=NULL
-     WHERE id=$1 AND status='processing' AND attempts=$2`,[row.id,row.attempts]);
+     WHERE id=$1 AND status='processing' AND attempts=$2 RETURNING id`,[row.id,row.attempts]);
+   // Never claim successful completion when another worker took the lease.
+   if(completedAck.rowCount!==1)continue;
    summary.completed++;
+   // Correlation IDs only: no contact fields, tokens, HMAC secrets or document contents.
+   console.info('CISNE_SYNC_OUTBOX_COMPLETED',JSON.stringify({
+     erpEventId:row.id,clientId:v.erp_client_id,accountId:remote.accountId,
+     eventKind:row.event_kind,sourceVersion:row.source_version,
+     inngestEventId:delivery.receiptEventId,
+   }));
   }catch(error){
    const code=error instanceof SyncBlock?error.code:
      error instanceof NextcrmAccountLookupUnavailable?'NEXTCRM_UNAVAILABLE':'UNEXPECTED_ERROR';
    const isBlock=error instanceof SyncBlock && code!=='NEXTCRM_ACCOUNT_MISSING';
    const dead=!isBlock&&row.attempts>=MAX_ATTEMPTS;
    const delay=Math.min(3600,30*Math.pow(2,Math.min(row.attempts,5)));
-   await db.query(`UPDATE nextcrm_erp_sync_outbox
+   const disposition=await db.query(`UPDATE nextcrm_erp_sync_outbox
      SET status=$1,last_error_code=$2,lease_until=NULL,
        available_at=now()+$3::int * interval '1 second'
-     WHERE id=$4 AND status='processing' AND attempts=$5`,
+     WHERE id=$4 AND status='processing' AND attempts=$5 RETURNING id`,
     [isBlock?'blocked':dead?'dead':'pending',
      allowedErrors.has(code)?code:'UNEXPECTED_ERROR',delay,row.id,row.attempts]);
+   if(disposition.rowCount!==1)continue;
+   console.warn('CISNE_SYNC_OUTBOX_DISPOSITION',JSON.stringify({
+     erpEventId:row.id,attempt:row.attempts,code:allowedErrors.has(code)?code:'UNEXPECTED_ERROR',
+     disposition:isBlock?'blocked':dead?'dead':'retry',
+   }));
    if(isBlock)summary.blocked++;else if(dead)summary.dead++;else summary.retried++;
   }
  }

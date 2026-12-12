@@ -129,15 +129,18 @@ export async function postPayablePaymentIfConfigured(query:Query,context:Request
 
 export async function reversePayablePaymentPostingIfAny(query:Query,context:RequestContext,input:{
  payableId:string;originalPaymentId:string;reversalPaymentId:string;
- amount:number;effectiveDate:string;requestHash:string;
+ amount:string;effectiveDate:string;requestHash:string;
 }):Promise<PayablePosting>{
  const result=await query('SELECT l.journal_id,l.amount,l.rule_version,l.effective_date '+
   'FROM accounting_payable_payment_links l JOIN journal_entries j ON j.id=l.journal_id '+
   "WHERE l.payment_id=$1 AND l.actor_id=$2 AND l.kind='payment' AND j.actor_id=$2 FOR SHARE OF l",
   [input.originalPaymentId,context.actorId]);
  const row=result.rows[0];if(!row)return {status:'not_enabled'}; // Legacy fact; no invented ledger.
- amountCheck(input.amount);
- if(Number(row.amount)!==input.amount)
+ // The original payment may be historical BIGINT outside JS safe-number range.
+ // Compare exact persisted units; never round them before reversing a journal.
+ if(BigInt(input.amount)<=0n)
+  throw new ApiError(409,'ACCOUNTING_AMOUNT_MISMATCH','Valor de pagamento inválido para estorno.');
+ if(BigInt(String(row.amount))!==BigInt(input.amount))
   throw new ApiError(409,'ACCOUNTING_AMOUNT_MISMATCH','O pagamento diverge do diário contábil de origem.');
  const originClosed=await query("SELECT 1 FROM finance_period_closes WHERE actor_id=$1 AND status='closed' AND period_start<=$2 AND period_end>=$2 LIMIT 1",
   [context.actorId,String(row.effective_date)]);
@@ -148,8 +151,8 @@ export async function reversePayablePaymentPostingIfAny(query:Query,context:Requ
  if(existing.rows.length)throw new ApiError(409,'ACCOUNTING_ORIGIN_ALREADY_REVERSED','O diário já possui estorno.');
  const lines=await query('SELECT account_id,debit,credit FROM journal_lines WHERE entry_id=$1 ORDER BY id',[journalId]);
  if(lines.rows.length!==2||
-   lines.rows.reduce((n,l)=>n+Number(l.debit),0)!==input.amount||
-   lines.rows.reduce((n,l)=>n+Number(l.credit),0)!==input.amount)
+   lines.rows.reduce((n,l)=>n+BigInt(String(l.debit)),0n)!==BigInt(input.amount)||
+   lines.rows.reduce((n,l)=>n+BigInt(String(l.credit)),0n)!==BigInt(input.amount))
   throw new ApiError(409,'ACCOUNTING_ORIGIN_UNBALANCED','Diário de pagamento inválido.');
  const reversalJournalId=crypto.randomUUID(),now=new Date().toISOString();
  await query('INSERT INTO journal_entries(id,effective_date,source_reference,description,status,expected_count,created_at,actor_id,request_hash,correlation_id,reversal_of) '+

@@ -1,0 +1,88 @@
+name: "CISNE HML read-only individual GL close exceptions"
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-hml-finance-legacy-exceptions.yml'
+      - 'test/superlote30-hml-finance-legacy-exceptions.spec.mjs'
+      - 'app/api/finance/periods/exceptions/route.ts'
+      - 'lib/application/finance-source-exceptions.ts'
+      - 'app/api/finance/periods/integrity/route.ts'
+      - 'lib/application/accounting-ledger-integrity.ts'
+      - 'app/api/finance/periods/preflight/route.ts'
+      - 'test/enterprise-finance-snapshot-integrity.contract.test.mjs'
+  workflow_dispatch:
+concurrency:
+  group: cisne-hml-source-exceptions-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  hml-signed-source-inventory:
+    name: Signed A/B historical financial sources and ledger-integrity population
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Verify exact published HML application before read-only audit
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          [[ "$expected" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          for attempt in {1..45}; do
+            payload="$(curl --silent --show-error --max-time 12 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' || true)"
+            actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty' 2>/dev/null || true)"
+            if [[ "$actual" =~ ^[a-f0-9]{40}$ ]] &&
+               git cat-file -e "$actual^{commit}" 2>/dev/null &&
+               git diff --quiet "$expected" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'; then
+              echo "sha=$actual" >> "$GITHUB_OUTPUT"
+              echo "Runtime HML business tree verified ($actual)"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::NO_GO:LEGACY_GL_AUDIT_SHA_DIVERGENCE'
+          exit 1
+      - name: Install pinned Playwright browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hml-ledger-inventory"
+          npm install --prefix "$RUNNER_TEMP/hml-ledger-inventory" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/hml-ledger-inventory/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-finance-legacy-exceptions.spec.mjs "$RUNNER_TEMP/hml-ledger-inventory/"
+      - name: Read all historical GL exceptions under two real HML sessions, no writes
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/hml-ledger-inventory/evidence
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/hml-ledger-inventory/results.json
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/hml-ledger-inventory/junit.xml
+        run: |
+          cd "$RUNNER_TEMP/hml-ledger-inventory"
+          ./node_modules/.bin/playwright test superlote30-hml-finance-legacy-exceptions.spec.mjs --workers=1 --reporter=line,junit,json
+      - name: Preserve sanitized, SHA-attested financial evidence on all outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-hml-legacy-gl-inventory-two-tenants
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/hml-ledger-inventory/evidence/
+            ${{ runner.temp }}/hml-ledger-inventory/results.json
+            ${{ runner.temp }}/hml-ledger-inventory/junit.xml
