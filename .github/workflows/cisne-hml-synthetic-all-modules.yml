@@ -6,6 +6,8 @@ on:
       - '.github/workflows/cisne-hml-synthetic-all-modules.yml'
       - 'test/superlote30-hml-synthetic-crm-showcase.spec.mjs'
       - 'test/superlote30-hml-synthetic-all-navigation.spec.mjs'
+      - 'test/superlote30-hml-operation-to-cash.spec.mjs'
+      - 'test/superlote30-hml-procurement-supply.spec.mjs'
       - 'test/cisne-hml-synthetic-fixtures.contract.test.mjs'
   workflow_dispatch:
 permissions:
@@ -60,6 +62,8 @@ jobs:
           set -euo pipefail
           node --check test/superlote30-hml-synthetic-crm-showcase.spec.mjs
           node --check test/superlote30-hml-synthetic-all-navigation.spec.mjs
+          node --check test/superlote30-hml-operation-to-cash.spec.mjs
+          node --check test/superlote30-hml-procurement-supply.spec.mjs
           node --test test/cisne-hml-synthetic-fixtures.contract.test.mjs
       - name: Fail closed unless exact HML application source tree is deployed
         id: release
