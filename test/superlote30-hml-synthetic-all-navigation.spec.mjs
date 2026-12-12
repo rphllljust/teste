@@ -61,8 +61,21 @@ test('Every catalogued CISNE workspace opens in a signed real HML browser; scree
       expect(decodeURIComponent(new URL(page.url()).hash.slice(1)),label).toBe(label);
       await expect(page.locator('.sidebar nav .nav-group button.active'),label)
         .toContainText(label,{timeout:30000});
-      await expect(page.getByText('Carregando estação empresarial...', {exact:true}))
-        .toBeHidden({timeout:50000});
+      // Match the actual lazy-loading component class, not a guessed text.
+      // Its source uses a Unicode ellipsis (…), whereas earlier test text
+      // used three dots (...) and silently passed before the dynamic module
+      // mounted. A screenshot of a loader is NEVER a rendered-module proof.
+      const main=page.locator('main.cisne-reference-main');
+      await expect.poll(async()=>{
+        return main.evaluate(el=>{
+          const busy=el.querySelector('.enterprise-loading-state')!==null;
+          const content=(el.textContent||'').replace(/\s+/g,' ').trim();
+          const headings=el.querySelectorAll('h1,h2,h3').length;
+          return !busy&&content.length>=80&&headings>0;
+        });
+      },{message:label+' must render real workspace content, not the lazy-loading placeholder',
+         timeout:60000,intervals:[250,750,1500]}).toBe(true);
+      await expect(main.locator('.enterprise-loading-state')).toHaveCount(0);
       await page.evaluate(()=>document.fonts.ready);
       const file=String(i+1).padStart(2,'0')+'-workspace.png';
       await page.screenshot({path:join(root,file),fullPage:true,
@@ -72,7 +85,8 @@ test('Every catalogued CISNE workspace opens in a signed real HML browser; scree
       evidence.routes.push({name:label,result:'NAVIGATION_RENDERED',
         screenshot:file,bytes:bytes.length,
         sha256:createHash('sha256').update(bytes).digest('hex'),
-        visibleAlerts:hasAlert,loadingNotBusinessValidated:true});
+        visibleAlerts:hasAlert,loadingNotBusinessValidated:true,
+        dynamicLoadingPlaceholderAbsent:true});
     }
     expect(evidence.routes).toHaveLength(31);
     expect(errors,'Uncaught browser errors across 31 workspaces').toEqual([]);
