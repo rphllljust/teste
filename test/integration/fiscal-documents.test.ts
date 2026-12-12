@@ -215,7 +215,10 @@ test('manual fiscal identical retry is HTTP 200, replayed=true and leaves one pe
 
 test('fiscal page rejects invalid and repeated pagination parameters',async()=>{
   const actor=randomUUID();
-  for(const query of ['page=NaN','page=0','page=10001','page=1&page=2']){
+  for(const query of ['page=NaN','page=0','page=10001','page=1&page=2',
+    'page=1.0','page=1e2','page=01','page=-1','page=Infinity',
+    'q=one&q=two','status=registered&status=cancelled',
+    'period=2026-12&period=2026-11','unexpected=1','q='+encodeURIComponent('x'.repeat(161))]){
     const response=await listDocuments(setTestIdentity(
       new Request('http://localhost/api/fiscal/documents?'+query),actor));
     assert.equal(response.status,400,query);
