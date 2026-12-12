@@ -60,7 +60,7 @@ test('all 12 HML evidence suites verify the published SHA and use real, unmocked
   assert.match(source,/deploymentSha/,spec+': must verify real deployed SHA');
   assert.match(source,/\.request\.(?:get|post)\(/,spec+': must execute real HTTP');
   assert.match(source,/writeFile\(/,spec+': must persist evidence');
-  assert.doesNotMatch(source,/\b(?:test\.skip|test\.fixme|page\.route|context\.route|request\.route|mock\()\s*\(/,
+  assert.doesNotMatch(source,/\b(?:test\.skip|test\.fixme|page\.route|context\.route|request\.route|mock)\s*\(/,
     spec+': skipped or mocked business evidence is not admissible');
  }
  assert.match(workflow,/CISNE_HML_APP_SHA:\s*\$\{\{\s*steps\.release\.outputs\.sha\s*\}\}/);
