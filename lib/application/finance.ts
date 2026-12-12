@@ -235,8 +235,9 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
       FROM payables p WHERE p.id=$1 AND p.actor_id=$2 FOR UPDATE`, [input.payableId, context.actorId]);
     if (!payable.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Título a pagar não encontrado.');
     const row = payable.rows[0];
-    const balance = Number(row.amount) - Number(row.settled);
-    if (input.amount > balance) throw new ApiError(409, 'PAYMENT_EXCEEDS_BALANCE', 'O pagamento excede o saldo do título.');
+    // Persisted AP amounts are BIGINT: Number() can silently lose historical units above 2^53.
+    const balance = BigInt(String(row.amount)) - BigInt(String(row.settled));
+    if (BigInt(input.amount) > balance) throw new ApiError(409, 'PAYMENT_EXCEEDS_BALANCE', 'O pagamento excede o saldo do título.');
     await query(`INSERT INTO payable_payments
       (id, payable_id, kind, amount, effective_date, reference, created_at, actor_id, request_hash, correlation_id)
       VALUES ($1,$2,'payment',$3,$4,$5,$6,$7,$8,$9)`,
@@ -245,7 +246,7 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
     const accounting=await postPayablePaymentIfConfigured(query,context,{payableId:input.payableId,
       paymentId:input.commandKey,amount:input.amount,effectiveDate:input.effectiveDate,requestHash:input.requestHash});
     await audit(query, context, 'payable', input.payableId, 'payment_registered', input.requestHash, { paymentId: input.commandKey, amount: input.amount, reference: input.reference });
-    return { ok: true, replayed: false, resource: { type: 'payablePayment', id: input.commandKey, payableId: input.payableId, amount: String(input.amount), balance: String(balance - input.amount),accounting } };
+    return { ok: true, replayed: false, resource: { type: 'payablePayment', id: input.commandKey, payableId: input.payableId, amount: String(input.amount), balance: String(balance - BigInt(input.amount)),accounting } };
 }
 
 export async function reversePayablePayment(context: RequestContext, input: { paymentId: string; commandKey: string; requestHash: string; effectiveDate: string; reference: string }) {
