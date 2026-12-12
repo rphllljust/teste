@@ -86,7 +86,12 @@ export async function POST(request:Request){
         WHERE m.tenant_id=? AND m.status='active' AND m.role='owner'
         GROUP BY m.actor_id
         HAVING count(*)=1
-      `).bind(check.data.tenantId).all();
+          AND NOT EXISTS (
+            SELECT 1 FROM enterprise_tenant_memberships other
+            WHERE other.actor_id=m.actor_id AND other.status='active'
+              AND other.tenant_id<>?
+          )
+      `).bind(check.data.tenantId,check.data.tenantId).all();
       if(owner.results.length!==1)return json({error:'Identidade sintética ambígua.'},409);
       const token=issuePersonalStagingSession(String(owner.results[0].actorId),
         process.env.CISNE_STAGING_SESSION_SECRET!);
