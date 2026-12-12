@@ -50,8 +50,8 @@ before(async()=>{
  }
 });
 after(async()=>{
- await pool.query('DELETE FROM enterprise_tenant_memberships WHERE tenant_id=ANY($1::text[])',[tenantA,tenantB]);
- await pool.query('DELETE FROM enterprise_tenants WHERE id=ANY($1::text[])',[tenantA,tenantB]);
+ await pool.query('DELETE FROM enterprise_tenant_memberships WHERE tenant_id=ANY($1::text[])',[[tenantA,tenantB]]);
+ await pool.query('DELETE FROM enterprise_tenants WHERE id=ANY($1::text[])',[[tenantA,tenantB]]);
  await closeDatabase();await pool.end();
  for(const key of Object.keys(process.env))if(!(key in baseline))delete process.env[key];
  Object.assign(process.env,baseline);
