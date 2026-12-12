@@ -204,7 +204,7 @@ export async function reverseReceivableSettlement(context: RequestContext, input
       [input.commandKey, row.receivable_id, row.amount, input.effectiveDate, input.reference, input.settlementId,
         new Date().toISOString(), context.actorId, input.requestHash, context.correlationId]);
     const accounting=await reverseReceiptPostingIfAny(query,context,{originalSettlementId:input.settlementId,
-      reversalSettlementId:input.commandKey,receivableId:String(row.receivable_id),amount:Number(row.amount),
+      reversalSettlementId:input.commandKey,receivableId:String(row.receivable_id),amount:String(row.amount),
       effectiveDate:input.effectiveDate,requestHash:input.requestHash});
     await audit(query, context, 'receivable', row.receivable_id as string, 'receipt_reversed', input.requestHash, { settlementId: input.settlementId, reversalId: input.commandKey, reference: input.reference });
     return { ok: true, replayed: false, resource: { type: 'receivableReversal', id: input.commandKey, receivableId: row.receivable_id, amount: String(row.amount),accounting } };
@@ -284,7 +284,7 @@ export async function reversePayablePayment(context: RequestContext, input: { pa
       [input.commandKey, row.payable_id, row.amount, input.effectiveDate, input.reference, input.paymentId,
         new Date().toISOString(), context.actorId, input.requestHash, context.correlationId]);
     const accounting=await reversePayablePaymentPostingIfAny(query,context,{payableId:String(row.payable_id),
-      originalPaymentId:input.paymentId,reversalPaymentId:input.commandKey,amount:Number(row.amount),
+      originalPaymentId:input.paymentId,reversalPaymentId:input.commandKey,amount:String(row.amount),
       effectiveDate:input.effectiveDate,requestHash:input.requestHash});
     await audit(query, context, 'payable', row.payable_id as string, 'payment_reversed', input.requestHash, { paymentId: input.paymentId, reversalId: input.commandKey, reference: input.reference });
     return { ok: true, replayed: false, resource: { type: 'payableReversal', id: input.commandKey, payableId: row.payable_id, amount: String(row.amount),accounting } };
