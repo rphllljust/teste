@@ -63,7 +63,7 @@ export async function getPeriodCloseReadiness(query: Query, actorId: string, per
     'JOIN receivables r ON r.id=s.receivable_id '+
     'JOIN invoices i ON i.id=r.invoice_id '+
     'JOIN service_orders o ON o.id=i.order_id '+
-    'LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id AND l.actor_id=o.owner_id '+
+     'LEFT JOIN accounting_settlement_links l ON l.settlement_id=s.id '+
     'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=o.owner_id '+
     'WHERE o.owner_id=$1 AND s.effective_date>=$2 AND s.effective_date<=$3',
     [actorId,periodStart,periodEnd],

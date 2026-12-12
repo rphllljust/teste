@@ -53,7 +53,7 @@ export async function getPayableCloseReadiness(query:Query,actorId:string,start:
   'SELECT COUNT(*) FILTER (WHERE l.id IS NULL)::int AS "unpostedPayables", '+
   'COALESCE(SUM(p.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedPayablesAmountScaled", '+
   'COUNT(*) FILTER (WHERE l.id IS NOT NULL AND NOT COALESCE(('+accrualValid+'),FALSE))::int AS "invalidPayableLinks" '+
-  'FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id AND l.actor_id=p.actor_id '+
+  'FROM payables p LEFT JOIN accounting_payable_links l ON l.payable_id=p.id '+
   'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=p.actor_id '+
   'WHERE p.actor_id=$1 AND LEFT(p.created_at,10)>=$2 AND LEFT(p.created_at,10)<=$3',
   [actorId,start,end],
@@ -64,7 +64,7 @@ export async function getPayableCloseReadiness(query:Query,actorId:string,start:
   'COALESCE(SUM(e.amount) FILTER (WHERE l.id IS NULL),0)::text AS "unpostedPayablePaymentsAmountScaled", '+
   'COUNT(*) FILTER (WHERE l.id IS NOT NULL AND NOT COALESCE(('+paymentValid+'),FALSE))::int AS "invalidPayablePaymentLinks" '+
   'FROM payable_payments e JOIN payables p ON p.id=e.payable_id '+
-  'LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id AND l.actor_id=p.actor_id '+
+  'LEFT JOIN accounting_payable_payment_links l ON l.payment_id=e.id '+
   'LEFT JOIN journal_entries j ON j.id=l.journal_id AND j.actor_id=p.actor_id '+
   'WHERE p.actor_id=$1 AND e.effective_date>=$2 AND e.effective_date<=$3',
   [actorId,start,end],
