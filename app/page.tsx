@@ -8,6 +8,7 @@ import EnterpriseOrderContextRibbon from "./components/enterprise/EnterpriseOrde
 import type { Client } from "./ClientsWorkspace";
 
 import type { Contract } from "./ContractsWorkspace";
+import type {FiscalSupplierOrigin} from './FiscalWorkspace';
 
 import EnterpriseServiceOrderControlPanel from "./EnterpriseServiceOrderControlPanel";
 import OrderNextcrmDocuments from "./OrderNextcrmDocuments";
@@ -381,6 +382,7 @@ function HomeView() {
   const [clientDeepLink,setClientDeepLink]=useState("");
   const [contractDeepLink,setContractDeepLink]=useState("");
   const [procurementDrilldown,setProcurementDrilldown]=useState<string|null>(null);
+  const [fiscalSupplierOrigin,setFiscalSupplierOrigin]=useState<FiscalSupplierOrigin|null>(null);
   const [ledgerDrilldown,setLedgerDrilldown]=useState<{id:string;from:string;to:string}|null>(null);
   const [orderClient, setOrderClient] = useState<Client | null>(null),
     [businessClient, setBusinessClient] = useState("");
@@ -829,6 +831,7 @@ function HomeView() {
     options[next]?.focus();
   }
   function navigate(name: string, orderId = "") {
+    setFiscalSupplierOrigin(null);
     setBusinessClient("");
     setBusinessContract("");
     setCommercialOrigin("");
@@ -2742,12 +2745,13 @@ function HomeView() {
           ) : page === "Contabilidade" ? (
             <AccountingWorkspace onOpenOrder={id=>{navigate('Ordens de serviço',id);void openOrigin(id);}} />
           ) : page === "Fiscal e tributos" ? (
-            <FiscalWorkspace />
+            <FiscalWorkspace initialSupplierOrigin={fiscalSupplierOrigin??undefined} />
           ) : page === "Fechamentos" ? (
             <CloseCenterWorkspace onNavigate={name=>navigate(name)} />
           ) : page === "Compras" ? (
             <ProcurementWorkspace initialOrderId={procurementDrilldown||mrpOrderId}
               onOpenPayable={id=>navigate("Contas a pagar",id)}
+              onOpenFiscalDocument={origin=>{navigate('Fiscal e tributos');setFiscalSupplierOrigin(origin);}}
               onNavigate={navigate} />
           ) : page === "Estoque e compras" ? (
             <section className="supply-workspace" aria-label="Suprimentos">

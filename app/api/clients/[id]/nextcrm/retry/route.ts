@@ -30,7 +30,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
       lease_until=NULL,last_error_code=NULL,processed_at=NULL
     WHERE o.id=$1 AND o.erp_client_id=$2 AND o.erp_owner_id=$3
       AND ((o.status='dead' AND o.last_error_code=ANY($4::text[]))
-        OR (o.status='blocked' AND o.last_error_code='IDENTITY_MAPPING_REQUIRED'))
+        OR (o.status='blocked' AND o.last_error_code IN ('IDENTITY_MAPPING_REQUIRED','OWNER_MAPPING_REVOKED')))
       AND EXISTS (
        SELECT 1 FROM clients c
        JOIN nextcrm_erp_identity_mappings i ON i.erp_actor_id=c.owner_id
