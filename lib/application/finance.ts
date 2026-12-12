@@ -236,7 +236,7 @@ export async function registerPayablePaymentWithQuery(query: Query, context: Req
     if (!payable.rows.length) throw new ApiError(404, 'NOT_FOUND', 'Título a pagar não encontrado.');
     const row = payable.rows[0];
     // Persisted AP amounts are BIGINT: Number() can silently lose historical units above 2^53.
-    const balance = BigInt(row.amount) - BigInt(row.settled);
+    const balance = BigInt(String(row.amount)) - BigInt(String(row.settled));
     if (BigInt(input.amount) > balance) throw new ApiError(409, 'PAYMENT_EXCEEDS_BALANCE', 'O pagamento excede o saldo do título.');
     await query(`INSERT INTO payable_payments
       (id, payable_id, kind, amount, effective_date, reference, created_at, actor_id, request_hash, correlation_id)
