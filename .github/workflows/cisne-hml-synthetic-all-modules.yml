@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/cisne-hml-synthetic-all-modules.yml'
       - 'test/superlote30-hml-synthetic-crm-showcase.spec.mjs'
+      - 'test/superlote30-hml-synthetic-all-navigation.spec.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,6 +44,8 @@ jobs:
             spec: test/superlote30-hml-inngest-terminal.spec.mjs
           - suite: enterprise-visual
             spec: test/superlote30-hml-visual-baseline.spec.mjs
+          - suite: all-31-workspace-navigation
+            spec: test/superlote30-hml-synthetic-all-navigation.spec.mjs
     steps:
       - uses: actions/checkout@v4
         with:
