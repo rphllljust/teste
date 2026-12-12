@@ -1,6 +1,6 @@
 import {test, expect} from 'playwright/test';
-import {randomUUID} from 'node:crypto';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {randomUUID,createHash} from 'node:crypto';
+import {mkdir, writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 // ONLY the isolated CISNE HML hostname is permitted. No production endpoint,
@@ -134,7 +134,19 @@ test('HML: real fictional CRM lead -> qualified -> opportunity -> ERP draft; ind
     await expect(page.getByText('Consultando registros comerciais…',{exact:true})).toHaveCount(0,{timeout:45000});
     // Counts validate authentic data presence, not a mocked or fake dashboard.
     await expect(page.getByText('Leads registrados',{exact:true})).toBeVisible();
+    await page.getByRole('textbox',{name:'Buscar registros comerciais'}).fill(tag);
+    await expect(page.getByText(prefix+' LEAD QUALIFICADO',{exact:true})).toBeVisible({timeout:30000});
+    await expect(page.getByText(prefix+' LEAD NOVO',{exact:true})).toBeVisible({timeout:30000});
+    await mkdir(dir,{recursive:true});
+    const capture=join(dir,'crm-fictitious-filtered-leads.png');
+    await page.screenshot({path:capture,fullPage:true,animations:'disabled',caret:'hide'});
+    const bytes=await readFile(capture);
+    note('CRM-AUTHENTICATED-UI',{route:'CRM e Vendas',alertCount:0,sessionMode:modeB,
+      shownNames:[prefix+' LEAD QUALIFICADO',prefix+' LEAD NOVO'],
+      screenshot:'crm-fictitious-filtered-leads.png',
+      sha256:createHash('sha256').update(bytes).digest('hex')});
+    await page.getByRole('tab',{name:/Oportunidades/}).click();
+    await expect(page.getByText(prefix+' OPORTUNIDADE',{exact:true})).toBeVisible({timeout:30000});
     evidence.status='PASS';
-    note('CRM-AUTHENTICATED-UI',{route:'CRM e Vendas',alertCount:0,sessionMode:modeB});
   }finally{await b.close();await a.close();}
 });
