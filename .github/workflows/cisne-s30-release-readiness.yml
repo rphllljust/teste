@@ -29,6 +29,8 @@ jobs:
         run: |
           set -euo pipefail
           node test/cisne-s30-release-readiness.mjs
+      - name: Assert strict release enforcement still rejects incomplete matrix
+        run: node --test test/cisne-s30-release-readiness.contract.test.mjs
       - name: Publish explicit enterprise NO-GO or GO decision in run summary
         if: always()
         env:
