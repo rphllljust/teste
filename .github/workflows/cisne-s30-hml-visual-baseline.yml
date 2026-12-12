@@ -15,7 +15,7 @@ jobs:
   capture-ui15:
     runs-on: ubuntu-latest
     environment: homologation
-    timeout-minutes: 15
+    timeout-minutes: 48
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
@@ -38,7 +38,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/s30-visual" --no-audit --no-fund --no-save playwright@1.65.1
           "$RUNNER_TEMP/s30-visual/node_modules/.bin/playwright" install --with-deps chromium
           cp test/superlote30-hml-visual-baseline.spec.mjs "$RUNNER_TEMP/s30-visual/"
-      - name: Capture real shell, CRM, contracts and orders on three viewports
+      - name: Capture 31 real business modules at three viewports without mocked payloads
         shell: bash
         env:
           CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
@@ -56,7 +56,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cisne-s30-ui15-candidate-pixel-baselines
-          retention-days: 14
+          retention-days: 21
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/s30-visual/screenshots/
