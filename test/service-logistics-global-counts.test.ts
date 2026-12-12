@@ -9,7 +9,7 @@ const need='cf52cf82-0f85-42e0-8ae9-c6f88c9186ce';
 const order='8e652c23-3807-4af5-8056-fad0e6ddcaca';
 const asResult=(rows:Array<Record<string,unknown>>)=>({rows,rowCount:rows.length});
 const context={tenantId:tenant,needId:need,actorId:actor};
-function fixture(activeReservations:number,activeAllocations:number,verified=true){
+function fixture(activeReservations:number,activeAllocations:number,verified=true,materialCoverage=false){
  const queries:string[]=[];
  const q:Query=async (sql,params=[])=>{
   queries.push(sql);
@@ -23,6 +23,8 @@ function fixture(activeReservations:number,activeAllocations:number,verified=tru
    return asResult([{kind:'material',n:1},{kind:'vehicle',n:1}]);
   if(sql.includes('SELECT r.id,r.item_id'))
    return asResult(Array.from({length:101},(_,i)=>({id:'r-'+i,status:'released'})));
+  if(sql.includes('FROM svc_material_plan_bindings'))
+   return asResult([{ok:materialCoverage}]);
   if(sql.includes('SELECT a.id,a.row_version'))
    return asResult(Array.from({length:101},(_,i)=>({id:'a-'+i,status:'released'})));
   if(sql.includes('FROM inventory_consumption_events e'))
@@ -39,7 +41,7 @@ function fixture(activeReservations:number,activeAllocations:number,verified=tru
 }
 
 test('closed OS cannot appear fully released when a booking is outside 101-row display cap',async()=>{
- const f=fixture(1,1);
+ const f=fixture(1,1,true,true);
  const result=await getServiceLogistics(f.q,context);
  assert.equal(result.status,'ATTENTION_REQUIRED');
  assert.equal(result.summary?.activeAllocationCount,1);

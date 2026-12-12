@@ -121,6 +121,29 @@ test('inventory handler persists receipts/issues, rejects overdraft, and reports
   } finally { await clean(owner); }
 });
 
+test('inventory summary keeps low-stock counts scoped to the item owner', async () => {
+  const owner = actor(), foreign = actor(), itemId = randomUUID();
+  try {
+    const created = await inventoryCommand(req('/api/inventory', 'POST', {
+      type: 'create', id: itemId, sku: `SCOPE-${itemId.slice(0, 8)}`,
+      name: 'Scoped inventory item', unit: 'un', minimum: '5',
+    }, owner));
+    assert.equal(created.status, 201);
+    await pool.query(
+      'INSERT INTO inventory_movements(id,item_id,owner_id,delta,reference,created_at,request_hash,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [randomUUID(), itemId, foreign, 10000, 'foreign movement fixture', new Date().toISOString(), 'fixture', randomUUID()],
+    );
+    const listed = await getInventory(req('/api/inventory', 'GET', undefined, owner));
+    assert.equal(listed.status, 200);
+    const summary = (await json(listed)).summary as { total: number; low: number };
+    assert.equal(summary.total, 1);
+    assert.equal(summary.low, 1, 'foreign movements must not change this owner\'s low-stock count');
+  } finally {
+    await pool.query('DELETE FROM inventory_movements WHERE item_id=$1', [itemId]);
+    await clean(owner);
+  }
+});
+
 test('procurement handler persists supplier/order/lines with linked inventory', async () => {
   const owner=actor(), supplierId=randomUUID(), itemId=randomUUID(), orderId=randomUUID(), lineId=randomUUID();
   try {
