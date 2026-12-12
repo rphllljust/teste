@@ -7,8 +7,9 @@ export const runtime='nodejs',dynamic='force-dynamic';
 const uuid=z.string().uuid();
 const inputSchema=z.object({eventId:uuid}).strict();
 
-// Explicit owner-initiated recovery for permanently exhausted TRANSIENT errors.
-// Blocked/unauthorized and completed events can never be restarted here.
+// Explicit owner-initiated recovery for exhausted transient errors OR a
+// previously missing identity that has now been approved. Never restart
+// revoked mappings, ownership conflicts or already completed events.
 // The worker still applies its normal tenant, identity, CRM ACL and version checks.
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){
  let context:RequestContext|undefined;
@@ -28,8 +29,8 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     SET status='pending',attempts=0,available_at=now(),
       lease_until=NULL,last_error_code=NULL,processed_at=NULL
     WHERE o.id=$1 AND o.erp_client_id=$2 AND o.erp_owner_id=$3
-      AND o.status='dead'
-      AND o.last_error_code=ANY($4::text[])
+      AND ((o.status='dead' AND o.last_error_code=ANY($4::text[]))
+        OR (o.status='blocked' AND o.last_error_code='IDENTITY_MAPPING_REQUIRED'))
       AND EXISTS (
        SELECT 1 FROM clients c
        JOIN nextcrm_erp_identity_mappings i ON i.erp_actor_id=c.owner_id

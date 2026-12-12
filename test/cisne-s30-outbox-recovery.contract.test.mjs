@@ -8,6 +8,8 @@ test('NextCRM exhausted transient events are owner-requeued without bypassing ma
  assert.match(route,/requestContext\(request\)/);
  assert.match(route,/o.erp_owner_id=\$3/);
  assert.match(route,/o.status='dead'/);
+ assert.match(route,/o.status='blocked' AND o.last_error_code='IDENTITY_MAPPING_REQUIRED'/);
+ assert.doesNotMatch(route,/o.status='blocked' AND o.last_error_code='OWNER_MAPPING_REVOKED'/);
  assert.match(route,/o.last_error_code=ANY\(\$4::text\[\]\)/);
  assert.match(route,/i.active=true AND i.verified_at IS NOT NULL/);
  assert.match(route,/m.active=false OR m.verified_at IS NULL/);
@@ -27,7 +29,8 @@ test('Worker renews and settles only the exact owned lease before side effects',
 });
 test('ERP offers a bounded recovery action on actual dead event only',()=>{
  const ui=get('app/ClientsWorkspace.tsx');
- assert.match(ui,/nextcrm\?\.sync\?\.status!=='dead'/);
+ assert.match(ui,/nextcrm\.sync\.status==='dead'/);
+ assert.match(ui,/nextcrm\.sync\.lastErrorCode==='IDENTITY_MAPPING_REQUIRED'/);
  assert.match(ui,/nextcrm\/retry/);
  assert.match(ui,/Reprocessar sincronização/);
 });
