@@ -38,6 +38,16 @@ export async function getServiceLogistics(q:Query,c:Context){
   WHERE r.owner_id=$1 AND r.source_document_type='service-order'
    AND r.source_document_id=$2
   ORDER BY r.created_at DESC,r.id DESC LIMIT 101`,[ownerId,orderId]);
+ // A single active reservation can belong to the wrong material. Compare the
+ // immutable material bindings item-by-item so readiness cannot be certified
+ // from a global reservation count alone.
+ const materialCoverage=await q(`SELECT COALESCE(bool_and(COALESCE(r.active_quantity,0)>=b.planned_quantity),true) AS ok
+  FROM (SELECT item_id,SUM(planned_quantity_milli)::bigint AS planned_quantity
+    FROM svc_material_plan_bindings WHERE tenant_id=$1 AND need_id=$2 GROUP BY item_id) b
+  LEFT JOIN (SELECT item_id,SUM(quantity)::bigint AS active_quantity
+    FROM inventory_reservations WHERE owner_id=$3 AND source_document_type='service-order'
+      AND source_document_id=$4 AND status IN ('reserved','consumed') GROUP BY item_id) r
+    ON r.item_id=b.item_id`,[c.tenantId,c.needId,ownerId,orderId]);
  const allocations=await q(`SELECT a.id,a.row_version AS "rowVersion",a.resource_type AS "resourceType",a.resource_id AS "resourceId",
   a.starts_at AS "startsAt",a.ends_at AS "endsAt",a.status,
   CASE WHEN a.resource_type='asset' THEN asset.name ELSE p.name END AS "resourceName"
@@ -78,7 +88,7 @@ export async function getServiceLogistics(q:Query,c:Context){
  const broken=consumption.rows.filter(x=>x.sourceVerified!==true);
  const findings:Finding[]=[
   {code:'CANONICAL_ORDER',ok:!!orderId,detail:'Existe OS canônica vinculada à necessidade empresarial.'},
-  {code:'MATERIAL_RESERVATIONS',ok:materials===0||activeReservationCount>0,
+  {code:'MATERIAL_RESERVATIONS',ok:materials===0||materialCoverage.rows[0]?.ok===true,
    detail:materials===0?'Planejamento sem linha de material.':
     'Existem materiais planejados: verifique reserva por item e unidade antes do consumo.'},
   {code:'RESOURCE_ALLOCATIONS',ok:closed||resources===0||activeAllocationCount>0,

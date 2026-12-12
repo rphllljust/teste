@@ -6,6 +6,7 @@ const accountingRoute = new URL('../app/api/accounting/journals/route.ts', impor
 const schema = new URL('../drizzle-pg/0000_salty_lilith.sql', import.meta.url);
 const fiscalRoute = new URL('../app/api/fiscal/documents/route.ts', import.meta.url);
 const commandRoute = new URL('../app/api/commands/route.ts', import.meta.url);
+const journalDetailRoute = new URL('../app/api/accounting/journals/[id]/route.ts', import.meta.url);
 
 test('accounting journal remains fail-closed without persisted source links', async () => {
   const source = await readFile(accountingRoute, 'utf8');
@@ -30,6 +31,13 @@ test('fiscal and command contracts do not claim accounting posting', async () =>
   const [fiscal, commands] = await Promise.all([readFile(fiscalRoute, 'utf8'), readFile(commandRoute, 'utf8')]);
   assert.doesNotMatch(commands, /accounting\/journals/);
   assert.doesNotMatch(fiscal, /accounting\/journals/);
+});
+
+test('journal detail keeps account and cost-center joins inside the journal owner scope', async () => {
+  const source = await readFile(journalDetailRoute, 'utf8');
+  assert.match(source, /JOIN journal_entries j ON j\.id=l\.entry_id AND j\.actor_id=\?/);
+  assert.match(source, /JOIN chart_accounts a ON a\.id=l\.account_id AND a\.actor_id=j\.actor_id/);
+  assert.match(source, /c\.owner_id=j\.actor_id/);
 });
 
 
