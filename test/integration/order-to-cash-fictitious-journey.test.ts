@@ -326,6 +326,32 @@ async () => {
     })), '08a Baixa idempotente sem diário duplicado', 200,
   );
   assert.equal(replayReceipt.resource.accounting.journalId, receipt.resource.accounting.journalId);
+  // REL-06 adversarial concurrency: re-delivery of the SAME command must
+  // produce one receipt and one cash journal, not 4 extra settlements.
+  // The DB is enforced as an ephemeral loopback PostgreSQL at module startup.
+  const repeatInput={
+    receivableId:billing.resource.receivableId,amount:String(scaledAmount),
+    effectiveDate:today,reference:'RECEBIMENTO-FICTICIO-CI',commandKey:settlementKey,
+  };
+  const concurrent=await Promise.all(Array.from({length:4},()=>
+    settleReceivable(req(owner,'/api/finance/receivables/settlements',repeatInput))));
+  for(const response of concurrent){
+    assert.equal(response.status,200,'Concurrent command replay must return existing receipt');
+    const body=await response.json() as {replayed:boolean;resource:{
+      id:string;accounting:{journalId:string}}};
+    assert.equal(body.replayed,true);
+    assert.equal(body.resource.id,settlementKey);
+    assert.equal(body.resource.accounting.journalId,receipt.resource.accounting.journalId);
+  }
+  const oneReceipt=await db.query(
+    'SELECT COUNT(*)::int AS count FROM receivable_settlements WHERE id=$1',
+    [settlementKey]);
+  const oneCashJournal=await db.query(
+    'SELECT COUNT(*)::int AS count FROM accounting_settlement_links '+
+    "WHERE settlement_id=$1 AND actor_id=$2 AND kind='receipt'",
+    [settlementKey,owner]);
+  assert.equal(oneReceipt.rows[0].count,1);
+  assert.equal(oneCashJournal.rows[0].count,1);
 
   // 9. Manually imported *fabricated* bank statement, not a banking connector.
   await record(await registerStatement(req(owner, '/api/bank/statements', {
