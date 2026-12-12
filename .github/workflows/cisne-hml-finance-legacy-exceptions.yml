@@ -9,6 +9,8 @@ on:
       - 'lib/application/finance-source-exceptions.ts'
       - 'app/api/finance/periods/integrity/route.ts'
       - 'lib/application/accounting-ledger-integrity.ts'
+      - 'app/api/finance/periods/preflight/route.ts'
+      - 'test/enterprise-finance-snapshot-integrity.contract.test.mjs'
   workflow_dispatch:
 concurrency:
   group: cisne-hml-source-exceptions-${{ github.ref }}
