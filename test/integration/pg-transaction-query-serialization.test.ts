@@ -13,8 +13,8 @@ if(!['localhost','127.0.0.1'].includes(u.hostname)||
 after(closeDatabase);
 
 test('REL-11: 24 concurrently submitted SQL statements never overlap on one pg client',async()=>{
- const warnings=[];
- const listener=w=>{if(/client\.query\(\) when the client is already executing/.test(w.message))warnings.push(w.message);};
+ const warnings:string[]=[];
+ const listener=(w:Error)=>{if(/client\.query\(\) when the client is already executing/.test(w.message))warnings.push(w.message);};
  process.on('warning',listener);
  try{
   const seen=await database().transaction(async query=>{
