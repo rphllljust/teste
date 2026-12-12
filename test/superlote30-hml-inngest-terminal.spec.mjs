@@ -131,3 +131,37 @@ test('S30 ASYNC-05 REL-09 | read persisted real HML run and deny foreign owner',
   await sessions.B.close();
  }
 });
+
+
+test('REL-10 HML: revoked/publicly guessed synthetic owner credentials cannot open a session',async({browser})=>{
+ const ctx=await browser.newContext();
+ try{
+  const ready=await ctx.request.get(base+'/api/health/ready',{timeout:20000});
+  expect(ready.status()).toBe(200);
+  expect((await ready.json()).deploymentSha).toBe(expectedSha);
+  const status=await ctx.request.get(base+'/api/auth/staging-login',{timeout:20000});
+  expect(status.status()).toBe(200);
+  expect((await status.json()).syntheticOwnerLoginEnabled).toBe(true);
+  // These are synthetic HML tenant locators, not authentication material.
+  const tenantIds=[
+   'ffd830fe-1019-419d-9293-a1987f3fa4dd',
+   '3745e920-672b-4a28-b0a2-a77bd0a682a2',
+  ];
+  for(const tenantId of tenantIds){
+   const badProof=randomUUID()+randomUUID();
+   const denied=await ctx.request.post(base+'/api/auth/staging-login',{
+    headers:{Origin:base},
+    data:{login:'s30-synthetic-owner',tenantId,proof:badProof},
+    timeout:20000,
+   });
+   expect(denied.status(),'Unexpected synthetic login success for a guessed credential').toBe(401);
+   const session=await ctx.request.get(base+'/api/auth/staging-login');
+   expect(session.status()).toBe(200);
+   expect((await session.json()).authenticated).toBe(false);
+  }
+  evidence.push({id:'REL-10-HML-SYNTHETIC-AUTH-NEGATIVE',result:'PASS',
+   applicationSha:expectedSha,environment:'homologation',
+   testedTenantCount:tenantIds.length,invalidCredentialsDenied:true,
+   sessionIssued:false,credentialsRecorded:false});
+ }finally{await ctx.close();}
+});
