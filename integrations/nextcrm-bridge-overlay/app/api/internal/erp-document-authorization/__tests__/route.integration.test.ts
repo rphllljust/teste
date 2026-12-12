@@ -133,3 +133,61 @@ it("validates signed document authorization against REAL PostgreSQL and original
     await prismaBase.users.deleteMany({ where: { id: { in: [ownerId, outsiderId] } } }).catch(() => {});
   }
 });
+
+
+it("REL-10: two native NextCRM principals may read only their own linked documents", async () => {
+  // Real Prisma scopes and 127.0.0.1/nextcrm_ci only; two independent users,
+  // accounts, ERP client references and document attachments.
+  const owners=[randomUUID(),randomUUID()];
+  const accounts=[randomUUID(),randomUUID()];
+  const clients=[randomUUID(),randomUUID()];
+  const docs=[randomUUID(),randomUUID()];
+  const payload=(i:number)=>({
+    subjectId:owners[i],accountId:accounts[i],erpClientId:clients[i],
+    documentId:docs[i],tenantKey,requestId:randomUUID(),
+  });
+  try {
+    await prismaBase.users.createMany({data:owners.map((id,i)=>({
+      id,email:"native-rel10-"+i+"-"+id+"@example.invalid",
+      role:"user",userStatus:"ACTIVE",
+    }))});
+    for(let i=0;i<2;i++){
+      await prismaBase.crm_Accounts.create({data:{
+        id:accounts[i],v:0,name:"CI native REL10 account "+i,
+        external_ref:clients[i],assigned_to:owners[i],
+      }});
+      await prismaBase.documents.create({data:{
+        id:docs[i],document_name:"CI REL10 document "+i,
+        document_file_url:"s3://nonexistent/ci-rel10-"+i,
+        document_file_mimeType:"application/pdf",
+        connected_documents:[],created_by_user:owners[i],
+        version:1,content_hash:"a".repeat(64),
+      }});
+      await prismaBase.documentsToAccounts.create({data:{
+        document_id:docs[i],account_id:accounts[i],
+      }});
+    }
+    const own=await Promise.all([authorize(payload(0)),authorize(payload(1))]);
+    expect(own.map(x=>x.status)).toEqual([200,200]);
+    expect(own.map(x=>x.body.id)).toEqual(docs);
+    // Valid bridge HMAC must not elevate the foreign *native CRM subject*.
+    for(let i=0;i<2;i++){
+      const other=1-i;
+      expect((await authorize({...payload(other),subjectId:owners[i]})).status).toBe(404);
+      expect((await authorize({...payload(i),documentId:docs[other]})).status).toBe(404);
+      expect((await authorize({...payload(i),accountId:accounts[other]})).status).toBe(404);
+      expect((await authorize({...payload(i),erpClientId:clients[other]})).status).toBe(404);
+    }
+    // Revocation of one native identity must not disrupt the other.
+    await prismaBase.users.update({where:{id:owners[0]},data:{banned:true}});
+    expect((await authorize(payload(0))).status).toBe(404);
+    expect((await authorize(payload(1))).status).toBe(200);
+    await prismaBase.documents.update({where:{id:docs[1]},data:{deletedAt:new Date()}});
+    expect((await authorize(payload(1))).status).toBe(404);
+  }finally{
+    await prismaBase.documentsToAccounts.deleteMany({where:{document_id:{in:docs}}}).catch(()=>{});
+    await prismaBase.documents.deleteMany({where:{id:{in:docs}}}).catch(()=>{});
+    await prismaBase.crm_Accounts.deleteMany({where:{id:{in:accounts}}}).catch(()=>{});
+    await prismaBase.users.deleteMany({where:{id:{in:owners}}}).catch(()=>{});
+  }
+});
