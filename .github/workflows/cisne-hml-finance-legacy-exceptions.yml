@@ -35,7 +35,7 @@ jobs:
           expected="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
           [[ "$expected" =~ ^[a-f0-9]{40}$ ]] || exit 1
           for attempt in {1..45}; do
-            payload="$(curl --silent --show-error --max-time 12 'https://cisne-web-staging-staging.up.railway.app/api/health/ready' || true)"
+            payload="$(curl --silent --show-error --max-time 12 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' || true)"
             actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty' 2>/dev/null || true)"
             if [[ "$actual" =~ ^[a-f0-9]{40}$ ]] &&
                git cat-file -e "$actual^{commit}" 2>/dev/null &&
