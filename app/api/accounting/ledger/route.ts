@@ -9,7 +9,7 @@ const input=z.object({
  accountId:z.string().uuid(),
  from:z.string().refine(validDate).optional(),
  to:z.string().refine(validDate).optional(),
- page:z.coerce.number().int().min(1).max(100000).default(1),
+ page:z.coerce.number().int().min(1).max(10000).default(1),
 }).strict().refine(p=>!p.from||!p.to||p.from<=p.to);
 
 export async function GET(request:Request){
@@ -17,6 +17,17 @@ export async function GET(request:Request){
  try{
   context=requestContext(request);
   const search=new URL(request.url).searchParams;
+  // Fail closed on ambiguous accounting-ledger filters before any database access.
+  const allowed=new Set(['accountId','from','to','page']);
+  const seen=new Set<string>();
+  for(const key of search.keys()){
+   if(!allowed.has(key)||seen.has(key))
+    throw new ApiError(400,'VALIDATION_FAILED','Filtros do razão contábil inválidos.');
+   seen.add(key);
+  }
+  const rawPage=search.get('page');
+  if(rawPage!==null&&(!/^[1-9]\d*$/.test(rawPage)||Number(rawPage)>10000))
+   throw new ApiError(400,'VALIDATION_FAILED','Página do razão contábil inválida.');
   if(!search.get('accountId')){
    return respond({
     items:[],pageInfo:{page:1,total:0,hasMore:false},
