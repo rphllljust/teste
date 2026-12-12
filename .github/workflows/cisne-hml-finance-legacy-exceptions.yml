@@ -7,6 +7,8 @@ on:
       - 'test/superlote30-hml-finance-legacy-exceptions.spec.mjs'
       - 'app/api/finance/periods/exceptions/route.ts'
       - 'lib/application/finance-source-exceptions.ts'
+      - 'app/api/finance/periods/integrity/route.ts'
+      - 'lib/application/accounting-ledger-integrity.ts'
   workflow_dispatch:
 concurrency:
   group: cisne-hml-source-exceptions-${{ github.ref }}
@@ -15,7 +17,7 @@ permissions:
   contents: read
 jobs:
   hml-signed-source-inventory:
-    name: Signed A/B legacy journal inventory and close gate parity
+    name: Signed A/B historical financial sources and ledger-integrity population
     runs-on: ubuntu-latest
     environment: homologation
     timeout-minutes: 25
