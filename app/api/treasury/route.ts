@@ -6,8 +6,25 @@ export async function GET(request: Request) {
   try {
     context = requestContext(request);
     const url = new URL(request.url);
-    const q = (url.searchParams.get('q') ?? '').trim().slice(0, 160);
-    const pendingOnly = url.searchParams.get('pendingOnly') === '1';
+    // Explicitly validate operator filters: an ignored/duplicate filter can misstate pending balances.
+    const allowed = new Set(['q', 'pendingOnly', 'page']);
+    const seen = new Set<string>();
+    for (const key of url.searchParams.keys()) {
+      if (!allowed.has(key) || seen.has(key)) {
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Filtros de tesouraria inválidos.');
+      }
+      seen.add(key);
+    }
+    const rawQ = url.searchParams.get('q') ?? '';
+    if (rawQ.trim().length > 160) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Busca de tesouraria excede o limite.');
+    }
+    const q = rawQ.trim();
+    const rawPending = url.searchParams.get('pendingOnly');
+    if (rawPending !== null && rawPending !== '0' && rawPending !== '1') {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Filtro de pendências inválido.');
+    }
+    const pendingOnly = rawPending === '1';
     const rawPage = url.searchParams.get('page') ?? '1';
     const page = Number(rawPage);
     if (url.searchParams.getAll('page').length > 1 ||
