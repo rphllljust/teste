@@ -96,7 +96,7 @@ export async function postReceiptIfConfigured(query:Query,context:RequestContext
 
 export async function reverseReceiptPostingIfAny(query:Query,context:RequestContext,input:{
  originalSettlementId:string;reversalSettlementId:string;receivableId:string;
- amount:number;effectiveDate:string;requestHash:string;
+ amount:string;effectiveDate:string;requestHash:string;
 }):Promise<ReceiptPostingInfo>{
  const result=await query(
   'SELECT l.journal_id,l.rule_version,l.amount,l.effective_date '+
@@ -106,7 +106,7 @@ export async function reverseReceiptPostingIfAny(query:Query,context:RequestCont
  );
  if(!result.rows.length)return {status:'not_enabled'}; // Legacy settlement: no fabricated GL.
  const row=result.rows[0];
- if(Number(row.amount)!==input.amount)
+ if(BigInt(String(row.amount))!==BigInt(input.amount))
   throw new ApiError(409,'ACCOUNTING_AMOUNT_MISMATCH','Valor de recebimento divergente do diário de origem.');
  const alreadyClosed=await query(
   "SELECT id FROM finance_period_closes WHERE actor_id=$1 AND status='closed' AND period_start<=$2 AND period_end>=$2 LIMIT 1",
@@ -124,8 +124,8 @@ export async function reverseReceiptPostingIfAny(query:Query,context:RequestCont
   [oldId],
  );
  if(oldLines.rows.length!==2||
-    oldLines.rows.reduce((sum,l)=>sum+Number(l.debit),0)!==input.amount||
-    oldLines.rows.reduce((sum,l)=>sum+Number(l.credit),0)!==input.amount)
+    oldLines.rows.reduce((sum,l)=>sum+BigInt(String(l.debit)),0n)!==BigInt(input.amount)||
+    oldLines.rows.reduce((sum,l)=>sum+BigInt(String(l.credit)),0n)!==BigInt(input.amount))
   throw new ApiError(409,'ACCOUNTING_ORIGIN_UNBALANCED','Partidas da baixa de origem inválidas.');
  const journalId=crypto.randomUUID(),now=new Date().toISOString();
  await query(
