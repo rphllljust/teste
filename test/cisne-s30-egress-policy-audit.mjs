@@ -108,11 +108,22 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // weaken or bypass these fail-closed assertions.
 // This is only a static source-candidate inventory; passing it NEVER
 // certifies DOC-01 runtime egress or external destination allowlisting.
+// 11 Dec 2026 Superlote Final #630 HML exact SHA f95c6e574275b09c8c4d38d95f6fc0f5d6c38fb5:
+// [HML run 48910572423, egress artifact 16588901934] failed on the SHA
+// fingerprint only. Reviewed diff of app/api/fiscal/documents/route.ts against
+// HML base b8c410492b6f2610c44b6138ad25670d2027930b: its sole
+// candidate 'new URL(request.url)' remains line 26 and merely parses the
+// incoming request; formatting/validation changed the whole-line SHA256.
+// No new fetch, send, WebSocket or S3 operation. Reviewed 275 files,
+// 170 callsites, fetch=23, send=5, new URL=145, other=0, and all 11/11
+// private-origin/redirect guards passed. This is STATIC scope only;
+// DOC-01 runtime outbound allowlist remains unapproved without live proof.
+// Keep all count/guard assertions and fail-closed digest intact.
 const reviewedCandidateSnapshot={
  sourceFilesScanned:275,
  sourceCandidateSites:170,
  operationCounts:{fetch:23,send:5,urlConstruction:145,other:0},
- digest:'44f0afe7773b35040720e2fc634e5d7db4e53106d8c97147e0864ce22613976a',
+ digest:'b1cae67be8bba84e5c95fbe80db473612c0061e80732f18e112cb06e8fcdf9a0',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
