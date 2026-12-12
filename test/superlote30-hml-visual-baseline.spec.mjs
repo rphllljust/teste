@@ -118,6 +118,17 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     }else if(route.id==='close'){
      await expect(page.getByRole('status').filter({hasText:'Consultando períodos fechados'}))
       .toHaveCount(0,{timeout:60000});
+     // The child accounting exceptions panel loads independently of the
+     // close-period list. Waiting only on the parent captured a truncated
+     // page (1174px) while the real result needed 2776px in portrait.
+     // The approved candidate MUST include the settled historical facts.
+     await expect(page.getByText('Conferindo fatos e bloqueios na mesma visão contábil…',{exact:true}))
+      .toHaveCount(0,{timeout:70000});
+     await expect(page.locator('#finance-legacy-exceptions').getByRole('status')
+      .filter({hasText:/fato\\(s\\) com contabilização pendente ou inconsistente/}).first())
+      .toBeVisible({timeout:70000});
+     await expect(page.locator('#finance-legacy-exceptions [role="alert"]'))
+      .toHaveCount(0,{timeout:10000});
     }else if(route.id==='finance'){
      await expect(page.getByRole('status').filter({hasText:'Consolidando títulos, lançamentos e extratos'}))
       .toHaveCount(0,{timeout:60000});
