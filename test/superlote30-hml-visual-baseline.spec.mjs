@@ -8,7 +8,7 @@ const sha=process.env.CISNE_HML_APP_SHA||'';
 const root=process.env.CISNE_HML_VISUAL_DIR||'./visual-evidence';
 const manifest={criterion:'UI-15',state:'CAPTURE_INCOMPLETE',
  environment:'homologation',runtimeSha:sha,viewports:[],screenshots:[],
- note:'Candidate screenshots only. Pixel baselines require explicit design-owner approval and later comparison.'};
+ note:'Candidate screenshots only, including finance/accounting; pixel baselines require explicit design-owner approval and later comparison.'};
 test.use({trace:'off',video:'off',screenshot:'off'});
 test.afterAll(async()=>{
  await mkdir(root,{recursive:true});
@@ -42,9 +42,12 @@ const routes=[
  {name:'CRM e Vendas',id:'crm'},
  {name:'Contratos',id:'contracts'},
  {name:'Ordens de serviço',id:'orders'},
+ {name:'Contabilidade',id:'accounting',heading:'Contabilidade e diário'},
+ {name:'Fechamentos',id:'close',heading:'Fechamento financeiro'},
+ {name:'Visão financeira',id:'finance'},
 ];
 test('UI-15 candidate: reproducible real HML screenshots at three approved viewports',async({browser})=>{
- test.setTimeout(7*60*1000);
+ test.setTimeout(12*60*1000);
  expect(sha).toMatch(/^[a-f0-9]{40}$/);
  await mkdir(root,{recursive:true});
  for(const view of viewports){
@@ -63,7 +66,7 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     // suspended. Never approve empty/loading screenshots as UI baselines.
     await expect(page.getByText('Carregando estação empresarial...', {exact:true}))
       .toBeHidden({timeout:45000});
-    await expect(page.getByRole('heading',{name:route.name,exact:true}).first())
+    await expect(page.getByRole('heading',{name:route.heading||route.name,exact:true}).first())
       .toBeVisible({timeout:20000});
     // A visible heading is not evidence that the authenticated API query has finished.
     // Previous HML captures showed "Consultando contratos…" and
@@ -83,6 +86,16 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     }else if(route.id==='orders'){
      await expect(page.getByRole('status').filter({hasText:'Carregando ordens de serviço'}))
       .toHaveCount(0,{timeout:60000});
+    }else if(route.id==='accounting'){
+     await expect(page.getByRole('status').filter({hasText:/Consultando diário|Consultando regra contábil|Consultando política de recebimentos|Consultando políticas de fornecedores/}))
+      .toHaveCount(0,{timeout:60000});
+     await expect(page.locator('.empty[role="alert"]')).toHaveCount(0,{timeout:10000});
+    }else if(route.id==='close'){
+     await expect(page.getByRole('status').filter({hasText:'Consultando períodos fechados'}))
+      .toHaveCount(0,{timeout:60000});
+    }else if(route.id==='finance'){
+     await expect(page.getByRole('status').filter({hasText:'Consolidando títulos, lançamentos e extratos'}))
+      .toHaveCount(0,{timeout:60000});
     }
     await page.evaluate(()=>document.fonts.ready);
     expect(new URL(page.url()).origin).toBe(base);
@@ -100,6 +113,6 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
    manifest.viewports.push({name:view.name,width:view.width,height:view.height,uncaughtJsErrors:0});
   }finally{await ctx.close();}
  }
- expect(manifest.screenshots).toHaveLength(9);
+ expect(manifest.screenshots).toHaveLength(viewports.length*routes.length);
  manifest.state='CAPTURED_NOT_APPROVED';
 });
