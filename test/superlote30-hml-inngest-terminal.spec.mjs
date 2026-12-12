@@ -103,7 +103,7 @@ test('S30 ASYNC-05 REL-09 | read persisted real HML run and deny foreign owner',
     expect(mapping?.mapped).toBe(true);
     expect(Date.parse(body.result.endedAt)).toBeGreaterThanOrEqual(minEndedAt);
     expect(typeof body.result.functionId).toBe('string');
-    expect(body.result.functionId).toMatch(/^(?:[A-Za-z0-9_-]+-)?cisne-account-sync-receipt$/);
+    expect(body.result.functionId).toMatch(/^(?:15a9e3d9-9d43-537c-ac2e-e8f73f86c371|(?:[A-Za-z0-9_-]+-)?cisne-account-sync-receipt)$/);
     const repeat=await ctx.request.get(runUrl(f),{timeout:18000});
     expect(repeat.status()).toBe(200);
     const again=await repeat.json();

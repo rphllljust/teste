@@ -43,6 +43,10 @@ async function readEngine(origin:string,path:string,key:string):Promise<Json>{
  const value=obj(JSON.parse(raw));if(!value)throw Error("INNGEST_ENGINE_REPLY_INVALID");
  return value;
 }
+// Inngest v1 run.function_id is an engine-assigned UUID, not necessarily the SDK slug.
+// Immutable HML engine proof: run 47948563395, artifact 16117902588, recorded
+// 07 Dec 2026 for cisne-account-sync-receipt. Fail closed on every other UUID.
+const CISNE_HML_RECEIPT_ENGINE_FUNCTION_UUID="15a9e3d9-9d43-537c-ac2e-e8f73f86c371";
 export async function POST(req:NextRequest){
  if(process.env.RAILWAY_ENVIRONMENT_NAME!=="homologation"||
     process.env.CISNE_HML_RELEASE_CHANNEL!=="superlote28")
@@ -89,7 +93,8 @@ export async function POST(req:NextRequest){
   const r=obj(response.data);
   if(!r||r.run_id!==d.runId||typeof r.event_id!=="string"||
     !ulid.safeParse(r.event_id).success||typeof r.function_id!=="string"||
-    !/^(?:[A-Za-z0-9_-]+-)?cisne-account-sync-receipt$/.test(r.function_id))
+    !(r.function_id===CISNE_HML_RECEIPT_ENGINE_FUNCTION_UUID||
+      /^(?:[A-Za-z0-9_-]+-)?cisne-account-sync-receipt$/.test(r.function_id)))
    return reply(503,{error:"Invalid engine run",stage});
   stage='engine-event-query';
   const source=await readEngine(origin,"/v1/events/"+r.event_id,key);
