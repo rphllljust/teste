@@ -27,8 +27,16 @@ export async function GET(request:Request){
     if(!dates.success||!validDate(dates.data.periodStart)||!validDate(dates.data.periodEnd)||
        dates.data.periodStart>dates.data.periodEnd)
       throw new ApiError(400,'VALIDATION_FAILED','Competência de pré-fechamento inválida.');
-    const result=await database().transaction(q=>getPeriodCloseReadiness(q,context!.actorId,
-      dates.data.periodStart,dates.data.periodEnd));
+    // The source and ledger checks consist of several SQL reads. Under the
+    // default READ COMMITTED isolation, concurrent postings could be counted
+    // from different instants and produce a false 'ready' preview. Closing
+    // still rechecks under the finance lock; this read-only preview must also
+    // describe one coherent committed database snapshot.
+    const result=await database().transaction(async q=>{
+      await q('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      return getPeriodCloseReadiness(q,context!.actorId,
+        dates.data.periodStart,dates.data.periodEnd);
+    });
     const accountingBlockers=[
       ['invoicesWithoutVerifiedPosting',result.blockingInvoices],
       ['invalidCashLinks',result.invalidCashLinks],
