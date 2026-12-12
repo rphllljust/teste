@@ -38,7 +38,19 @@ test('SYNC-08 reject stale subject, account, version, digest and revoked documen
 });
 test('SYNC-08 same revocation lock pattern as real browser file download',()=>{
  const download=readFileSync(new URL('../app/api/orders/[id]/documents/[linkId]/file/route.ts',import.meta.url),'utf8');
- assert.match(download,/FOR SHARE OF c,m,i/);
+ assert.match(download,/FOR SHARE OF c,m,i,d/);
+ for(const invariant of [
+  'JOIN nextcrm_order_document_links d',
+  'd.id=$4','d.service_order_id=$5','d.nextcrm_document_id=$6',
+  'live.documentId !== link.nextcrm_document_id',
+  'live.version !== link.document_version',
+  'live.sha256 !== approvedSha256',
+ ])assert.ok(download.includes(invariant),'Download lost atomic live-link protection: '+invariant);
+ const locked=download.indexOf('const locked = await query(');
+ const validated=download.indexOf('const live = locked.rows[0]');
+ const transfer=download.indexOf('const ticket = await requestNextcrmFileTicket(');
+ assert.ok(locked>=0&&validated>locked&&transfer>validated,
+  'MinIO transfer must occur after live document lock is acquired');
  assert.match(source,/FOR SHARE OF c,m,i,d/);
  assert.ok(issue.indexOf('requestNextcrmFileTicket(')>issue.indexOf('FOR SHARE OF c,m,i,d'));
 });
