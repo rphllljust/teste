@@ -69,7 +69,15 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
    await login(ctx);
    const page=await ctx.newPage();
    const errors=[];
+   const serverErrors=[];
    page.on('pageerror',error=>errors.push(error.name+':'+error.message.slice(0,80)));
+   page.on('response',response=>{
+    const url=new URL(response.url());
+    if(url.origin===base&&url.pathname.startsWith('/api/')&&response.status()>=500){
+     serverErrors.push({route:page.url().split('#')[1]||'initial',
+      path:url.pathname,status:response.status()});
+    }
+   });
    for(const route of routes){
     const target=base+'/#'+encodeURIComponent(route.name);
     const response=await page.goto(target,{waitUntil:'domcontentloaded',timeout:30000});
@@ -144,6 +152,13 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
      await expect(page.getByRole('status').filter({hasText:'Consolidando títulos, lançamentos e extratos'}))
       .toHaveCount(0,{timeout:60000});
     }
+    // Do not preserve an apparently green screenshot when the backing API
+    // failed or the module is displaying an explicit load failure.
+    const loadFailureAlerts=await page.locator('main.cisne-reference-main [role="alert"]')
+     .allTextContents();
+    expect(loadFailureAlerts.filter(value=>/falha ao carregar|erro ao carregar|erro interno|resultado indisponível|não foi possível (?:carregar|consultar)/i.test(value)),
+     route.name+' displayed a load failure').toEqual([]);
+    expect(serverErrors,route.name+' generated HTTP 5xx while capturing the workspace').toEqual([]);
     await page.evaluate(()=>document.fonts.ready);
     expect(new URL(page.url()).origin).toBe(base);
     expect(page.viewportSize()).toEqual({width:view.width,height:view.height});
@@ -161,7 +176,9 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     });
    }
    expect(errors,'Uncaught exceptions on '+view.name).toEqual([]);
-   manifest.viewports.push({name:view.name,width:view.width,height:view.height,uncaughtJsErrors:0});
+   expect(serverErrors,'HTTP 5xx responses on '+view.name).toEqual([]);
+   manifest.viewports.push({name:view.name,width:view.width,height:view.height,
+    uncaughtJsErrors:0,httpServerErrors:0});
   }finally{await ctx.close();}
  }
  expect(manifest.screenshots).toHaveLength(viewports.length*routes.length);
