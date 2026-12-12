@@ -8,7 +8,7 @@ const sha=process.env.CISNE_HML_APP_SHA||'';
 const root=process.env.CISNE_HML_VISUAL_DIR||'./visual-evidence';
 const manifest={criterion:'UI-15',state:'CAPTURE_INCOMPLETE',
  environment:'homologation',runtimeSha:sha,viewports:[],screenshots:[],
- note:'Candidate screenshots only, including finance/accounting; pixel baselines require explicit design-owner approval and later comparison.'};
+ note:'31 canonical business workspaces x 3 viewports: captures only. No baseline is approved without design-owner review, pixel comparison, and verification of all interactive states.'};
 test.use({trace:'off',video:'off',screenshot:'off'});
 test.afterAll(async()=>{
  await mkdir(root,{recursive:true});
@@ -45,9 +45,22 @@ const routes=[
  {name:'Contabilidade',id:'accounting',heading:'Contabilidade e diário'},
  {name:'Fechamentos',id:'close',heading:'Fechamento financeiro'},
  {name:'Visão financeira',id:'finance'},
+ // The 25 additional modules complement the six strict loaded-state
+ // captures; existing dedicated 31-workspace navigation and UI state suites
+ // still own their separate assertions.
+ ...[
+  'Visão operacional','Dossiês empresariais','Field Service Cockpit',
+  'Resource Planning Board','Necessidades de serviço','Minha caixa de OS',
+  'Execução','Medições','Clientes e propostas','Propostas e PO','Compras',
+  'Estoque e compras','Frota e ativos','Profissionais','Faturamento',
+  'Financeiro','Fluxo de caixa','Tesouraria','Contas a pagar',
+  'Lotes de pagamentos','Cobrança e inadimplência','Caixa e conciliação',
+  'Fiscal e tributos','Razão contábil','Governança empresarial',
+ ].map((name,index)=>({name,id:'area-'+String(index+1).padStart(2,'0')})),
 ];
 test('UI-15 candidate: reproducible real HML screenshots at three approved viewports',async({browser})=>{
- test.setTimeout(12*60*1000);
+ test.setTimeout(38*60*1000);
+ expect(new Set(routes.map(x=>x.name)).size).toBe(31);
  expect(sha).toMatch(/^[a-f0-9]{40}$/);
  await mkdir(root,{recursive:true});
  for(const view of viewports){
@@ -66,8 +79,20 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     // suspended. Never approve empty/loading screenshots as UI baselines.
     await expect(page.getByText('Carregando estação empresarial...', {exact:true}))
       .toBeHidden({timeout:45000});
-    await expect(page.getByRole('heading',{name:route.heading||route.name,exact:true}).first())
+    if(route.heading||!route.id.startsWith('area-')){
+     await expect(page.getByRole('heading',{name:route.heading||route.name,exact:true}).first())
       .toBeVisible({timeout:20000});
+    }
+    // These 25 workspaces can be code-split. The selected sidebar alone
+    // is not proof that the business module rendered, or that its API settled.
+    await expect.poll(()=>page.locator('main.cisne-reference-main').evaluate(main=>{
+      const body=(main.textContent||'').replace(/\s+/g,' ').trim();
+      const pending=[...main.querySelectorAll('[role="status"]')]
+       .some(el=>/\b(?:consultando|carregando|conferindo|consolidando)\b/i.test(el.textContent||''));
+      return !main.querySelector('.enterprise-loading-state')&&
+       body.length>=80&&main.querySelectorAll('h1,h2,h3').length>0&&!pending;
+    }),{timeout:70000,intervals:[500,1000,2000],
+      message:route.name+' must have loaded real module content before screenshot'}).toBe(true);
     // A visible heading is not evidence that the authenticated API query has finished.
     // Previous HML captures showed "Consultando contratos…" and
     // "Consultando registros comerciais…" despite a green visual workflow.
@@ -86,6 +111,17 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     }else if(route.id==='orders'){
      await expect(page.getByRole('status').filter({hasText:'Carregando ordens de serviço'}))
       .toHaveCount(0,{timeout:60000});
+     // The OS priority tower calls /api/enterprise/operations independently
+     // after the main orders list is ready. In prior same-SHA captures this
+     // produced a 7.36% pixel difference: one showed pending placeholder,
+     // the other showed owner-scoped exception counts and business rows.
+     const tower=page.locator('.os-tier1-exceptions');
+     await expect(tower.locator('.os-tier1-exceptions-state[role="status"]'))
+      .toHaveCount(0,{timeout:70000});
+     await expect(tower.locator('.os-tier1-exceptions-state[role="alert"]'))
+      .toHaveCount(0,{timeout:10000});
+     await expect(tower.locator('.os-tier1-exceptions-stats'))
+      .toBeVisible({timeout:70000});
     }else if(route.id==='accounting'){
      await expect(page.getByRole('status').filter({hasText:/Consultando diário|Consultando regra contábil|Consultando política de recebimentos|Consultando políticas de fornecedores/}))
       .toHaveCount(0,{timeout:60000});
@@ -93,6 +129,17 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     }else if(route.id==='close'){
      await expect(page.getByRole('status').filter({hasText:'Consultando períodos fechados'}))
       .toHaveCount(0,{timeout:60000});
+     // The child accounting exceptions panel loads independently of the
+     // close-period list. Waiting only on the parent captured a truncated
+     // page (1174px) while the real result needed 2776px in portrait.
+     // The approved candidate MUST include the settled historical facts.
+     await expect(page.getByText('Conferindo fatos e bloqueios na mesma visão contábil…',{exact:true}))
+      .toHaveCount(0,{timeout:70000});
+     await expect(page.locator('#finance-legacy-exceptions').getByRole('status')
+      .filter({hasText:/fato\(s\) com contabilização pendente ou inconsistente/}).first())
+      .toBeVisible({timeout:70000});
+     await expect(page.locator('#finance-legacy-exceptions [role="alert"]'))
+      .toHaveCount(0,{timeout:10000});
     }else if(route.id==='finance'){
      await expect(page.getByRole('status').filter({hasText:'Consolidando títulos, lançamentos e extratos'}))
       .toHaveCount(0,{timeout:60000});
@@ -103,9 +150,13 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     const file=view.name+'--'+route.id+'.png';
     await page.screenshot({path:join(root,file),fullPage:true,animations:'disabled',caret:'hide',timeout:30000});
     const image=await readFile(join(root,file));
+    const layout=await page.evaluate(()=>({
+      width:document.documentElement.scrollWidth,viewport:window.innerWidth,
+      bodyWidth:document.body.scrollWidth}));
     manifest.screenshots.push({
      route:route.name,viewport:view.name,file,bytes:image.byteLength,
      sha256:createHash('sha256').update(image).digest('hex'),
+     documentOverflowPx:Math.max(0,layout.width-layout.viewport,layout.bodyWidth-layout.viewport),
      source:'real HML browser; no mocked business payloads',
     });
    }
