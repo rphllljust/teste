@@ -106,7 +106,7 @@ test('S30 real Railway ERP tenants: distinct companies and cross-tenant ACL at s
   expect(crossExternal.status()).toBe(404);
   // A syntactically valid service request must be refused by the *foreign*
   // tenant's authorization boundary before the insert or audit can occur.
-  const foreignNeed=(targetTenant,source)=>({
+  const foreignNeed=(source)=>({
    id:randomUUID(),commandKey:randomUUID(),channel:'portal',
    originRef:'HML-ACL-'+source,
    clientName:'Synthetic blocked client',
@@ -116,9 +116,9 @@ test('S30 real Railway ERP tenants: distinct companies and cross-tenant ACL at s
    requestedDate:'2026-12-11',priority:'normal',
   });
   const crossNeedA=await post(a,'/api/enterprise/tenants/'+idB+'/service-needs',
-   foreignNeed(idB,'A'));
+   foreignNeed('A'));
   const crossNeedB=await post(b,'/api/enterprise/tenants/'+idA+'/service-needs',
-   foreignNeed(idA,'B'));
+   foreignNeed('B'));
   expect([crossNeedA.status(),crossNeedB.status()]).toEqual([404,404]);
   // Include the server-pagination path, not only the unpaged tenant worklist.
   const [foreignPageA,foreignPageB]=await Promise.all([
