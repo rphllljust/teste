@@ -131,11 +131,22 @@ console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
 // actual frozen source-lines SHA256 from that HML run, independently compared
 // with the two merged PR file diffs. Does not prove any universal outbound
 // firewall: DOC-01 remains NOT TESTED pending full runtime allowlist proof.
+// 12 Dec 2026 HML exact SHA 8c4749fe8dffa0ab10d5248bd5e6a0f70ec73df1:
+// verified release-acceptance run 48993595153, egress artifact 16625680694.
+// Runtime diff vs d30cceb2 only alters three scanned source files:
+// signed document ticket audit route, fixed Inngest evidence route and receipt.
+// The 9 ticket-audit candidate expressions (one fetch, eight local URL
+// constructors), two Inngest-evidence candidates and 11 origin/redirect
+// guards are identical; ticket atomic revocation locking shifted the later
+// local new URL() expressions from lines 149-166 to 184-201. Candidate
+// counts 276 files / 171 sites, fetch 23, send 5, URL 146 are unchanged.
+// Reconcile only the line-number-sensitive digest; DO NOT approve DOC-01
+// or assume runtime network allowlist proof from this static inventory.
 const reviewedCandidateSnapshot={
  sourceFilesScanned:276,
  sourceCandidateSites:171,
  operationCounts:{fetch:23,send:5,urlConstruction:146,other:0},
- digest:'00d8538471d5eb783ca9c0d9eb6381dee15cbd156cba4a3937abd259cabf2fb9',
+ digest:'cd2e63e56e8d886489616768f6a623e09ad65bd333ea87e82f792cbc4b4a1784',
 };
 assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
  'DOC-01: source scope changed; review new or removed files before updating the baseline');
