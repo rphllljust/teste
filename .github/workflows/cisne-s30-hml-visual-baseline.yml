@@ -5,6 +5,10 @@ on:
     paths:
       - 'test/superlote30-hml-visual-baseline.spec.mjs'
       - '.github/workflows/cisne-s30-hml-visual-baseline.yml'
+  pull_request:
+    paths:
+      - 'test/superlote30-hml-visual-baseline.spec.mjs'
+      - '.github/workflows/cisne-s30-hml-visual-baseline.yml'
   workflow_dispatch:
 permissions:
   contents: read
