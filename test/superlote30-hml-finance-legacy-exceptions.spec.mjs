@@ -42,6 +42,41 @@ test('FIN-HIST-HML | two signed owners exhaust every individual historical sourc
   await login(a,'A');await login(b,'B');
   for(const [owner,ctx] of [['A',a],['B',b]]){
    const preflight=await get(ctx,'/api/finance/periods/preflight?periodStart='+start+'&periodEnd='+date);
+   // Entire existing owner-scoped PostgreSQL population, not merely a handful
+   // of positive synthetic transactions or a green accounting workflow.
+   const integrity=await get(ctx,
+    '/api/finance/periods/integrity?periodStart='+start+'&periodEnd='+date);
+   expect(integrity).toMatchObject({
+    advisoryOnly:true,policy:'OBSERVATION_ONLY_NO_HISTORICAL_MUTATIONS',
+    scope:{periodStart:start,periodEnd:date,ownerScoped:true,readOnly:true,
+     isolation:'REPEATABLE READ READ ONLY'}});
+   const pop=integrity.population,j=integrity.journals;
+   expect(pop.totalFinancialSourceFacts).toBe(
+    pop.invoices+pop.settlements+pop.payables+pop.payablePayments);
+   expect(pop.journalEntries).toBe(j.total);
+   expect(j.posted).toBeLessThanOrEqual(j.total);
+   for(const [key,value] of Object.entries(j)){
+    expect(Number.isSafeInteger(value)&&value>=0,key+' must be a safe non-negative count').toBe(true);
+   }
+   expect(integrity.missingOrInvalidSourceJournals).toBe(
+    preflight.blockingInvoices+preflight.invalidCashLinks+
+    preflight.unpostedCashEvents+preflight.invalidPayableLinks+
+    preflight.unpostedPayables+preflight.invalidPayablePaymentLinks+
+    preflight.unpostedPayablePayments);
+   expect(integrity.ready).toBe(
+    integrity.journalAnomalies===0&&integrity.missingOrInvalidSourceJournals===0);
+   expect(integrity.sums.debitScaled).toMatch(/^[0-9]+$/);
+   expect(integrity.sums.creditScaled).toMatch(/^[0-9]+$/);
+   // A foreign company cannot be requested via forged query parameters.
+   await get(ctx,
+    '/api/finance/periods/integrity?periodStart='+start+'&periodEnd='+date+'&actorId=foreign',400);
+   await get(ctx,
+    '/api/finance/periods/integrity?periodStart='+start+'&periodStart='+start+'&periodEnd='+date,400);
+   proof.push({owner,sha,financeIntegrity:true,periodStart:start,periodEnd:date,
+    population:pop,journalAnomalies:integrity.journalAnomalies,
+    missingOrInvalidSourceJournals:integrity.missingOrInvalidSourceJournals,
+    journals:j,sums:integrity.sums,ready:integrity.ready,
+    noBusinessWrites:true,unresolvedDefectsRequireSeparateCorrection:!integrity.ready});
    const ids=new Set(),evidence=[];
    let total=-1,groups=[];
    for(let page=1;page<=1000;page++){
