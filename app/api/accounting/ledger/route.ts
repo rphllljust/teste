@@ -26,7 +26,7 @@ export async function GET(request:Request){
    seen.add(key);
   }
   const rawPage=search.get('page');
-  if(rawPage!==null&&(!/^[1-9]\\d*$/.test(rawPage)||Number(rawPage)>10000))
+  if(rawPage!==null&&(!/^[1-9]\d*$/.test(rawPage)||Number(rawPage)>10000))
    throw new ApiError(400,'VALIDATION_FAILED','Página do razão contábil inválida.');
   if(!search.get('accountId')){
    return respond({
