@@ -6,6 +6,8 @@ on:
       - 'test/cisne-s30-inngest-receipt-idempotency.test.mjs'
       - 'test/cisne-s30-inngest-failure-classification.contract.test.mjs'
       - 'test/cisne-s30-inngest-receipt-runtime.test.mjs'
+      - 'test/superlote30-hml-inngest-status.contract.test.mjs'
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts'
       - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
       - 'Dockerfile.nextcrm.production'
       - 'scripts/install-nextcrm-bridge-overlay.mjs'
@@ -17,6 +19,8 @@ on:
       - 'test/cisne-s30-inngest-receipt-idempotency.test.mjs'
       - 'test/cisne-s30-inngest-failure-classification.contract.test.mjs'
       - 'test/cisne-s30-inngest-receipt-runtime.test.mjs'
+      - 'test/superlote30-hml-inngest-status.contract.test.mjs'
+      - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-inngest-run-evidence/route.ts'
       - 'integrations/nextcrm-bridge-overlay/inngest/functions/cisne-account-sync-receipt.ts'
       - 'Dockerfile.nextcrm.production'
       - 'scripts/install-nextcrm-bridge-overlay.mjs'
@@ -39,6 +43,7 @@ jobs:
           node --experimental-strip-types --test test/cisne-s30-inngest-receipt-idempotency.test.mjs
           node --test test/cisne-s30-inngest-failure-classification.contract.test.mjs
           node --test test/cisne-s30-inngest-receipt-runtime.test.mjs
+          node --test test/superlote30-hml-inngest-status.contract.test.mjs
       - name: Preserve pinned image assembly and checked legacy authorization guards
         run: |
           set -euo pipefail
