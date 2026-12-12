@@ -10,6 +10,8 @@ on:
       - 'scripts/staging-ci-release-gate.mjs'
       - 'db/**'
       - 'test/superlote30-hml-*.spec.mjs'
+      # Re-run all HML acceptance suites when the reviewed egress fingerprint changes.
+      - 'test/cisne-s30-egress-policy-audit.mjs'
       - 'package.json'
       - 'pnpm-lock.yaml'
   workflow_dispatch:
