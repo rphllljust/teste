@@ -6,6 +6,7 @@ on:
       - '.github/workflows/cisne-hml-synthetic-all-modules.yml'
       - 'test/superlote30-hml-synthetic-crm-showcase.spec.mjs'
       - 'test/superlote30-hml-synthetic-all-navigation.spec.mjs'
+      - 'test/cisne-hml-synthetic-fixtures.contract.test.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +54,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with: {node-version: 22.16.0}
+      - name: Validate local safety contracts before any HML request
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check test/superlote30-hml-synthetic-crm-showcase.spec.mjs
+          node --check test/superlote30-hml-synthetic-all-navigation.spec.mjs
+          node --test test/cisne-hml-synthetic-fixtures.contract.test.mjs
       - name: Fail closed unless exact HML application source tree is deployed
         id: release
         shell: bash
