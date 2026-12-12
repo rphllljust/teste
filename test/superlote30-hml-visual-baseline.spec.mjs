@@ -86,9 +86,9 @@ test('UI-15 candidate: reproducible real HML screenshots at three approved viewp
     // These 25 workspaces can be code-split. The selected sidebar alone
     // is not proof that the business module rendered, or that its API settled.
     await expect.poll(()=>page.locator('main.cisne-reference-main').evaluate(main=>{
-      const body=(main.textContent||'').replace(/\\s+/g,' ').trim();
+      const body=(main.textContent||'').replace(/\s+/g,' ').trim();
       const pending=[...main.querySelectorAll('[role="status"]')]
-       .some(el=>/\\b(?:consultando|carregando|consolidando)\\b/i.test(el.textContent||''));
+       .some(el=>/\b(?:consultando|carregando|consolidando)\b/i.test(el.textContent||''));
       return !main.querySelector('.enterprise-loading-state')&&
        body.length>=80&&main.querySelectorAll('h1,h2,h3').length>0&&!pending;
     }),{timeout:70000,intervals:[500,1000,2000],
