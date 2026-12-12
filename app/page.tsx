@@ -1643,6 +1643,7 @@ function HomeView() {
           )}
           {action?.command === "invoice" ? (
             <BillingPreparation
+              key={action.record.id}
               measurementId={action.record.id}
               onCancel={() => setAction(null)}
               onCreated={async (id, orderId) => {

@@ -20,10 +20,6 @@ export function confirmedBillingChain(receipt:unknown,measurementId:string,order
 export default function BillingPreparation({measurementId,onCancel,onCreated}:{measurementId:string;onCancel:()=>void;onCreated:(id:string,orderId:string)=>void|Promise<void>}){
  const [step,setStep]=useState<'origin'|'terms'|'review'>('origin'),[source,setSource]=useState<Source|null>(null),[origin,setOrigin]=useState<Origin|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[dueDate,setDueDate]=useState(''),[saving,setSaving]=useState(false),[commandError,setCommandError]=useState(''),[code,setCode]=useState(''),[uncertain,setUncertain]=useState(false),[reload,setReload]=useState(0),[contract,setContract]=useState<{reference:string;scope:string;proposalTitle:string;poReference:string|null;state:{label:string}}|null>(null),[contractError,setContractError]=useState('');
  const busy=useRef(false),key=useRef<string|null>(null),intent=useRef<string|null>(null),sourceRequest=useRef<AbortController|null>(null);
- // Changing the selected measurement must not reuse its predecessor's command
- // key, due date or uncertain response state.
- useEffect(()=>{key.current=null;intent.current=null;setStep('origin');setDueDate('');
-  setUncertain(false);setCode('');setCommandError('');},[measurementId]);
  const load=useCallback(async()=>{
   sourceRequest.current?.abort();const controller=new AbortController();sourceRequest.current=controller;
   setLoading(true);setError('');setSource(null);setOrigin(null);

@@ -16,7 +16,9 @@ test('Cadastro ERP gravado não é repetido em uma falha temporária de NextCRM'
 });
 test('Faturamento preserva uma única cobrança por medição e reinicia comando ao trocar a origem',()=>{
  const ui=read('app/BillingPreparation.tsx');
- assert.match(ui,/key\.current=null;intent\.current=null;setStep\('origin'\);setDueDate\(''\)/);
+ const page=read('app/page.tsx');
+ assert.match(page,/<BillingPreparation\s+key=\{action\.record\.id\}/);
+ assert.doesNotMatch(ui,/useEffect\(\(\)=>\{key\.current=null;intent\.current=null;setStep/);
  assert.match(ui,/source\?\.relations\.invoiceId&&/);
  assert.match(ui,/Abrir cobrança existente/);
  assert.match(ui,/onCreated\(source\.relations\.invoiceId!,source\.relations\.orderId\)/);
