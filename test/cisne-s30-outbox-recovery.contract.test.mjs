@@ -5,7 +5,7 @@ const get=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('NextCRM exhausted transient events are owner-requeued without bypassing mappings',()=>{
  const route=get('app/api/clients/[id]/nextcrm/retry/route.ts');
- assert.match(route,/requestContext\(request\)/);
+ assert.match(route,/requestContext\(request,true\)/);
  assert.match(route,/o.erp_owner_id=\$3/);
  assert.match(route,/o.status='dead'/);
  assert.match(route,/o.status='blocked' AND o.last_error_code='IDENTITY_MAPPING_REQUIRED'/);

@@ -1438,7 +1438,7 @@ function HomeView() {
           </div>
           {shortcutsOpen && <nav id="cisne-workbench-shortcuts" className="enterprise-quick-access" aria-label="Atalhos de trabalho">
             <span>Acesso rápido aos módulos</span>
-            {["Visão operacional", "Governança empresarial", "Dossiês empresariais", "CRM e Vendas", "Contratos", "Compras", "Contas a pagar", "Contabilidade"].map((module) => (
+            {["Visão operacional", "CRM e Vendas", "Clientes e propostas", "Contratos", "Medições", "Faturamento", "Financeiro", "Compras", "Contas a pagar", "Contabilidade", "Dossiês empresariais", "Governança empresarial"].map((module) => (
               <button
                 type="button"
                 key={module}

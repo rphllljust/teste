@@ -14,7 +14,7 @@ const inputSchema=z.object({eventId:uuid}).strict();
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){
  let context:RequestContext|undefined;
  try{
-  context=requestContext(request);
+  context=requestContext(request,true);
   if(process.env.RAILWAY_ENVIRONMENT_NAME!=='homologation'||
      process.env.CISNE_HML_RELEASE_CHANNEL!=='superlote28')
    throw new ApiError(404,'NOT_FOUND','Reprocessamento não habilitado neste ambiente.');
