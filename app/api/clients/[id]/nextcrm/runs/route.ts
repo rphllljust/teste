@@ -6,6 +6,32 @@ import {NEXTCRM_RUN_EVIDENCE_PATH,signBridgeRequestForPath,
  verifyBridgeResponseForPath} from '../../../../../../lib/integrations/nextcrm/bridge-protocol';
 export const dynamic='force-dynamic',runtime='nodejs';
 const uuid=z.string().uuid(),ulid=z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+// Reject oversized bridge replies while streaming, before allocating the entire body.
+async function readBoundedEvidence(response:Response):Promise<string>{
+ if(!response.body)throw new ApiError(503,'INNGEST_UNAVAILABLE','Resposta de evidência ausente.');
+ const reader=response.body.getReader(),chunks:Uint8Array[]=[];
+ let total=0;
+ try{
+  while(true){
+   const item=await reader.read();
+   if(item.done)break;
+   total+=item.value.byteLength;
+   if(total>4096){
+    await reader.cancel().catch(()=>{});
+    throw new ApiError(503,'INNGEST_UNAVAILABLE','Resposta de evidência excedeu o limite.');
+   }
+   chunks.push(item.value);
+  }
+ }catch(error){
+  if(error instanceof ApiError)throw error;
+  throw new ApiError(503,'INNGEST_UNAVAILABLE','Resposta de evidência indisponível.');
+ }finally{reader.releaseLock();}
+ const bytes=new Uint8Array(total);
+ let position=0;
+ for(const part of chunks){bytes.set(part,position);position+=part.byteLength;}
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+ catch{throw new ApiError(503,'INNGEST_UNAVAILABLE','Codificação de evidência inválida.');}
+}
 export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
  let ctx:RequestContext|undefined;
  try{
@@ -57,8 +83,8 @@ export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
      'X-Cisne-Bridge-Nonce':proof.nonce,
      'X-Cisne-Bridge-Signature':proof.signature},body:payload});
   }catch{throw new ApiError(503,'INNGEST_UNAVAILABLE','Serviço de evidência indisponível.');}
-  const raw=await response.text();
-  if(Buffer.byteLength(raw)>4096||!verifyBridgeResponseForPath(config.secret,raw,
+  const raw=await readBoundedEvidence(response);
+  if(!verifyBridgeResponseForPath(config.secret,raw,
    response.status,proof,response.headers.get('x-cisne-bridge-response-signature')??'',
    NEXTCRM_RUN_EVIDENCE_PATH))
    throw new ApiError(503,'INNGEST_UNAVAILABLE','Assinatura de evidência inválida.');
@@ -71,7 +97,13 @@ export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
    }catch{}
    throw new ApiError(503,'INNGEST_HML_'+stage,'Conclusão empresarial ainda não comprovada.');
   }
-  const proofBody=JSON.parse(raw) as Record<string,unknown>;
+  let proofBody:Record<string,unknown>;
+  try{
+   const parsed:unknown=JSON.parse(raw);
+   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))
+    throw Error('Invalid evidence shape');
+   proofBody=parsed as Record<string,unknown>;
+  }catch{throw new ApiError(503,'INNGEST_UNAVAILABLE','Formato de evidência inválido.');}
   if(proofBody.authorized!==true||proofBody.eventVerified!==true||
    proofBody.erpEventId!==eventId||proofBody.erpClientId!==id||
    proofBody.accountId!==owner.account_id||proofBody.tenantKey!==config.instanceKey||

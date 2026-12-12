@@ -14,6 +14,11 @@ test('S30 HML engine run evidence never approves ingress-only results and enforc
  assert.match(erp,/i.active=true AND i.verified_at IS NOT NULL/);
  assert.match(erp,/m.active=true AND m.verified_at IS NOT NULL/);
  assert.match(erp,/verifyBridgeResponseForPath/);
+ assert.match(erp,/readBoundedEvidence\(response\)/);
+ assert.match(erp,/if\(total>4096\)/);
+ assert.match(erp,/reader.cancel\(\)/);
+ assert.match(erp,/new TextDecoder\('utf-8',\{fatal:true\}\)/);
+ assert.doesNotMatch(erp,/await response\.text\(\)/);
  assert.match(crm,/verifyBridgeRequestForPath/);
  assert.match(crm,/accountReadScopeWhere\(actor\)/);
  assert.doesNotMatch(crm,/deletedAt:null,\.\.\.accountReadScopeWhere\(actor\)/);
