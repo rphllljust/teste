@@ -54,7 +54,11 @@ test('Every catalogued CISNE workspace opens in a signed real HML browser; scree
       const label=routes[i];
       const path=base+'/#'+encodeURIComponent(label);
       const response=await page.goto(path,{waitUntil:'domcontentloaded',timeout:35000});
-      expect(response?.status(),label).toBe(200);
+      // Navigating between modules changes only the URL hash. Playwright
+      // correctly returns null when no HTTP navigation occurred.
+      if(response)expect(response.status(),label).toBe(200);
+      expect(new URL(page.url()).origin).toBe(base);
+      expect(decodeURIComponent(new URL(page.url()).hash.slice(1)),label).toBe(label);
       await expect(page.locator('.sidebar nav .nav-group button.active'),label)
         .toContainText(label,{timeout:30000});
       await expect(page.getByText('Carregando estação empresarial...', {exact:true}))
