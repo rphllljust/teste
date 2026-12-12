@@ -8,6 +8,7 @@ on:
       - 'app/api/orders/**/documents/**/ticket-audit/route.ts'
       - 'integrations/nextcrm-bridge-overlay/app/api/internal/erp-document-upload/route.ts'
       - 'test/superlote30-hml-document-upload.spec.mjs'
+      - 'test/cisne-s30-ticket-audit-revocation-lock.contract.test.mjs'
       - '.github/workflows/cisne-s30-hml-nextcrm-document-e2e.yml'
   workflow_dispatch:
 concurrency:
@@ -25,6 +26,8 @@ jobs:
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 22.16.0}
+      - name: Prove signed-ticket authorization is serialized with revocation
+        run: node --test test/cisne-s30-ticket-audit-revocation-lock.contract.test.mjs
       - name: Validate approved owner secret
         env:
           HML_PASS: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
