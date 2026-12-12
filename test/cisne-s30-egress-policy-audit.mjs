@@ -70,5 +70,58 @@ writeFileSync(output,JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({sourceFilesScanned:report.sourceFilesScanned,
  sourceCandidateSites:report.sourceCandidateSites,operationCounts:report.operationCounts,guardPassed:report.guardPassed,
  requiredGuards:report.requiredGuards,digest:report.digest}));
+// Fail closed when an existing candidate HTTP/S3 callsite is modified or a new
+// callsite appears. This digest locks the audited source snapshot; it is NOT
+// evidence that every dependency/runtime socket is covered or safe. Updating
+// this baseline requires a reviewed source diff plus a fresh live HML capture.
+// 11 Dec 2026 reviewed HML callsite change, sourced from failed run
+// 48849412756 / immutable artifact 16556988177 (evidence.json).
+// Comparison of c9791d7...40df1ee6 added exactly one candidate operation:
+// lib/integrations/nextcrm/native-crm-ui.test.mjs reads app/globals.css via
+// new URL('../../../app/globals.css', import.meta.url). This is a local-file
+// URL constructor, NOT an outbound network connection. All 11 HML
+// origin/redirect guards passed unchanged. The integrated ERP release adds
+// 0059/0060 migration manifest lines; the three new URL() calls in the
+// migrator still read local migration SQL files, shifted by two line numbers.
+// Manually reviewed source diff + artifact: no new remote fetch/send site.
+// 11 Dec 2026 HML migration preflight source review: new file
+// scripts/enterprise-migration-preflight.mjs contains only fixed SELECT EXISTS
+// SQL (no network calls). scripts/migrate-postgres.mjs gained an import plus
+// pre-DDL SQL guard/lock lines; its three existing new URL() expressions still
+// resolve local migration SQL files and shifted in line offsets. Evidence:
+// exact-PR-head run 48864817433, artifact 16564387117:
+// 274 files, 169 candidates, 11/11 pinned origin/redirect guards,
+// fetch=23, send=5, new URL=144, other=0.
+// 11 Dec 2026 read-only accounting inventory: reviewed exact source tree at
+// application SHA 824c8101c8f6eb0c21151990dff9faee33aef60f, failed
+// acceptance run 48886162013 / egress artifact 16574623484. Diff from the
+// preceding 274-file, 169-callsite snapshot adds exactly ONE source file:
+// app/api/finance/periods/exceptions/route.ts with a single
+// new URL(request.url) constructor on line 15. This reads the incoming HTTP
+// request path and query; it is NOT an egress connection or dynamic fetch.
+// Existing HTTP destinations, S3 ticket allowlist and redirect guards are
+// unchanged; all 11/11 origin/redirect assertions still PASS.
+// Reviewed evidence: 275 files, 170 candidate sites, fetch=23, send=5,
+// local URL constructors=145, other=0; exact report digest below.
+// DOC-01 still requires separate runtime destination and negative-path proof.
+// Any further source change must be independently audited again; do NOT
+// weaken or bypass these fail-closed assertions.
+// This is only a static source-candidate inventory; passing it NEVER
+// certifies DOC-01 runtime egress or external destination allowlisting.
+const reviewedCandidateSnapshot={
+ sourceFilesScanned:275,
+ sourceCandidateSites:170,
+ operationCounts:{fetch:23,send:5,urlConstruction:145,other:0},
+ digest:'44f0afe7773b35040720e2fc634e5d7db4e53106d8c97147e0864ce22613976a',
+};
+assert.equal(report.sourceFilesScanned,reviewedCandidateSnapshot.sourceFilesScanned,
+ 'DOC-01: source scope changed; review new or removed files before updating the baseline');
+assert.equal(report.sourceCandidateSites,reviewedCandidateSnapshot.sourceCandidateSites,
+ 'DOC-01: network callsite count changed; manual destination review required');
+assert.deepEqual(report.operationCounts,reviewedCandidateSnapshot.operationCounts,
+ 'DOC-01: network API candidates changed; review callsites');
+assert.equal(report.digest,reviewedCandidateSnapshot.digest,
+ 'DOC-01: network callsite lines changed; review diff and rerun live egress audit');
+
 const missing=assertions.filter(a=>!a.passed);
 assert.deepEqual(missing,[],'Missing HML egress guards: '+missing.map(a=>a.name).join(', '));

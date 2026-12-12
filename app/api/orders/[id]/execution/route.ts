@@ -75,6 +75,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const parsed = executionInput.safeParse(await jsonBody(request));
     if (!parsed.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Apontamento de execução inválido.');
     const p = parsed.data;
+    const reportQuantity = p.command === 'report' ? (() => {
+      try { return quantityScaled(p.quantity); }
+      catch { throw new ApiError(400, 'VALIDATION_FAILED', 'Quantidade de execução fora do limite suportado.'); }
+    })() : undefined;
     const hash = await fingerprint({ actor: context.actorId, orderId: id, payload: p });
     const result = await database().transaction(async query => {
       const order = await query('SELECT id,status,version FROM service_orders WHERE id=$1 AND owner_id=$2 FOR UPDATE', [id, context!.actorId]);
@@ -94,7 +98,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // Reusing the idempotency key makes the fact replay-safe.
         const entryId = p.key;
         await query('INSERT INTO order_events(id,order_id,command,version,created_at,actor_id,request_hash,target_id,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [entryId, id, p.command, row.version, now, context!.actorId, hash, entryId, context!.correlationId]);
-        await query('INSERT INTO execution_entries(id,order_id,kind,resource_kind,description,quantity,unit,resource_reference,effective_date,reference,actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [entryId, id, 'report', p.resourceKind, p.description, quantityScaled(p.quantity), p.unit, p.resourceReference, p.effectiveDate, p.reference, context!.actorId, now]);
+        await query('INSERT INTO execution_entries(id,order_id,kind,resource_kind,description,quantity,unit,resource_reference,effective_date,reference,actor_id,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [entryId, id, 'report', p.resourceKind, p.description, reportQuantity, p.unit, p.resourceReference, p.effectiveDate, p.reference, context!.actorId, now]);
         const result = { ok: true, resource: { type: 'executionEntry', id: entryId } };
         await query('UPDATE order_events SET result=$2 WHERE id=$1', [entryId, JSON.stringify(result)]);
         return result;

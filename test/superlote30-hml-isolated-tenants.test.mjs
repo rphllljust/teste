@@ -25,7 +25,7 @@ function setEnvironment(){
  });
 }
 function makePool({sharedOwner=false,multipleMembership=false,legacyMap=false,
- failAfterFirstInsert=false}={}){
+ failAfterFirstInsert=false,existingSubjectClaim=null}={}){
  const state={began:false,committed:false,rolledBack:false,inserts:[],outbox:[]};
  const owners=IDs.tenants.map((id,i)=>({tenant_id:id,actor_id:sharedOwner?IDs.actors[0]:IDs.actors[i]}));
  const old=legacyMap?[{erp_actor_id:IDs.actors[0],nextcrm_subject_id:IDs.subjects[0],
@@ -36,6 +36,12 @@ function makePool({sharedOwner=false,multipleMembership=false,legacyMap=false,
    return {rows:owners,rowCount:owners.length};
   if(sql.includes('count(DISTINCT tenant_id)'))
    return {rows:[{count:multipleMembership?'2':'1'}],rowCount:1};
+  if(sql.includes('WHERE nextcrm_subject_id=ANY(')){
+   const rows=existingSubjectClaim?[{erp_actor_id:randomUUID(),
+    nextcrm_subject_id:IDs.subjects[0],instance_key:KEY,
+    active:existingSubjectClaim==='active'}]:[];
+   return {rows,rowCount:rows.length};
+  }
   if(sql.includes('FROM nextcrm_erp_identity_mappings'))
    return {rows:old,rowCount:old.length};
   if(sql.startsWith('SELECT t.id FROM enterprise_tenants'))
@@ -143,6 +149,20 @@ test('S30 rejects CRM principal collision before writing any ERP mapping',async(
  await assert.rejects(()=>provisionS30HmlIsolatedTenants(pool),/S30_TENANT_PRINCIPAL_COLLISION/);
  assert.equal(pool.state.inserts.length,0);
 });
+test('S30 rejects CRM subject claimed by another ERP owner, even when revoked',async()=>{
+ setEnvironment();
+ installSignedCrm();
+ for(const existingSubjectClaim of ['active','revoked']){
+  const pool=makePool({existingSubjectClaim});
+  await assert.rejects(()=>provisionS30HmlIsolatedTenants(pool),
+   /S30_TENANT_PRINCIPAL_ALREADY_BOUND/);
+  assert.equal(pool.state.began,true);
+  assert.equal(pool.state.committed,false);
+  assert.equal(pool.state.rolledBack,true);
+  assert.equal(pool.state.inserts.length,0);
+  assert.equal(pool.state.outbox.length,0);
+ }
+});
 test('S30 refuses partial SQL commit and rolls back when second tenant insert fails',async()=>{
  setEnvironment();
  installSignedCrm();
@@ -151,4 +171,31 @@ test('S30 refuses partial SQL commit and rolls back when second tenant insert fa
  assert.equal(pool.state.began,true);
  assert.equal(pool.state.committed,false);
  assert.equal(pool.state.rolledBack,true);
+});
+
+test('S30 signed-denial vs unsigned failure is diagnosed without accepting an invalid principal',async()=>{
+ setEnvironment();
+ const variants=[
+  {signed:true,status:404,code:/S30_TENANT_ATTESTATION_SIGNED_DENIAL_HTTP_404/},
+  {signed:true,status:503,code:/S30_TENANT_ATTESTATION_SIGNED_DENIAL_HTTP_503/},
+  {signed:false,status:404,code:/S30_TENANT_ATTESTATION_UNVERIFIED_HTTP_404/},
+  {signed:false,status:200,code:/S30_TENANT_ATTESTATION_UNVERIFIED_HTTP_200/},
+ ];
+ for(const variant of variants){
+  globalThis.fetch=async(_url,options)=>{
+   const proof={timestamp:options.headers['X-Cisne-Bridge-Timestamp'],
+    nonce:options.headers['X-Cisne-Bridge-Nonce']};
+   const body=JSON.stringify({authorized:false});
+   const signature=variant.signed
+    ? signBridgeResponseForPath(SECRET,body,variant.status,proof,NEXTCRM_HML_SERVICE_IDENTITY_PATH)
+    : 'v1='+('0'.repeat(64));
+   return new Response(body,{status:variant.status,
+    headers:{'x-cisne-bridge-response-signature':signature}});
+  };
+  const db=makePool();
+  await assert.rejects(()=>provisionS30HmlIsolatedTenants(db),variant.code);
+  assert.equal(db.state.committed,false);
+  assert.equal(db.state.inserts.length,0);
+  assert.equal(db.state.outbox.length,0);
+ }
 });

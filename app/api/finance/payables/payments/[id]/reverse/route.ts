@@ -11,7 +11,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const id = (await params).id;
     if (!z.string().uuid().safeParse(id).success) throw new ApiError(400, 'VALIDATION_FAILED', 'Pagamento inválido.');
     const parsed = command.safeParse(await jsonBody(request));
-    if (!parsed.success || !validDate(parsed.success ? parsed.data.effectiveDate : '')) throw new ApiError(400, 'VALIDATION_FAILED', 'Verifique a chave, data e referência do estorno.');
+    if (!parsed.success || !validDate(parsed.data.effectiveDate)) throw new ApiError(400, 'VALIDATION_FAILED', 'Verifique a chave, data e referência do estorno.');
     const result = await reversePayablePayment(context, { paymentId: id, ...parsed.data, requestHash: await fingerprint({ actor: context.actorId, data: { id, ...parsed.data } }) });
     return respond(result, context, result.replayed ? 200 : 201);
   } catch (error) { return failure(error, context); }

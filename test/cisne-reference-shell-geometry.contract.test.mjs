@@ -44,10 +44,10 @@ test('canonical shell stylesheet is imported last and no protected business data
  assert.match(canonical,/\.app\[data-layout-system="tier1"\]>.sidebar>nav \.nav-group button\.active/);
 });
 
-test('SL29 final cascade keeps a single corporate blue topbar with legible controls',()=>{
- const tail=canonical.slice(canonical.lastIndexOf('/* SL29 CORPORATE BLUE HEADER'));
- assert.match(tail,/background:linear-gradient\(115deg,#142b4b 0%,#0d2441 65%,#091a31 100%\)!important/);
- assert.match(tail,/color:#eff6ff!important/);
+test('final cascade keeps a single neutral topbar with legible controls',()=>{
+ const tail=canonical.slice(canonical.lastIndexOf('/* Shell header'));
+ assert.match(tail,/background:#fff!important/);
+ assert.match(tail,/color:#203740!important/);
  assert.match(tail,/\.enterprise-density-control,\.global-search/);
  assert.match(tail,/@media\(forced-colors:active\)/);
  assert.match(shell,/<header className="topbar">/);

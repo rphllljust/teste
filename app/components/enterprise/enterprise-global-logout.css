@@ -1,0 +1,32 @@
+/* Consistent authenticated-session action in the global ERP shell. */
+.cisne-global-logout{display:inline-flex;position:relative;flex:0 0 auto;align-items:center}
+.cisne-global-logout .enterprise-global-logout{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:36px;height:36px;padding:0 12px;
+  border:1px solid #dce5e9;border-radius:8px;
+  color:#354b55;background:#fff;box-shadow:none;
+  font:600 13px/1.2 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  white-space:nowrap;
+}
+.cisne-global-logout .enterprise-global-logout:hover:not(:disabled){
+  color:#075c63;background:#f0f8f8;border-color:#a8c9c9;
+}
+.cisne-global-logout .enterprise-global-logout:focus-visible{
+  outline:3px solid #0e858a;outline-offset:2px;
+}
+.cisne-global-logout-error{
+  position:absolute;right:0;top:calc(100% + 7px);z-index:80;
+  width:max-content;max-width:min(330px,85vw);padding:8px 10px;
+  background:#fff8f6;border:1px solid #d8a59b;border-radius:8px;
+  color:#9a3124;font-size:12px;box-shadow:0 8px 22px #102d3418;
+}
+.cisne-approvals-hero>.cisne-global-logout{float:right}
+@media(max-width:750px){
+  .app[data-layout-system="tier1"]>.main>.topbar .enterprise-global-logout{
+    min-width:36px;width:36px;padding:0;
+  }
+  .app[data-layout-system="tier1"]>.main>.topbar .enterprise-global-logout span{display:none}
+}
+@media(forced-colors:active){
+  .cisne-global-logout .enterprise-global-logout{border:1px solid ButtonText;color:ButtonText}
+}

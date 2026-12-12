@@ -55,20 +55,31 @@ export async function POST(req: NextRequest) {
     const actor={id:user.id,role:mapLegacyRole(user.role)};
     // Serializable account-create scope: concurrent retries for this owner and ERP client
     // serialize before checking existence, avoiding duplicate external references.
-    const lockKey=instanceKey+":"+subjectId+":"+erpClientId;
+    // Serialize by authoritative ERP client, not CRM subject: a second company
+    // must never claim the same ERP client as a distinct CRM account.
+    const lockKey=instanceKey+":"+erpClientId;
     const result=await prismadb.$transaction(async tx=>{
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       const existing=await tx.crm_Accounts.findFirst({
-        where:{external_ref:erpClientId,...accountReadScopeWhere(actor)},
+        where:{external_ref:erpClientId,createdBy:subjectId,...accountReadScopeWhere(actor)},
         select:{id:true},
       });
       if(existing)return {accountId:existing.id,created:false};
+      // A foreign-owned account with the same ERP reference is a hard
+      // ownership conflict, not an invitation to create a shadow copy.
+      // The lookup is deliberately not owner-scoped; the HTTP response is
+      // a generic 404 so the caller learns no foreign account details.
+      const claimed=await tx.crm_Accounts.findFirst({
+        where:{external_ref:erpClientId},select:{id:true},
+      });
+      if(claimed)return {accountId:null,created:false};
       const data:Record<string,unknown>={v:0,name,createdBy:subjectId,updatedBy:subjectId,
         assigned_to:subjectId,partnerUserId:null,status:"Active",type:"Customer",external_ref:erpClientId};
       for(const [key,value] of Object.entries(changes))data[fields[key]]=value;
       const account=await tx.crm_Accounts.create({data:data as never,select:{id:true}});
       return {accountId:account.id,created:true};
     },{maxWait:5000,timeout:10000});
+    if(!result.accountId)return reply(404,{authorized:false});
     const receiptEventId=await emitCisneAccountSyncReceipt({erpClientId,accountId:result.accountId,
       tenantKey:instanceKey,operation:"create",changes:{name,...changes},sourceEventId});
     return reply(result.created?201:200,{authorized:true,created:result.created,

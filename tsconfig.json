@@ -44,6 +44,7 @@
   "exclude": [
     "node_modules",
     "examples",
-    "integrations/nextcrm-bridge-overlay"
+    "integrations/nextcrm-bridge-overlay",
+    "integrations/nextcrm-upstream"
   ]
 }

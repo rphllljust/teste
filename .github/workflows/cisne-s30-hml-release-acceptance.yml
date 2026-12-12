@@ -6,6 +6,8 @@ on:
       - '.github/workflows/cisne-s30-hml-release-acceptance.yml'
       - 'app/**'
       - 'lib/**'
+      # Release authorization changes affect what is allowed to reach HML.
+      - 'scripts/staging-ci-release-gate.mjs'
       - 'db/**'
       - 'test/superlote30-hml-*.spec.mjs'
       - 'package.json'

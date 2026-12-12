@@ -60,7 +60,7 @@ export function EnterpriseObjectSectionNavigation({
     };
   }, [ids,rootSelector]);
 
-  const navigateToSection = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+  const navigateToSection = (event:MouseEvent<HTMLAnchorElement>, id:string) => {
     const root = navRef.current?.closest(rootSelector) ?? navRef.current?.closest('.drawer');
     const target = Array.from(root?.querySelectorAll<HTMLElement>('[id]') ?? [])
       .find(element => element.id === id);
@@ -81,7 +81,7 @@ export function EnterpriseObjectSectionNavigation({
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = count - 1;
     else return;
-    event.preventDefault();
+    event.preventDefault(); // Preserve the ERP module/object URL hash.
     navRef.current?.querySelectorAll<HTMLAnchorElement>('a')[next]?.focus();
   };
 
@@ -133,8 +133,8 @@ export function EnterpriseObjectSummary({
 
 export type EnterpriseObjectPageProps = HTMLAttributes<HTMLElement> & { title:string; header:ReactNode; sections?:Array<{id:string;label:string}>; children:ReactNode };
 export function EnterpriseObjectPage({ title, header, sections=[], children, className, ...props }: EnterpriseObjectPageProps) {
-  const [activeSection, setActiveSection] = useState(sections[0]?.id ?? '');
   const pageRef = useRef<HTMLElement>(null);
+  const [activeSection, setActiveSection] = useState(sections[0]?.id ?? '');
   const sectionIds = sections.map(section => section.id).join('|');
   useEffect(() => {
     const root = pageRef.current;
@@ -150,14 +150,15 @@ export function EnterpriseObjectPage({ title, header, sections=[], children, cla
     targets.forEach(target => observer.observe(target));
     return () => observer.disconnect();
   }, [sectionIds]);
-  const navigateToSection = (event:MouseEvent<HTMLAnchorElement>, id:string) => {
-    const target=Array.from(pageRef.current?.querySelectorAll<HTMLElement>('[id]') ?? [])
-      .find(element=>element.id===id);
-    if(!target)return;
-    event.preventDefault(); // Preserve the ERP module/object URL hash.
-    if(!target.hasAttribute('tabindex'))target.tabIndex=-1;
-    target.scrollIntoView({block:'start',behavior:'auto'});
-    target.focus({preventScroll:true});
+  const navigateToSection = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    const root = pageRef.current;
+    const target = Array.from(root?.querySelectorAll<HTMLElement>('[id]') ?? [])
+      .find(element => element.id === id);
+    if (!target) return;
+    event.preventDefault();
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.scrollIntoView({ block: 'start', behavior: 'auto' });
+    target.focus({ preventScroll: true });
     setActiveSection(id);
   };
   return <main ref={pageRef} className={`enterprise-object-page${className ? ` ${className}` : ''}`} aria-label={title} {...props}>{header}{sections.length > 0 && <nav className="enterprise-object-tabs" aria-label="Seções do objeto">{sections.map(section => <a href={`#${section.id}`} key={section.id} onClick={event=>navigateToSection(event,section.id)} aria-current={activeSection === section.id ? 'location' : undefined}>{section.label}</a>)}</nav>}<div className="enterprise-object-page-content">{children}</div></main>;

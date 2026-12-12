@@ -1228,42 +1228,40 @@
  }
 }
 
-/* SL29 CORPORATE BLUE HEADER — single shell, zero duplicate navigation.
- * Final stylesheet overrides the legacy white reference without changing layout
- * geometry, auth, keyboard focus, navigation commands, or business workspaces. */
+/* Shell header — keep the top navigation neutral and unobtrusive. */
 .app[data-layout-system="tier1"]>.main>.topbar{
- background:linear-gradient(115deg,#142b4b 0%,#0d2441 65%,#091a31 100%)!important;
- color:#eff6ff!important;
- border-bottom:1px solid #284969!important;
- box-shadow:0 1px 4px rgba(8,25,47,.14)!important;
+ background:#fff!important;
+ color:#203740!important;
+ border-bottom:1px solid #dce5e9!important;
+ box-shadow:none!important;
  backdrop-filter:none!important;
 }
 .app[data-layout-system="tier1"]>.main>.topbar .crumb,
 .app[data-layout-system="tier1"]>.main>.topbar .crumb strong{
- color:#eff6ff!important;
+ color:#203740!important;
 }
 .app[data-layout-system="tier1"]>.main>.topbar :is(
  .enterprise-nav-collapse,.enterprise-shortcut-trigger,
  .enterprise-density-control,.global-search
 ){
- color:#eaf4ff!important;
- background:rgba(255,255,255,.075)!important;
- border:1px solid rgba(227,239,255,.3)!important;
+ color:#5f737b!important;
+ background:#fff!important;
+ border:1px solid #dce5e9!important;
 }
 .app[data-layout-system="tier1"]>.main>.topbar :is(
  .enterprise-nav-collapse,.enterprise-shortcut-trigger,
  .enterprise-density-control,.global-search
 ):hover{
- background:rgba(255,255,255,.15)!important;
- border-color:rgba(227,239,255,.55)!important;
+ background:#f1f6f6!important;
+ border-color:#b9cdd2!important;
 }
 .app[data-layout-system="tier1"]>.main>.topbar .global-search kbd{
- background:rgba(255,255,255,.12)!important;
- border-color:rgba(227,239,255,.4)!important;
- color:#eaf4ff!important;
+ background:#f6f9f9!important;
+ border-color:#dce5e9!important;
+ color:#5f737b!important;
 }
 .app[data-layout-system="tier1"]>.main>.topbar :is(button,a):focus-visible{
- outline:2px solid #c0eaff!important;
+ outline:2px solid #27b5b9!important;
  outline-offset:2px!important;
 }
 @media(forced-colors:active){

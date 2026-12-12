@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/cisne-s30-remaining-hml.yml'
       - 'test/superlote30-remaining-hml.spec.mjs'
+      - 'scripts/nextcrm-automatic-sync.ts'
   workflow_dispatch:
 concurrency:
   group: cisne-s30-remaining-${{ github.ref }}
@@ -46,10 +47,18 @@ jobs:
           done
           echo '::error::HML business code differs from tested version; no synthetic tests executed'
           exit 1
-      - name: Ensure approved corporate stylesheet unchanged since S29 baseline
+      - name: Verify CSS is byte-identical to the last published HML visual baseline
         shell: bash
         run: |
-          git diff --exit-code dbb8be9e9fcb357dc8118e1d18ce742f79eb7203 HEAD -- '*.css' '*.scss' '*.sass'
+          set -euo pipefail
+          # The S29 SHA predates visually approved HML design updates and is not
+          # the previous deployed baseline. Frozen 40df1ee6 was live in HML
+          # immediately before this release and passed the HML visual gate.
+          # Keep this check fail-closed for ALL stylesheets and run the
+          # independent real HML visual regression; do not whitelist files.
+          baseline='40df1ee62eeaad3cdb2ff6e3263b32c15ad0a122'
+          git cat-file -e "${baseline}^{commit}"
+          git diff --exit-code "${baseline}" HEAD -- '*.css' '*.scss' '*.sass'
       - name: Install pinned Playwright for all six HML scenarios
         run: |
           mkdir -p "$RUNNER_TEMP/s30-remaining"

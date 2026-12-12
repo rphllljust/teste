@@ -81,6 +81,18 @@ test('NextCRM document link has exactly-once audit, idempotency and real Postgre
     const same = await perform();
     assert.deepEqual(same, { id: first.id, created: false }, 'retry must not create duplicates');
 
+    // A completed ERP command remains replayable when the private bridge or
+    // its mapping is temporarily unavailable. The stored fact is already
+    // authorized; retrying it must not require a second external ACL call.
+    deps.resolveMappedIdentity = async () => null;
+    const bridgeUnavailableReplay = await perform();
+    assert.deepEqual(bridgeUnavailableReplay, { id: first.id, created: false });
+    deps.resolveMappedIdentity = async (actorId: string) => ({
+      erpActorId: actorId,
+      nextcrmSubjectId: actorId === owner ? subjectId : outsider,
+      tenantKey: 'tenant-synthetic',
+    });
+
     await assert.rejects(() => perform(owner, {...payload, documentKind: 'contract'}),
       (err: unknown) => err instanceof OrderDocumentLinkConflict);
     await assert.rejects(() => perform(owner, payload, randomUUID()),

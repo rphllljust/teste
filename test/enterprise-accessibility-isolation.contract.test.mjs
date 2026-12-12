@@ -84,3 +84,28 @@ test("commercial-to-accounting journey exposes CRM, real proposals, treasury, an
  assert.match(center,/aria-label="Acessos complementares da jornada"/);
  assert.doesNotMatch(center,/navegação transacional/);
 });
+
+test("single ERP login with a global logout and no duplicate authentication CTAs",async()=>{
+  const logout=await readFile(new URL("../app/components/enterprise/EnterpriseGlobalLogout.tsx",import.meta.url),"utf8");
+  const session=await readFile(new URL("../lib/ui/erp-logout.ts",import.meta.url),"utf8");
+  const crm=await readFile(new URL("../app/CRMWorkspace.tsx",import.meta.url),"utf8");
+  const notice=await readFile(new URL("../app/components/enterprise/EnterpriseAccessNotice.tsx",import.meta.url),"utf8");
+  const dossier=await readFile(new URL("../app/EnterpriseDossierWorkspace.tsx",import.meta.url),"utf8");
+  const approvals=await readFile(new URL("../app/approvals/page.tsx",import.meta.url),"utf8");
+  const staging=await readFile(new URL("../app/api/auth/staging-login/route.ts",import.meta.url),"utf8");
+  const production=await readFile(new URL("../app/api/auth/production-login/route.ts",import.meta.url),"utf8");
+  assert.match(files.page,/<EnterpriseGlobalLogout\/>/);
+  assert.match(approvals,/<EnterpriseGlobalLogout\/>/);
+  assert.match(logout,/aria-label="Sair do CISNE ERP"/);
+  assert.match(logout,/window\.location\.replace\(loginPage\)/);
+  assert.match(session,/method: 'DELETE', credentials: 'same-origin'/);
+  assert.match(session,/body\.authenticated !== false/);
+  assert.match(staging,/export async function DELETE\(request:Request\)/);
+  assert.match(production,/export async function DELETE\(request:Request\)/);
+  for(const [name,source] of Object.entries({crm,notice,dossier,approvals,orders:files.page})){
+    assert.doesNotMatch(source,/Entrar pela tela existente do CISNE ERP|Entrar no CISNE HML|Entrar na homologação|href="\/staging-login"/,name);
+  }
+  assert.doesNotMatch(dossier,/name="passphrase"|loginHml|hmlMode/);
+  assert.match(crm,/Sua sessão do CISNE ERP não está autorizada ou expirou/);
+  assert.match(notice,/mode==='authentication'\?'AUTENTICAÇÃO NECESSÁRIA'/);
+});

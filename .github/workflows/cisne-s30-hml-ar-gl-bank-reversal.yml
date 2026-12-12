@@ -1,0 +1,82 @@
+name: "CISNE S30 HML real AR GL bank and reversal"
+on:
+  push:
+    branches: [feat/cisne-superlote28-outbox-hml-20261206]
+    paths:
+      - '.github/workflows/cisne-s30-hml-ar-gl-bank-reversal.yml'
+      - 'test/superlote30-hml-ar-gl-bank-reversal.spec.mjs'
+  workflow_dispatch:
+concurrency:
+  group: cisne-s30-hml-ar-ledger-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  hml-native-accounting:
+    name: Signed two-owner commercial-to-cash AR GL / bank + reversal
+    runs-on: ubuntu-latest
+    environment: homologation
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Verify exact published HML business tree before any financial writes
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git log -1 --format=%H -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**')"
+          [[ "$expected" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          for attempt in {1..45}; do
+            payload="$(curl --silent --show-error --max-time 12 'https://cisne-erp-hml-homologation.up.railway.app/api/health/ready' || true)"
+            actual="$(printf '%s' "$payload" | jq -r '.deploymentSha // empty' 2>/dev/null || true)"
+            if [[ "$actual" =~ ^[a-f0-9]{40}$ ]] &&
+               git cat-file -e "$actual^{commit}" 2>/dev/null &&
+               git diff --quiet "$expected" "$actual" -- . ':(exclude).github/workflows/**' ':(exclude)test/**' ':(exclude)docs/**'; then
+              echo "sha=$actual" >> "$GITHUB_OUTPUT"
+              echo "Runtime HML business tree verified ($actual)"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::NO_GO:AR_GL_HML_RUNTIME_SHA_DIVERGENCE'
+          exit 1
+      - name: Install pinned Playwright browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hml-ar-gl"
+          npm install --prefix "$RUNNER_TEMP/hml-ar-gl" --no-audit --no-fund --no-save playwright@1.65.1
+          "$RUNNER_TEMP/hml-ar-gl/node_modules/.bin/playwright" install --with-deps chromium
+          cp test/superlote30-hml-ar-gl-bank-reversal.spec.mjs "$RUNNER_TEMP/hml-ar-gl/"
+      - name: Execute real commercial-to-cash accounting on HML with two signed owners
+        shell: bash
+        env:
+          CISNE_HML_APP_SHA: ${{ steps.release.outputs.sha }}
+          CISNE_HML_OWNER_A_LOGIN: ${{ secrets.CISNE_HML_OWNER_A_LOGIN || vars.CISNE_HML_OWNER_A_LOGIN || 'abrahim' }}
+          CISNE_HML_OWNER_B_LOGIN: ${{ secrets.CISNE_HML_OWNER_B_LOGIN || vars.CISNE_HML_OWNER_B_LOGIN || 'rafael' }}
+          CISNE_HML_OWNER_A_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_A_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_OWNER_B_PASSPHRASE: ${{ secrets.CISNE_HML_OWNER_B_PASSPHRASE || secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_LOGIN_PASSPHRASE: ${{ secrets.CISNE_HML_LOGIN_PASSPHRASE }}
+          CISNE_HML_EVIDENCE_DIR: ${{ runner.temp }}/hml-ar-gl/evidence
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/hml-ar-gl/results.json
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/hml-ar-gl/junit.xml
+        run: |
+          cd "$RUNNER_TEMP/hml-ar-gl"
+          ./node_modules/.bin/playwright test superlote30-hml-ar-gl-bank-reversal.spec.mjs --workers=1 --reporter=line,junit,json
+      - name: Preserve sanitized, SHA-attested financial evidence on all outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisne-s30-hml-ar-cash-journal-bank-reversal-two-owners
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/hml-ar-gl/evidence/
+            ${{ runner.temp }}/hml-ar-gl/results.json
+            ${{ runner.temp }}/hml-ar-gl/junit.xml

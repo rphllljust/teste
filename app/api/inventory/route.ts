@@ -4,10 +4,11 @@ import { ApiError, failure, fingerprint, jsonBody, requestContext, respond, type
 import { buildStockLedger, reconcileStockLedger } from '../../lib/inventory/stockLedger';
 
 const id = z.string().uuid();
+const MAX_INT4 = 2147483647;
 const quantity = z.string().trim().regex(/^\d{1,10}(?:[,.]\d{1,3})?$/).transform(value => {
  const [whole, fraction = ''] = value.split(/[,.]/);
  return Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
-}).refine(value => value <= 1_000_000_000_000);
+}).refine(value => Number.isSafeInteger(value) && value <= MAX_INT4, 'Quantidade fora do limite inteiro PostgreSQL.');
 const command = z.discriminatedUnion('type', [
  z.object({
   type: z.literal('create'), id,
@@ -246,7 +247,7 @@ export async function POST(request: Request) {
      const pending = await query("SELECT COALESCE(SUM(quantity-consumed_quantity),0)::bigint AS reserved FROM inventory_reservations WHERE item_id=$1 AND owner_id=$2 AND status='reserved'", [data.itemId, context!.actorId]);
      const free=balance-Number(pending.rows[0]?.reserved??0);
      if (delta<0&&free+delta<0) throw new ApiError(409, 'AVAILABILITY_CONFLICT', 'Saldo disponível comprometido por reservas ativas de outras operações.');
-     if (balance + delta < 0 || balance + delta > 1_000_000_000_000) {
+     if (balance + delta < 0 || balance + delta > MAX_INT4) {
       throw new ApiError(409, 'BALANCE_CONFLICT', 'A movimentação supera o saldo disponível ou o limite de estoque.');
      }
      await query('INSERT INTO inventory_movements (id,item_id,owner_id,order_id,delta,reference,created_at,request_hash,correlation_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',

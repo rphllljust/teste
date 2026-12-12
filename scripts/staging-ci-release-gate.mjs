@@ -11,12 +11,27 @@ const REQUIRED=[
  {name:'CISNE full-stack checks',path:'.github/workflows/fullstack.yml'},
 ];
 const api=async(fetcher,path)=>{
- const response=await fetcher(CISNE_GITHUB_API+path,{
-  headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},
-  redirect:'error',signal:AbortSignal.timeout(12000),
- });
- if(!response?.ok)throw Error('NO_GO:RELEASE_GITHUB_UNAVAILABLE');
- return response.json();
+ // GitHub metadata is read-only. Retry bounded transient network/5xx/429
+ // failures; never soften SHA, branch, CI or redirect validation.
+ for(let attempt=0;attempt<3;attempt++){
+  let response;
+  try{
+   response=await fetcher(CISNE_GITHUB_API+path,{
+    headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},
+    redirect:'error',signal:AbortSignal.timeout(12000),
+   });
+  }catch{
+   // Network error is retryable, but the gate stays closed after the budget.
+   if(attempt===2)throw Error('NO_GO:RELEASE_GITHUB_UNAVAILABLE');
+  }
+  if(response?.ok)return response.json();
+  if(response && response.status!==429 &&
+     !(Number.isInteger(response.status)&&response.status>=500&&response.status<=599))
+   throw Error('NO_GO:RELEASE_GITHUB_UNAVAILABLE');
+  if(attempt===2)throw Error('NO_GO:RELEASE_GITHUB_UNAVAILABLE');
+  await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));
+ }
+ throw Error('NO_GO:RELEASE_GITHUB_UNAVAILABLE');
 };
 /** Public GitHub metadata, exact immutable SHA, branch and required CI outcomes.
  * Does not mutate a deployment, expose credentials, approve a PR or skip reviewers.

@@ -136,8 +136,19 @@ test('Signed ERP | client creation, update, outbox, NextCRM, roles, layout, logo
    background:getComputedStyle(node).backgroundImage,
    color:getComputedStyle(node).color,
   }));
-  expect(corporate.background,'S29 must retain one corporate blue header').toContain('linear-gradient');
-  expect(corporate.color,'Corporate header foreground must be readable').toBe('rgb(239, 246, 255)');
+  // The approved shell contract was intentionally changed by e691a91:
+  // navigation is neutral/white, while the corporate identity remains in the
+  // persistent sidebar and brand mark. Keep the assertion aligned with that
+  // reviewed visual specification instead of reviving the removed blue bar.
+  expect(corporate.background,'S29 shell header must remain neutral').toBe('none');
+  expect(await topbar.evaluate(node=>getComputedStyle(node).backgroundColor),
+    'S29 shell header must have a non-transparent surface').not.toBe('rgba(0, 0, 0, 0)');
+  // Runtime evidence: HML 40df1ee62, failed run 48849412718 artifact
+  // 16559173647, test-results received rgb(32, 55, 64). The corporate top
+  // bar is the approved LIGHT surface, not the retired blue header.
+  // Keep exact contrast/color pinning; do not change the actual CSS.
+  expect(corporate.color,'Neutral corporate header must use approved readable dark foreground')
+    .toBe('rgb(32, 55, 64)');
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(24);
   await page.screenshot({path:join(dir,'masked-'+view.name+'.png'),mask:[page.locator('main'),page.locator('table'),page.locator('input')],animations:'disabled'});

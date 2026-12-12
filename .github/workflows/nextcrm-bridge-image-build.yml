@@ -1,6 +1,23 @@
 name: NextCRM custom bridge end-to-end image smoke (ephemeral)
 
 on:
+  # The HML release gate requires this exact-SHA smoke evidence for any
+  # updated application tree. Its original pull_request trigger is preserved.
+  push:
+    branches: ['feat/cisne-superlote28-outbox-hml-20261206']
+    paths:
+      - '.github/workflows/nextcrm-bridge-image-build.yml'
+      - 'app/**'
+      - 'lib/**'
+      - 'db/**'
+      - 'drizzle-pg/**'
+      - 'scripts/**'
+      - 'test/**'
+      - 'integrations/**'
+      - 'Dockerfile.nextcrm*'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
   pull_request:
     paths:
       - '.gitmodules'

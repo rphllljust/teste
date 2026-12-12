@@ -30,7 +30,8 @@ export async function GET(request:Request) {
     if(p.q.trim()){filters.push('(p.title ILIKE ? OR c.legal_name ILIKE ?)');binds.push('%'+p.q.trim()+'%','%'+p.q.trim()+'%');}
     const where=filters.join(' AND ');
     const [list,total]=await Promise.all([
-      database().prepare(`SELECT p.*,c.legal_name AS client_name
+      database().prepare(`SELECT p.*,c.legal_name AS client_name,
+        EXISTS(SELECT 1 FROM proposals successor WHERE successor.owner_id=p.owner_id AND successor.predecessor_id=p.id) AS has_successor
         FROM proposals p JOIN clients c ON c.id=p.client_id AND c.owner_id=p.owner_id
         WHERE ${where} ORDER BY p.created_at DESC,p.id DESC LIMIT ? OFFSET ?`)
         .bind(...binds,p.pageSize,(p.page-1)*p.pageSize).all<ProposalRow>(),
@@ -39,7 +40,7 @@ export async function GET(request:Request) {
         WHERE ${where}`).bind(...binds).first<{total:number}>(),
     ]);
     const count=total?.total??0;
-    return respond({items:list.results.map(row=>{const projected=projectProposal(row);return {...projected,availableCommands:projected.availableCommands.filter(c=>c.id!=='revision')};}),
+    return respond({items:list.results.map(projectProposal),
       pageInfo:{page:p.page,limit:p.pageSize,offset:(p.page-1)*p.pageSize,total:count,
         sourceTotal:count,hasMore:p.page*p.pageSize<count}},context);
   }catch(err){return failure(err,context);}

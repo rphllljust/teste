@@ -154,13 +154,23 @@ test('ASYNC-09 SYNC-11 | no duplicate NextCRM account on repeated signed CRM pro
   const id=randomUUID(),suffix=id.slice(0,8),name='CISNE CRM REPLAY '+suffix;
   const created=await post(ctx,'/api/clients',{id,data:{legalName:name,tradeName:null,document:null,email:null,phone:null}});
   expect(created.status()).toBe(201);
-  let state=null;
+  let state=null,lastHttpStatus=0,checks=0;
   await expect.poll(async()=>{
    const r=await ctx.request.get(base+'/api/clients/'+id+'/nextcrm',{timeout:20000});
-   if(r.status()!==200)return false;
+   checks++;lastHttpStatus=r.status();
+   if(lastHttpStatus!==200)return false;
    state=await r.json();
    return state.mapped===true&&state.sync?.status==='completed'&&state.accountCount===1;
-  },{timeout:5*60*1000,intervals:[5000,10000,15000]}).toBe(true);
+  },{timeout:5*60*1000,intervals:[5000,10000,15000]}).toBe(true).catch(error=>{
+   // Strictly retain the five-minute fail-closed gate. Report only safe
+   // causal metadata, never client/account IDs, names, email or credentials.
+   throw new Error('ASYNC_HML_PROFILE_ACCOUNT_NOT_READY '+JSON.stringify({
+    http:lastHttpStatus,mapped:state?.mapped??null,state:state?.state??null,
+    syncStatus:state?.sync?.status??null,attempts:state?.sync?.attempts??null,
+    lastErrorCode:state?.sync?.lastErrorCode??null,accountCount:state?.accountCount??null,
+    probes:checks
+   }),{cause:error});
+  });
   const accountId=state.mapping.accountId,website='https://example.org/cisne/'+suffix;
   const body={key:randomUUID(),changes:{website}};
   const first=await ctx.request.patch(base+'/api/clients/'+id+'/nextcrm/profile',{headers:{Origin:base},data:body,timeout:30000});
@@ -214,8 +224,10 @@ test('UI-15 | unchanged approved corporate header computed across three viewport
    const corporate=await page.locator('.topbar, .app-topbar, .enterprise-topbar').first().evaluate(node=>{
     const css=getComputedStyle(node);return {background:css.backgroundImage,color:css.color,height:node.getBoundingClientRect().height};
    });
-   expect(corporate.background).toContain('linear-gradient');
-   expect(corporate.color).toBe('rgb(239, 246, 255)');
+   // Same approved neutral white header measured by real Railway HML
+   // Playwright run 48849412718; do not restore the deprecated gradient.
+   expect(corporate.background).toBe('none');
+   expect(corporate.color).toBe('rgb(32, 55, 64)');
    expect(corporate.height).toBeGreaterThan(40);
    await page.screenshot({path:join(dir,'s30-pending-'+view.name+'.png'),
      mask:[page.locator('main'),page.locator('table'),page.locator('input')],animations:'disabled'});

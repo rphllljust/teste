@@ -4,6 +4,7 @@ on:
     branches: [feat/cisne-superlote28-outbox-hml-20261206]
     paths:
       - 'test/cisne-s30-egress-policy-audit.mjs'
+      - 'test/cisne-s30-egress-runtime-contract.test.mjs'
       - '.github/workflows/cisne-s30-hml-egress-audit.yml'
       - 'lib/integrations/nextcrm/**'
       - 'integrations/nextcrm-bridge-overlay/**'
@@ -34,6 +35,11 @@ jobs:
         run: |
           set -euo pipefail
           node test/cisne-s30-egress-policy-audit.mjs
+      - name: Verify real ERP to NextCRM transport rejects hostile origins without network requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types --test test/cisne-s30-egress-runtime-contract.test.mjs
       - name: Preserve evidence including failures
         if: always()
         uses: actions/upload-artifact@v4

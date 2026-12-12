@@ -1,6 +1,5 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import EnterpriseOrderContextRibbon from "./components/enterprise/EnterpriseOrderContextRibbon";
 
@@ -29,6 +28,7 @@ import EnterpriseCommandCenter from "./EnterpriseCommandCenter";
 import CisneReferenceDomainFrame from "./CisneReferenceDomainFrame";
 import EnterpriseSidebar from "./components/enterprise/EnterpriseSidebar";
 import EnterpriseAccessNotice from "./components/enterprise/EnterpriseAccessNotice";
+import EnterpriseGlobalLogout from "./components/enterprise/EnterpriseGlobalLogout";
 
 
 
@@ -42,7 +42,7 @@ import FieldServiceCockpit from "./FieldServiceCockpit";
 
 import { EnterpriseObjectSectionNavigation, EnterpriseObjectSummary, EnterprisePageHeader, EnterpriseErrorBoundary } from "./components/enterprise/EnterprisePrimitives";
 import type { LucideIcon } from "lucide-react";
-import { moduleGroups, moduleSearchAliases, isModuleLabel, moduleHash, type ModuleNavItem } from "../lib/navigation/catalog";
+import { moduleGroups, moduleSearchAliases, type ModuleNavItem } from "../lib/navigation/catalog";
 import { objectHash, parseObjectHash } from "../lib/navigation/object-routes";
 
 import { statusNames, moneyScaled } from "../lib/domain/orders";
@@ -55,7 +55,6 @@ import {
   Truck,
   Wallet,
   Receipt,
-  Landmark,
   BookOpen,
   Package,
   Search,
@@ -1435,6 +1434,7 @@ function HomeView() {
               <SlidersHorizontal size={16} />
               <span>{density === "compact" ? "Compacta" : "Confortável"}</span>
             </button>
+            <EnterpriseGlobalLogout/>
           </div>
           {shortcutsOpen && <nav id="cisne-workbench-shortcuts" className="enterprise-quick-access" aria-label="Atalhos de trabalho">
             <span>Acesso rápido aos módulos</span>
@@ -2175,11 +2175,6 @@ function HomeView() {
                       </p>
                       {error ? (
                         <>
-                          {/autentic|sessão|sessao|login|forbidden|proibid/i.test(error) && (
-                            <Link className="secondary" href="/staging-login">
-                              Entrar na homologação
-                            </Link>
-                          )}
                           <button
                             className="secondary"
                             onClick={() => void load()}

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
  assertApprovedStagingRelease,assertApprovedS28StagingRelease,gateStagingPredeploy,CISNE_GITHUB_API,CISNE_STAGING_BRANCH,CISNE_S28_HML_BRANCH,
 } from '../scripts/staging-ci-release-gate.mjs';
@@ -41,6 +42,30 @@ test('rejects malformed sha, missing workflow, and any pending or failed latest 
  const failed={...approved('CISNE full-stack checks',13),conclusion:'failure'};
  await assert.rejects(()=>assertApprovedStagingRelease(SHA,{fetcher:fixture({runs:[approved('quality',10),failed]})}),/CI_NOT_APPROVED/);
 });
+test('transient GitHub 503 is retried with exact-branch verification; persistent failures stay NO_GO',async()=>{
+ const stable=fixture(),calls=[];
+ const recover=async(url,options)=>{
+  calls.push({url,redirect:options.redirect});
+  if(calls.length<=2)return {ok:false,status:503};
+  return stable(url,options);
+ };
+ const ok=await assertApprovedStagingRelease(SHA,{fetcher:recover});
+ assert.equal(ok.sha,SHA);
+ assert.equal(ok.checks.length,2);
+ assert.equal(calls.length,5); // Two retry attempts, then ref/list/ref checks.
+ assert.ok(calls.every(call=>call.redirect==='error'&&call.url.startsWith(CISNE_GITHUB_API)));
+ let exhausted=0;
+ await assert.rejects(()=>assertApprovedStagingRelease(SHA,{
+  fetcher:async()=>{exhausted++;return {ok:false,status:503};},
+ }),/NO_GO:RELEASE_GITHUB_UNAVAILABLE/);
+ assert.equal(exhausted,3);
+ let unauthorized=0;
+ await assert.rejects(()=>assertApprovedStagingRelease(SHA,{
+  fetcher:async()=>{unauthorized++;return {ok:false,status:403};},
+ }),/NO_GO:RELEASE_GITHUB_UNAVAILABLE/);
+ assert.equal(unauthorized,1);
+});
+
 test('fails closed for other branches, wrong SHA, spoofed checks, CI network and branch races',async()=>{
  await assert.rejects(()=>assertApprovedStagingRelease(SHA,{fetcher:fixture({ref:NEXT})}),/BRANCH_MOVED/);
  await assert.rejects(()=>assertApprovedStagingRelease(SHA,{fetcher:fixture({afterRef:NEXT})}),/BRANCH_MOVED/);
@@ -142,4 +167,16 @@ test('S28 immutable gate rejects branch movement during attestation and failed o
    name,path,head_sha:HML_SHA,head_branch:CISNE_S28_HML_BRANCH,
    event:'pull_request',status:'completed',conclusion:'success',id:100+i,
   }))})}),/CI_MISSING/);
+});
+
+test('S28 required release workflows execute on a real HML runtime push',()=>{
+ const hml = 'feat/cisne-superlote28-outbox-hml-20261206';
+ const postgres=readFileSync(new URL('../.github/workflows/postgres-only-integration.yml',import.meta.url),'utf8');
+ const bridge=readFileSync(new URL('../.github/workflows/nextcrm-bridge-image-build.yml',import.meta.url),'utf8');
+ assert.match(postgres,/push:\s*\n\s*branches:\s*\[main, 'feat\/cisne-superlote28-outbox-hml-20261206'\]/);
+ assert.match(bridge,/push:\s*\n\s*branches:\s*\['feat\/cisne-superlote28-outbox-hml-20261206'\]/);
+ assert.match(bridge,/\s+- 'app\/\*\*'/);
+ assert.match(bridge,/\s+- 'lib\/\*\*'/);
+ assert.match(bridge,/\s+- '\.github\/workflows\/nextcrm-bridge-image-build\.yml'/);
+ assert.ok(postgres.includes(hml) && bridge.includes(hml));
 });

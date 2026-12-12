@@ -163,6 +163,49 @@ it("S30 two independently owned CRM account scopes deny every cross-owner lookup
 });
 
 
+it("S30 different CRM principals cannot shadow one ERP client even under concurrent valid HMAC",async()=>{
+  const owners=[randomUUID(),randomUUID()];
+  const erpClientId=randomUUID(),concurrentClientId=randomUUID();
+  await prismaBase.users.createMany({data:owners.map((id,i)=>({
+    id,email:"s30-no-shadow-"+i+"-"+id+"@example.invalid",
+    role:"user",userStatus:"ACTIVE",password:null,emailVerified:false,
+  }))});
+  const accountRefs=[erpClientId,concurrentClientId];
+  const create=(subjectId:string,clientId:string)=>signed(NEXTCRM_ACCOUNT_CREATE_PATH,{
+    subjectId,erpClientId:clientId,tenantKey,requestId:randomUUID(),
+    name:"S30 tenant-bound account",changes:{},
+  });
+  try{
+    const first=await create(owners[0],erpClientId);
+    expect(first.status).toBe(201);
+    const persisted=await prismaBase.crm_Accounts.findUnique({where:{id:String(first.body.accountId)}});
+    expect(persisted?.createdBy).toBe(owners[0]);
+    const replay=await create(owners[0],erpClientId);
+    expect(replay.status).toBe(200);
+    expect(replay.body.accountId).toBe(first.body.accountId);
+    const foreign=await create(owners[1],erpClientId);
+    expect(foreign.status).toBe(404);
+    expect(foreign.body.authorized).toBe(false);
+    expect(await prismaBase.crm_Accounts.count({where:{external_ref:erpClientId}})).toBe(1);
+    // Even two simultaneous requests for the same global ERP ID must not
+    // create two different CRM accounts under different user scopes.
+    const races=await Promise.all(owners.map(subjectId=>create(subjectId,concurrentClientId)));
+    expect(races.map(x=>x.status).sort()).toEqual([201,404]);
+    expect(await prismaBase.crm_Accounts.count({
+      where:{external_ref:concurrentClientId},
+    })).toBe(1);
+    const ownerB=await signed(NEXTCRM_ACCOUNT_LOOKUP_PATH,{
+      subjectId:owners[1],erpClientId,tenantKey,requestId:randomUUID(),
+    });
+    expect(ownerB.status).toBe(404);
+  }finally{
+    await prismaBase.crm_Accounts.deleteMany({
+      where:{external_ref:{in:accountRefs}},
+    }).catch(()=>{});
+    await prismaBase.users.deleteMany({where:{id:{in:owners}}}).catch(()=>{});
+  }
+});
+
 it("S30 real Prisma refuses an unlisted NextCRM principal even with valid HMAC",async()=>{
   const [tenantA,tenantB,unauthorizedTenant]=[randomUUID(),randomUUID(),randomUUID()];
   const names=[

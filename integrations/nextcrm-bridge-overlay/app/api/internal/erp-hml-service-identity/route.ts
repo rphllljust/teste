@@ -1,5 +1,4 @@
 import {NextRequest} from "next/server";
-import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {prismadb} from "@/lib/prisma";
 import {NEXTCRM_HML_SERVICE_IDENTITY_PATH, NEXTCRM_BRIDGE_MAX_BODY_BYTES,
@@ -66,13 +65,20 @@ export async function POST(req:NextRequest){
   let parsed: ReturnType<typeof schema.safeParse>;
   try{parsed=schema.safeParse(JSON.parse(raw));}
   catch{return reply(400,{authorized:false});}
-  if(!parsed.success||parsed.data.tenantKey!==instanceKey)
+  if(!parsed.success||parsed.data.tenantKey!==instanceKey){
+    // Logged only after authenticated bridge HMAC verification; never include IDs or secrets.
+    console.warn("CISNE_HML_SERVICE_IDENTITY_DENIED_INVALID_SCOPE");
     return reply(404,{authorized:false});
+  }
   const isolated=parsed.data.purpose===ISOLATED_PURPOSE;
   if(isolated
     ? process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANTS_CONFIRM!==ISOLATED_APPROVAL
-    : process.env.CISNE_HML_NEXTCRM_SYNTHETIC_SERVICE_CONFIRM!==APPROVAL)
+    : process.env.CISNE_HML_NEXTCRM_SYNTHETIC_SERVICE_CONFIRM!==APPROVAL){
+    console.warn(isolated
+      ? "CISNE_HML_SERVICE_IDENTITY_DENIED_ISOLATED_OPT_IN"
+      : "CISNE_HML_SERVICE_IDENTITY_DENIED_LEGACY_OPT_IN");
     return reply(404,{authorized:false});
+  }
   // HML-only provisioned service identities must be limited to the exact
   // two ERP tenants authorized by the worker. A valid bridge signature does
   // not authorize inventing a third tenant or creating unlimited principals.
@@ -81,8 +87,10 @@ export async function POST(req:NextRequest){
       .split(",").map(id=>id.trim());
     if(allowed.length!==2||new Set(allowed).size!==2||
        allowed.some(id=>!z.string().uuid().safeParse(id).success)||
-       !allowed.includes(parsed.data.erpTenantId??""))
+       !allowed.includes(parsed.data.erpTenantId??"")){
+      console.warn("CISNE_HML_SERVICE_IDENTITY_DENIED_ISOLATED_ALLOWLIST");
       return reply(404,{authorized:false});
+    }
   }
   // A distinct, non-login, user-scoped NextCRM identity per immutable ERP tenant.
   // The signed ERP attestation must verify corporate ownership independently.
