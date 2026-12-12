@@ -54,6 +54,8 @@ test('FIN-HIST-HML | two signed owners exhaust every individual historical sourc
    expect(pop.totalFinancialSourceFacts).toBe(
     pop.invoices+pop.settlements+pop.payables+pop.payablePayments);
    expect(pop.journalEntries).toBe(j.total);
+   expect(pop.totalFinancialSourceFacts,'HML historical source population must be nonempty').toBeGreaterThan(0);
+   expect(pop.journalEntries,'HML journal population must be nonempty').toBeGreaterThan(0);
    expect(j.posted).toBeLessThanOrEqual(j.total);
    for(const [key,value] of Object.entries(j)){
     expect(Number.isSafeInteger(value)&&value>=0,key+' must be a safe non-negative count').toBe(true);
@@ -120,6 +122,12 @@ test('FIN-HIST-HML | two signed owners exhaust every individual historical sourc
     noManualPostingAttempted:true,readOnly:true});
    seen.push(ids);
   }
+  const unauthenticated=await browser.newContext();
+  try{
+   const denied=await unauthenticated.request.get(base+
+    '/api/finance/periods/integrity?periodStart='+start+'&periodEnd='+date);
+   expect([401,403]).toContain(denied.status());
+  }finally{await unauthenticated.close();}
   for(const id of seen[0])expect(seen[1].has(id)).toBe(false);
   proof.push({verifiedTwoTenants:true,crossTenantSourceCollision:false,
    noSyntheticLedgerEntries:true,sourcePredicateMatchesClose:true});
