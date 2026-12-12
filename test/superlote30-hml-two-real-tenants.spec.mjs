@@ -104,6 +104,29 @@ test('S30 real Railway ERP tenants: distinct companies and cross-tenant ACL at s
    externalId:'denied',sourceUrl:'https://example.org/external',
    sourceLabel:'Unauthorized external reference'});
   expect(crossExternal.status()).toBe(404);
+  // A syntactically valid service request must be refused by the *foreign*
+  // tenant's authorization boundary before the insert or audit can occur.
+  const foreignNeed=(source)=>({
+   id:randomUUID(),commandKey:randomUUID(),channel:'portal',
+   originRef:'HML-ACL-'+source,
+   clientName:'Synthetic blocked client',
+   contactName:'Synthetic operator',
+   serviceDescription:'Cross-tenant write must not be persisted',
+   location:'Homologation isolated tenant',
+   requestedDate:'2026-12-11',priority:'normal',
+  });
+  const crossNeedA=await post(a,'/api/enterprise/tenants/'+idB+'/service-needs',
+   foreignNeed('A'));
+  const crossNeedB=await post(b,'/api/enterprise/tenants/'+idA+'/service-needs',
+   foreignNeed('B'));
+  expect([crossNeedA.status(),crossNeedB.status()]).toEqual([404,404]);
+  // Include the server-pagination path, not only the unpaged tenant worklist.
+  const [foreignPageA,foreignPageB]=await Promise.all([
+   get(a,'/api/enterprise/tenants/'+idB+'/service-needs?page=1&pageSize=25'),
+   get(b,'/api/enterprise/tenants/'+idA+'/service-needs?page=1&pageSize=25'),
+  ]);
+  expect([foreignPageA.status(),foreignPageB.status()]).toEqual([404,404]);
+
   const auditA=await get(a,'/api/enterprise/tenants/'+idA+'/audit');
   const auditB=await get(b,'/api/enterprise/tenants/'+idB+'/audit');
   const actionsA=(await auditA.json()).items.map(x=>x.action);
@@ -116,7 +139,8 @@ test('S30 real Railway ERP tenants: distinct companies and cross-tenant ACL at s
    applicationSha:sha,environment:'homologation',
    distinctTenantIds:[idA,idB],companyAUnit:entityA,companyBUnit:entityB,
    isolation:{ownReads:10,foreignReadsDenied:10,foreignLegalWritesDenied:2,
-    membershipWriteDenied:1,referenceWriteDenied:1},
+    membershipWriteDenied:1,referenceWriteDenied:1,
+    foreignServiceNeedWritesDenied:2,foreignServiceNeedPageReadsDenied:2},
    realPostgres:true,persistentAudit:true,transactionalEntityWrites:true,
    limitation:'Does not establish distinct NextCRM principals/tenants. DOC-08 and REL-10 remain pending.'});
  }finally{await a.close();await b.close();}
