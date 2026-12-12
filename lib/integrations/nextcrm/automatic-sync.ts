@@ -201,16 +201,26 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
  const verifier=createNextcrmHttpAccountVerifier(config);
  const summary:SyncSummary={attempted:0,completed:0,blocked:0,retried:0,dead:0,polled:0,mirrored:0,pollErrors:0};
  for(const row of await claim(db)){
+  // Claims are acquired in a batch. A late row may have passed its original
+  // 40-second lease while earlier remote calls were running. Extend it with
+  // a compare-and-set on the claim attempt before any external side effect.
+  // If another worker already reclaimed it, this worker does no CRM writes.
+  const lease=await db.query(`UPDATE nextcrm_erp_sync_outbox
+    SET lease_until=now()+interval '120 seconds'
+    WHERE id=$1 AND status='processing' AND attempts=$2
+    RETURNING id`,[row.id,row.attempts]);
+  if(lease.rowCount!==1)continue;
   summary.attempted++;
   try {
    const v=await resolveIdentity(db,row,config.instanceKey);
    // A superseded event cannot replay older ERP data. The newest version will
    // produce its own trigger record in the same committed business transaction.
    if(v.row_version>row.source_version&&row.event_kind==='client.changed'){
-    await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
+    const staleAck=await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
      processed_at=now(),last_error_code='OUTBOX_STALE',lease_until=NULL
-     WHERE id=$1 AND status='processing' AND attempts=$2`,[row.id,row.attempts]);
-    summary.completed++;continue;
+     WHERE id=$1 AND status='processing' AND attempts=$2 RETURNING id`,[row.id,row.attempts]);
+    if(staleAck.rowCount===1)summary.completed++;
+    continue;
    }
    let remote=await verifier.lookupAccountForClient(v.subject_id,v.erp_client_id,config.instanceKey);
    if(v.account_id){
@@ -235,9 +245,11 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
      throw new SyncBlock('NEXTCRM_ACCOUNT_MISSING');
    if(await mirrorAccount(db,v.owner_id,v.erp_client_id,config.instanceKey,v.subject_id,
         remote.accountId,remote,row.id))summary.mirrored++;
-   await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
+   const completedAck=await db.query(`UPDATE nextcrm_erp_sync_outbox SET status='completed',
      processed_at=now(),last_error_code=NULL,lease_until=NULL
-     WHERE id=$1 AND status='processing' AND attempts=$2`,[row.id,row.attempts]);
+     WHERE id=$1 AND status='processing' AND attempts=$2 RETURNING id`,[row.id,row.attempts]);
+   // Never claim successful completion when another worker took the lease.
+   if(completedAck.rowCount!==1)continue;
    summary.completed++;
    // Correlation IDs only: no contact fields, tokens, HMAC secrets or document contents.
    console.info('CISNE_SYNC_OUTBOX_COMPLETED',JSON.stringify({
@@ -251,12 +263,13 @@ export async function processOutbox(db:Pool):Promise<SyncSummary>{
    const isBlock=error instanceof SyncBlock && code!=='NEXTCRM_ACCOUNT_MISSING';
    const dead=!isBlock&&row.attempts>=MAX_ATTEMPTS;
    const delay=Math.min(3600,30*Math.pow(2,Math.min(row.attempts,5)));
-   await db.query(`UPDATE nextcrm_erp_sync_outbox
+   const disposition=await db.query(`UPDATE nextcrm_erp_sync_outbox
      SET status=$1,last_error_code=$2,lease_until=NULL,
        available_at=now()+$3::int * interval '1 second'
-     WHERE id=$4 AND status='processing' AND attempts=$5`,
+     WHERE id=$4 AND status='processing' AND attempts=$5 RETURNING id`,
     [isBlock?'blocked':dead?'dead':'pending',
      allowedErrors.has(code)?code:'UNEXPECTED_ERROR',delay,row.id,row.attempts]);
+   if(disposition.rowCount!==1)continue;
    console.warn('CISNE_SYNC_OUTBOX_DISPOSITION',JSON.stringify({
      erpEventId:row.id,attempt:row.attempts,code:allowedErrors.has(code)?code:'UNEXPECTED_ERROR',
      disposition:isBlock?'blocked':dead?'dead':'retry',
