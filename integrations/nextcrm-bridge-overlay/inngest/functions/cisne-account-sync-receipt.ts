@@ -32,8 +32,15 @@ export const cisneAccountSyncReceipt=inngest.createFunction({
    where:{id:d.account_id},
    select:{id:true,external_ref:true,deletedAt:true},
   });
-  if(!account||account.external_ref!==d.erp_client_id||account.deletedAt)
-   throw Error("CISNE_SYNC_ACCOUNT_NOT_PERSISTED_OR_REVOKED");
+  // Missing durable rows may be a transient delivery race: retry safely.
+  // Revocation or an incompatible ERP reference is an authorization failure,
+  // not a transient transport failure. Never retry these terminal cases.
+  if(!account)
+   throw Error("CISNE_SYNC_ACCOUNT_NOT_PERSISTED");
+  if(account.deletedAt)
+   throw new NonRetriableError("CISNE_SYNC_ACCOUNT_REVOKED");
+  if(account.external_ref!==d.erp_client_id)
+   throw new NonRetriableError("CISNE_SYNC_ACCOUNT_REFERENCE_MISMATCH");
   return {accountId:account.id,clientId:d.erp_client_id};
  });
  // Structured correlation IDs contain no names, documents or credentials.
