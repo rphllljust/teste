@@ -26,6 +26,8 @@ test('S30 HML engine run evidence never approves ingress-only results and enforc
  assert.match(crm,/payload.erp_client_id!==d.erpClientId/);
  assert.match(crm,/payload.account_id!==d.accountId/);
  assert.match(crm,/payload.tenant_key!==tenant/);
+ // A completed engine run for a different Inngest function is not a CISNE receipt.
+ assert.match(crm,/cisne-account-sync-receipt\$\/\.test\(r\.function_id\)/);
  assert.match(crm,/state==="COMPLETED"&&!endedAt/);
  assert.match(crm,/terminalSuccess:state==="COMPLETED"&&!!endedAt/);
  assert.match(proto,/NEXTCRM_RUN_EVIDENCE_PATH/);
