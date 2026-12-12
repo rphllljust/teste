@@ -35,7 +35,7 @@ test('REL-11: detached failing SQL cannot COMMIT a false-success transaction',as
  assert.equal(earlier.rows[0].ok,1);
  await assert.rejects(()=>database().transaction(async query=>{
   // Work returns before the queued error. Transaction must still notice it.
-  void query('SELECT 1/0');
+  void query('SELECT 1/0').catch(()=>{});
   return {falselySuccessful:true};
  }),/division by zero/);
  // Failed statement and ROLLBACK did not poison the pooled connection.
