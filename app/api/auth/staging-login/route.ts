@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import {database} from '../../../../db/raw';
 import {verifyPersonalLogin,resolveStagingPersonalLogin} from '../../../../lib/api/personal-login.mjs';
+import {verifySyntheticOwnerSessionProof} from '../../../../lib/api/synthetic-session-proof.mjs';
 import {
   issueStagingSession, stagingSessionCookieHeader,
   issuePersonalStagingSession,personalStagingSessionCookieHeader,
@@ -12,7 +13,7 @@ export const dynamic='force-dynamic';
 const jsonHeaders={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'};
 const loginInput=z.object({passphrase:z.string().min(24).max(160)}).strict();
 const personalInput=z.object({login:z.string().trim().min(3).max(80),passphrase:z.string().min(32).max(160)}).strict();
-const syntheticOwnerInput=z.object({login:z.literal('s30-synthetic-owner'),tenantId:z.string().uuid(),proof:z.string().min(16).max(160)}).strict();
+const syntheticOwnerInput=z.object({login:z.literal('s30-synthetic-owner'),tenantId:z.string().uuid(),proof:z.string().min(32).max(160)}).strict();
 // HML-only named shared authentication; must never impersonate another actor.
 const namedHmlInput=z.object({login:z.enum(['rafael','abrahim']),passphrase:z.string().min(24).max(160)}).strict();
 const namedHmlMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologation'&&
@@ -24,7 +25,8 @@ const syntheticOwnerMode=()=>process.env.RAILWAY_ENVIRONMENT_NAME==='homologatio
   process.env.CISNE_HML_RELEASE_CHANNEL==='superlote28'&&
   process.env.CISNE_HML_S30_SYNTHETIC_OWNER_CONFIRM==='HML_ONLY_S30_SYNTHETIC_OWNERS_V1'&&
   typeof process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM==='string'&&
-  process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM.length>=32;
+  process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM.length>=32&&
+  process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM.length<=160;
 const syntheticTenantIds=()=> (process.env.CISNE_HML_NEXTCRM_ISOLATED_TENANT_IDS||'').split(',').map(x=>x.trim()).filter(x=>/^[0-9a-f-]{36}$/.test(x));
 const namedHmlOwnerAReady=()=>namedHmlMode()&&/^[a-f0-9]{64}$/.test(process.env.CISNE_HML_OWNER_A_LOGIN_HASH||'');
 const legacyAuthMode=()=>personalMode()?'individual':namedHmlMode()?'named_shared':'shared';
@@ -73,7 +75,8 @@ export async function POST(request:Request){
     if(!check.success)return json({error:'Credencial inválida.'},400);
     const allowed=syntheticTenantIds();
     if(allowed.length!==2||!allowed.includes(check.data.tenantId)||
-      check.data.proof!==process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM)
+      !verifySyntheticOwnerSessionProof(check.data.proof,
+       process.env.CISNE_HML_S30_SYNTHETIC_SESSION_CONFIRM))
       return json({error:'Credencial não autorizada.'},401);
     try{
       const owner=await database().prepare(`
@@ -83,7 +86,12 @@ export async function POST(request:Request){
         WHERE m.tenant_id=? AND m.status='active' AND m.role='owner'
         GROUP BY m.actor_id
         HAVING count(*)=1
-      `).bind(check.data.tenantId).all();
+          AND NOT EXISTS (
+            SELECT 1 FROM enterprise_tenant_memberships other
+            WHERE other.actor_id=m.actor_id AND other.status='active'
+              AND other.tenant_id<>?
+          )
+      `).bind(check.data.tenantId,check.data.tenantId).all();
       if(owner.results.length!==1)return json({error:'Identidade sintética ambígua.'},409);
       const token=issuePersonalStagingSession(String(owner.results[0].actorId),
         process.env.CISNE_STAGING_SESSION_SECRET!);
