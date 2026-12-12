@@ -1,6 +1,6 @@
 import {createCipheriv,createDecipheriv,createHash,randomBytes,randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {databasePool} from '../../../../../../../db/raw';
+import {database,databasePool} from '../../../../../../../db/raw';
 import {ApiError,failure,requestContext,respond,type RequestContext} from '../../../../../../../lib/api/http';
 import {getNextcrmBridgeConfig} from '../../../../../../../lib/integrations/nextcrm/config';
 import {createPostgresNextcrmLinkDependencies} from '../../../../../../../lib/integrations/nextcrm/postgres-mapped-dependencies';
@@ -132,18 +132,53 @@ export async function POST(req:Request,{params}:Params){
     expiredStatus:expired.status,expiredDenied:true},ctx);
   }
 
+  // Capture the already validated non-null caller, client and digest before
+  // entering an async transaction closure (where mutable narrowing is lost).
+  const clientId=owned.clientId,validatedSha256=link.sha256,authenticatedContext=ctx!;
+  // An authorization preflight is not a durable permission. Hold the same
+  // row locks as document download while issuing and verifying a signed ticket.
+  // Revocation must serialize with this HML audit operation: a request that
+  // obtains the locks after the revocation COMMIT cannot mint a new ticket.
+  return await database().transaction(async query=>{
+   const current=await query(`
+    SELECT m.nextcrm_account_id AS "accountId",
+      i.nextcrm_subject_id AS "subjectId",
+      d.nextcrm_document_id AS "documentId",
+      d.document_version AS "version", d.sha256 AS "sha256"
+    FROM clients c
+    JOIN nextcrm_erp_client_account_mappings m
+      ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
+    JOIN nextcrm_erp_identity_mappings i
+      ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+    JOIN nextcrm_order_document_links d
+      ON d.erp_client_id=c.id AND d.owner_id=c.owner_id
+      AND d.tenant_key=m.instance_key
+      AND d.nextcrm_account_id=m.nextcrm_account_id
+    WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
+      AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
+      AND i.active=true AND i.verified_at IS NOT NULL
+      AND d.id=$4 AND d.service_order_id=$5 AND d.nextcrm_document_id=$6
+    FOR SHARE OF c,m,i,d
+   `,[clientId,authenticatedContext.actorId,config.instanceKey,linkId,id,link.nextcrm_document_id]);
+   const active=current.rows[0] as
+    {accountId:string;subjectId:string;documentId:string;version:number;sha256:string|null}|undefined;
+   if(!active||active.accountId!==account.accountId||
+      active.subjectId!==identity.nextcrmSubjectId||
+      active.documentId!==link.nextcrm_document_id||
+      active.version!==link.document_version||active.sha256!==validatedSha256)
+    throw new ApiError(404,'NOT_FOUND','Documento não autorizado.');
   // Do not even issue the one-minute ticket for a stale or unauthorized CRM link.
   const verified=await deps.verifyDocumentForLink(link.nextcrm_document_id,
-   identity.nextcrmSubjectId,account.accountId,owned.clientId,identity.tenantKey);
+   identity.nextcrmSubjectId,account.accountId,clientId,identity.tenantKey);
   if(!verified?.canLink||verified.id!==link.nextcrm_document_id||
      verified.accountId!==account.accountId||
-     verified.version!==link.document_version||verified.sha256!==link.sha256)
+     verified.version!==link.document_version||verified.sha256!==validatedSha256)
    throw new ApiError(404,'NOT_FOUND','Documento não autorizado.');
   const ticket=await requestNextcrmFileTicket(config,{
    documentId:link.nextcrm_document_id,subjectId:identity.nextcrmSubjectId,
-   accountId:account.accountId,erpClientId:owned.clientId,
+   accountId:account.accountId,erpClientId:clientId,
    tenantKey:identity.tenantKey,expectedVersion:link.document_version,
-   expectedSha256:link.sha256,
+   expectedSha256:validatedSha256,
   });
   if(!ticket)throw new ApiError(404,'NOT_FOUND','Ticket não autorizado.');
   const correct=new URL(ticket);
@@ -157,7 +192,7 @@ export async function POST(req:Request,{params}:Params){
      allowed(duplicate,link.nextcrm_document_id))
    throw new ApiError(409,'TICKET_ALLOWLIST_FAILED','Destino não autorizado.');
   const valid=await liveGet(correct,true);
-  if(valid.status!==200||valid.sha256!==link.sha256)
+  if(valid.status!==200||valid.sha256!==validatedSha256)
    throw new ApiError(409,'TICKET_VALID_READ_FAILED','Arquivo legítimo não corresponde ao digest.');
   const tamperedSignature=new URL(correct);
   tamperedSignature.searchParams.set('X-Amz-Signature','0'.repeat(64));
@@ -171,12 +206,13 @@ export async function POST(req:Request,{params}:Params){
    throw new ApiError(409,'TICKET_NEGATIVE_PROOF_FAILED',
     'MinIO não rejeitou uma das assinaturas adulteradas.');
   const capsule=seal({url:correct.href,createdAt:Date.now(),
-   documentId:link.nextcrm_document_id,sha256:link.sha256,
+   documentId:link.nextcrm_document_id,sha256:validatedSha256,
    accountId:account.accountId},config.secret,aad);
   return respond({proof:'real-hml-minio',phase:'issue',
    validStatus:200,validSha256:true,tamperedSignatureStatus:403,
    tamperedExpiryStatus:403,tamperedPathStatus:403,
    externalHostDeniedWithoutNetwork:true,duplicateSignatureParamDenied:true,
-   expiresInSeconds:60,capsule},ctx);
+   expiresInSeconds:60,capsule},authenticatedContext);
+  });
  }catch(error){return failure(error,ctx);}
 }
