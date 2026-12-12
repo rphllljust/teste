@@ -192,7 +192,7 @@ export async function POST(req:Request,{params}:Params){
      allowed(duplicate,link.nextcrm_document_id))
    throw new ApiError(409,'TICKET_ALLOWLIST_FAILED','Destino não autorizado.');
   const valid=await liveGet(correct,true);
-  if(valid.status!==200||valid.sha256!==link.sha256)
+  if(valid.status!==200||valid.sha256!==validatedSha256)
    throw new ApiError(409,'TICKET_VALID_READ_FAILED','Arquivo legítimo não corresponde ao digest.');
   const tamperedSignature=new URL(correct);
   tamperedSignature.searchParams.set('X-Amz-Signature','0'.repeat(64));
@@ -206,13 +206,13 @@ export async function POST(req:Request,{params}:Params){
    throw new ApiError(409,'TICKET_NEGATIVE_PROOF_FAILED',
     'MinIO não rejeitou uma das assinaturas adulteradas.');
   const capsule=seal({url:correct.href,createdAt:Date.now(),
-   documentId:link.nextcrm_document_id,sha256:link.sha256,
+   documentId:link.nextcrm_document_id,sha256:validatedSha256,
    accountId:account.accountId},config.secret,aad);
   return respond({proof:'real-hml-minio',phase:'issue',
    validStatus:200,validSha256:true,tamperedSignatureStatus:403,
    tamperedExpiryStatus:403,tamperedPathStatus:403,
    externalHostDeniedWithoutNetwork:true,duplicateSignatureParamDenied:true,
-   expiresInSeconds:60,capsule},ctx);
+   expiresInSeconds:60,capsule},authenticatedContext);
   });
  }catch(error){return failure(error,ctx);}
 }
