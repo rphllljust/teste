@@ -96,21 +96,35 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
     return await database().transaction(async query => {
       const locked = await query(`
         SELECT m.nextcrm_account_id AS "accountId",
-          i.nextcrm_subject_id AS "subjectId"
+          i.nextcrm_subject_id AS "subjectId",
+          d.nextcrm_document_id AS "documentId",
+          d.document_version AS "version", d.sha256 AS "sha256"
         FROM clients c
         JOIN nextcrm_erp_client_account_mappings m
           ON m.erp_client_id=c.id AND m.erp_owner_id=c.owner_id
         JOIN nextcrm_erp_identity_mappings i
           ON i.erp_actor_id=c.owner_id AND i.instance_key=m.instance_key
+        JOIN nextcrm_order_document_links d
+          ON d.erp_client_id=c.id AND d.owner_id=c.owner_id
+          AND d.tenant_key=m.instance_key
+          AND d.nextcrm_account_id=m.nextcrm_account_id
         WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'
           AND m.instance_key=$3 AND m.active=true AND m.verified_at IS NOT NULL
           AND i.active=true AND i.verified_at IS NOT NULL
-        FOR SHARE OF c,m,i
-      `, [owned.clientId, context!.actorId, config.instanceKey]);
-      const live = locked.rows[0] as {accountId: string;subjectId: string}|undefined;
+          AND d.id=$4 AND d.service_order_id=$5 AND d.nextcrm_document_id=$6
+        FOR SHARE OF c,m,i,d
+      `, [owned.clientId, context!.actorId, config.instanceKey,
+        linkId, id, link.nextcrm_document_id]);
+      const live = locked.rows[0] as {
+        accountId: string;subjectId: string;documentId: string;
+        version: number;sha256: string|null
+      }|undefined;
       if (!live || live.accountId !== account.accountId ||
           live.subjectId !== identity.nextcrmSubjectId ||
-          live.accountId !== link.nextcrm_account_id)
+          live.accountId !== link.nextcrm_account_id ||
+          live.documentId !== link.nextcrm_document_id ||
+          live.version !== link.document_version ||
+          live.sha256 !== approvedSha256)
         throw new ApiError(404, 'NOT_FOUND', 'Documento não autorizado.');
 
     const ticket = await requestNextcrmFileTicket(config, {
