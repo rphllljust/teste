@@ -108,16 +108,26 @@ function ClientsWorkspace({onCreateOrder,onOrders,initialClientId=''}:{onCreateO
     const f=new FormData(e.currentTarget),nullable=(name:string)=>String(f.get(name)||'').trim()||null;
     const data:ClientFields={legalName:String(f.get('legalName')).trim(),tradeName:nullable('tradeName'),document:nullable('document'),email:nullable('email'),phone:nullable('phone')};
     const crmNames=['officePhone','website','fax','companyId','vat','billingStreet','billingPostalCode','billingCity','billingState','billingCountry','shippingStreet','shippingPostalCode','shippingCity','shippingState','shippingCountry','description','annualRevenue','memberOf'];
-    crmChanges={};for(const name of crmNames)crmChanges[name]=nullable(name);
+    crmChanges={};
+    for(const name of crmNames){
+     const raw=f.get(name);
+     if(raw===null)continue;
+     const value=String(raw).trim()||null;
+     // Only changed fields are submitted. A blank input on an unrelated
+     // field must never silently erase the remote CRM value.
+     const previous=dialog.client&&nextcrm?.mapped&&nextcrm.profile
+      ?nextcrm.profile[name as keyof NextcrmProfile]??null:null;
+     if(value!==previous)crmChanges[name]=value;
+    }
     await send(dialog.client?'/api/clients/'+dialog.client.id+'/commands':'/api/clients',
       dialog.client?{key:dialog.key,command:'revise',version:dialog.client.state.rowVersion,data}:{id:dialog.key,data});
     id=dialog.client?.id??dialog.key;
     hadMapping=!!(dialog.client&&nextcrm?.mapped);
     erpSaved=true;
-    if(Object.values(crmChanges).some(value=>value!==null))
+    if(Object.keys(crmChanges).length>0)
      setPendingCrmSave({formKey:dialog.key,clientId:id,changes:crmChanges,hadMapping});
    }
-   if(Object.values(crmChanges).some(value=>value!==null)){
+   if(Object.keys(crmChanges).length>0){
     const crmUrl='/api/clients/'+encodeURIComponent(id)+'/nextcrm/profile';
     // POST creates/verifies the authorized mapping. An existing mapping
     // returns early without updating fields, so PATCH is always required.

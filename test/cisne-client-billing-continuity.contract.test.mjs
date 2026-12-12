@@ -9,6 +9,9 @@ test('Cadastro ERP gravado não é repetido em uma falha temporária de NextCRM'
  assert.match(ui,/setPendingCrmSave\(\{formKey:dialog\.key,clientId:id,changes:crmChanges,hadMapping\}\)/);
  assert.match(ui,/method:'POST'[\s\S]*?method:'PATCH'/);
  assert.match(ui,/Concluir integração NextCRM/);
+ assert.match(ui,/value!==previous\)crmChanges\[name\]=value/);
+ assert.match(ui,/Object\.keys\(crmChanges\)\.length>0/);
+ assert.doesNotMatch(ui,/Object\.values\(crmChanges\)\.some\(value=>value!==null\)/);
  assert.match(ui,/disabled=\{!!pendingCrmSave\}/);
 });
 test('Faturamento preserva uma única cobrança por medição e reinicia comando ao trocar a origem',()=>{
