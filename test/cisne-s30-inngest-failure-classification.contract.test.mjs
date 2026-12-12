@@ -12,9 +12,9 @@ test('ASYNC-10: invalid schema and cross-tenant business events are permanent fa
  'Tenant must be verified before any account database step');
 });
 test('ASYNC-08: a temporarily absent account remains retriable, never faked as persisted',()=>{
- assert.match(source,/throw Error\("CISNE_SYNC_ACCOUNT_NOT_PERSISTED_OR_REVOKED"\)/);
- assert.match(source,/account\.external_ref!==d\.erp_client_id/);
- assert.match(source,/account\.deletedAt/);
+ assert.match(source,/if\(!account\)\s+throw Error\("CISNE_SYNC_ACCOUNT_NOT_PERSISTED"\)/);
+ assert.match(source,/if\(account\.deletedAt\)\s+throw new NonRetriableError\("CISNE_SYNC_ACCOUNT_REVOKED"\)/);
+ assert.match(source,/if\(account\.external_ref!==d\.erp_client_id\)\s+throw new NonRetriableError\("CISNE_SYNC_ACCOUNT_REFERENCE_MISMATCH"\)/);
  assert.match(source,/retries:3/);
  assert.doesNotMatch(source,/return \{accepted:true\}[\s\S]*?account\.external_ref/);
 });
