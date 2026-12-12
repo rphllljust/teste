@@ -32,7 +32,7 @@ test('SYNC-08 reject stale subject, account, version, digest and revoked documen
   'active.subjectId!==identity.nextcrmSubjectId',
   'active.documentId!==link.nextcrm_document_id',
   'active.version!==link.document_version',
-  'active.sha256!==link.sha256',
+  'active.sha256!==validatedSha256',
  ])assert.ok(issue.includes(check),'Missing live document check: '+check);
  assert.match(issue,/throw new ApiError\(404,'NOT_FOUND','Documento não autorizado.'\)/);
 });
